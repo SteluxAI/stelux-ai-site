@@ -17,7 +17,7 @@
   "viewCompute": "Pool de cómputo",
   "viewLogs": "Flujo de eventos",
   "viewProducts": "Productos Stelux",
-  "viewProductsSub": "4 activos · 2 en desarrollo",
+  "viewProductsSub": "5 activos · 2 en desarrollo",
   "arenaPvAll": "histórico",
   "arenaPvToday": "hoy",
   "arenaPvDay": "día del experimento",
@@ -260,5 +260,10 @@
   "eqAlt1": "Máquina comercial de hielo en cubos",
   "eqAlt2": "Sistema de espresso de un toque",
   "eqAlt3": "Congelador de gelato de mostrador",
-  "eqAlt4": "Dispensador automático de cócteles"
+  "eqAlt4": "Dispensador automático de cócteles",
+  "rentName": "Alquiler de IA",
+  "rentKind": "Guías para proveedores de GPU",
+  "rentTitle": "Ahorra energía entre alquileres de GPU",
+  "rentIntro": "Sigue los clics en Lium para comprobar Pearl, la disponibilidad de tus GPU y el pago por inactividad. Sin descargas.",
+  "rentOpen": "Ver guía"
 }

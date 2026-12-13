@@ -194,6 +194,7 @@
                     <li><span>Arena · Stock Research</span><span class="status-live" data-i18n="liveLabel">Live</span></li>
                     <li><span>Michigan Property Intelligence</span><span class="status-live" data-i18n="liveLabel">Live</span></li>
                     <li><span>Market Signal Pro</span><span class="status-soon" data-i18n="soonTiny">Soon</span></li>
+                    <li><a data-lang-link href="/ai-rental/" data-i18n="rentName">AI Rentals</a><span class="status-live" data-i18n="liveLabel">Live</span></li>
                     <li><span>Lux AI Assistant</span><span class="status-soon" data-i18n="soonTiny">Soon</span></li>
                   </ul>
                 </div>
@@ -260,6 +261,10 @@
           <a class="dock-item" href="#market-signal" style="--accent-rgb:245,181,68">
             <span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 4 4-7 5 5"/><path d="M3 21h18"/></svg></span>
             <span><b>Market Signal Pro</b><small data-i18n="soonShort">Coming soon</small></span>
+          </a>
+          <a class="dock-item" href="#ai-rental" style="--accent-rgb:104,234,202">
+            <span class="dock-ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><rect x="2" y="5" width="20" height="13" rx="3"/><circle cx="8.5" cy="11.5" r="3"/><path d="M15 10h3m-3 3h3M5 18v2h10v-2"/></svg></span>
+            <span><b data-i18n="rentName">AI Rentals</b><small data-i18n="rentKind">GPU host guides</small></span>
           </a>
           <a class="dock-item" href="#lux" style="--accent-rgb:182,156,255">
             <span class="dock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg></span>
@@ -522,6 +527,33 @@
               <a class="spot-link" href="mailto:sales@stelux.ai?subject=Market%20Signal%20Pro%20early%20access"><span data-i18n="msCta">Get early access</span> <span aria-hidden="true">→</span></a>
             </article>
 
+            <a class="spot rent-card lg:col-span-2 lg:row-start-2" id="ai-rental" href="/ai-rental/" data-lang-link data-reveal
+               aria-labelledby="rent-title rent-headline" style="--accent:#79efd0; --accent-rgb:104,234,202">
+              <div class="spot-copy">
+                <div class="spot-brand">
+                  <span class="spot-mark"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><rect x="2" y="5" width="20" height="13" rx="3"/><circle cx="8.5" cy="11.5" r="3"/><path d="M15 10h3m-3 3h3M5 18v2h10v-2"/></svg></span>
+                  <div class="min-w-0">
+                    <h3 class="spot-name" id="rent-title" data-i18n="rentName">AI Rentals</h3>
+                    <div class="spot-kind" data-i18n="rentKind">GPU host guides</div>
+                  </div>
+                  <span class="spot-status"><span class="live-dot"></span><span data-i18n="liveLabel">Live</span></span>
+                </div>
+                <p class="spot-h" id="rent-headline" data-i18n="rentTitle">Save power between GPU rentals</p>
+                <p class="spot-p" data-i18n="rentIntro">Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.</p>
+                <div class="spot-ctas"><span class="spot-btn"><span data-i18n="rentOpen">Watch the guide</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></div>
+              </div>
+              <div class="spot-preview rent-teaser" aria-hidden="true" dir="ltr">
+                <div class="pv-window">
+                  <div class="rent-strip"><i></i><i></i><i></i><span>provider.lium.io</span><b>01</b></div>
+                  <div class="rent-mini">
+                    <img loading="lazy" decoding="async" src="/ai-rental/frames/profile.jpg" width="600" height="158" alt="">
+                    <span></span>
+                    <svg width="25" height="30" viewBox="0 0 25 30"><path d="M2 2l3 24 6-7 6 9 4-3-6-9 8-2z" stroke="#041112" stroke-width="2" fill="#8fffe0" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="rent-progress"><b>▶</b><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                </div>
+              </div>
+            </a>
             <article id="lux" class="spot spot-compact" style="--accent:#c9b6ff; --accent-rgb:182,156,255" aria-labelledby="lux-title" data-reveal>
               <div class="spot-copy">
                 <div class="spot-brand">
@@ -953,6 +985,7 @@ run = swarm.<span class="f">start</span>(goal=<span class="s">"Summarize Q3 risk
             <li><a class="foot-link" href="/arena/">Arena · Stock Research</a></li>
             <li><a class="foot-link" href="https://michigan.stelux.ai" data-lang-link target="_blank" rel="noopener">Michigan Property Intelligence</a></li>
             <li><a class="foot-link" href="#products">Market Signal Pro</a></li>
+            <li><a class="foot-link" href="/ai-rental/" data-lang-link data-i18n="rentName">AI Rentals</a></li>
             <li><a class="foot-link" href="#products">Lux AI Assistant</a></li>
           </ul>
         </div>

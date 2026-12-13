@@ -17,7 +17,7 @@
   "viewCompute": "運算資源池",
   "viewLogs": "事件串流",
   "viewProducts": "Stelux 產品",
-  "viewProductsSub": "4 款已上線 · 2 款開發中",
+  "viewProductsSub": "5 款已上線 · 2 款開發中",
   "arenaPvAll": "累計",
   "arenaPvToday": "今日",
   "arenaPvDay": "實驗天數",
@@ -260,5 +260,10 @@
   "eqAlt1": "商用方塊冰製冰機",
   "eqAlt2": "一鍵式義式咖啡系統",
   "eqAlt3": "桌上型義式冰淇淋機",
-  "eqAlt4": "自動調酒分配機"
+  "eqAlt4": "自動調酒分配機",
+  "rentName": "AI 租借",
+  "rentKind": "GPU 主機教學",
+  "rentTitle": "顯卡待租時如何省電？",
+  "rentIntro": "跟著實際畫面查看 Lium 的 Pearl 工作、接單狀態與閒置獎勵。無需下載。",
+  "rentOpen": "觀看教學"
 }

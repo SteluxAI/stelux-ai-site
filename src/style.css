@@ -245,6 +245,26 @@ body {
     .spot-compact { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 40px; align-items: start; }
   }
   .spot-compact { align-content: start; }
+  .rent-card { scroll-margin-top: 90px; }
+  .rent-card:hover { border-color: #79efd080; }
+  .rent-card:hover .spot-btn { box-shadow: 0 14px 42px -15px #79efd08c; }
+  [dir=rtl] .rent-card .spot-btn svg { transform: scaleX(-1); }
+  .rent-teaser .pv-window { background:#151515; border-radius:18px; overflow:hidden; }
+  .rent-strip,.rent-progress { display:flex; align-items:center; gap:6px; padding:14px 18px; color:#94a4a4; font:12px var(--font-mono); }
+  .rent-strip { border-bottom:1px solid #ffffff12; }
+  .rent-strip i { height:7px; width:7px; border-radius:50%; background:#ffffff32; }
+  .rent-strip span { margin:auto; }
+  .rent-strip b,.rent-progress b { color:#79efd0; margin-inline-end:5px; }
+  .rent-mini { position:relative; margin:6% 4%; }
+  .rent-mini img { width:100%; }
+  .rent-mini span { position:absolute; inset:41% 44% 38% 2%; border-radius:6px; background:#73ffe614; box-shadow:0 0 0 2px #79efd0,0 0 20px #79efd01c; }
+  .rent-mini svg { position:absolute; width:6%; height:auto; top:54%; left:29%; filter:drop-shadow(1px 3px 3px #000a); }
+  .rent-progress span { height:3px; background:#ffffff22; flex:1; border-radius:5px; }
+  .rent-progress span:first-of-type { background:#79efd0; }
+  @media(prefers-reduced-motion:no-preference) {
+    .rent-mini svg { animation:rent-move 4s ease-in-out 1 both; }
+    @keyframes rent-move {0%{transform:translate(230%,85%)}45%,65%{transform:scale(1)}56%{transform:scale(.75)}}
+  }
   .sr-anchor { position: absolute; top: 0; left: 0; width: 1px; height: 1px; }
 
   .spot-brand { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
