@@ -1,7 +1,17 @@
-// Private sessions are opt-in. Nothing from a host is embedded in this bundle.
-const link = /^#viewer=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash)
-const privateView = !!location.hash || new URLSearchParams(location.search).has('local')
-if (privateView) history.replaceState(null,'',location.pathname+location.search)
+// Keep live requests on the same origin. Public demo sessions cannot request live data.
+const cloud=location.origin==='https://fleet.stelux.ai'
+const local=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('local')
+const privateView=cloud||local
+let viewer=''
+if(local){
+ const match=/^#viewer=(\d{1,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash)
+ if(match&&match[1]===location.port)viewer=match[2]
+ try{
+  if(viewer)sessionStorage.setItem('viewer',viewer)
+  else viewer=sessionStorage.getItem('viewer')||''
+ }catch{}
+}
+if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 let zh = new URLSearchParams(location.search).get('lang')?.startsWith('zh') || false
 const T=(en,cn)=>zh?cn:en
 const $=s=>document.querySelector(s)
@@ -53,7 +63,7 @@ function demo(){
      const ai=!i&&!index
      return {index,label:['NVIDIA','MSI'][index],temp:ai?67:i?54:56,mem:ai?10501:810,core:ai?2520:i?2240:1785,
        watts:ai?286:i?151:174,cap:ai?450:250,fan:ai?71:57,load:ai?96:99,used:ai?18562:321,vram:i?16384:24576,
-       locked:!ai,guard:true,mode:ai?'rented':'pearl'}
+       locked:!ai,guard:true,mode:ai?'rented':'pearl',lease:ai?{start:time-4250,rate:floor,running:true}:null}
    })
    const history=Array.from({length:7},(_,k)=>({at:time-86400*k-2160,action:'hold',reason:'collecting_seven_days_at_current_price',price:floor,ok:true}))
    return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:true,paid:'paid',online:true,issues:[],
@@ -68,22 +78,26 @@ let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host
 const hosts=()=>data.hosts.filter((_,i)=>host===-1||i===host)
 const cost=watts=>N(watts)?usd(watts/1000*rate,3):'—'
 const href=()=>`https://stelux.ai/ai-rental/${zh?'?lang=zh-CN':''}`
+const lang=()=>zh?'zh-CN':'en'
+const signin=()=>'/sign-in?lang='+lang()
+const loginLink=()=>'<a class="doc green" href="https://fleet.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
 function bar(){
  document.documentElement.lang=zh?'zh-CN':'en'
  $('#bar').innerHTML=`<a class="brand" href="https://stelux.ai/"><span></span>Stelux AI</a><nav>${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'')).join('')}</nav>
  <div class="row tools">${button('language',zh?'English':'中文',I('globe')+(zh?'EN':'中文'))}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
- <a class="doc" href="${href()}">${T('Guide','教程')} ${I('arrow',15)}</a></div>`
+ ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}
+ <a class="doc guide" href="${href()}">${T('Guide','教程')} ${I('arrow',15)}</a></div>`
 }
 function top(){
- let status=privateView?(failed?T('Disconnected','连接中断'):busy?T('Refreshing','更新中'):T('Local connection','本机连接')):T('Demo data','示例数据')
+ let status=privateView?(failed?T('Disconnected','连接中断'):busy?T('Refreshing','更新中'):cloud?T('Cloud','云端连接'):T('Local connection','本机连接')):T('Demo data','示例数据')
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> AI RENTALS</div>
  <h1>${titles()[screen]}</h1></div><div class="row controls">
  ${button('help',status,point(privateView&&!failed?'green':'orange')+status+(privateView?' · '+stamp(data.time)+' UTC':''),'state')}
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter"><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${e(h.model)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
- ${!privateView?'':failed||Date.now()/1000-data.time>125?`<p class="notice">${T('Stale snapshot. Check your local connection.','当前为旧快照，请检查本机连接。')}</p>`:''}
- ${hosts().some(h=>h.issues.length)?`<p class="notice">${T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')} ${hosts().filter(h=>h.issues.length).map(h=>e(h.model)+' · '+e(h.issues.join(', '))).join(' / ')}</p>`:''}`
+ ${!privateView?'':failed||Date.now()/1000-data.time>125?`<p class="notice">${T('Refresh failed. Live figures are hidden.','刷新失败，已隐藏实时读数。')}</p>`:''}
+ ${hosts().some(h=>h.issues.length)?`<p class="notice">${T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')} ${hosts().filter(h=>h.issues.length).map(h=>e(h.model)+' · '+e(h.issues.map(v=>v==='stale'?T('No update for 150s','超过 150 秒未更新'):v==='waiting'?T('Waiting for first upload','等待首次上报'):v==='sync'?T('Lium is syncing rentals','Lium 正在同步订单'):v).join(', '))).join(' / ')}</p>`:''}`
 }
 function series(){
  return Array.from({length:period},(_,i)=>{
@@ -163,7 +177,7 @@ function chip(){
 }
 const paid=h=>h.paid==='paid'?badge(T('Idle pay eligible','奖励合格')):badge(h.paid?e(h.paid):T('Pay unverified','奖励待核实'),'orange')
 function hostTitle(h){
- return `<div class="host-title row">${chip()}<div><h2>${e(h.model)}</h2><span>${h.cards.length} GPU${h.cards.length===1?'':'s'} · Lium Spot</span></div>
+ return `<div class="host-title row">${chip()}<div><h2>${e(h.model)}</h2><span>${h.cards.length} GPU${h.cards.length===1?'':'s'} · Lium Spot${privateView?' · '+stamp(h.at)+' UTC':''}</span></div>
  ${h.online?badge(T('Online','在线')):badge(h.online===false?T('Check node','需检查'):T('Unknown','未连接'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
@@ -173,6 +187,23 @@ function cardLine(c){
  <div class="mode ${tones[c.mode]}">${point(tones[c.mode])} ${modes()[c.mode]}</div>
  <div class="clocks ${warning?'orange':''}">${unit(c.mem,'MHz')} ${c.locked?I('shield',14):''}</div>
  <div class="${c.temp>=78?'orange':''}">${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
+}
+function liveRentals(){
+ const fleet=hosts()
+ const list=fleet.flatMap(h=>h.cards.map(c=>({c,h})))
+ const rents=list.filter(({c})=>c.mode==='rented')
+ const incomplete=fleet.some(h=>!h.cards.length||h.cards.some(c=>c.mode==='unknown')||h.issues.some(x=>['sync','allocation','platform','pods'].includes(x)))
+ const count=incomplete?T('Partial data','数据不完整'):rents.length+' / '+list.length+' GPU'
+ const rows=rents.map(({c,h})=>{
+  const p=c.lease,elapsed=p?.running?Math.max(0,h.at-p.start):null
+  const duration=N(elapsed)?Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m':'—'
+  return `<div class="lease"><div><b>${e(h.model)} · ${e(c.label)}</b><small>${p?stamp(p.start,true)+' UTC':'—'}</small></div>
+  <div>${badge(p?.running?T('Running','运行中'):T('Allocated','已分配'),p?.running?'violet':'orange')}<small>${duration}</small></div>
+  <div>${usd(p?.rate)} / h<small>${T('Est. ','估算 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600,3):'—'}</small></div></div>`
+ }).join('')
+ return `<section class="panel leases"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="violet">${count}</strong></div>
+ ${rows||`<p>${incomplete?T('Waiting for rental details','等待租约数据'):T('No GPUs allocated','目前没有在租显卡')}</p>`}
+ ${rows?`<small>${T('At sample time · Estimated from elapsed hours and the lease rate. Estimates are separate from the ledger.','时间为 UTC。按采样时已运行时长和租约单价估算，实际以平台账单为准，未重复计入收益。')}</small>`:''}</section>`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h)
@@ -239,8 +270,9 @@ function activity(h){
  const ev={lock:T('Clock limit set','已设锁'),reset:T('Clocks released','已解除双锁'),pearl_die:T('Pearl container exited','Pearl 容器结束'),probe:T('Platform check','平台检查'),reset_error:T('Reset error','复位异常')}
  return `<section class="panel full">${hostTitle(h)}<div class="spread"><h3>${T('Idle clock control','空闲调频')}</h3>${paid(h)}</div>
  ${h.cards.map(c=>`<article><div class="spread"><b>GPU ${num(c.index)} · ${e(c.label)}</b> ${badge(modes()[c.mode],tones[c.mode])}</div>
- ${kv(T('Guard service','调频服务'),c.guard?T('Active','运行中'):T('Check service','需检查'))}
- ${kv(T('Memory lock marker','显存锁定标记'),c.locked?T('Present','有锁'):T('Absent','无锁'))}
+ ${c.lease?kv(T('Order created','平台创建'),stamp(c.lease.start,true)+' UTC')+kv(T('Release after order','接单后解除锁定'),num(c.lease.release,3,' s'))+kv(T('Pod after order','接单后容器启动'),num(c.lease.container,3,' s'))+(c.lease.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''):''}
+ ${kv(T('Guard service','调频服务'),c.guard===null?'—':c.guard?T('Active','运行中'):T('Check service','需检查'))}
+ ${kv(T('Memory lock marker','显存锁定标记'),c.locked===null?'—':c.locked?T('Present','有锁'):T('Absent','无锁'))}
  ${kv(T('Memory / core','显存 / 核心'),unit(c.mem,'MHz')+' / '+unit(c.core,'MHz'))}
  ${kv(T('Draw / limit','功耗 / 上限'),unit(c.watts,'W')+' / '+unit(c.cap,'W'))}
  ${kv(T('Temperature / fan','温度 / 风扇'),num(c.temp,0,'°C')+' / '+num(c.fan,0,'%'))}
@@ -255,15 +287,15 @@ function render(){
  bar()
  if(!data){
   $('#app').innerHTML=`<section class="panel loader">${I(failed?'help':'refresh',26)}<h2>${failed?T('Local data unavailable','无法连接本机数据源'):T('Reading your hosts…','正在读取主机数据…')}</h2>
-  <p>${failed?T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。'):T('Retrieving the node ledger and GPU readings.','正在获取节点账单和显卡读数。')}</p>
+  <p>${failed?cloud?T('Unable to refresh. Retry when you have a connection.','暂时无法刷新，请检查网络并重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。'):T('Retrieving the node ledger and GPU readings.','正在获取节点账单和显卡读数。')}</p>
   ${failed?button('refresh',T('Retry','重试'),T('Retry','重试'),'inspect'):''}</section>`
   return
  }
  const days=series()
- let view=screen==='overview'?`<div class="duo">${earnings(days)}${fleet()}</div>
+ let view=screen==='overview'?`${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${hosts().length}</small></h2>${button('tune',T('Pricing details','查看调价'),I('tune',15)+T('Pricing details','查看调价'),'link')}</div>
  <div class="pair">${hosts().map(hostCard).join('')}</div>`:
- screen==='earn'?ledger(days):`<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET. New leases only. Unsampled time stays in the denominator of the rental lower bound.','每天美东 13:00 评估，仅调整新租约。出租率下限按完整 7 天计算，采样不全时会偏低。'):T('Events include platform checks. A clock reset alone does not confirm a rental.','这里也包括平台自检。单独的解除锁定记录不能证明发生了出租。')}</p>
+ screen==='earn'?liveRentals()+ledger(days):`<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET. New leases only. Unsampled time stays in the denominator of the rental lower bound.','每天美东 13:00 评估，仅调整新租约。出租率下限按完整 7 天计算，采样不全时会偏低。'):T('Events include platform checks. A clock reset alone does not confirm a rental.','这里也包括平台自检。单独的解除锁定记录不能证明发生了出租。')}</p>
  <div class="pair">${hosts().map(screen==='tune'?pricing:activity).join('')}</div>`
  $('#app').innerHTML=top()+view+`<footer>${I('shield',15)} ${privateView?T('Read only · Refreshes every minute while open','只读连接 · 页面开启时每分钟自动更新'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} ${button('help',T('About','说明'),T('How it works','使用说明'),'link')}</footer>`
  if(active)document.querySelector('[data-act="'+active+'"]')?.focus({preventScroll:true})
@@ -278,16 +310,17 @@ async function refresh(){
  busy=true
  render()
  try{
-  if(!link)throw Error()
-  const r=await fetch('http://127.0.0.1:'+link[1]+'/fleet',{cache:'no-store',credentials:'omit',redirect:'error',
-    headers:{'X-Stelux-Viewer':link[2]},signal:AbortSignal.timeout(41000)})
+  if(!cloud&&!viewer)throw Error()
+  const r=await fetch(cloud?'/api/fleet':'/fleet',{cache:'no-store',credentials:cloud?'same-origin':'omit',redirect:'error',
+    headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:AbortSignal.timeout(cloud?12000:41000)})
+  if(cloud&&r.status===401){data=null;location.replace(signin());return}
   if(!r.ok)throw Error()
   const next=await r.json()
   if(next.version!==1||!Array.isArray(next.hosts)||!next.hosts.length)throw Error()
   data=next
   rate??=data.rate
   failed=false
- }catch{failed=true}
+ }catch{failed=true;data=null;$('#modal').close()}
  finally{busy=false;render()}
 }
 document.addEventListener('click',event=>{
@@ -295,11 +328,18 @@ document.addEventListener('click',event=>{
  if(!k)return
  if(k==='close')return $('#modal').close()
  if(k==='refresh')return refresh()
+ if(k==='logout'&&cloud){
+  data=null
+  document.body.textContent=T('Signing out…','正在退出…')
+  fetch('/api/logout',{method:'POST',headers:{'X-Stelux':'1'}}).then(r=>{if(!r.ok)throw Error();location.replace(signin())})
+   .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
+  return
+ }
  if(k==='language'){
   zh=!zh
-  history.replaceState(null,'',location.pathname+'?lang='+(zh?'zh-CN':'en')+(privateView?'&local=1':''))
+  history.replaceState(null,'',location.pathname+'?lang='+(zh?'zh-CN':'en')+(local?'&local=1':''))
  }else if(k==='help'){
-  return modal(T('About this dashboard','看板说明'),`<p>${privateView?T('Your local viewer reads only the selected metrics over SSH. Closing the viewer ends updates. Pricing and the Pearl controller keep running on the hosts.','本机通过 SSH 只读采集指定指标。关闭连接窗口停止刷新，矿机上的自动调价和 Pearl 调频继续运行。'):T('Explore a fictional fleet. The private pilot opens from a paired computer. This page never asks for a Lium key or an SSH password.','公开页面仅展示虚拟主机。内测用户从已配对电脑上的专用入口打开。网页无需输入 Lium 密钥或 SSH 密码。')}</p>
+  return modal(T('About this dashboard','看板说明'),`<p>${cloud?T('Each host sends a read-only snapshot every minute. Missing or stale readings are hidden. The controller runs on the host.','各台主机每分钟发送一次只读快照。缺失或过期的数据会隐藏。调价和调频始终在矿机运行。'):privateView?T('Your local viewer reads only the selected metrics over SSH. Closing the viewer ends updates. Pricing and the Pearl controller keep running on the hosts.','本机通过 SSH 只读采集指定指标。关闭连接窗口停止刷新，矿机上的自动调价和 Pearl 调频继续运行。'):T('Explore a fictional fleet. Sign in for your private fleet. This page never asks for a Lium key or an SSH password.','公开页面仅展示虚拟主机。登录后查看私人主机。网页无需输入 Lium 密钥或 SSH 密码。')}</p>
   <p>${T('Select a chart point for the daily breakdown. The ledger excludes rewards still settling. Power cost uses current GPU readings and your rate, excluding the rest of the host.','选择图表中的日期可查看当天明细。合计不含待结算奖励。电费按当前显卡读数和设定电价估算，未计入主机其他部分。')}</p>
   <a class="link" href="${href()}">${T('Pearl tuning guide','查看 Pearl 调频教程')} ${I('arrow')}</a>`)
  }else if(!data)return
@@ -316,8 +356,12 @@ document.addEventListener('click',event=>{
 })
 document.addEventListener('change',e=>{if(e.target.id==='filter'){host=+e.target.value;render()}})
 $('#modal').addEventListener('submit',e=>{e.preventDefault();rate=+$('#rate').value;$('#modal').close();render()})
-if(privateView){
+if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).has('demo')){
+ location.replace('https://fleet.stelux.ai/?lang='+lang())
+}else if(privateView){
  refresh()
  setInterval(()=>{if(!document.hidden)refresh()},60000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+ window.addEventListener('pageshow',event=>{if(event.persisted)refresh()})
+ if(cloud)window.addEventListener('pagehide',()=>{data=null;$('#modal').close();$('#app').replaceChildren()})
 }else render()

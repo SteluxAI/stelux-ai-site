@@ -154,3 +154,13 @@ input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
  .host-title .badge{font-size:11px}.footnote,.link{gap:4px}
 }
 @media(max-width:370px){.controls{flex-wrap:wrap}.panel{padding:11px}.doc{padding:0 6px}.income h2 small,.device .dot,.tools .square{display:none}.host-foot small{display:block}}
+
+.leases{margin-bottom:18px}
+.leases .spread{padding-bottom:8px}
+.leases>small{display:block;margin-top:11px}
+.lease{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}
+.lease>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lease>div:last-child{justify-content:flex-end}
+@media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
+@media(max-width:520px){.lease{font-size:12px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:10px}.lease .badge{padding:3px 7px;font-size:11px}.lease>div:nth-child(2){align-items:center}}
+@media(min-width:901px) and (max-width:1024px){.tools .guide{display:none}}
