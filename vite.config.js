@@ -13,7 +13,7 @@ export default defineConfig({
       input: { home: 'index.html', rentals: 'ai-rental/index.html', fleet: 'ai-rental/dashboard/index.html' },
       output: {
         manualChunks: {
-          motion: ['gsap', 'gsap/ScrollTrigger', 'lenis'],
+          motion: ['gsap', 'gsap/ScrollTrigger'],
         },
       },
     },

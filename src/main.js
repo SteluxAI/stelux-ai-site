@@ -1,6 +1,5 @@
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
 import heroProfiles from './data/hero-foreground-profiles.json'
 import { initI18n, onLangChange, t } from './i18n.js'
 import { initProducts } from './products.js'
@@ -19,23 +18,45 @@ const randi = (a, b) => Math.floor(rand(a, b + 1))
 const fmt = (n, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 const cssNum = (name, fallback) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || fallback
 
+/* ---------------- motion zones ----------------
+   A zone is a page section, one product card or one stacking card. Its CSS animations (.is-away pauses
+   them) and its SVG animations run only while it can be seen: nothing off screen, and no card hidden under
+   the next one, costs style, layout or paint on every frame while the page scrolls. */
+const ZONES = 'main > section, .spot, .stack-card, footer'
+const zones = new Map()
+function syncZone(el) {
+  const z = zones.get(el)
+  const live = z.seen && !z.covered
+  if (live === z.live) return
+  z.live = live
+  el.classList.toggle('is-away', !live)
+  for (const svg of z.svgs) live ? svg.unpauseAnimations() : svg.pauseAnimations()
+}
+function setZone(el, key, value) {
+  const z = zones.get(el)
+  if (!z || z[key] === value) return
+  z[key] = value
+  syncZone(el)
+}
 if (reduceMotion) $$('svg').forEach((s) => s.pauseAnimations && s.pauseAnimations())
 else {
-  const smil = new IntersectionObserver((entries) => entries.forEach((e) => (e.isIntersecting ? e.target.unpauseAnimations() : e.target.pauseAnimations())))
-  $$('svg').forEach((s) => { if (s.pauseAnimations && s.querySelector('animate, animateMotion, animateTransform')) { s.pauseAnimations(); smil.observe(s) } })
+  $$(ZONES).forEach((el) => zones.set(el, { seen: false, covered: false, live: null, svgs: [] }))
+  $$('svg').forEach((s) => {
+    if (!s.pauseAnimations || !s.querySelector('animate, animateMotion, animateTransform')) return
+    const z = zones.get(s.closest(ZONES))
+    if (z) z.svgs.push(s)
+  })
+  const seen = new IntersectionObserver((entries) => entries.forEach((e) => setZone(e.target, 'seen', e.isIntersecting)), { rootMargin: '120px 0px' })
+  zones.forEach((z, el) => { syncZone(el); seen.observe(el) })
 }
 
 initI18n()
 
-/* ---------------- smooth scroll ---------------- */
-let lenis = null
-if (!reduceMotion) {
-  lenis = new Lenis({ autoRaf: false, lerp: 0.095, smoothWheel: true })
-  lenis.on('scroll', ScrollTrigger.update)
-  gsap.ticker.add((t) => lenis.raf(t * 1000))
-  gsap.ticker.lagSmoothing(0)
-  window.__lenis = lenis
-}
+/* ---------------- scrolling ----------------
+   The page scrolls natively. The browser moves it on its compositor thread, so a scroll keeps the
+   display's full frame rate whatever the page's scripts are doing; a scroll driven from script has to
+   finish all of a frame's work inside one refresh (6 ms at 165 Hz) or the screen visibly stutters.
+   Only in-page links are eased here. */
 const cards = $$('.stack-card')
 function naturalTop(el) {
   // sticky cards report their pinned position; rebuild the in-flow position from the container instead
@@ -53,8 +74,7 @@ function scrollToTarget(target) {
   const isCard = target.classList.contains('stack-card')
   const offset = isCard && innerWidth >= 1024 ? cssNum('--stack-top', 88) + 18 * (+target.style.getPropertyValue('--i') || 0) : 96
   const y = Math.max(0, naturalTop(target) - offset)
-  if (lenis) lenis.scrollTo(y, { duration: 1.1 })
-  else window.scrollTo({ top: y, behavior: 'auto' })
+  window.scrollTo({ top: y, behavior: reduceMotion ? 'auto' : 'smooth' })
 }
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -82,7 +102,6 @@ function openMenu() {
   menuBtn.setAttribute('aria-expanded', 'true')
   menuBtn.setAttribute('aria-label', t('menuClose'))
   mainEl.inert = true; footEl.inert = true
-  lenis?.stop()
   document.documentElement.style.overflow = 'hidden'
   menu.querySelector('a')?.focus({ preventScroll: true })
 }
@@ -92,7 +111,6 @@ function closeMenu() {
   menuBtn.setAttribute('aria-expanded', 'false')
   menuBtn.setAttribute('aria-label', t('menuOpen'))
   mainEl.inert = false; footEl.inert = false
-  lenis?.start()
   document.documentElement.style.overflow = ''
   menuBtn.focus({ preventScroll: true })
 }
@@ -100,7 +118,7 @@ menuBtn.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu())
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu() })
 onLangChange(() => menuBtn.setAttribute('aria-label', t(menu.hidden ? 'menuOpen' : 'menuClose')))
 addEventListener('resize', () => { if (!isMobile()) closeMenu() })
-initContact({ beforeOpen: () => closeMenu(), lenis })
+initContact({ beforeOpen: () => closeMenu() })
 
 /* ---------------- hero v4 scene ----------------
    Measured on fora.so (1440x900, scrollY 0 -> 720): extra downward shift per scrolled px is
@@ -113,10 +131,17 @@ const panelTrack = $('.hero-panel-track')
 const foregroundImg = $('.hero-layer-foreground img')
 const panelCTA = $('.dash-cta')
 const CTA_CLEARANCE = 24
-let heroTop = 0, heroHeight = 0, panelMaxLag = Infinity, panelShiftNow = 0
+const sceneRates = sceneTracks.map((track) => Number(track.dataset.sceneRate))
+// Where the browser has scroll-driven animations, CSS moves the tracks (.scene-driven in style.css): on the
+// compositor, exactly in step with the scroll. This script then only hands over the measured distances.
+// Elsewhere drawScene() below moves them on each scroll event.
+const sceneDriven = !reduceMotion && !!window.CSS?.supports?.('animation-timeline: scroll()')
+let heroTop = 0, heroHeight = 0, panelMaxLag = Infinity
 function measureScene() {
   heroTop = hero.getBoundingClientRect().top + scrollY
   heroHeight = hero.offsetHeight
+  // the panel's shift as it is drawn right now, whoever moved it
+  const panelShiftNow = reduceMotion ? 0 : new DOMMatrixReadOnly(getComputedStyle(panelTrack).transform).m42
   const variant = /foreground-mobile\./i.test(foregroundImg.currentSrc || foregroundImg.src) ? 'mobile' : 'desktop'
   const profile = heroProfiles[variant]
   const fb = foregroundImg.getBoundingClientRect(), cb = panelCTA.getBoundingClientRect()
@@ -135,22 +160,37 @@ function measureScene() {
     // both screen coordinates carry the same -scrollY; subtract our own panel shift so the cap does not feed back
     if (Number.isFinite(minCrest)) panelMaxLag = Math.max(0, minCrest - (cb.bottom - panelShiftNow) - CTA_CLEARANCE)
   }
-  window.__heroScene = { heroTop, heroHeight, panelMaxLag, variant }
-  drawScene()
+  window.__heroScene = { heroTop, heroHeight, panelMaxLag, variant, sceneDriven }
+  if (sceneDriven) {
+    sceneTracks.forEach((track, i) => {
+      const rate = sceneRates[i]
+      if (!(rate > 0)) return
+      // the track moves `shift` px over the first `span` px the hero scrolls, then holds there
+      let span = heroHeight, shift = heroHeight * rate
+      if (track === panelTrack && panelMaxLag < shift) { shift = panelMaxLag; span = panelMaxLag / rate }
+      track.style.setProperty('--scene-from', `${heroTop.toFixed(1)}px`)
+      track.style.setProperty('--scene-to', `${(heroTop + Math.max(1, span)).toFixed(1)}px`)
+      track.style.setProperty('--scene-shift', `${shift.toFixed(2)}px`)
+      track.classList.add('scene-driven')
+    })
+  } else drawScene(true)
 }
-function drawScene() {
-  if (reduceMotion) return
+let sceneAt = -1
+function drawScene(force) {
+  if (reduceMotion || sceneDriven) return
   const s = Math.max(0, Math.min(heroHeight, scrollY - heroTop))
-  for (const track of sceneTracks) {
-    const rate = Number(track.dataset.sceneRate)
-    let shift = s * rate
-    if (track === panelTrack) { shift = Math.min(shift, panelMaxLag); panelShiftNow = shift }
+  // once the hero has scrolled away the tracks stay where they are: no style writes for the rest of the page
+  if (s === sceneAt && force !== true) return
+  sceneAt = s
+  sceneTracks.forEach((track, i) => {
+    let shift = s * sceneRates[i]
+    if (track === panelTrack) shift = Math.min(shift, panelMaxLag)
     track.style.transform = shift ? `translate3d(0, ${shift.toFixed(2)}px, 0)` : ''
-  }
+  })
 }
 if (!reduceMotion) {
-  ScrollTrigger.create({ trigger: hero, start: 'top top', end: 'bottom top', onUpdate: drawScene, onRefresh: measureScene })
-  addEventListener('scroll', drawScene, { passive: true })
+  ScrollTrigger.create({ trigger: hero, start: 'top top', end: 'bottom top', onRefresh: measureScene })
+  if (!sceneDriven) addEventListener('scroll', drawScene, { passive: true })
   new ResizeObserver(() => measureScene()).observe(hero)
   $$('.hero-layer img').forEach((img) => { if (img.complete) measureScene(); else img.addEventListener('load', measureScene, { once: true }) })
   document.fonts?.ready.then(measureScene)
@@ -222,7 +262,7 @@ AGENTS.forEach((a) => {
   row.title = a.tasks[0]
   row.innerHTML = `
     <span class="avatar">${a.id}</span>
-    <span class="min-w-0"><span class="block truncate font-mono text-[10.5px] text-[#1b191e]">${a.name}</span><span class="bar mt-1"><i style="width:${a.p}%"></i></span></span>
+    <span class="min-w-0"><span class="block truncate font-mono text-[10.5px] text-[#1b191e]">${a.name}</span><span class="bar mt-1"><i style="transform:scaleX(${a.p / 100})"></i></span></span>
     <span class="status" data-s="${a.s}">${a.s}</span>`
   agentList.appendChild(row)
   a.el = { row, bar: row.querySelector('.bar > i'), status: row.querySelector('.status') }
@@ -256,7 +296,7 @@ const gpuGrid = $('#gpu-grid')
 const gpuCells = Array.from({ length: 8 }, (_, i) => {
   const c = document.createElement('div')
   c.className = 'gpu-cell'
-  c.innerHTML = `<i style="height:${randi(35, 90)}%"></i>`
+  c.innerHTML = `<i style="transform:scaleY(${randi(35, 90) / 100})"></i>`
   c.title = `h100-0${i + 1}`
   gpuGrid.appendChild(c)
   return c
@@ -276,7 +316,7 @@ function simTick() {
       a.el.status.dataset.s = a.s
       a.el.status.textContent = a.s
     }
-    a.el.bar.style.width = a.p + '%'
+    a.el.bar.style.transform = `scaleX(${Math.min(100, a.p) / 100})`
   } else {
     a.ti = (a.ti + 1) % a.tasks.length
     a.el.row.title = a.tasks[a.ti]
@@ -285,7 +325,7 @@ function simTick() {
   gpuCells.forEach((c) => {
     const v = randi(30, 96)
     util += v
-    c.firstElementChild.style.height = v + '%'
+    c.firstElementChild.style.transform = `scaleY(${v / 100})`
     c.dataset.hot = v > 92 ? '1' : '0'
   })
   mGpu.textContent = Math.round(util / gpuCells.length) + '%'
@@ -310,13 +350,20 @@ mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => 
   const prog = new Array(cards.length).fill(0)
   const dims = cards.map((card) => card.querySelector(':scope > .stack-dim') || card.appendChild(Object.assign(document.createElement('div'), { className: 'stack-dim', ariaHidden: 'true' })))
   const STEP = 0.05
+  // what each card shows now, so a scroll frame writes a style only when its value really changed
+  const shown = cards.map(() => ({ scale: 1, dim: 0 }))
+  let heights = cards.map((card) => card.offsetHeight)
   const apply = () => {
-    cards.forEach((card, i) => {
-      let s = 0
-      for (let j = i + 1; j < cards.length; j++) s += prog[j]
-      gsap.set(card, { scale: 1 - s * STEP })
-      gsap.set(dims[i], { opacity: Math.min(0.6, s * 0.28) })
-    })
+    let s = 0 // progress of all the cards stacked above this one
+    for (let i = cards.length - 1; i >= 0; i--) {
+      const scale = Math.round((1 - s * STEP) * 1e4) / 1e4
+      const dim = Math.round(Math.min(0.6, s * 0.28) * 1e3) / 1e3
+      if (scale !== shown[i].scale) { shown[i].scale = scale; cards[i].style.transform = scale === 1 ? '' : `scale(${scale})` }
+      if (dim !== shown[i].dim) { shown[i].dim = dim; dims[i].style.opacity = dim }
+      // a card that the next one has fully slid over (and is at least as tall) can rest until it shows again
+      setZone(cards[i], 'covered', i < cards.length - 1 && prog[i + 1] >= 1 && heights[i + 1] >= heights[i] - 24)
+      s += prog[i]
+    }
   }
   const triggers = cards.map((card, j) => {
     if (j === 0) return null
@@ -325,14 +372,14 @@ mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => 
       start: 'top bottom',
       end: () => `top ${cssNum('--stack-top', 88) + 18 * j}px`,
       onUpdate: (st) => { prog[j] = st.progress; apply() },
-      onRefresh: (st) => { prog[j] = st.progress; apply() },
+      onRefresh: (st) => { prog[j] = st.progress; heights = cards.map((c) => c.offsetHeight); apply() },
       invalidateOnRefresh: true,
     })
   })
   apply()
   return () => {
     triggers.forEach((t) => t && t.kill())
-    cards.forEach((c, i) => { gsap.set(c, { clearProps: 'transform' }); gsap.set(dims[i], { opacity: 0 }) })
+    cards.forEach((c, i) => { c.style.transform = ''; dims[i].style.opacity = 0; shown[i].scale = 1; shown[i].dim = 0; setZone(c, 'covered', false) })
   }
 })
 
@@ -397,13 +444,19 @@ function sparkline(canvas, seed, { min, max, color }) {
   const ctx = canvas.getContext('2d')
   const N = 42
   const data = Array.from({ length: N }, (_, i) => seed(i))
-  function draw() {
+  let W = 0, H = 0
+  // the canvas is measured and sized on load and on resize only; a data tick just redraws it
+  function size() {
     const dpr = Math.min(devicePixelRatio || 1, 2)
     const r = canvas.getBoundingClientRect()
-    if (r.width === 0) return
-    canvas.width = r.width * dpr; canvas.height = r.height * dpr
-    ctx.scale(dpr, dpr)
-    const W = r.width, H = r.height
+    W = r.width; H = r.height
+    if (W === 0) return
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    draw()
+  }
+  function draw() {
+    if (W === 0) return
     ctx.clearRect(0, 0, W, H)
     const pts = data.map((v, i) => [i / (N - 1) * W, H - 3 - ((v - min) / (max - min)) * (H - 6)])
     const g = ctx.createLinearGradient(0, 0, 0, H)
@@ -414,8 +467,8 @@ function sparkline(canvas, seed, { min, max, color }) {
     ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
     ctx.strokeStyle = color.replace('A', '0.9'); ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke()
   }
-  draw()
-  addEventListener('resize', draw)
+  size()
+  new ResizeObserver(size).observe(canvas)
   return (v) => { data.push(v); data.shift(); draw() }
 }
 const sparks = {
@@ -441,7 +494,7 @@ $$('[data-count]').forEach((el) => {
       if (reduceMotion) { el.textContent = fmt(target, dec); return }
       gsap.to(obj, {
         v: target, duration: 2.2, ease: 'power3.out',
-        onUpdate: () => (el.textContent = fmt(obj.v, dec)),
+        onUpdate: () => { const text = fmt(obj.v, dec); if (text !== el.textContent) el.textContent = text },
         onComplete: () => {
           if (target > 100000) liveTickers.push({ ms: 1400, fn: () => { obj.v += randi(3, 41); el.textContent = fmt(obj.v, dec); sparks.tasks(50 + rand(-25, 25)) } })
           if (el.dataset.live === 'latency') liveTickers.push({ ms: 2100, fn: () => { const v = randi(34, 43); el.textContent = fmt(v); sparks.latency(v) } })

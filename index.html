@@ -88,7 +88,7 @@
             <span class="lang-short">EN</span>
             <svg class="lang-caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
           </button>
-          <div id="lang-menu" class="lang-menu" role="menu" aria-label="Language" data-i18n-aria="langLabel" data-lenis-prevent hidden></div>
+          <div id="lang-menu" class="lang-menu" role="menu" aria-label="Language" data-i18n-aria="langLabel" hidden></div>
         </div>
         <span class="nav-sep hidden lg:block" aria-hidden="true"></span>
         <a href="#pricing" class="nav-cta" data-i18n="launch">Launch Platform</a>
@@ -101,7 +101,7 @@
     </nav>
   </header>
 
-  <div id="mobile-menu" hidden role="dialog" aria-modal="true" aria-label="Menu" data-i18n-aria="menuLabel" data-lenis-prevent class="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-[#08080a]/92 backdrop-blur-2xl">
+  <div id="mobile-menu" hidden role="dialog" aria-modal="true" aria-label="Menu" data-i18n-aria="menuLabel" class="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-[#08080a]/92 backdrop-blur-2xl">
     <div class="flex min-h-full flex-col px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-24">
       <nav class="flex flex-col gap-1" aria-label="Mobile">
         <a class="menu-link" href="#products" data-i18n="navProducts">Products</a>
@@ -632,13 +632,13 @@
                     <line x1="240" y1="312" x2="66" y2="300" stroke-dasharray="3 5"/><line x1="240" y1="70" x2="66" y2="300" stroke-dasharray="3 5" stroke="rgba(103,232,249,0.14)"/>
                   </g>
                   <g fill="#67e8f9">
-                    <circle r="2.5"><animateMotion dur="2.6s" repeatCount="indefinite" path="M240,70 L100,190"/></circle>
-                    <circle r="2.5"><animateMotion dur="2.2s" repeatCount="indefinite" begin="0.4s" path="M240,70 L240,200"/></circle>
-                    <circle r="2.5"><animateMotion dur="2.9s" repeatCount="indefinite" begin="0.9s" path="M240,70 L380,190"/></circle>
-                    <circle r="2.5" fill="#34d399"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.2s" path="M100,190 L240,312"/></circle>
-                    <circle r="2.5" fill="#34d399"><animateMotion dur="2.0s" repeatCount="indefinite" begin="0.2s" path="M240,200 L240,312"/></circle>
-                    <circle r="2.5" fill="#34d399"><animateMotion dur="2.7s" repeatCount="indefinite" begin="1.6s" path="M380,190 L240,312"/></circle>
-                    <circle r="2.5" fill="#fbbf24"><animateMotion dur="3.2s" repeatCount="indefinite" begin="0.6s" path="M240,312 L66,300"/></circle>
+                    <circle class="pkt" r="2.5" cx="240" cy="70" style="--x:100px;--y:190px;--t:2.6s"/>
+                    <circle class="pkt" r="2.5" cx="240" cy="70" style="--x:240px;--y:200px;--t:2.2s;--b:0.4s"/>
+                    <circle class="pkt" r="2.5" cx="240" cy="70" style="--x:380px;--y:190px;--t:2.9s;--b:0.9s"/>
+                    <circle class="pkt" r="2.5" cx="100" cy="190" fill="#34d399" style="--x:240px;--y:312px;--t:2.4s;--b:1.2s"/>
+                    <circle class="pkt" r="2.5" cx="240" cy="200" fill="#34d399" style="--x:240px;--y:312px;--t:2.0s;--b:0.2s"/>
+                    <circle class="pkt" r="2.5" cx="380" cy="190" fill="#34d399" style="--x:240px;--y:312px;--t:2.7s;--b:1.6s"/>
+                    <circle class="pkt" r="2.5" cx="240" cy="312" fill="#fbbf24" style="--x:66px;--y:300px;--t:3.2s;--b:0.6s"/>
                   </g>
                   <g>
                     <circle class="node-halo" cx="240" cy="70" r="30" fill="url(#ng)" style="--d:0s"/>
@@ -1052,13 +1052,13 @@ run = swarm.<span class="f">start</span>(goal=<span class="s">"Summarize Q3 risk
             <span class="lang-short">EN</span>
             <svg class="lang-caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>
           </button>
-          <div id="lang-menu-foot" class="lang-menu" role="menu" aria-label="Language" data-i18n-aria="langLabel" data-lenis-prevent hidden></div>
+          <div id="lang-menu-foot" class="lang-menu" role="menu" aria-label="Language" data-i18n-aria="langLabel" hidden></div>
         </div>
       </div>
     </div>
   </footer>
 
-  <dialog id="contact-dialog" class="cdlg" aria-labelledby="cdlg-title" data-lenis-prevent>
+  <dialog id="contact-dialog" class="cdlg" aria-labelledby="cdlg-title">
     <div class="cdlg-card">
       <div class="cdlg-head">
         <span class="brand-mark" aria-hidden="true"></span>
