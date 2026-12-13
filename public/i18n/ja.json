@@ -17,7 +17,7 @@
   "viewCompute": "コンピュートプール",
   "viewLogs": "イベントストリーム",
   "viewProducts": "Stelux のプロダクト",
-  "viewProductsSub": "公開中 4 · 開発中 2",
+  "viewProductsSub": "公開中 5 · 開発中 2",
   "arenaPvAll": "通算",
   "arenaPvToday": "本日",
   "arenaPvDay": "実験日数",
@@ -260,5 +260,10 @@
   "eqAlt1": "業務用キューブアイスメーカー",
   "eqAlt2": "ワンタッチ式エスプレッソシステム",
   "eqAlt3": "カウンタートップ型ジェラートフリーザー",
-  "eqAlt4": "自動カクテルディスペンサー"
+  "eqAlt4": "自動カクテルディスペンサー",
+  "rentName": "AI レンタル",
+  "rentKind": "GPU 提供者ガイド",
+  "rentTitle": "レンタル待機中の電力を抑える",
+  "rentIntro": "Lium の画面で Pearl の稼働、貸出状況、待機報酬を確認します。ダウンロードは不要です。",
+  "rentOpen": "ガイドを見る"
 }

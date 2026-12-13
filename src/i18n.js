@@ -64,7 +64,7 @@ export const JS_EN = {
   viewCompute: 'Compute pool',
   viewLogs: 'Event stream',
   viewProducts: 'Stelux products',
-  viewProductsSub: '4 live · 2 in development',
+  viewProductsSub: '5 live · 2 in development',
   arenaPvAll: 'all-time',
   arenaPvToday: 'today',
   arenaPvDay: 'experiment day',
@@ -157,7 +157,8 @@ function apply() {
   document.querySelectorAll('a[data-lang-link]').forEach((a) => {
     try {
       const u = new URL(a.href)
-      if (lang === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', lang)
+      if (lang === 'en' && !(u.origin === location.origin && new URLSearchParams(location.search).has('lang'))) u.searchParams.delete('lang')
+      else u.searchParams.set('lang', lang)
       a.href = u.toString()
     } catch {}
   })

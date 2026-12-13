@@ -1,0 +1,470 @@
+"""Pearl Eco 1.0 | independent, experimental | Linux, Python 3.10+, rootful Docker.
+
+No arguments = report only. Trial/watch require deliberate root invocation.
+No Lium credentials or Internet. Uses the local Docker socket (privileged).
+No changes to watts, offsets, fan control, jobs, prices or boot configuration.
+"""
+import ctypes as C
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from contextlib import ExitStack
+
+# model -> (allowed factory watts, max core MHz, stop at C, local TH/s floor)
+# Local safeguards, NOT Lium reward requirements.
+MODELS = {"RTX 3090": ({350, 420}, 1350, 76, 107),
+          "RTX 5070 Ti": ({300}, 2400, 72, 163)}
+IMAGE = "daturaai/pearl-miner:0.5.0"
+IMAGE_ID = "sha256:b91c3e23a6f60216cf0d325e0367391b0bb92fde18bec58a8be281ef2f08bad1"
+EXECUTOR_ID = "sha256:93458b653d21b2d12e773893b81c0e681f2703eaa75d7965724e818cb96616ff"
+GPU = r"GPU-[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+BASE = Path("/run/pearl-eco-v1")
+UNIT = "pearl-eco-v1.service"
+PYTHON = "/usr/bin/python3"
+STOP = threading.Event()
+clock = time.monotonic
+
+
+class Skip(Exception):
+    """Insufficient proof of safe operation."""
+
+
+def require(ok, reason):
+    if not ok:
+        raise Skip(reason)
+
+
+def output(program, *args, logs=False):
+    # No shell. Do not inherit a Docker context, remote socket or CLI plugins.
+    data = subprocess.check_output(
+        ["/usr/bin/" + program, *args], timeout=3, stdin=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT if logs else subprocess.DEVNULL,
+        env={"LC_ALL": "C.UTF-8", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin"})
+    return data.decode().splitlines()
+
+
+def docker(*args, logs=False):
+    return output("docker", "--host=unix:///var/run/docker.sock", *args, logs=logs)
+
+
+def cards():
+    data = output("nvidia-smi", "--query-gpu=uuid,name", "--format=csv,noheader")
+    found = {}
+    for line in data:
+        uid, model = line.split(", ", 1)
+        model = model.removeprefix("NVIDIA GeForce ")
+        require(re.fullmatch(GPU, uid) and uid not in found and model in MODELS,
+                "不支持的显卡或标识")
+        found[uid] = model
+    require(sorted(found.values()) in (["RTX 3090"], ["RTX 3090"] * 2, ["RTX 5070 Ti"]),
+            "只支持一到两张 3090 或一张 5070 Ti")
+    return found
+
+
+def no_conflicts():
+    units = output("systemctl", "list-units", "--all", "--no-legend", "--plain",
+                   "--type=service", "lium-pearl*", "*overclock*", "*gpu-tun*")
+    require(not any(re.search(r"\s(active|activating|deactivating|reloading)\s", u)
+                    for u in units), "检测到已有调频服务，请勿叠加")
+    require(not any(Path("/run").glob("lium-pearl-*.armed")), "已有调频标记")
+
+
+# Read assignment metadata only. Never inspect a tenant's files, environment or logs.
+FORMAT = ("{{.Id}}|{{.Name}}|{{.State.Status}}|{{.Config.Image}}|{{.Image}}|"
+          "{{.State.Pid}}|{{.HostConfig.Runtime}}|"
+          '{{if .Config.Labels}}{{index .Config.Labels "io.lium.pod_id"}}{{end}}|'
+          "{{json .HostConfig.DeviceRequests}}")
+
+
+def identify(lines, wanted):
+    jobs = []
+    managers = 0
+    for line in lines:
+        cid, name, status, ref, digest, pid, runtime, pod, raw = line.split("|", 8)
+        requests = json.loads(raw) or []
+        require(not name.startswith(("/pod_", "/container_")), "有租约容器，整机不调频")
+        # Lium's own executor also requests every GPU for validation.
+        if name == "/executor-executor-1":
+            require(status == "running" and digest == EXECUTOR_ID and
+                    ref.startswith("daturaai/compute-subnet-executor@sha256:"),
+                    "管理容器版本或状态不匹配")
+            managers += 1
+            continue
+        if not name.startswith("/filler_"):
+            require(not requests, "其他容器申请了设备")
+            continue
+        require(status == "running" and runtime == "sysbox-runc" and
+                re.fullmatch(r"/filler_[a-f0-9-]{36}", name) and pod == name[8:]
+                and ref == IMAGE and digest == IMAGE_ID and int(pid) > 1
+                and re.fullmatch("[a-f0-9]{64}", cid), "任务身份或镜像不匹配")
+        ids = [i for r in requests for i in r["DeviceIDs"]]
+        require(all(r.get("Count") == 0 for r in requests)
+                and len(ids) == len(wanted) and set(ids) == set(wanted),
+                "显卡分配不完整，可能有部分出租")
+        jobs.append((cid, int(pid)))
+    require(managers == 1 and len(jobs) == 1, "等待已核对的管理容器和唯一覆盖整机的 Pearl 任务")
+    return jobs[0]
+
+
+def inventory(wanted):
+    ids = docker("ps", "-aq", "--no-trunc", "--filter", "status=running",
+                 "--filter", "status=created", "--filter", "status=restarting",
+                 "--filter", "status=paused", "--filter", "status=removing")
+    require(0 < len(ids) <= 120 and all(re.fullmatch("[a-f0-9]{64}", i) for i in ids),
+            "Docker 列表为空或异常")
+    lines = docker("inspect", "--type", "container", "--format", FORMAT, *ids)
+    require(len(lines) == len(ids) and {s.partition("|")[0] for s in lines} == set(ids),
+            "容器清单变化")
+    return identify(lines, wanted)
+
+
+def readings(lines, model, count, stamp, since=0):
+    # All GPU rows must pass. A split can change the miner's GPU numbering.
+    data = {}
+    pattern = (r"^(\S+)\s+(\d+)\s+" + re.escape(model) +
+               r"\s+(\d+(?:\.\d+)?) TH/s\s+(\d+)\s*/\s*(\d+)\s")
+    for line in lines:
+        m = re.match(pattern, re.sub(r"\x1b\[[0-9;]*m", "", line))
+        if m:
+            ts = re.sub(r"\.(\d+)Z$", lambda n: "." + n[1][:6].ljust(6, "0") + "Z", m[1])
+            require(ts.endswith("Z"), "日志时间异常")
+            t = dt.datetime.fromisoformat(ts[:-1] + "+00:00").timestamp()
+            if since <= t <= stamp + 3:
+                data.setdefault(int(m[2]), []).append((t, float(m[3]), int(m[4]), int(m[5])))
+    require(len(data) == count, "缺少显卡算力记录")
+    for rr in data.values():
+        require(len(rr) >= 2 and stamp - rr[-1][0] <= 100 and
+                0 < rr[-1][0] - rr[-2][0] <= 100, "等待两次新鲜的算力记录")
+        require(max(p[1] for p in rr[-2:]) >= MODELS[model][3], "连续低于本地算力保护线")
+        require(0 <= rr[-1][3] - rr[0][3] < 2 and rr[-1][2] > rr[0][2],
+                "拒绝数增加或有效份额未增加")
+    return sorted(rr[-1][1] for rr in data.values())
+
+
+def rates(job, models, since=0):
+    lines = docker("logs", "--timestamps", "--tail", "240", "--since", "6m", job[0], logs=True)
+    return readings(lines, next(iter(models.values())), len(models), time.time(), since)
+
+
+class Proc(C.Structure):
+    _fields_ = [("pid", C.c_uint), ("memory", C.c_ulonglong),
+                ("gpu", C.c_uint), ("compute", C.c_uint)]
+
+
+class Card:
+    def __init__(self, uid, model):
+        self.uid, self.model = uid, model
+        self.marker = BASE / (uid + ".armed")
+        self.api = C.CDLL("libnvidia-ml.so.1")
+        self.h = C.c_void_p()
+        require(not self.api.nvmlInit_v2() and
+                not self.api.nvmlDeviceGetHandleByUUID(uid.encode(), C.byref(self.h)),
+                "无法连接 NVIDIA 驱动")
+
+    def read(self, field, *args):
+        value = C.c_ulonglong() if field == "CurrentClocksEventReasons" else C.c_uint()
+        fn = getattr(self.api, "nvmlDeviceGet" + field)
+        require(fn(self.h, *args, C.byref(value)) == 0, "驱动无法读取 " + field)
+        return value.value
+
+    def pids(self):
+        procs = (Proc * 32)()
+        length = C.c_uint(len(procs))
+        for kind in ("Graphics", "Compute"):
+            length.value = len(procs)
+            fn = getattr(self.api, "nvmlDeviceGet" + kind + "RunningProcesses_v3")
+            require(fn(self.h, C.byref(length), procs) == 0, "进程查询失败")
+            if kind == "Graphics":
+                require(not length.value, "显卡连接着图形工作负载")
+        require(length.value, "没有计算任务")
+        return frozenset(p.pid for p in procs[:length.value])
+
+    def safe(self, initial=False):
+        watts, core, temp, _ = MODELS[self.model]
+        default = self.read("PowerManagementDefaultLimit")
+        require(default in {w * 1000 for w in watts}, "非已知默认功耗型号")
+        cap = 250000 if self.model == "RTX 5070 Ti" else default * 7 // 10
+        require(self.read("PowerManagementLimit") == cap, "等待匹配的 Pearl 功耗限制")
+        require(self.read("Temperature", 0) < temp and
+                not self.read("CurrentClocksEventReasons") & (32 | 64 | 128),
+                "温度或保护信号异常")
+        require(not (self.read("GpcClkVfOffset") or self.read("MemClkVfOffset")),
+                "已有频率偏移")
+        if initial:
+            require(self.read("ClockInfo", 2) >= 5000, "已有低显存频率或负载尚未稳定")
+            for op in ("SetGpu", "SetMemory", "ResetGpu", "ResetMemory"):
+                getattr(self.api, "nvmlDevice" + op + "LockedClocks")
+        else:
+            require(self.read("ClockInfo", 2) == 810 and self.read("ClockInfo", 1) <= core + 15,
+                    "实际频率未符合预期")
+
+    # The only four NVML write calls in this source.
+    def apply(self, verify):
+        verify()
+        self.marker.touch(mode=0o600, exist_ok=False)
+        require(not self.api.nvmlDeviceSetGpuLockedClocks(self.h, 210, MODELS[self.model][1]),
+                "无法设置核心上限")
+        verify()
+        require(not self.api.nvmlDeviceSetMemoryLockedClocks(self.h, 810, 810),
+                "无法设置显存频率")
+        verify()
+
+    def release(self):
+        if not self.marker.exists():
+            return
+        for _ in range(3):
+            m = self.api.nvmlDeviceResetMemoryLockedClocks(self.h)
+            g = self.api.nvmlDeviceResetGpuLockedClocks(self.h)
+            if m == g == 0:
+                self.marker.unlink()
+                return
+            time.sleep(0.1)
+        raise RuntimeError("解锁失败，保留标记，请立即核查驱动")
+
+
+def release_all(devices):
+    errors = []
+    for dev in devices:
+        try:
+            dev.release()
+        except Exception as e:
+            errors.append(e)
+    if errors:
+        raise RuntimeError("有频率锁未确认解除，请核查 /run/pearl-eco-v1") from errors[0]
+
+
+def restore():
+    errors = []
+    for path in BASE.glob("*.armed"):
+        try:
+            require(re.fullmatch(GPU, path.stem), "状态文件异常")
+            Card(path.stem, None).release()
+        except Exception as e:
+            errors.append(e)
+    if errors:
+        raise RuntimeError("停止后解锁未完成，请核查驱动") from errors[0]
+
+
+def processes(devices, job):
+    groups = tuple(card.pids() for card in devices)
+    for pid in set().union(*groups, {job[1]}):
+        require(job[0] in Path(f"/proc/{pid}/cgroup").read_text(), "存在非 Pearl 进程")
+    return groups
+
+
+def inspect_node(models, devices):
+    no_conflicts()
+    job = inventory(models)
+    pids = processes(devices, job)
+    for dev in devices:
+        dev.safe(initial=True)
+    speed = rates(job, models)
+    return job, pids, speed
+
+
+def notify(message):
+    address = os.environ["NOTIFY_SOCKET"].replace("@", "\0", 1)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.5)
+        sock.sendto(message.encode(), address)
+
+
+def status(message):
+    print(message, flush=True)
+    notify("WATCHDOG=1\nSTATUS=" + message)
+
+
+def track(models, job, done, latest):
+    # Keep Docker CLI latency out of the pidfd handoff path.
+    start, check_after = time.time(), clock() + 155
+    while not done.is_set():
+        try:
+            before = clock()
+            require(inventory(models) == job, "任务或租约变化")
+            if clock() >= check_after:
+                no_conflicts()
+                speed = rates(job, models, start + 15)
+                print("Pearl TH/s", speed, flush=True)
+                check_after = clock() + 30
+            latest[0] = (before, "")
+        except Exception as e:
+            latest[0] = (0, str(e) if isinstance(e, Skip) else "Docker 或算力记录异常")
+            return
+        done.wait(2)
+
+
+def session(models, devices, job, groups):
+    with ExitStack() as cleanup:
+        fds = []
+        for pid in set().union(*groups, {job[1]}):
+            fd = os.pidfd_open(pid)
+            cleanup.callback(os.close, fd)
+            fds.append(fd)
+        latest = [(clock(), "")]
+        done = threading.Event()
+
+        def verify(wait=0):
+            require(not STOP.is_set() and not select.select(fds, [], [], wait)[0],
+                    "退出或 Pearl 进程结束")
+            stamp, error = latest[0]
+            require(not error and clock() - stamp < 9, error or "监测超时")
+            require(processes(devices, job) == groups, "计算进程变化")
+            for dev in devices:
+                require(dev.read("PowerManagementLimit") == caps[dev.uid], "功耗限制变化")
+            require(not STOP.is_set() and not select.select(fds, [], [], 0)[0], "交接中")
+
+        caps = {d.uid: d.read("PowerManagementLimit") for d in devices}
+        require(inventory(models) == job, "接单状态变化")
+        for dev in devices:
+            dev.safe(initial=True)
+        verify()
+        cleanup.callback(done.set)
+        threading.Thread(target=track, args=(models, job, done, latest), daemon=True).start()
+        # Armed markers survive abrupt process death for systemd ExecStopPost.
+        cleanup.callback(release_all, devices)
+        for dev in devices:
+            dev.apply(verify)
+        start = clock()
+        status("ECO | 仅作用于本机已识别的 Pearl，奖励请看 Lium 后台")
+        beat = start
+        while True:
+            verify(0.25)
+            if clock() - beat >= 1:
+                notify("WATCHDOG=1")
+                beat = clock()
+                if beat - start > 6:
+                    for dev in devices:
+                        dev.safe()
+
+
+def worker(trial):
+    require(Path(__file__).resolve() == BASE / "guard.py" and "NOTIFY_SOCKET" in os.environ,
+            "只能由临时服务启动")
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda *_: STOP.set())
+    models = cards()
+    devices = [Card(uid, model) for uid, model in models.items()]
+    notify("READY=1")
+    last, stable, retry, previous = "", None, 0, None
+    while not STOP.is_set():
+        notify("WATCHDOG=1")
+        if clock() < retry:
+            STOP.wait(2)
+            continue
+        try:
+            job, groups, _ = inspect_node(models, devices)
+            require(job != previous, "同一任务不重复调频，等待下一个 Pearl 任务")
+            if not stable or stable[:2] != (job, groups):
+                stable = (job, groups, clock())
+            if clock() - stable[2] < 15:
+                status("WAIT | 复核 Pearl 进程及算力")
+                STOP.wait(4)
+                continue
+        except (Skip, OSError, ValueError, subprocess.SubprocessError) as e:
+            stable = None
+            msg = str(e) if isinstance(e, Skip) else "无法可靠检查，未调频"
+            if msg != last:
+                status("WAIT | " + msg)
+                last = msg
+            STOP.wait(5)
+            continue
+        try:
+            session(models, devices, job, groups)
+        except (Skip, OSError, ValueError, subprocess.SubprocessError) as e:
+            msg = str(e) if isinstance(e, Skip) else "检测异常"
+            require(not any(BASE.glob("*.armed")), "存在未解除的频率锁")
+            status("DEFAULT | " + msg + "，本次调频已结束")
+            if trial or STOP.is_set():
+                break
+            # A handoff or failed test never immediately triggers a new write.
+            retry, stable, last, previous = clock() + 600, None, "", job
+
+
+def preflight():
+    require(sys.platform == "linux" and hasattr(os, "pidfd_open") and sys.version_info >= (3, 10),
+            "需要支持 pidfd 的 Linux 和 Python 3.10+")
+    require(Path("/run/systemd/system").is_dir(), "需要 systemd")
+    models = cards()
+    print(len(models), "x", next(iter(models.values())), flush=True)
+    require(not any(BASE.glob("*.armed")), "已有频率锁标记，请先查状态")
+    devices = [Card(uid, model) for uid, model in models.items()]
+    _, _, speed = inspect_node(models, devices)
+    print("CHECK | 当前 Pearl 算力", speed, "TH/s。检查通过，尚未写入频率。", flush=True)
+
+
+def start(mode):
+    import fcntl
+    raw = Path(__file__).read_bytes()
+    print("SHA-256", hashlib.sha256(raw).hexdigest())
+    preflight()
+    require(sys.stdin.isatty() and input(
+        "请在 Lium 确认整机无租客、官方 Pearl 正常且无其他锁频工具。输入 YES 继续 > "
+    ).strip() == "YES", "已取消")
+    # Only a root-owned temporary snapshot is used by systemd. No boot unit.
+    BASE.mkdir(mode=0o700, exist_ok=True)
+    require(not BASE.is_symlink() and BASE.stat().st_uid == 0 and
+            BASE.stat().st_mode & 0o077 == 0, "临时目录权限不安全")
+    lock = os.open(BASE, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        state = output("systemctl", "show", "--property=LoadState", "--value", UNIT)
+        require(state == ["not-found"], "服务已存在，请先查状态")
+        preflight()
+        script = BASE / "guard.py"
+        with os.fdopen(os.open(script, os.O_WRONLY | os.O_CREAT | os.O_TRUNC |
+                               os.O_NOFOLLOW, 0o600), "wb") as f:
+            f.write(raw)
+        props = ["Type=notify", "NotifyAccess=main", "WatchdogSec=15s",
+                 "WatchdogSignal=SIGKILL", "TimeoutStopSec=12s", "Restart=no",
+                 "NoNewPrivileges=yes", "ProtectHome=yes", "PrivateTmp=yes",
+                 "ProtectSystem=strict", "ReadWritePaths=" + str(BASE), "UMask=0077",
+                 "ProtectKernelModules=yes", "ProtectKernelTunables=yes",
+                 "RestrictAddressFamilies=AF_UNIX AF_NETLINK", "LimitCORE=0",
+                 f"ExecStopPost={PYTHON} -I -B {script} _restore"]
+        if mode == "trial":
+            props.append("RuntimeMaxSec=15min")
+        subprocess.run(["/usr/bin/systemd-run", "--collect", "--unit=" + UNIT,
+                        *["--property=" + p for p in props],
+                        PYTHON, "-I", "-B", "-u", str(script), "_" + mode],
+                       check=True, env={"PATH": "/usr/bin:/bin"})
+    finally:
+        os.close(lock)
+    print("最长 15 分钟" if mode == "trial" else "持续至主动停止或重启",
+          " | 查看 systemctl status pearl-eco-v1 | 停止 sudo systemctl stop pearl-eco-v1")
+
+
+def main(action):
+    if action == "check":
+        preflight()
+        return
+    require(os.geteuid() == 0, "试用和运行需要本机管理员权限")
+    if action in ("trial", "watch"):
+        start(action)
+    elif action in ("_trial", "_watch"):
+        worker(action == "_trial")
+    elif action == "_restore":
+        require(Path(__file__).resolve() == BASE / "guard.py" and "INVOCATION_ID" in os.environ,
+                "仅允许临时服务收尾")
+        restore()
+    else:
+        raise Skip("可用模式为 check、trial、watch")
+
+
+if __name__ == "__main__":
+    try:
+        require(len(sys.argv) <= 2, "参数过多")
+        main(sys.argv[1] if len(sys.argv) > 1 else "check")
+    except Skip as e:
+        sys.exit("STOP | " + str(e))
+    except (OSError, subprocess.SubprocessError, AttributeError, ValueError) as e:
+        sys.exit("STOP | 无法验证本机驱动、Docker 权限或服务。请检查系统日志。" + type(e).__name__)

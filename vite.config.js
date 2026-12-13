@@ -10,6 +10,7 @@ export default defineConfig({
     cssMinify: true,
     assetsInlineLimit: 4096,
     rollupOptions: {
+      input: { home: 'index.html', rentals: 'ai-rental/index.html' },
       output: {
         manualChunks: {
           motion: ['gsap', 'gsap/ScrollTrigger', 'lenis'],

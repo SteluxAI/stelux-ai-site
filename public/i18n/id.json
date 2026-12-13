@@ -17,7 +17,7 @@
   "viewCompute": "Pool komputasi",
   "viewLogs": "Stream event",
   "viewProducts": "Produk Stelux",
-  "viewProductsSub": "4 aktif · 2 dalam pengembangan",
+  "viewProductsSub": "5 aktif · 2 dalam pengembangan",
   "arenaPvAll": "sepanjang waktu",
   "arenaPvToday": "hari ini",
   "arenaPvDay": "hari eksperimen",
@@ -260,5 +260,10 @@
   "eqAlt1": "Mesin es batu kubus komersial",
   "eqAlt2": "Sistem espresso sekali sentuh",
   "eqAlt3": "Mesin gelato tipe meja",
-  "eqAlt4": "Dispenser koktail otomatis"
+  "eqAlt4": "Dispenser koktail otomatis",
+  "rentName": "Sewa AI",
+  "rentKind": "Panduan penyedia GPU",
+  "rentTitle": "Hemat listrik saat GPU menunggu penyewa",
+  "rentIntro": "Ikuti tampilan Lium untuk memeriksa Pearl, ketersediaan GPU, dan bayaran saat menganggur. Tanpa unduhan.",
+  "rentOpen": "Lihat panduan"
 }

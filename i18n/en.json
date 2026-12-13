@@ -17,7 +17,7 @@
   "viewCompute": "Compute pool",
   "viewLogs": "Event stream",
   "viewProducts": "Stelux products",
-  "viewProductsSub": "4 live · 2 in development",
+  "viewProductsSub": "5 live · 2 in development",
   "arenaPvAll": "all-time",
   "arenaPvToday": "today",
   "arenaPvDay": "experiment day",
@@ -260,5 +260,10 @@
   "eqAlt1": "Commercial cube ice maker",
   "eqAlt2": "One-touch espresso system",
   "eqAlt3": "Countertop gelato freezer",
-  "eqAlt4": "Automatic cocktail dispenser"
+  "eqAlt4": "Automatic cocktail dispenser",
+  "rentName": "AI Rentals",
+  "rentKind": "GPU host guides",
+  "rentTitle": "Save power between GPU rentals",
+  "rentIntro": "Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.",
+  "rentOpen": "Watch the guide"
 }

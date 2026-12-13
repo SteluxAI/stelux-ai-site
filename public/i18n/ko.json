@@ -17,7 +17,7 @@
   "viewCompute": "컴퓨팅 풀",
   "viewLogs": "이벤트 스트림",
   "viewProducts": "Stelux 제품",
-  "viewProductsSub": "4개 출시 · 2개 개발 중",
+  "viewProductsSub": "5개 출시 · 2개 개발 중",
   "arenaPvAll": "누적",
   "arenaPvToday": "오늘",
   "arenaPvDay": "실험 일차",
@@ -260,5 +260,10 @@
   "eqAlt1": "업소용 큐브 제빙기",
   "eqAlt2": "원터치 에스프레소 시스템",
   "eqAlt3": "카운터형 젤라토 냉동고",
-  "eqAlt4": "자동 칵테일 디스펜서"
+  "eqAlt4": "자동 칵테일 디스펜서",
+  "rentName": "AI 대여",
+  "rentKind": "GPU 호스트 가이드",
+  "rentTitle": "대여 대기 중 전력 절약하기",
+  "rentIntro": "Lium 실제 화면에서 Pearl 실행과 대여 가능 상태, 유휴 보상을 확인하세요. 다운로드할 필요가 없습니다.",
+  "rentOpen": "가이드 보기"
 }

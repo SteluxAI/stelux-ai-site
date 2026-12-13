@@ -17,7 +17,7 @@
   "viewCompute": "Compute-Pool",
   "viewLogs": "Event-Stream",
   "viewProducts": "Stelux-Produkte",
-  "viewProductsSub": "4 live · 2 in Entwicklung",
+  "viewProductsSub": "5 live · 2 in Entwicklung",
   "arenaPvAll": "gesamt",
   "arenaPvToday": "heute",
   "arenaPvDay": "Experimenttag",
@@ -260,5 +260,10 @@
   "eqAlt1": "Gewerblicher Eiswürfelbereiter",
   "eqAlt2": "One-Touch-Espressosystem",
   "eqAlt3": "Gelato-Maschine als Tischgerät",
-  "eqAlt4": "Automatischer Cocktail-Dispenser"
+  "eqAlt4": "Automatischer Cocktail-Dispenser",
+  "rentName": "KI-Vermietung",
+  "rentKind": "Leitfäden für GPU-Anbieter",
+  "rentTitle": "Strom sparen zwischen GPU-Vermietungen",
+  "rentIntro": "Prüfe in Lium Schritt für Schritt Pearl, die Verfügbarkeit deiner GPUs und die Leerlaufvergütung. Ohne Download.",
+  "rentOpen": "Anleitung ansehen"
 }

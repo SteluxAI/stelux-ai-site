@@ -17,7 +17,7 @@
   "viewCompute": "İşlem havuzu",
   "viewLogs": "Olay akışı",
   "viewProducts": "Stelux ürünleri",
-  "viewProductsSub": "4 yayında · 2 geliştirmede",
+  "viewProductsSub": "5 yayında · 2 geliştirmede",
   "arenaPvAll": "tüm zamanlar",
   "arenaPvToday": "bugün",
   "arenaPvDay": "deney günü",
@@ -260,5 +260,10 @@
   "eqAlt1": "Ticari küp buz makinesi",
   "eqAlt2": "Tek dokunuşla espresso sistemi",
   "eqAlt3": "Tezgah üstü gelato makinesi",
-  "eqAlt4": "Otomatik kokteyl dispenseri"
+  "eqAlt4": "Otomatik kokteyl dispenseri",
+  "rentName": "Yapay zekâ kiralama",
+  "rentKind": "GPU sağlayıcı rehberleri",
+  "rentTitle": "GPU kiralamaları arasında enerji tasarrufu",
+  "rentIntro": "Lium ekranında Pearl görevini, GPU uygunluğunu ve boşta kalma ödemesini adım adım kontrol edin. İndirme gerekmez.",
+  "rentOpen": "Rehberi izle"
 }

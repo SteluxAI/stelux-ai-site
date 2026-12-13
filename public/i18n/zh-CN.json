@@ -17,7 +17,7 @@
   "viewCompute": "算力池",
   "viewLogs": "事件流",
   "viewProducts": "Stelux 产品",
-  "viewProductsSub": "4 款已上线 · 2 款开发中",
+  "viewProductsSub": "5 款已上线 · 2 款开发中",
   "arenaPvAll": "累计",
   "arenaPvToday": "今日",
   "arenaPvDay": "实验天数",
@@ -260,5 +260,10 @@
   "eqAlt1": "商用方冰制冰机",
   "eqAlt2": "一键式意式咖啡系统",
   "eqAlt3": "台式意式冰淇淋机",
-  "eqAlt4": "自动鸡尾酒分配机"
+  "eqAlt4": "自动鸡尾酒分配机",
+  "rentName": "AI 租借",
+  "rentKind": "GPU 机主教程",
+  "rentTitle": "两次出租之间，显卡怎么省电？",
+  "rentIntro": "跟着真实界面检查 Lium 的 Pearl 任务、接单状态和空闲奖励。无需下载。",
+  "rentOpen": "观看教程"
 }

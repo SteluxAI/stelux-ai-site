@@ -17,7 +17,7 @@
   "viewCompute": "Cụm điện toán",
   "viewLogs": "Luồng sự kiện",
   "viewProducts": "Sản phẩm Stelux",
-  "viewProductsSub": "4 đang hoạt động · 2 đang phát triển",
+  "viewProductsSub": "5 đang hoạt động · 2 đang phát triển",
   "arenaPvAll": "từ đầu",
   "arenaPvToday": "hôm nay",
   "arenaPvDay": "ngày thử nghiệm",
@@ -260,5 +260,10 @@
   "eqAlt1": "Máy làm đá viên thương mại",
   "eqAlt2": "Hệ thống espresso một chạm",
   "eqAlt3": "Máy làm gelato để bàn",
-  "eqAlt4": "Máy rót cocktail tự động"
+  "eqAlt4": "Máy rót cocktail tự động",
+  "rentName": "Cho thuê AI",
+  "rentKind": "Hướng dẫn chủ máy GPU",
+  "rentTitle": "Tiết kiệm điện giữa các lượt thuê GPU",
+  "rentIntro": "Làm theo từng thao tác trong Lium để kiểm tra Pearl, khả năng nhận thuê và tiền chờ. Không cần tải về.",
+  "rentOpen": "Xem hướng dẫn"
 }
