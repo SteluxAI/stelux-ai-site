@@ -2,7 +2,7 @@
 
 Dark, depth-driven marketing site for [stelux.ai](https://stelux.ai): a fora.so-style dusk hero (sky shader, rolling hills behind an orchestration dashboard, foliage in front) with 3-layer parallax (0.3x / 1.0x / 1.4x), the existing Stelux products, fora-style stacking feature cards, an interactive CLI/SDK showcase, live-feel telemetry, an access matrix and a minimalist footer.
 
-**Stack:** Vite 6 · Tailwind CSS v4 · GSAP ScrollTrigger · Lenis · Playwright (visual audit) · static output in `dist/`.
+**Stack:** Vite 6 · Tailwind CSS v4 · GSAP ScrollTrigger · native scrolling with CSS scroll-driven parallax · Playwright (visual audit) · static output in `dist/`.
 
 ## Scripts
 

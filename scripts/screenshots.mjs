@@ -103,7 +103,6 @@ for (const vp of VIEWPORTS) {
     const y = await page.evaluate((d) => {
       const max = document.documentElement.scrollHeight - innerHeight
       const y = Math.round(max * d)
-      if (window.__lenis) window.__lenis.scrollTo(y, { immediate: true, force: true, lock: true })
       window.scrollTo(0, y)
       return y
     }, d)

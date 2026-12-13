@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 
 /* Contact window: any [data-contact] opens the mailbox chooser; [data-copy] copies an address. */
-export function initContact({ beforeOpen, lenis } = {}) {
+export function initContact({ beforeOpen } = {}) {
   const dlg = document.getElementById('contact-dialog')
   if (!dlg) return
   let opener = null
@@ -13,12 +13,10 @@ export function initContact({ beforeOpen, lenis } = {}) {
     if (typeof dlg.showModal === 'function') dlg.showModal()
     else dlg.setAttribute('open', '')
     document.documentElement.classList.add('has-dialog')
-    lenis?.stop()
   }
   const close = () => { if (dlg.open) dlg.close() }
   dlg.addEventListener('close', () => {
     document.documentElement.classList.remove('has-dialog')
-    lenis?.start()
     opener?.focus({ preventScroll: true })
   })
 

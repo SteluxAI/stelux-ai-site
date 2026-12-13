@@ -13,6 +13,24 @@ const pct = (bp) => {
 const tone = (bp) => (bp > 0 ? 'is-up' : bp < 0 ? 'is-dn' : 'is-flat')
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+/* Rolls a figure up: text(e) gives the wording for an eased progress e from 0 to 1. The node is rewritten
+   at most every 33 ms, and only when it reads differently. A number looks no smoother at 165 writes a
+   second, and every write is a layout and a paint. */
+function roll(node, duration, delay, text) {
+  const start = performance.now() + delay
+  let last = -Infinity, shown = null
+  const step = (now) => {
+    const k = Math.min(1, Math.max(0, (now - start) / duration))
+    if (k === 1 || now - last >= 33) {
+      last = now
+      const next = text(1 - Math.pow(1 - k, 3))
+      if (next !== shown) node.textContent = shown = next
+    }
+    if (k < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
 function pathFor(values, w, h, pad = 6, extra = []) {
   if (values.length < 2) return null
   const all = values.concat(extra.filter(Number.isFinite))
@@ -46,15 +64,8 @@ function initArena(reduceMotion) {
   function setEquity(cents) {
     const node = el('equity')
     if (!Number.isFinite(cents)) { node.textContent = '—'; return }
-    if (shown == null && !reduceMotion) {
-      const t0 = performance.now()
-      const roll = (now) => {
-        const k = Math.min(1, (now - t0) / 1400)
-        node.textContent = money(cents * (1 - Math.pow(1 - k, 3)))
-        if (k < 1) requestAnimationFrame(roll)
-      }
-      requestAnimationFrame(roll)
-    } else node.textContent = money(cents)
+    if (shown == null && !reduceMotion) roll(node, 1400, 0, (e) => money(cents * e))
+    else node.textContent = money(cents)
     shown = cents
   }
 
@@ -170,13 +181,7 @@ function countUp(node, delay, duration = 1100) {
   const target = parseFloat(num.replace(/,/g, '')), dec = (num.split('.')[1] || '').length, commas = num.includes(',')
   const fmt = (v) => { const s = v.toFixed(dec); return commas ? Number(s).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : s }
   node.textContent = pre + fmt(0) + post
-  const start = performance.now() + delay
-  const step = (now) => {
-    const k = Math.min(1, Math.max(0, (now - start) / duration))
-    node.textContent = pre + fmt(target * (1 - Math.pow(1 - k, 3))) + post
-    if (k < 1) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
+  roll(node, duration, delay, (e) => pre + fmt(target * e) + post)
 }
 
 /* Michigan: the 8 AM report "arrives" each time the card comes into view, and again every 12 s. */
@@ -209,9 +214,7 @@ function initMarketSignal(reduceMotion) {
     if (!on) return
     if (!pv.classList.contains('is-ready')) {
       requestAnimationFrame(() => pv.classList.add('is-ready'))
-      const t0 = performance.now()
-      const tick = (now) => { const k = Math.min(1, (now - t0) / 1400); num.textContent = Math.round(68 * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick) }
-      requestAnimationFrame(tick)
+      roll(num, 1400, 0, (e) => String(Math.round(68 * e)))
     }
     timer = setInterval(() => {
       setGauge(62 + Math.random() * 12)
