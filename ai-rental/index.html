@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>AI Rentals · Save power between GPU rentals | Stelux AI</title>
-  <meta name="description" content="Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.">
+  <title>AI Rentals · Idle Pearl mining at 810 MHz | Stelux AI</title>
+  <meta name="description" content="Test lower memory clocks on your Lium host. Measure power draw and check idle pay before you keep the setting.">
   <link rel="canonical" href="https://stelux.ai/ai-rental/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="theme-color" content="#08080a">
-  <meta property="og:title" content="AI Rentals · Save power between GPU rentals | Stelux AI">
+  <meta property="og:title" content="AI Rentals · Idle Pearl mining at 810 MHz | Stelux AI">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://stelux.ai/ai-rental/">
-  <meta property="og:description" content="Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.">
+  <meta property="og:description" content="Test lower memory clocks on your Lium host. Measure power draw and check idle pay before you keep the setting.">
   <meta property="og:image" content="https://stelux.ai/og.png">
-  <meta name="twitter:title" content="AI Rentals · Save power between GPU rentals | Stelux AI">
-  <meta name="twitter:description" content="Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.">
+  <meta name="twitter:title" content="AI Rentals · Idle Pearl mining at 810 MHz | Stelux AI">
+  <meta name="twitter:description" content="Test lower memory clocks on your Lium host. Measure power draw and check idle pay before you keep the setting.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://stelux.ai/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,16 +46,16 @@
       <a href="#savings" class="r-result"><span class="r-estimate"></span><strong class="cost" dir="ltr">$6.48</strong><span class="formula" dir="ltr"></span></a>
       <div class="r-kicker"><i></i><span data-i18n="rentKind">GPU host guides</span><span>/</span><bdi id="lesson-id">LIUM · 01</bdi><span>/</span><bdi>0:27</bdi></div>
       <select id="lessons" hidden></select>
-      <h1 id="guide-title" data-i18n="rentTitle">Save power between GPU rentals</h1>
-      <p id="deck" data-i18n="rentIntro">Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.</p>
+      <h1 id="guide-title" data-i18n="rentTitle">Idle Pearl mining at 810 MHz</h1>
+      <p id="deck" data-i18n="rentIntro">Test lower memory clocks on your Lium host. Measure power draw and check idle pay before you keep the setting.</p>
     </div>
-    <div class="r-quick">
-      <div><strong data-copy="quick">No rentals? Check this setting.</strong><span data-copy="done">Already checked? You’re done.</span></div>
-      <a href="https://provider.lium.io/default-jobs" dir="ltr" rel="noopener noreferrer" target="_blank"><span>Default Jobs</span> → <span>✓ Lium Default Job</span> ↗</a>
+    <div class="quick-setup"><span class="tag" data-copy="experiment"></span><span data-copy="scope"></span>
+      <a href="#setup"><span data-copy="setup"></span> ↓</a>
     </div>
     <section class="r-grid" aria-labelledby="guide-title">
       <div class="r-player">
         <div class="stage" dir="ltr" aria-hidden="true">
+          <div id="screen" hidden></div>
           <div class="camera">
             <div class="shell"></div>
             <div class="browser-bar"><i></i><i></i><i></i><span>provider.lium.io</span></div>
@@ -82,11 +82,54 @@
           <bdi id="n"></bdi><div><h2 id="caption"></h2><p id="instruction"></p></div>
         </div>
       </div>
-      <aside>
-        <div class="r-sides"><h2 id="steps"></h2><bdi id="step-count"></bdi></div>
-        <ol id="chapters"></ol>
-        <a class="r-portal" href="https://provider.lium.io/overview" target="_blank" rel="noopener noreferrer"><span id="portal"></span><span aria-hidden="true">↗</span></a>
+      <aside class="profile">
+        <div class="models" dir="ltr"><button aria-pressed="true">RTX 3090</button><button aria-pressed="false">RTX 5070 Ti</button></div>
+        <div class="profile-h"><span data-copy="vram"></span><strong dir="ltr">810 <small>MHz</small></strong></div>
+        <dl aria-live="polite">
+          <div><dt data-copy="core"></dt><dd id="core" dir="ltr"></dd></div>
+          <div><dt data-copy="cap"></dt><dd id="power" dir="ltr"></dd></div>
+          <div><dt data-copy="heat"></dt><dd id="temp" dir="ltr"></dd></div>
+        </dl>
+        <p id="factory" dir="ltr"></p>
+        <p data-copy="confirm"></p>
+        <a href="#setup" class="r-portal"><span data-copy="setup"></span> <span>↓</span></a>
+        <a class="stop-link" href="#reset" data-copy="stop"></a>
       </aside>
+    </section>
+    <section id="setup" aria-labelledby="setup-title">
+      <div class="setup-head"><h2 id="setup-title" data-copy="setup"></h2><bdi>Linux · Python 3.10+ · systemd · Docker API 1.44 · NVIDIA</bdi></div>
+      <p data-copy="warning" class="danger"></p>
+      <div id="steps">
+        <article>
+          <div class="r-files"><a data-copy="portal" href="https://provider.lium.io/default-jobs" target="_blank" rel="noreferrer"></a><bdi>Default Jobs → Lium Default Job → Node Activity</bdi></div>
+          <div class="shot-pair"><img src="./frames/choose.jpg" alt="Lium Default Job"><img src="./frames/activity.jpg" alt="Lium Pearl · Running"></div>
+          <div data-command="gpu"></div>
+        </article>
+        <article>
+          <div class="r-files"><a data-copy="read" href="./pearl_guard.py.txt" target="_blank" rel="noopener"></a>
+            <a data-copy="save" href="./pearl_guard.py.txt" download="pearl_guard.py"></a></div>
+          <div data-command="get"></div>
+          <p data-copy="inspect"></p>
+          <div data-command="check"></div>
+          <div class="sha" dir="ltr">SHA-256 · <samp id="hash">6bcd2d458ffd3a335c51b75794cb9bc3ac9dbcf1ee5e47366d325bf9963a5f91</samp></div>
+        </article>
+        <article>
+          <p data-copy="try"></p>
+          <div data-command="trial"></div>
+        </article>
+        <article>
+          <div data-command="status"></div>
+          <div class="r-files"><a href="https://provider.lium.io/provider-earnings" rel="noreferrer" target="_blank">Earnings → 7d → Idle pay ↗</a><a href="#savings" data-copy="calc"></a></div>
+        </article>
+        <article id="reset">
+          <div data-command="stop"></div><div data-command="log"></div>
+          <p data-copy="failure" class="danger"></p>
+        </article>
+        <article>
+          <div data-command="watch"></div><p data-copy="watchNote"></p>
+          <a class="stop-link" href="#reset" data-copy="stop"></a>
+        </article>
+      </div>
     </section>
     <section id="savings" aria-labelledby="calc-title">
       <div class="calc-top"><h2 id="calc-title" data-copy="calc"></h2>
@@ -101,29 +144,6 @@
       <div class="r-math" dir="ltr"></div>
       <p data-copy="note"></p>
     </section>
-    <details class="r-lab">
-      <summary><span data-copy="experiment"></span><strong data-copy="memory"></strong><bdi>810 MHz</bdi><span class="plus" aria-hidden="true">+</span></summary>
-      <div class="r-lab-inner">
-        <p id="guardrail"></p>
-        <p data-copy="warning" class="danger"></p>
-        <div class="specs" dir="ltr"><span>Linux · Python 3.10+ · systemd · Docker · NVIDIA</span><span>1–2 × RTX 3090 (350 / 420 W) · 1 × RTX 5070 Ti (300 W)</span></div>
-        <div class="r-files"><a data-copy="read" href="./pearl_guard.py.txt" target="_blank" rel="noopener"></a>
-          <a data-copy="save" href="./pearl_guard.py.txt" download="pearl_guard.py"></a></div>
-        <div class="lab-block"><h3>01 · SHA-256</h3><p data-copy="inspect"></p>
-          <code dir="ltr">sha256sum pearl_guard.py</code>
-          <samp dir="ltr">da94ffd0e1dc89c145794b6b3c47bcbdeaf642a4e34462edcebd9e042dd3b18f</samp>
-          <code dir="ltr">/usr/bin/python3 -I -B pearl_guard.py</code>
-        </div>
-        <div class="lab-block"><h3>02 · 15 min</h3><p data-copy="try"></p>
-          <code dir="ltr">sudo /usr/bin/python3 -I -B pearl_guard.py trial</code>
-          <code dir="ltr">systemctl status pearl-eco-v1 --no-pager</code>
-        </div>
-        <div class="lab-block"><h3>03 · <span data-copy="stop"></span></h3>
-          <code dir="ltr">sudo systemctl stop pearl-eco-v1</code>
-          <p data-copy="failure"></p>
-        </div>
-      </div>
-    </details>
     <footer>
       <span id="source"></span>
       <a href="https://docs.lium.io/providers/portal/default-jobs" rel="noreferrer" target="_blank">Default Jobs ↗</a>
@@ -131,7 +151,7 @@
       <a href="https://docs.lium.io/providers/rewards/idle-pay" rel="noreferrer" target="_blank">Idle pay ↗</a>
       <a href="https://docs.lium.io/providers/portal/earnings" rel="noreferrer" target="_blank">Earnings ↗</a>
     </footer>
-    <noscript><p>Open Nodes to check rentals. Under Default Jobs, verify Lium Default Job and review Node Activity. Compare Idle pay by date in Earnings. The interactive player needs JavaScript.</p></noscript>
+    <noscript><p>Enable JavaScript for the 810 MHz setup guide. Experiment only on an unrented host running the official Lium Pearl job. Never change clocks during a rental.</p></noscript>
   </main>
   <script type="module" src="/src/rentals.js"></script>
 </body>

@@ -263,7 +263,7 @@
   "eqAlt4": "Máy rót cocktail tự động",
   "rentName": "Cho thuê AI",
   "rentKind": "Hướng dẫn chủ máy GPU",
-  "rentTitle": "Tiết kiệm điện giữa các lượt thuê GPU",
-  "rentIntro": "Làm theo từng thao tác trong Lium để kiểm tra Pearl, khả năng nhận thuê và tiền chờ. Không cần tải về.",
+  "rentTitle": "Đào Pearl ở 810 MHz khi GPU rảnh",
+  "rentIntro": "Thử hạ xung bộ nhớ trên máy Lium. So sánh điện năng và tiền thưởng khi rảnh.",
   "rentOpen": "Xem hướng dẫn"
 }

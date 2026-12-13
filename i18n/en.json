@@ -263,7 +263,7 @@
   "eqAlt4": "Automatic cocktail dispenser",
   "rentName": "AI Rentals",
   "rentKind": "GPU host guides",
-  "rentTitle": "Save power between GPU rentals",
-  "rentIntro": "Follow the clicks in Lium to check Pearl, keep your GPUs available and verify idle pay. No downloads.",
+  "rentTitle": "Idle Pearl mining at 810 MHz",
+  "rentIntro": "Test lower memory clocks on your Lium host. Measure power draw and check idle pay before you keep the setting.",
   "rentOpen": "Watch the guide"
 }

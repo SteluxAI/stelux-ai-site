@@ -263,7 +263,7 @@
   "eqAlt4": "自動カクテルディスペンサー",
   "rentName": "AI レンタル",
   "rentKind": "GPU 提供者ガイド",
-  "rentTitle": "レンタル待機中の電力を抑える",
-  "rentIntro": "Lium の画面で Pearl の稼働、貸出状況、待機報酬を確認します。ダウンロードは不要です。",
+  "rentTitle": "待機時の Pearl 採掘を 810 MHz で試す",
+  "rentIntro": "Lium ホストでメモリクロックを下げ、消費電力と待機報酬を比較してから継続を決めましょう。",
   "rentOpen": "ガイドを見る"
 }

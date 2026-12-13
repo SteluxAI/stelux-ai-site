@@ -263,7 +263,7 @@
   "eqAlt4": "자동 칵테일 디스펜서",
   "rentName": "AI 대여",
   "rentKind": "GPU 호스트 가이드",
-  "rentTitle": "대여 대기 중 전력 절약하기",
-  "rentIntro": "Lium 실제 화면에서 Pearl 실행과 대여 가능 상태, 유휴 보상을 확인하세요. 다운로드할 필요가 없습니다.",
+  "rentTitle": "유휴 Pearl 채굴 시 메모리 810 MHz",
+  "rentIntro": "Lium 호스트에서 메모리 클럭을 낮추고 소비 전력과 유휴 보상을 비교해 보세요.",
   "rentOpen": "가이드 보기"
 }

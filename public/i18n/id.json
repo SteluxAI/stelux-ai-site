@@ -263,7 +263,7 @@
   "eqAlt4": "Dispenser koktail otomatis",
   "rentName": "Sewa AI",
   "rentKind": "Panduan penyedia GPU",
-  "rentTitle": "Hemat listrik saat GPU menunggu penyewa",
-  "rentIntro": "Ikuti tampilan Lium untuk memeriksa Pearl, ketersediaan GPU, dan bayaran saat menganggur. Tanpa unduhan.",
+  "rentTitle": "Menambang Pearl pada 810 MHz saat senggang",
+  "rentIntro": "Uji clock memori yang lebih rendah di Lium. Bandingkan konsumsi listrik dan imbalan saat GPU kosong.",
   "rentOpen": "Lihat panduan"
 }

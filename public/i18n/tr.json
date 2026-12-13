@@ -263,7 +263,7 @@
   "eqAlt4": "Otomatik kokteyl dispenseri",
   "rentName": "Yapay zekâ kiralama",
   "rentKind": "GPU sağlayıcı rehberleri",
-  "rentTitle": "GPU kiralamaları arasında enerji tasarrufu",
-  "rentIntro": "Lium ekranında Pearl görevini, GPU uygunluğunu ve boşta kalma ödemesini adım adım kontrol edin. İndirme gerekmez.",
+  "rentTitle": "Kiralamalar arasında 810 MHz ile Pearl",
+  "rentIntro": "Lium makinenizde düşük bellek saatini deneyin. Güç tüketimi ve boşta kalma ödemesini karşılaştırın.",
   "rentOpen": "Rehberi izle"
 }

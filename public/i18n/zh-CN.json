@@ -263,7 +263,7 @@
   "eqAlt4": "自动鸡尾酒分配机",
   "rentName": "AI 租借",
   "rentKind": "GPU 机主教程",
-  "rentTitle": "两次出租之间，显卡怎么省电？",
-  "rentIntro": "跟着真实界面检查 Lium 的 Pearl 任务、接单状态和空闲奖励。无需下载。",
+  "rentTitle": "空闲挖 Pearl，显存降到 810 MHz",
+  "rentIntro": "在 Lium 主机上试用低显存频率。对比功耗和空闲奖励，再决定是否长期使用。",
   "rentOpen": "观看教程"
 }
