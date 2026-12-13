@@ -104,7 +104,10 @@
 @media(max-width:620px){
   .r-top nav{min-height:64px;gap:9px;font-size:13px}
   .r-home{font-size:16px;padding-inline-end:10px;margin:0;gap:6px}
-  .r-top nav>a:not(.r-home),.r-slash{display:none}
+  .r-top nav>a:not(.r-home,.r-dash),.r-slash{display:none}
+  .r-top nav .r-dash{margin-inline-start:auto;font-size:12px}
+  .r-top #share{position:absolute;top:100%;right:4%;padding:0 6px;font-size:11px;z-index:1}
+  .r-top .r-home{font-size:14px;letter-spacing:-.05em}
   .r-top .lang-btn{gap:4px;padding:4px}
   .r-topic{font-size:12px}
   .r-heading{padding-block:25px 19px}
