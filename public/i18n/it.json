@@ -263,7 +263,7 @@
   "eqAlt4": "Dispenser automatico per cocktail",
   "rentName": "Noleggio IA",
   "rentKind": "Guide per chi offre GPU",
-  "rentTitle": "Risparmia energia tra i noleggi GPU",
-  "rentIntro": "Segui i clic su Lium per controllare Pearl, la disponibilità delle GPU e il compenso per inattività. Nessun download.",
+  "rentTitle": "Minare Pearl a 810 MHz tra i noleggi",
+  "rentIntro": "Prova una frequenza di memoria inferiore su Lium e confronta consumi e compensi nei periodi liberi.",
   "rentOpen": "Guarda la guida"
 }

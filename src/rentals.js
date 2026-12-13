@@ -6,28 +6,74 @@ import { copy } from './rental-copy.js'
 const $ = id => document.getElementById(id)
 const frame = name => '/ai-rental/frames/' + name + '.jpg'
 const views = {
-  overview: ['overview','Overview', ['overview',330,213,295]],
-  nodes: ['nodes','Nodes', ['nodes',310,223,620]],
-  jobs: ['jobs','Default Jobs', ['profile',316,224,610]],
-  assign: ['jobs','Default Jobs', ['assign',318,273,600]],
   choose: ['jobs','Default Jobs', ['choose',318,208,600]],
   activity: ['jobs','Default Jobs', ['history',313,205,459],['activity',314,300,606]],
-  dates: ['earnings','Earnings', ['filters',315,205,552],['pay',330,373,582]],
-  week: ['earnings','Earnings', ['week',315,205,552],['pay',330,373,582]],
 }
-// A lesson is a sequence of views, click targets and result targets. Add a
-// lesson with its own strings and frames to populate the selector automatically.
 const lessons = [{
   id:'lium', label:'LIUM · 01', translations:copy, title:'rentTitle', intro:'rentIntro',
   steps:[
-    ['overview','nodes', [62,331,204,36], [462,227,140,142], 3],
-    ['nodes','jobs', [62,368,204,36], [337,290,304,33], 3],
-    ['assign','choose', [615,315,267,40], [617,224,261,43], 6],
-    ['activity','activity', [323,213,155,33], [414,321,486,42], 5],
-    ['activity','dates', [62,440,204,36], [321,268,234,57], 4],
-    ['dates','week', [327,271,43,48], [611,372,100,34], 6]
+    ['choose','activity',[617,224,261,43],[414,321,486,42],4],
+    ['check',4],['trial',5],['status',5],['stop',4],['watch',5]
   ]
 }]
+const duration = step => step.at(-1)
+const digest = $('hash').textContent
+const verify = "printf '%s  %s\\n' " + digest + " pearl_guard.py | sha256sum -c -"
+const python = '/usr/bin/python3 -I -B pearl_guard.py'
+const run = mode => verify + ' &&\n' + (mode==='check'?'':'sudo ') + python + ' ' + mode
+const gpu = 'nvidia-smi --query-gpu=index,name,clocks.mem,clocks.gr,power.draw,power.limit,temperature.gpu --format=csv'
+const commands = {
+  gpu,
+  get: 'folder=$(mktemp -d) && cd "$folder" &&\ncurl -fsS --proto "=https" https://stelux.ai/ai-rental/pearl_guard.py.txt -o pearl_guard.py &&\n' + verify,
+  check:run('check'), trial:run('trial'), watch:run('watch'),
+  status:'systemctl status pearl-eco-v1 --no-pager\n' + gpu,
+  stop:'sudo systemctl stop pearl-eco-v1',
+  log:'sudo journalctl -u pearl-eco-v1 -n 25 --no-pager\nsudo ls -la /run/pearl-eco-v1/\n' + gpu
+}
+const profiles = [
+  ['1–2 × RTX 3090 · 350 / 420 W',1350,'245 / 294 W',76],
+  ['1 × RTX 5070 Ti · 300 W',2400,'250 W',72]
+]
+let chosen = 0
+function profile(i) {
+  chosen=i
+  const [model,core,cap,heat]=profiles[i]
+  $('core').textContent = '≤ '+core+' MHz'
+  $('temp').textContent = heat+' °C'
+  $('power').textContent = cap
+  $('factory').textContent = model
+  document.querySelectorAll('.models button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+  if(guide) { view=null; draw() }
+}
+document.querySelectorAll('.models button').forEach((b,i)=>b.onclick=()=>profile(i))
+function setup(){
+  document.querySelectorAll('#steps article').forEach((el,i)=>{
+    if(!el.querySelector('h3')){
+      const head=document.createElement('h3'), tip=document.createElement('p')
+      head.innerHTML='<bdi>'+pad(i+1)+'</bdi><span></span>'
+      tip.className='help'
+      el.prepend(head,tip)
+    }
+    el.querySelector('h3 span').textContent=texts.steps[i][0]
+    el.querySelector('.help').textContent=texts.steps[i][1]
+  })
+  for (const box of document.querySelectorAll('[data-command]')) {
+    const code=document.createElement('code'), btn=document.createElement('button')
+    code.dir='ltr'
+    code.textContent=commands[box.dataset.command]
+    btn.textContent=texts.copyCmd
+    btn.setAttribute('aria-label',texts.copyCmd+' · '+box.dataset.command)
+    btn.onclick=async()=>{
+      play(false)
+      try {
+        await navigator.clipboard.writeText(code.textContent)
+        btn.textContent=texts.copied
+        setTimeout(()=>{btn.textContent=texts.copyCmd},1700)
+      } catch {window.prompt(texts.copyCmd,code.textContent)}
+    }
+    box.replaceChildren(code,btn)
+  }
+}
 const stepStart = []
 let guide, texts, total, index, view, playing, elapsed, last, speed = 1
 let edited = false
@@ -90,7 +136,44 @@ function setView(key) {
   }))
 }
 
+function terminal(i,p){
+  const key=guide.steps[i][0]
+  if (view!==key) {
+    view=key
+    const [model,core]=profiles[chosen]
+    const slides=[
+      null,
+      ['SHA-256','sha256sum pearl_guard.py','pearl_guard.py  OK',python+' check','CHECK'],
+      ['15 min', 'sudo '+python+' trial','YES','VRAM   810 MHz','GPU   ≤ '+core+' MHz'],
+      ['ECO', 'systemctl status pearl-eco-v1','nvidia-smi','clocks.mem   810 MHz','power.draw   W'],
+      ['DEFAULT',commands.stop,'VRAM  →  AUTO','GPU  →  AUTO','journalctl -u pearl-eco-v1'],
+      ['WATCH','sudo '+python+' watch','YES','PEARL   →   810 MHz','RENTAL  →   AUTO']
+    ]
+    const [state,line,a,b,c]=slides[i]
+    const screen=$('screen')
+    screen.innerHTML='<div class="term-head"><i></i><span></span><bdi></bdi></div><strong></strong><div class="cmd"></div><div class="result"></div><div class="result"></div><div class="result"></div>'
+    screen.querySelector('span').textContent=texts.demo
+    screen.querySelector('bdi').textContent=model.split(' · ')[0]
+    screen.querySelector('strong').textContent=state
+    screen.querySelector('.cmd').textContent='$ '+line
+    screen.querySelectorAll('.result').forEach((el,j)=>el.textContent=[a,b,c][j])
+  }
+  const f=reduce.matches?1:p
+  $('screen').querySelector('.cmd').style.clipPath='inset(0 '+(100*(1-clamp(f*4)))+'% 0 0)'
+  $('screen').querySelectorAll('.result').forEach((el,j)=>{
+    const fade=ease((f-.21-.17*j)*6)
+    el.style.opacity=fade
+    el.style.transform='translateY('+(1-fade)*10+'px)'
+  })
+}
+
 function animate(i, fraction) {
+  const demo=guide.steps[i].length===2
+  if($('screen').hidden===demo){
+    $('screen').hidden=!demo
+    for(const el of [camera,$('ripple'),$('pointer')]) el.style.visibility=demo?'hidden':'visible'
+  }
+  if(demo) return terminal(i,fraction)
   const [from,to,a,b] = guide.steps[i]
   const still = reduce.matches
   const p = still ? (fraction < .48 ? .33 : .92) : fraction
@@ -140,12 +223,10 @@ function draw() {
     $('n').textContent = pad(i+1)
     $('caption').textContent = texts.steps[i][0]
     $('instruction').textContent = texts.steps[i][1]
-    const buttons = $('chapters').querySelectorAll('button')
-    buttons.forEach((b,j)=>b.setAttribute('aria-current',String(i===j)))
     $('previous').disabled = index === 0
     $('next').disabled = index === stepStart.length-1
   }
-  animate(i, (elapsed-stepStart[i])/guide.steps[i][4])
+  animate(i, (elapsed-stepStart[i])/duration(guide.steps[i]))
   $('clock').textContent = mmss(elapsed)+' / '+mmss(total)
   $('seek').value = elapsed
   $('seek').style.setProperty('--fill',elapsed/total*100+'%')
@@ -175,7 +256,7 @@ function seek(time, autoplay) {
 }
 function jump(i) {
   if (i<0 || i>=guide.steps.length) return
-  seek(stepStart[i]+(reduce.matches?guide.steps[i][4]*.75:0),!reduce.matches)
+  seek(stepStart[i]+(reduce.matches?duration(guide.steps[i])*.75:0),!reduce.matches)
 }
 function language() {
   const lang = currentLang()
@@ -187,23 +268,11 @@ function language() {
   document.title = t('rentName')+' · '+t(guide.title)+' | Stelux AI'
   for (const tag of document.querySelectorAll('meta[name="twitter:title"],meta[property="og:title"]')) tag.content = document.title
   for (const tag of document.querySelectorAll('meta[name="description"],meta[name="twitter:description"],meta[property="og:description"]')) tag.content = t(guide.intro)
-  for (const id of ['steps','portal','guardrail','source']) $(id).textContent = id==='steps'?texts.chapters:texts[id]
-  for (const id of ['previous','next','seek','rate','full','lessons']) label(id, texts[id] || texts.chapters)
+  $('source').textContent=texts.source
+  for (const id of ['previous','next','seek','rate','full','lessons']) label(id, texts[id] || texts.setup)
   label('restart',texts.replay)
-  $('chapters').replaceChildren(...texts.steps.map(([title],i) => {
-    const li = document.createElement('li'), button = document.createElement('button')
-    button.innerHTML = '<span class="num"></span><span class="chapter-copy"><span class="ch"></span><span class="summary"></span></span><time dir="ltr"></time>'
-    button.querySelector('.summary').textContent = texts.steps[i][1]
-    button.querySelector('.num').textContent = pad(i+1)
-    button.querySelector('.ch').textContent = title
-    button.querySelector('time').textContent = mmss(stepStart[i])
-    button.addEventListener('click',()=>{
-      jump(i)
-      if (player.getBoundingClientRect().top < -10) player.scrollIntoView({behavior:reduce.matches?'instant':'smooth',block:'start'})
-    })
-    li.append(button)
-    return li
-  }))
+  setup()
+  view=null
   index = -1
   draw()
   buttonState()
@@ -212,10 +281,9 @@ function selectLesson() {
   guide = lessons.find(l=>l.id===location.hash.slice(1)) || lessons[0]
   $('lesson-id').textContent = guide.label
   $('lessons').value = guide.id
-  $('step-count').textContent = pad(guide.steps.length)
   total = elapsed = 0
   stepStart.length = 0
-  guide.steps.forEach(step=>{stepStart.push(total);total+=step[4]})
+  guide.steps.forEach(step=>{stepStart.push(total);total+=duration(step)})
   $('seek').max = total
   language()
   play(!document.hidden && !reduce.matches)
@@ -224,7 +292,7 @@ $('lessons').replaceChildren(...lessons.map(l=>new Option(l.label,l.id)))
 $('lessons').hidden = lessons.length < 2
 $('lessons').onchange = () => { location.hash = $('lessons').value }
 window.addEventListener('hashchange',()=>{
-  if(location.hash==='#savings') play(false)
+  if(['#savings','#setup','#reset'].includes(location.hash)) play(false)
   else if(lessons.length>1) selectLesson()
 })
 $('toggle').onclick = () => play(!playing)
@@ -232,7 +300,7 @@ $('restart').onclick = () => seek(0,true)
 $('previous').onclick = () => jump(index-1)
 $('next').onclick = () => jump(index+1)
 $('seek').oninput = e => seek(Number(e.target.value),false)
-document.querySelector('.r-lab').addEventListener('toggle', e=>{if (e.target.open) play(false)})
+document.querySelectorAll('a[href^="#"]').forEach(link=>link.addEventListener('click',()=>play(false)))
 $('rate').onclick = () => {
   speed = ({1:1.5,1.5:2,2:.75,.75:1})[speed]
   $('rate').textContent = speed+'×'
@@ -253,5 +321,6 @@ for (const name of new Set(Object.values(views).flatMap(([nav,,...imgs])=>['nav-
   new Image().src = frame(name)
 }
 initI18n()
+profile(0)
 selectLesson()
 onLangChange(language)

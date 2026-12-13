@@ -255,15 +255,16 @@ body {
   .rent-strip i { height:7px; width:7px; border-radius:50%; background:#ffffff32; }
   .rent-strip span { margin:auto; }
   .rent-strip b,.rent-progress b { color:#79efd0; margin-inline-end:5px; }
-  .rent-mini { position:relative; margin:6% 4%; }
-  .rent-mini img { width:100%; }
-  .rent-mini span { position:absolute; inset:41% 44% 38% 2%; border-radius:6px; background:#73ffe614; box-shadow:0 0 0 2px #79efd0,0 0 20px #79efd01c; }
-  .rent-mini svg { position:absolute; width:6%; height:auto; top:54%; left:29%; filter:drop-shadow(1px 3px 3px #000a); }
+  .rent-mini { display:flex;align-items:center;justify-content:space-between;color:#88f6d8;margin:6% 7%;gap:8px; }
+  .rent-mini small,.rent-mini em {font:500 clamp(11px,1.2vw,15px) var(--font-mono);letter-spacing:.06em;color:#bbe9df}
+  .rent-mini strong {display:block;font:600 clamp(33px,5.2vw,65px)/1.2 var(--font-display);letter-spacing:-.048em;white-space:nowrap}
+  .rent-mini svg {width:44%;filter:drop-shadow(0 1px 10px #65ffdf4c)}
+  .rent-teaser .pv-window {background:radial-gradient(ellipse at top right,#12524775,transparent 75%),#091715}
   .rent-progress span { height:3px; background:#ffffff22; flex:1; border-radius:5px; }
   .rent-progress span:first-of-type { background:#79efd0; }
   @media(prefers-reduced-motion:no-preference) {
-    .rent-mini svg { animation:rent-move 4s ease-in-out 1 both; }
-    @keyframes rent-move {0%{transform:translate(230%,85%)}45%,65%{transform:scale(1)}56%{transform:scale(.75)}}
+    .rent-mini svg path:nth-child(2){stroke-dasharray:270;animation:rent-move 2.6s ease-out both}
+    @keyframes rent-move {from{stroke-dashoffset:270}to{stroke-dashoffset:0}}
   }
   .sr-anchor { position: absolute; top: 0; left: 0; width: 1px; height: 1px; }
 

@@ -263,7 +263,7 @@
   "eqAlt4": "Distributeur de cocktails automatique",
   "rentName": "Location IA",
   "rentKind": "Guides pour hébergeurs GPU",
-  "rentTitle": "Économiser de l’énergie entre deux locations",
-  "rentIntro": "Suivez les clics dans Lium pour vérifier Pearl, la disponibilité des GPU et les revenus d’inactivité. Aucun téléchargement.",
+  "rentTitle": "Miner du Pearl à 810 MHz entre deux locations",
+  "rentIntro": "Testez une fréquence mémoire plus basse sur Lium et comparez consommation et rémunération au repos.",
   "rentOpen": "Voir le guide"
 }

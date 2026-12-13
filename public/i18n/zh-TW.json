@@ -263,7 +263,7 @@
   "eqAlt4": "自動調酒分配機",
   "rentName": "AI 租借",
   "rentKind": "GPU 主機教學",
-  "rentTitle": "顯卡待租時如何省電？",
-  "rentIntro": "跟著實際畫面查看 Lium 的 Pearl 工作、接單狀態與閒置獎勵。無需下載。",
+  "rentTitle": "閒置挖 Pearl，顯存降至 810 MHz",
+  "rentIntro": "在 Lium 主機試用低顯存時脈。比較功耗和閒置獎勵，再決定是否繼續使用。",
   "rentOpen": "觀看教學"
 }
