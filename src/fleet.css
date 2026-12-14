@@ -54,8 +54,10 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 .value{font-size:40px;margin:10px 0 9px}
 .legend{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 .legend b{font-weight:500;color:var(--text);margin-left:3px}
-.net{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}
-.net b{font-size:14px;color:var(--text);margin-left:3px}
+.net{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:11px}
+.net b{font-size:14px;font-weight:500;color:var(--text);margin-left:3px}
+.cap{display:block}
+.value+.cap{margin-top:-4px}
 .net .green{color:var(--mint)}.net .orange{color:var(--orange)}
 .full .net{margin-bottom:4px}
 .hint{display:inline-flex;vertical-align:-3px;padding:8px;margin:-8px -7px -8px -4px;border-radius:50%;color:var(--gray)}
@@ -237,11 +239,15 @@ article .spread>div{min-width:0}
 .empty.slim{min-height:0;padding:20px 0}
 .spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* A view the reader switched to eases in once. A minute's refresh never animates. */
+.swap{animation:arrive .16s ease-out backwards}
+@keyframes arrive{from{opacity:0;transform:translateY(4px)}}
 .market{margin:4px 0 14px}
 .market .bars{position:relative;height:108px;margin-left:52px;padding:0;gap:4px;border-bottom:1px solid var(--line)}
 .market .bars>small{position:absolute;left:-52px;transform:translateY(50%);font-size:12px}
 .market .ask{position:absolute;left:0;right:0;border-top:1px dashed var(--violet);pointer-events:none}
-.market .ask em{position:absolute;right:0;bottom:3px;padding:1px 7px;border-radius:5px;background:#11161bf0;color:var(--violet);font-size:12px;font-style:normal;white-space:nowrap}
+.askkey{color:var(--violet);white-space:nowrap}
+.askkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed var(--violet)}
 .market .legend{margin-top:11px}
 .market .legend small{margin-left:4px}
 form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
@@ -255,3 +261,28 @@ form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
  summary{padding:10px 0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Display pass. Chinese headings keep their natural spacing; English ones and figures stay tightened. */
+:lang(zh) :is(#app,#modal) :is(h1,h2,h3){letter-spacing:0}
+time,.nb{white-space:nowrap}
+.leases.slim{padding-top:15px;padding-bottom:15px}
+.leases.slim .spread{padding:0}
+.percard>.cap{margin-top:3px}
+/* A pending pill is no taller than a line of figures, so every row has one height. */
+:is(.percard,.ledger) td .badge{padding:1px 7px;line-height:1.2;margin:-2px 0;vertical-align:middle}
+.ledger .sumrow td{font-weight:600}
+.ledger .sumrow td:first-child{color:var(--text)}
+.percard td small.under{display:block;margin:2px 0 0}
+.only6{display:none}
+td.lt,th.lt{text-align:left}
+/* GPU readings, two to a row where there is room. The top rule of the first row is clipped away. */
+.kvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));column-gap:22px;overflow:hidden}
+.kvs .kv,article .kvs .kv:last-child{min-width:0;margin-top:-1px;padding:10px 0;border-bottom:0;border-top:1px solid var(--line)}
+.kvs+.kvs{border-top:1px solid var(--line)}
+article>.kvs:last-child{margin-bottom:-10px}
+@media(max-width:600px){
+ .kvs{grid-template-columns:minmax(0,1fr)}
+ .device.header .hint{display:none}
+ /* The name, the rent and the result fit a phone. The two reward columns are left to wider screens. */
+ :is(.percard,.ledger) .opt{display:none}
+ :is(.percard,.ledger) td .only6{display:block;margin:2px 0 0;font-size:11px}
+}
