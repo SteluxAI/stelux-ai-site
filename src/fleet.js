@@ -76,6 +76,10 @@ const notes=()=>({
  adj:[T('Adjustments','调整项'),T('Additions or deductions the platform applies to the node ledger.','平台对节点账单做的加减修正。')],
  recorded:[T('Recorded','计入合计'),T('Rental fees plus settled rewards plus adjustments. Pending rewards are left out until they settle. This is the ledger, not a payout balance.','租金 + 已结算的奖励 + 调整项。待结算的奖励暂不计入。这是账单记录，不等于已到账金额。')],
  net:[T('Net (est.)','净收益（估算）'),T('Recorded earnings minus the estimated GPU power cost for the same days.','已记录收益减去同一段时间的显卡电费估算。')],
+ split:[T('Per-GPU split','按卡分摊'),T('Lium settles per host and day, never per GPU. On a host with several GPUs each figure is that card\'s share: rent in proportion to its own lease time × lease rate, rewards in proportion to its rented or free time, adjustments equally. The cards always add up to the host ledger. A single-GPU host needs no split.','Lium 按主机、按天结算，没有每张卡的数字。多卡主机上，每张卡的金额是分摊出来的：租金按它自己的租约时长 × 单价的比例分，奖励按它出租或空闲的时长分，调整项平分。各卡相加始终等于主机账单。单卡主机不需要分摊。')],
+ even:[T('Equal split','均分'),T('Part of this day had no matching lease record, so that part was divided equally between the host\'s cards.','这一天有金额找不到对应的租约记录，这部分在主机的各张卡之间平均分配。')],
+ hours:[T('Rented time','出租时长'),T('How long this card was under a lease, from lease samples taken every 5 minutes. Time with no valid sample is left out.','这张卡处于出租状态的时间，来自每 5 分钟一次的租约采样。没有有效采样的时间不计入。')],
+ kwh:[T('Metered energy','实测耗电'),T('Each card\'s power reading is added up once a minute. Where readings are missing, the gap is filled at the average of the metered time and the figure is marked ≈.','每分钟累计一次每张卡的功耗读数。缺少读数的时间按已计量部分的平均功耗补足，数字前标 ≈。')],
  est:[T('Lease estimate','本次租约估算'),T('Rent on this lease up to the latest reading: elapsed time × the lease rate. It is separate from the ledger, so nothing is counted twice.','这笔租约到最近一次读数为止的租金：已运行时长 × 租约单价。它与账单分开统计，不会重复计入。')],
  pearl:[T('Pearl mining','Pearl 挖矿'),T('With no renter, the GPU runs Lium\'s official Pearl mining job.','没有租客时，显卡运行 Lium 官方的 Pearl 挖矿任务。')],
  standby:[T('Standby','待机'),T('Neither rented nor mining Pearl.','既没有出租，也没有在挖 Pearl。')],
@@ -104,16 +108,45 @@ const tipFor=k=>hint(...notes()[k])
 const fields=['rent','idle','extra','adj']
 const amount=r=>sum(fields,k=>r.pending&&['idle','extra'].includes(k)?0:r[k])
 const total=(rows,k)=>sum(rows,r=>r.pending&&['idle','extra'].includes(k)?0:r[k])
+// One ledger day of the fictional fleet: host i, k days ago.
+const demoDay=(time,i,k)=>({date:day(time-86400*k),
+ rent:((i?2:4)+[.9,3.2,1.8,2.65,.55,1.34,.24,2.1][(k+i)%8])*(k===0?.6:1),
+ adj:0,idle:k===0?null:.52+.15*((k+i)%4),extra:k===0?null:.13,pending:k===0})
+// Fictional per-card history in the shape the private service returns: a month by day, and every month in total.
+function demoCards(time,hosts){
+ const days=[],months=new Map()
+ hosts.forEach((h,host)=>h.cards.forEach((c,index)=>{
+  const n=h.cards.length
+  for(let k=0;k<140;k++){
+   const line=demoDay(time,host,k),span=k?86400:time%86400
+   // The share of the day each card spent rented. The host's rent and rewards follow those hours.
+   const busy=h.cards.map((_,j)=>.3+.3*Math.sin(k*.9+j*2+host)**2+(j?0:.22))
+   const rented=Math.round(span*busy[index]),even=n>1&&k%23===9
+   const part=(v,w,all)=>!N(v)?null:n===1?v:even?v/n:v*w/all
+   const r={host,id:c.id,name:c.name,label:c.label,date:line.date,rent:part(line.rent,busy[index],sum(busy,x=>x)),
+    idle:part(line.idle,1-busy[index],sum(busy,x=>1-x)),extra:part(line.extra,busy[index],sum(busy,x=>x)),adj:0,
+    rented,free:span-rented,basis:n===1?'sole':even?'even':'time',pending:line.pending,
+    wh:(rented*(host?232:288)+(span-rented)*(host?151:174))/3600,metered:span,span}
+   if(k<32)days.push(r)
+   const key=host+c.id+line.date.slice(0,7)
+   const m=months.get(key)||{host,id:c.id,name:c.name,label:c.label,month:line.date.slice(0,7),days:0,rent:0,idle:0,extra:0,adj:0,pending:0,even:0,rented:0,free:0,wh:0,metered:0,span:0}
+   for(const f of ['rent','adj','rented','free','wh','metered','span'])m[f]+=r[f]||0
+   for(const f of ['idle','extra'])m[f]+=r.pending?0:r[f]||0
+   m.days++;m.pending+=r.pending?1:0;m.even+=even?1:0
+   months.set(key,m)
+  }
+ }))
+ const order=(a,b)=>a.host-b.host||a.id.localeCompare(b.id)
+ return {days:days.sort((a,b)=>b.date.localeCompare(a.date)||order(a,b)),months:[...months.values()].sort((a,b)=>b.month.localeCompare(a.month)||order(a,b))}
+}
 function demo(){
  const time=Math.floor(Date.now()/1000)
  const hosts=['RTX 4090','RTX 5080'].map((model,i)=>{
    const floor=i?.24:.31
-   const ledger=Array.from({length:30},(_,k)=>({date:day(time-86400*k),
-     rent:((i?2:4)+[.9,3.2,1.8,2.65,.55,1.34,.24,2.1][(k+i)%8])*(k===0?.6:1),
-     adj:0,idle:k===0?null:.52+.15*((k+i)%4),extra:k===0?null:.13,pending:k===0}))
+   const ledger=Array.from({length:30},(_,k)=>demoDay(time,i,k))
    const cards=Array.from({length:i?1:2},(_,index)=>{
      const ai=!i&&!index
-     return {index,label:['NVIDIA','MSI'][index],temp:ai?67:i?54:56,mem:ai?10501:810,core:ai?2520:i?2240:1785,
+     return {index,label:['NVIDIA','MSI'][index],id:[['7c41e9a2','b03f58d6'],['2e9d07c4']][i][index],name:model,temp:ai?67:i?54:56,mem:ai?10501:810,core:ai?2520:i?2240:1785,
        watts:ai?286:i?151:174,cap:ai?450:250,fan:ai?71:57,load:ai?96:99,used:ai?18562:321,vram:i?16384:24576,
        locked:!ai,guard:true,mode:ai?'rented':'pearl',lease:ai?{start:time-4250,rate:floor,running:true}:null}
    })
@@ -124,9 +157,9 @@ function demo(){
      market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017})),
      observer:'running',order:null,events:[{at:time-83,event:'lock',label:i?'NVIDIA':'MSI'},{at:time-101,event:'reset',label:i?'NVIDIA':'MSI'},{at:time-102,event:'probe'}]}
  })
- return {time,hosts,rate:.12,version:1}
+ return {time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts)}
 }
-let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',rate=data?.rate
+let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',rate=data?.rate
 // The page, host filter and period live in the address, so reload, Back and bookmarks keep them.
 const sample=new URLSearchParams(location.search).has('demo')
 function readAddress(){
@@ -136,6 +169,7 @@ function readAddress(){
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
  period=[7,14,30].includes(+q.get('days'))?+q.get('days'):7
  style=q.get('chart')==='bar'?'bar':'area'
+ by=q.get('by')==='month'?'month':'day'
 }
 function address(){
  const q=new URLSearchParams()
@@ -146,6 +180,7 @@ function address(){
  if(host>-1)q.set('host',host)
  if(period!==7)q.set('days',period)
  if(style!=='area')q.set('chart',style)
+ if(by!=='day')q.set('by',by)
  return location.pathname+'?'+q
 }
 readAddress()
@@ -176,7 +211,7 @@ function top(){
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter" class="${host>-1?'on':''}"><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${e(h.model)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
  ${!privateView?'':failed||Date.now()/1000-data.time>125?`<p class="notice">${T('Refresh failed. Live figures are hidden.','刷新失败，已隐藏实时读数。')}</p>`:''}
- ${hosts().some(h=>h.issues.length)?`<p class="notice">${T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')} ${hosts().filter(h=>h.issues.length).map(h=>e(h.model)+' · '+e(h.issues.map(v=>v==='stale'?T('No update for 150s','超过 150 秒未更新'):v==='waiting'?T('Waiting for first upload','等待首次上报'):v==='sync'?T('Lium is syncing rentals','Lium 正在同步订单'):v).join(', '))).join(' / ')}</p>`:''}`
+ ${hosts().some(h=>h.issues.length)?`<p class="notice">${T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')} ${hosts().filter(h=>h.issues.length).map(h=>e(h.model)+' · '+e(h.issues.map(v=>v==='stale'?T('No update for 150s','超过 150 秒未更新'):v==='waiting'?T('Waiting for first upload','等待首次上报'):v==='sync'?T('Lium is syncing rentals','Lium 正在同步订单'):v==='split'?T('Per-GPU split unavailable','按卡分摊暂不可用'):v).join(', '))).join(' / ')}</p>`:''}`
 }
 function series(){
  return Array.from({length:period},(_,i)=>{
@@ -187,14 +222,56 @@ function series(){
   return {date,rows,value:rows.length?sum(rows,amount):null,pending,today,open:pending||today}
  })
 }
-// Earnings minus an electricity estimate for the same days. Uses the current GPU draw, the only reading there is.
+// Per-card history. The private service keeps a row per card and day. A local viewer only has each host's own last week.
+function cardHistory(){
+ if(data.gpus?.days.length||data.gpus?.months?.length)return data.gpus
+ const days=data.hosts.flatMap((h,i)=>(h.split||[]).map(r=>{const c=h.cards.find(c=>c.id===r.id);return {...r,host:i,name:c?.name,label:c?.label}}))
+ return days.length?{days,months:null}:null
+}
+// Adds up day rows or month rows for one card or several. Month rows arrive with pending rewards already left out.
+function tally(rows,monthly=false){
+ const t={rent:0,idle:0,extra:0,adj:0,rented:0,free:0,wh:0,metered:0,span:0,pending:0,even:0,days:0}
+ let money=false
+ for(const r of rows){
+  const open=!monthly&&r.pending
+  t.rent+=r.rent||0;t.adj+=r.adj||0;t.idle+=open?0:r.idle||0;t.extra+=open?0:r.extra||0
+  for(const f of ['rented','free','wh','metered','span'])t[f]+=r[f]||0
+  t.pending+=monthly?r.pending||0:r.pending?1:0
+  t.even+=monthly?r.even||0:r.basis==='even'?1:0
+  t.days+=monthly?r.days||0:1
+  money||=[r.rent,r.idle,r.extra,r.adj].some(N)
+ }
+ t.recorded=money?t.rent+t.idle+t.extra+t.adj:null
+ // Energy for the whole span. Time with no power reading is filled at the average of the metered time.
+ const whole=Math.max(t.span,t.metered)
+ t.kwh=t.metered>=600&&t.metered>=whole/4?t.wh/1000*whole/t.metered:null
+ t.partial=N(t.kwh)&&t.metered<whole*.95
+ t.net=N(t.recorded)&&N(t.kwh)&&N(rate)?t.recorded-t.kwh*rate:null
+ return t
+}
+// Metered energy of every selected GPU over the given hours, or null when any card lacks enough readings.
+function metered(dates,hours){
+ const g=data.gpus,cards=hosts().flatMap(h=>h.cards.map(c=>({host:data.hosts.indexOf(h),id:c.id})))
+ if(!g||!hours||!cards.length||cards.some(c=>!c.id))return null
+ let kwh=0,seen=0
+ for(const c of cards){
+  const t=tally(g.days.filter(r=>r.host===c.host&&r.id===c.id&&dates.has(r.date)))
+  if(t.metered<3600)return null
+  kwh+=t.wh/t.metered*hours*3.6
+  seen+=Math.min(t.metered,hours*3600)
+ }
+ const cover=seen/(cards.length*hours*3600)
+ return {kwh,cover,partial:cover<.95}
+}
+// Earnings minus the GPU power cost for the same days: metered where there are readings, otherwise from the current draw.
 function net(days){
  const live=days.filter(d=>N(d.value)),watts=power()
  const hours=sum(live,d=>d.today?data.time%86400/3600:24)
- const spend=live.length&&N(watts)&&N(rate)?watts/1000*rate*hours:null
+ const m=N(rate)?metered(new Set(live.map(d=>d.date)),hours):null
+ const spend=m?m.kwh*rate:live.length&&N(watts)&&N(rate)?watts/1000*rate*hours:null
  const left=N(spend)?sum(live,d=>d.value)-spend:null
- const name=T('Est. power cost','电费估算')
- const basis=N(spend)?T(`Current GPU draw ${num(watts)} W × ${num(hours)} h × ${usd(rate,rate*100%1?3:2)}/kWh. GPUs only. Past draw may have differed, so read it as a guide, not a meter reading.`,`按当前显卡功耗 ${num(watts)} W × ${num(hours)} 小时 × ${usd(rate,rate*100%1?3:2)}/kWh 估算。只算显卡，过去的实际功耗可能不同，不等于电表读数。`):T('Needs a current power reading from every GPU.','需要每张显卡的当前功耗读数。')
+ const name=m&&!m.partial?T('Power cost','电费'):T('Est. power cost','电费估算')
+ const basis=m?T(`Metered ${num(m.kwh,1)} kWh × ${usd(rate,rate*100%1?3:2)}/kWh. Each GPU's power reading is added up once a minute.${m.partial?` Readings cover ${pct(m.cover)} of these ${num(hours)} h. The rest is filled in at the metered average.`:''} GPUs only.`,`实测耗电 ${num(m.kwh,1)} kWh × ${usd(rate,rate*100%1?3:2)}/kWh。每分钟累计一次每张显卡的功耗读数。${m.partial?`这 ${num(hours)} 小时里有 ${pct(m.cover)} 有读数，其余按已计量部分的平均功耗补足。`:''}只算显卡。`):N(spend)?T(`Current GPU draw ${num(watts)} W × ${num(hours)} h × ${usd(rate,rate*100%1?3:2)}/kWh. GPUs only. Past draw may have differed, so read it as a guide, not a meter reading.`,`按当前显卡功耗 ${num(watts)} W × ${num(hours)} 小时 × ${usd(rate,rate*100%1?3:2)}/kWh 估算。只算显卡，过去的实际功耗可能不同，不等于电表读数。`):T('Needs a current power reading from every GPU.','需要每张显卡的当前功耗读数。')
  return `<div class="net"><span>${name}${hint(name,basis)} <b>${usd(N(spend)?-spend:null)}</b></span>
  <span>${notes().net[0]}${tipFor('net')} <b class="${left<0?'orange':'green'}">${usd(left)}</b></span>
  <span>${T('Net per day','日均净收益')} <b>${usd(N(left)&&hours?left/hours*24:null)}</b></span></div>`
@@ -317,7 +394,7 @@ function hostCard(h){
  ${button('focus'+idx,T('Open the GPU monitor for this host','查看此主机的显卡监控'),labels().pulse+I('next',16),'inspect')}</div></section>`
 }
 function table(columns,rows){
- return `<div class="scroll"><table><thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+ return `<div class="scroll"><table><thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr${row.cls?` class="${row.cls}"`:''}>${row.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
 function ledger(days){
  const rows=days.flatMap(d=>d.rows)
@@ -329,6 +406,57 @@ function ledger(days){
  ${net(days)}
  <p>${T('UTC billing days. Totals include node adjustments and exclude pending rewards. This is not a payout balance.','按 UTC 账单日统计，合计含节点调整项，不含待结算奖励。实际到账以平台付款记录为准。')}</p>
  ${rows.length?table(cols,lines):T('No entries','暂无记录')}</section>`
+}
+// Earnings for each GPU, by day or by month. A multi-GPU host shows a split of its ledger.
+function perCard(days){
+ const g=cardHistory(),monthly=by==='month'&&!!g?.months
+ const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
+ const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${g?.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'')).join('')}</div>`:''}${monthly?'':periods()}</div></div>`
+ if(!g)return `<section class="panel full percard">${head}<p>${T('Figures appear here once each host reports its GPUs. History builds up from that day on.','主机开始上报每张显卡后，这里会显示每卡收益。历史从那一天起累积。')}</p></section>`
+ const mine=r=>host===-1||r.host===host
+ const from=days[0].date,to=days.at(-1).date,month=day(data.time).slice(0,7)
+ const rows=monthly?g.months.filter(mine):g.days.filter(r=>mine(r)&&r.date>=from&&r.date<=to)
+ const slot=r=>{const i=data.hosts[r.host]?.cards.findIndex(c=>c.id===r.id);return i<0||i===undefined?99:i}
+ const order=(a,b)=>a.host-b.host||slot(a)-slot(b)||a.id.localeCompare(b.id)
+ const key=r=>r.host+'/'+r.id
+ const cards=[...new Map(rows.map(r=>[key(r),r])).values()].sort(order)
+ const shared=r=>(data.hosts[r.host]?.cards.length||0)>1||r.basis==='time'||r.basis==='even'||rows.some(x=>x.host===r.host&&x.id!==r.id)
+ const title=r=>`<b>${e(r.name||data.hosts[r.host]?.model)} · ${e(r.label)}</b>`
+ const hours=s=>num(s/3600,1,' h')
+ const energy=t=>N(t.kwh)?(t.partial?'≈ ':'')+num(t.kwh,2,' kWh'):'—'
+ const scope=monthly?T('This month','本月'):T('Last '+period+' days','近 '+period+' 天')
+ const tiles=cards.map(c=>{
+  const t=tally(rows.filter(r=>key(r)===key(c)&&(!monthly||r.month===month)),monthly),seen=t.rented+t.free
+  const index=data.hosts[c.host]?.cards.find(x=>x.id===c.id)?.index
+  return `<article class="gcard"><div class="spread"><div>${title(c)}<small>#${e(c.id)}${N(index)?' · GPU '+num(index):''}</small></div>${badge(shared(c)?T('Split','分摊'):T('Whole host','整机'),'gray')}</div>
+  <div class="value">${usd(t.recorded)}</div><small>${notes().recorded[0]} · ${scope}${t.pending?T(' · rewards pending',' · 有奖励待结算'):''}</small>
+  <div class="meter"><i style="width:${seen?t.rented/seen*100:0}%"></i></div>
+  <small>${seen?T('Rented ','出租 ')+pct(t.rented/seen)+' · '+hours(t.rented):T('No lease samples','没有租约采样')}</small>
+  <div class="stats"><span>${heads()[0]}<b>${usd(t.recorded===null?null:t.rent)}</b></span><span>${T('Rewards','奖励')}<b>${usd(t.recorded===null?null:t.idle+t.extra)}</b></span>
+  <span>${T('Power','电费')}<b>${N(t.kwh)&&N(rate)?(t.partial?'≈ ':'')+usd(-t.kwh*rate):'—'}</b></span><span>${notes().net[0]}<b class="${N(t.net)?t.net<0?'orange':'green':''}">${usd(t.net)}</b></span></div></article>`
+ }).join('')
+ const money=(r,t)=>[usd(r.rent,3),...(r.pending&&!monthly?[badge(T('Pending','待结算'),'orange'),'—']:[usd(r.idle,3),usd(r.extra,3)]),usd(r.adj,3),usd(t.recorded,3)]
+ const line=r=>{
+  const t=tally([r],monthly),seen=t.rented+t.free
+  return [monthly?r.month:r.date,title(r)+`<small>#${e(r.id)}</small><small class="when">${monthly?r.month:r.date}</small>`+(r.basis==='even'||r.even?` <small class="orange">${notes().even[0]}${monthly?' '+num(r.even)+T('d',' 天'):''}</small>`+tipFor('even'):''),
+   ...(monthly?[num(r.days)+(r.pending?` <small class="orange">${num(r.pending)} ${T('pending','天待结算')}</small>`:'')]:[]),...money(r,t),
+   monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),usd(t.net,3)]
+ }
+ const groups=[...new Set(rows.map(r=>monthly?r.month:r.date))].sort().reverse()
+ const lines=groups.flatMap(k=>{
+  const set=rows.filter(r=>(monthly?r.month:r.date)===k).sort(order),out=set.map(line)
+  if(monthly&&set.length>1){
+   const t=tally(set,true),seen=t.rented+t.free
+   out.push(Object.assign([k,`<b>${T('All GPUs','全部显卡')}</b><small class="when">${k}</small>`,'',usd(t.rent,3),usd(t.idle,3),usd(t.extra,3),usd(t.adj,3),usd(t.recorded,3),seen?pct(t.rented/seen):'—',energy(t),usd(t.net,3)],{cls:'sumrow'}))
+  }
+  return out
+ })
+ const cols=[monthly?T('Month','月份'):T('UTC day','账单日（UTC）'),'GPU',...(monthly?[T('Days','天数')]:[]),...heads().map((h,i)=>h+(i?tipFor(fields[i]):'')),notes().recorded[0]+tipFor('recorded'),
+  monthly?T('Rented share','出租占比')+tipFor('hours'):notes().hours[0]+tipFor('hours'),notes().kwh[0]+tipFor('kwh'),notes().net[0]+tipFor('net')]
+ return `<section class="panel full percard">${head}
+ ${tiles?`<div class="gcards">${tiles}</div>`:''}
+ <p>${T('On a multi-GPU host each card shows its share of the host ledger, and the cards add up to it. History starts the day per-GPU tracking began.','多卡主机上，每张卡显示的是它在主机账单里分到的部分，各卡相加等于主机账单。历史从开始按卡追踪那天算起。')}${g.months?'':' '+T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>
+ ${lines.length?table(cols,lines):`<div class="empty">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
 }
 function reason(d){
  if(!d?.ok)return T('Check the pricing service','请检查调价服务')
@@ -373,7 +501,7 @@ function pricing(h){
 function activity(h){
  const ev={lock:T('Clock limit set','已设锁'),reset:T('Clock locks released','已解除频率锁'),pearl_die:T('Pearl container exited','Pearl 容器结束'),probe:T('Platform check','平台检查'),reset_error:T('Reset error','复位异常')}
  return `<section class="panel full">${hostTitle(h)}<div class="spread"><h3>${notes().lock[0]}${tipFor('lock')}</h3>${paid(h)}</div>
- ${h.cards.map(c=>`<article><div class="spread"><b>GPU ${num(c.index)} · ${e(c.label)}</b> ${badge(modes()[c.mode],tones[c.mode])}</div>
+ ${h.cards.map(c=>`<article><div class="spread"><div><b>GPU ${num(c.index)} · ${e(c.label)}</b>${c.name||c.id?` <small>${e(c.name||'')}${c.id?' #'+e(c.id):''}</small>`:''}</div> ${badge(modes()[c.mode],tones[c.mode])}</div>
  ${c.lease?kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,' s'),'release')+kv('',num(c.lease.container,3,' s'),'pod')+(c.lease.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''):''}
  ${kv('',c.guard===null?'—':c.guard?T('Active','运行中'):T('Check service','需检查'),'guard')}
  ${kv('',c.locked===null?'—':c.locked?T('Present','有锁'):T('Absent','无锁'),'marker')}
@@ -426,13 +554,13 @@ function render(){
  let view=screen==='overview'?`${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${hosts().length}</small></h2>${button('tune',T('Pricing details','查看调价'),I('tune',15)+T('Pricing details','查看调价'),'link')}</div>
  <div class="pair">${hosts().map(hostCard).join('')}</div>`:
- screen==='earn'?liveRentals()+ledger(days):`<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only. Unsampled time stays in the denominator of the rental lower bound.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。出租率下限按完整 7 天计算，采样不全时会偏低。'):T('Live readings for each GPU, the idle clock lock and the rental handoff log.','每张显卡的实时读数、空闲锁频状态和租约切换记录。')}</p>
+ screen==='earn'?liveRentals()+ledger(days)+perCard(days):`<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only. Unsampled time stays in the denominator of the rental lower bound.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。出租率下限按完整 7 天计算，采样不全时会偏低。'):T('Live readings for each GPU, the idle clock lock and the rental handoff log.','每张显卡的实时读数、空闲锁频状态和租约切换记录。')}</p>
  <div class="pair">${hosts().map(screen==='tune'?pricing:activity).join('')}</div>`
  $('#app').innerHTML=top()+view+`<footer>${I('shield',15)} ${privateView?T('Read only · Refreshes every minute while open','只读连接 · 页面开启时每分钟自动更新'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) ${button('help',T('About','说明'),T('How it works','使用说明'),'link')}</footer>`
  if(active)document.querySelector('[data-act="'+active+'"]')?.focus({preventScroll:true})
 }
 function glossary(){
- const n=notes(),groups=[[labels().earn,['idle','extra','adj','recorded','net','est']],
+ const n=notes(),groups=[[labels().earn,['idle','extra','adj','recorded','net','est','split','even','hours','kwh']],
   [T('GPUs and the clock lock','显卡与锁频'),['pearl','standby','lock','clock','marker','guard','eligible','ask','created','release','pod','handoff']],
   [labels().tune,['range','replay','market','yesterday','morning','available','share','coverage','wait','waits']]]
  return `<h3>${T('What the terms mean','名词解释')}</h3>`+groups.map(([name,keys])=>`<h4>${name}</h4><dl>${keys.map(k=>`<dt>${e(n[k][0])}</dt><dd>${e(n[k][1])}</dd>`).join('')}</dl>`).join('')
@@ -484,7 +612,7 @@ document.addEventListener('click',event=>{
  if(k==='language')zh=!zh
  else if(k==='help'){
   return modal(T('About this dashboard','看板说明'),`<p>${cloud?T('Each host sends a read-only snapshot every minute. Missing or stale readings are hidden. The controller runs on the host.','各台主机每分钟发送一次只读快照。缺失或过期的数据会隐藏。调价和锁频始终在矿机运行。'):privateView?T('Your local viewer reads only the selected metrics over SSH. Closing the viewer ends updates. Pricing and the Pearl controller keep running on the hosts.','本机通过 SSH 只读采集指定指标。关闭连接窗口停止刷新，矿机上的自动调价和 Pearl 锁频继续运行。'):T('Explore a fictional fleet. Sign in for your private fleet. This page never asks for a Lium key or an SSH password.','公开页面仅展示虚拟主机。登录后查看私人主机。网页无需输入 Lium 密钥或 SSH 密码。')}</p>
-  <p>${T('Select a chart point for the daily breakdown. The ledger excludes rewards still settling. Power cost uses current GPU readings and your rate, excluding the rest of the host. Times use your own zone ('+zone()+'), with UTC on hover. Ledger days are UTC days.','选择图表中的日期可查看当天明细。合计不含待结算奖励。电费按当前显卡读数和设定电价估算，未计入主机其他部分。时间按本地时区（'+zone()+'）显示，鼠标悬停可看 UTC；账单日按 UTC 划分。')}</p>
+  <p>${T('Select a chart point for the daily breakdown. The ledger excludes rewards still settling. Power cost uses the metered energy of each GPU where there are readings, otherwise the current GPU readings, at your rate. It excludes the rest of the host. Times use your own zone ('+zone()+'), with UTC on hover. Ledger days are UTC days.','选择图表中的日期可查看当天明细。合计不含待结算奖励。电费优先按每张显卡的实测耗电计算，没有读数时按当前显卡读数估算，电价可自行设定，未计入主机其他部分。时间按本地时区（'+zone()+'）显示，鼠标悬停可看 UTC；账单日按 UTC 划分。')}</p>
   <a class="link" href="${href()}">${T('Pearl clock lock guide','查看 Pearl 锁频教程')} ${I('arrow')}</a>${glossary()}`,true)
  }else if(!data)return
  else if(k==='rate'){
@@ -493,6 +621,7 @@ document.addEventListener('click',event=>{
   const d=series()[+k.slice(6)]
   return modal(d.date+T(' · UTC day',' · UTC 日')+(d.today?T(' · today so far',' · 今天未结束'):''),d.rows.length?heads().map((h,i)=>kv(h,(i===1||i===2)&&d.pending?T('Pending','待结算'):usd(total(d.rows,fields[i]),4))).join('')+kv(T('Recorded','已计入'),usd(d.value,4)):`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
  }else if(k in labels()){screen=k;window.scrollTo(0,0)}
+ else if(k==='byday'||k==='bymonth')by=k.slice(2)
  else if(k.startsWith('days'))period=+k.slice(4)
  else if(k.startsWith('focus')){host=+k.slice(5);screen='pulse';window.scrollTo(0,0)}
  else if(k==='all')host=-1
