@@ -186,3 +186,29 @@ input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 @media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
 @media(max-width:520px){.lease{font-size:12px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:10px}.lease .badge{padding:3px 7px;font-size:11px}.lease>div:nth-child(2){align-items:center}}
 @media(min-width:901px) and (max-width:1024px){.tools .guide{display:none}}
+
+.percard{margin-top:18px}
+.gcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:14px;margin:16px 0 4px}
+.gcard{margin:0;min-width:0}
+.gcard>.spread{align-items:flex-start;gap:8px}
+.gcard>.spread small{display:block;margin-top:2px}
+.full .gcard .value{font-size:27px;margin:12px 0 1px}
+.meter{height:6px;margin:12px 0 5px;border-radius:4px;background:#ffffff12;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:4px;background:var(--violet)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;margin-top:13px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.stats b{display:block;margin-top:2px;font-size:13px;color:var(--text)}
+.stats .green{color:var(--mint)}.stats .orange{color:var(--orange)}
+.percard :is(td,th):nth-child(2){text-align:left}
+.percard td small{margin-left:6px}
+.percard td small.orange{color:var(--orange)}
+.sumrow td{background:#ffffff05}
+.sumrow td:first-child{color:var(--muted)}
+article small{white-space:nowrap}
+.when{display:none}
+@media(max-width:600px){
+ .gcards{grid-template-columns:minmax(0,1fr);gap:10px}.full .gcard .value{font-size:24px}
+ .percard :is(td,th){padding:11px 8px;font-size:12px}
+ .percard :is(td,th):first-child,.percard td:nth-child(2) small:not(.when,.orange){display:none}
+ .percard :is(td,th):nth-child(2){padding-left:0}
+ .percard td .when{display:block;margin:2px 0 0}
+}
