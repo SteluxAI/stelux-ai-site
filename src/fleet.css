@@ -12,7 +12,7 @@ b,strong{font-weight:600}
 small,.host-title span,.kv span,.host-foot span{font-size:13px;color:var(--muted);letter-spacing:0;font-weight:400}
 button,select,input,a{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer;text-decoration:none}
 button,a,.row,.spread,.kv,.badge,.mode,header .wrap,nav,.footnote,.power span,footer,.eyebrow{display:flex;align-items:center;gap:8px}
-button,.doc,.inspect{justify-content:center;transition:background .15s,color .15s}
+button,.doc,.inspect{justify-content:center}
 button:hover,a:hover,summary:hover{color:var(--mint)}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .green,.link{color:var(--green)}.orange{color:var(--orange)}.gray{color:var(--gray)}.violet{color:var(--violet)}
@@ -69,7 +69,8 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 .chip:hover{background:#80f4d024}
 select.on{border-color:#80f4d066;color:var(--mint)}
 .plot{position:relative;height:178px;margin:14px 0 35px 46px;isolation:isolate}
-.plot svg,.tick{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.wipe,.plot svg,.tick{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.wipe{overflow:hidden}
 .gridline{position:absolute;left:0;right:0;border-top:1px dashed #ffffff16;pointer-events:none}
 .gridline span,.tick small{position:absolute;white-space:nowrap;font-size:12px;color:var(--muted)}
 .gridline span{transform:translateY(-52%);left:-45px}
@@ -239,9 +240,6 @@ article .spread>div{min-width:0}
 .empty.slim{min-height:0;padding:20px 0}
 .spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-/* A view the reader switched to eases in once. A minute's refresh never animates. */
-.swap{animation:arrive .16s ease-out backwards}
-@keyframes arrive{from{opacity:0;transform:translateY(4px)}}
 .market{margin:4px 0 14px}
 .market .bars{position:relative;height:108px;margin-left:52px;padding:0;gap:4px;border-bottom:1px solid var(--line)}
 .market .bars>small{position:absolute;left:-52px;transform:translateY(50%);font-size:12px}
@@ -260,7 +258,6 @@ form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
  .hint{padding:13px;margin:-13px -12px -13px -9px}
  summary{padding:10px 0}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Display pass. Chinese headings keep their natural spacing; English ones and figures stay tightened. */
 :lang(zh) :is(#app,#modal) :is(h1,h2,h3){letter-spacing:0}
 time,.nb{white-space:nowrap}
@@ -285,4 +282,329 @@ article>.kvs:last-child{margin-bottom:-10px}
  /* The name, the rent and the result fit a phone. The two reward columns are left to wider screens. */
  :is(.percard,.ledger) .opt{display:none}
  :is(.percard,.ledger) td .only6{display:block;margin:2px 0 0;font-size:11px}
+}
+
+/* ---- Needs attention, the host page and repairs ---- */
+.attention{margin-bottom:18px}
+.attention>.spread{min-height:32px}
+.attention.calm{padding-top:12px;padding-bottom:12px}
+.calm .row{flex-wrap:wrap;gap:4px 10px}
+.calm .row svg{color:var(--mint);flex:none}
+.issue{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 13px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.attention>.spread+.issue{margin-top:10px}
+.issue:last-child{padding-bottom:2px}
+.sign{display:flex;align-self:start;margin-top:1px;color:var(--orange)}
+.what b{display:block;font-size:15px}
+.what>small{display:block;margin-top:2px;line-height:1.6}
+.fix{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 16px}
+.why{display:block;max-width:250px;color:var(--orange);line-height:1.5}
+.steps{display:flex;align-items:center;flex-wrap:wrap;gap:5px 6px;margin-top:9px;font-size:12px;color:var(--gray)}
+.steps span{padding:2px 9px;border-radius:20px;background:#ffffff08;white-space:nowrap}
+.steps i{width:12px;border-top:1px solid #ffffff2e}
+.steps .on{color:var(--text);background:#ffffff17}
+.steps.violet .on:nth-of-type(2){color:var(--violet);background:#a399ff1c}
+.steps.green .on:nth-of-type(3){color:var(--mint);background:#78ffd218}
+.steps.orange .on:nth-of-type(3){color:var(--orange);background:#ffc97818}
+.steps small{margin-left:4px;font-size:12px}
+.primary{background:var(--mint);border-color:transparent;color:#0a201d;font-weight:600}
+.inspect.primary:hover{background:#b4fae4;color:#0a201d}
+button:disabled{opacity:.45;cursor:default}
+button:disabled:hover{color:inherit}
+.inspect:disabled:hover{background:#74face11;color:var(--mint)}
+.chip.quiet{border-color:var(--line);background:#ffffff07;color:var(--text)}
+.chip.quiet:hover{background:#ffffff12;color:var(--mint)}
+.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--orange);color:#1d1305;font-size:12px;font-weight:700;line-height:19px;font-style:normal;text-align:center}
+.count::before{content:attr(data-c)}
+.host-links{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:10px}
+.hostline{margin-bottom:18px}
+.badges{flex-wrap:wrap}
+.hostline .kvs{margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.links{flex-wrap:wrap;gap:2px 24px;margin-top:12px}
+.upkeep,.records,.rescue{margin-top:18px}
+.cards{display:flex;flex-direction:column}
+.cards>.spread{margin-bottom:6px}
+.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0 6px}
+.twin span,.twin small{display:block;font-size:13px;color:var(--muted);min-height:19px}
+.twin strong{display:block;margin:3px 0 2px;font-size:30px;letter-spacing:-.035em;line-height:1.15}
+.job{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(86px,auto);gap:6px 16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.upkeep>.spread{margin-bottom:12px;flex-wrap:wrap}
+.job>div:first-child>small{display:block;margin-top:2px;line-height:1.55}
+.job .badge{padding:1px 8px;margin-left:4px;vertical-align:1px}
+.last{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.records td:nth-child(2),dialog td:nth-child(2){white-space:normal;min-width:120px}
+td small.under{display:block;margin:2px 0 0}
+.rescue details{margin:0}
+.cmds{margin:8px 0 0;padding:0;list-style:none}
+.cmds li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.cmds span{grid-column:1/-1;font-size:13px;color:var(--muted)}
+code{display:block;min-width:0;padding:8px 11px;overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#0a1015;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap;user-select:all}
+dialog .row{flex-wrap:wrap;gap:6px 16px;margin-top:18px}
+dialog .reason{margin:10px 0}
+@media(max-width:760px){
+ .issue{grid-template-columns:auto minmax(0,1fr)}
+ .issue .fix{grid-column:2;justify-content:flex-start}
+ .why{max-width:none}
+ .job{grid-template-columns:minmax(0,1fr) auto}
+ .job .last{grid-column:1;grid-row:2}
+ .job .fix{grid-column:2;grid-row:1/3}
+}
+@media(max-width:600px){
+ .what b{font-size:14px}
+ .twin strong{font-size:24px}
+ .hostline .kvs{grid-template-columns:minmax(0,1fr)}
+ .twin span,.twin small,.cmds span,.steps,.steps small{font-size:12px}
+ .records td,.records th,dialog td,dialog th{padding:11px 8px;font-size:12px}
+ code{font-size:12px}
+}
+@media(pointer:coarse){.host-links,.links{gap:0 22px}}
+
+/* ---- Motion system ----
+   One set of durations and curves for everything that moves. Entering uses a spring-like ease-out, leaving a quicker ease-in.
+   Only transform and opacity animate, plus the height of a folding section, the stroke offset that uncovers the ring,
+   the colour of a focus ring and discrete display changes. Nothing runs while the page is idle. */
+:root{--t-fast:120ms;--t-mid:200ms;--t-slow:300ms;--t-draw:360ms;--stagger:28ms;
+ --ease-out:cubic-bezier(.22,1,.36,1);--ease-spring:cubic-bezier(.34,1.28,.64,1);--ease-in:cubic-bezier(.4,0,1,1)}
+/* Press, hover and focus. */
+button,.doc,.inspect,.chip{transition:background-color var(--t-fast),color var(--t-fast),transform var(--t-fast) var(--ease-out)}
+:is(button,.doc):not(.tick,:disabled):active{transform:scale(.97)}
+:focus-visible{animation:ring var(--t-fast) var(--ease-out)}
+@keyframes ring{from{outline-color:transparent}}
+@media(hover:hover){
+ .gcard,.panel.host{transition:transform var(--t-mid) var(--ease-out)}
+ .gcard:hover,.panel.host:hover{transform:translateY(-2px)}
+}
+/* A page the reader switched to eases in, panel after panel. A choice on the same page dissolves. A minute's refresh never animates. */
+.swap{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc(var(--i,0)*var(--stagger))}
+.swap:is(.duo,.pair){animation:none}
+.swap:is(.duo,.pair)>*{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger))}
+.swap:is(.duo,.pair)>:nth-child(2){--j:1}
+.swap:is(.duo,.pair)>:nth-child(3){--j:2}
+.swap:is(.duo,.pair)>:nth-child(n+4){--j:3}
+.fade{animation:appear var(--t-mid) var(--ease-out) backwards}
+@keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+@keyframes appear{from{opacity:0}}
+/* The view being left, fading out over the new one. */
+#ghost{position:fixed;bottom:0;z-index:2;overflow:hidden;pointer-events:none;contain:layout paint style;animation:depart var(--t-fast) var(--ease-in) forwards}
+#ghost.slow{animation-duration:var(--t-mid)}
+@keyframes depart{to{opacity:0}}
+/* The marker of the chosen tab is its own layer, so it can glide from the tab chosen before. */
+nav button,.toggle button{position:relative;isolation:isolate}
+nav button::before,.toggle button::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;pointer-events:none;transform-origin:0 50%}
+nav .chosen{background:none;box-shadow:none}
+nav .chosen::before{opacity:1;background:#74face11;box-shadow:inset 0 0 0 1px #74face15;transition:opacity var(--t-mid) var(--ease-out)}
+.toggle .on,.toggle .on:hover{background:none}
+.toggle .on::before{opacity:1;background:#293139}
+nav .glide::before,.toggle .glide::before{transition:none;animation:glide var(--t-slow) var(--ease-spring) backwards}
+@keyframes glide{from{transform:translate(var(--dx,0),var(--dy,0)) scaleX(var(--sx,1))}}
+/* Charts draw themselves in once, when their view appears. */
+:is(.swap,.mix,.draw) :is(.wipe,.wipe svg,.tick i,.tick b,.bars span,.meter i,.cover){animation-duration:var(--t-draw);animation-timing-function:var(--ease-out);animation-fill-mode:backwards;
+ animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + var(--k,0)*8ms + 70ms)}
+:is(.swap,.mix,.draw) .wipe{animation-name:wipe}
+:is(.swap,.mix,.draw) .wipe svg{animation-name:unwipe}
+:is(.swap,.mix,.draw) .tick i{animation-name:dot;animation-duration:var(--t-mid)}
+:is(.swap,.mix,.draw) :is(.tick b,.bars span){animation-name:grow}
+:is(.swap,.mix) .meter i{animation-name:stretch}
+:is(.swap,.mix) .cover{animation-name:uncover}
+.tick b,.bars span{transform-origin:50% 100%}
+.meter i{transform-origin:0 50%}
+.cover{stroke:var(--panel);stroke-width:17}
+@keyframes wipe{from{transform:translateX(-100%)}}
+@keyframes unwipe{from{transform:translateX(100%)}}
+@keyframes dot{from{opacity:0;transform:translate(-50%,-50%) scale(.2)}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes stretch{from{transform:scaleX(0)}}
+@keyframes uncover{from{stroke-dashoffset:0}}
+/* The dialog is a sheet: it scales and fades in, and leaves the same way. Without support for these it simply opens and closes. */
+dialog{opacity:0;transform:translateY(12px) scale(.97);transition:opacity var(--t-mid) var(--ease-in),transform var(--t-mid) var(--ease-in),overlay var(--t-mid) allow-discrete,display var(--t-mid) allow-discrete}
+dialog[open]{opacity:1;transform:none;transition:opacity var(--t-mid) var(--ease-out),transform var(--t-slow) var(--ease-spring),overlay var(--t-slow) allow-discrete,display var(--t-slow) allow-discrete}
+@starting-style{dialog[open]{opacity:0;transform:translateY(12px) scale(.97)}}
+dialog::backdrop{opacity:0;transition:opacity var(--t-mid) linear,overlay var(--t-mid) allow-discrete,display var(--t-mid) allow-discrete}
+dialog[open]::backdrop{opacity:1}
+@starting-style{dialog[open]::backdrop{opacity:0}}
+dialog:not([open]),dialog:not([open])::backdrop{pointer-events:none}
+@media(max-width:600px){
+ /* On a phone the sheet rises from the bottom edge. */
+ dialog,dialog.wide{width:100%;max-width:100%;max-height:86dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:20px 20px 0 0;padding-bottom:max(22px,env(safe-area-inset-bottom));opacity:1;transform:translateY(100%)}
+ dialog[open]{transform:none;transition:transform var(--t-slow) var(--ease-out),overlay var(--t-slow) allow-discrete,display var(--t-slow) allow-discrete}
+ @starting-style{dialog[open]{opacity:1;transform:translateY(100%)}}
+}
+/* A folding section opens and closes by its height where the browser can do that, and its marker turns. */
+summary{display:flex;align-items:center;gap:9px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";flex:none;width:7px;height:7px;margin:0 2px 0 3px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(-45deg);transition:transform var(--t-mid) var(--ease-out)}
+details[open]>summary::before{transform:rotate(45deg)}
+@supports selector(::details-content){
+ :root{interpolate-size:allow-keywords}
+ /* Opening shows the content at once and lets it grow. Closing keeps it shown until the height has gone. */
+ details::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size var(--t-mid) var(--ease-in),opacity var(--t-mid) var(--ease-in),content-visibility var(--t-mid) allow-discrete}
+ details[open]::details-content{block-size:auto;opacity:1;transition:block-size var(--t-slow) var(--ease-out),opacity var(--t-mid) var(--ease-out)}
+ details.still::details-content{transition:none}
+}
+/* Notes and messages. */
+#tip{transform-origin:50% 100%;transition:opacity var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out),display var(--t-fast) allow-discrete}
+#tip[hidden]{opacity:0;transform:scale(.96)}
+@starting-style{#tip{opacity:0;transform:scale(.96)}}
+.tick .tip{transition:opacity var(--t-fast) var(--ease-out)}
+@starting-style{.tick:is(:hover,:focus-visible) .tip{opacity:0}}
+#toasts{position:fixed;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));z-index:30;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px;pointer-events:none}
+.toast{display:flex;align-items:flex-start;gap:9px;max-width:min(540px,100%);padding:11px 16px;border:1px solid #45515a;border-radius:13px;background:#28333b;color:#fff;font-size:14px;line-height:1.5;box-shadow:0 10px 30px #0009;pointer-events:auto;cursor:pointer;
+ transition:opacity var(--t-mid) var(--ease-out),transform var(--t-slow) var(--ease-spring)}
+@starting-style{.toast{opacity:0;transform:translateY(18px)}}
+.toast.out{opacity:0;transform:translateY(10px) scale(.98);transition:opacity var(--t-mid) var(--ease-in),transform var(--t-mid) var(--ease-in)}
+.toast svg{flex:none;margin-top:2px;color:var(--mint)}
+.toast.orange svg{color:var(--orange)}.toast.gray svg{color:var(--muted)}
+/* The first load is the page's own outline. The shimmer is one layer and stops when the readings arrive. */
+.skeleton{position:relative;overflow:hidden}
+.skeleton .title{align-items:flex-end}
+.skeleton .panel{margin-bottom:18px}
+.skeleton .duo,.skeleton .pair{gap:0 20px}
+.bone{display:block;max-width:100%;margin:14px 0;border-radius:7px;background:#ffffff0f}
+.skeleton .slim .bone{margin:2px 0}
+.skeleton::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 36%,#ffffff0b 50%,transparent 64%);transform:translateX(-100%);animation:shimmer 1.5s linear infinite}
+@keyframes shimmer{to{transform:translateX(100%)}}
+/* ---- Phones ----
+   The owner opens this page on a phone. There the main tabs sit in a bar on the bottom edge, within reach of a thumb,
+   the top bar is one slim row, the overview leads with what a glance needs, every control is at least 44 px,
+   no text is under 12 px, and nothing that scrolls carries a blur or a wide shadow. */
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+/* A paragraph or a label that wraps does not leave one character alone on its last line where the browser can avoid it. */
+p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
+/* ---- The earnings headline ----
+   The large figure is the income Lium recorded; its caption says so and names the days it covers.
+   Beside it, smaller and quieter, stand the electricity estimate and the net. In a narrow place (a phone, the host
+   page's side panel) those two go directly under it, one to a line, figures at the right edge. */
+.sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 36px;margin:12px 0 2px}
+.sum>strong{font-size:42px;font-weight:600;letter-spacing:-.045em;line-height:1.12;white-space:nowrap}
+.full .sum>strong{font-size:34px}
+.sum>.cap{flex:0 0 100%;margin-top:2px}
+.nb{white-space:nowrap}
+.side{display:flex;flex-wrap:wrap;align-items:center;gap:2px 28px;font-size:13px;color:var(--muted)}
+.side>span{display:flex;align-items:center;white-space:nowrap}
+.side b{margin:0 2px 0 8px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:#c5ced6}
+.side b.orange,.net b.orange{color:var(--orange)}
+.mini{display:inline-flex;gap:4px;margin-left:8px;padding:2px 0;font-size:12px;color:var(--gray);white-space:nowrap}
+.mini:hover{color:var(--mint)}
+.sum.stack .cap{order:1}
+.sum.stack .side{flex:0 0 100%;order:2;flex-direction:column;align-items:stretch;gap:0;margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
+.sum.stack .side>span{min-height:34px}
+.sum.stack .side b{order:9;margin-left:auto;padding-left:10px}
+.sum.stack>strong,.full .sum.stack>strong{font-size:32px}
+.glance{display:none}
+.hostrow{width:100%;min-height:58px;justify-content:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);border-radius:0;text-align:left}
+.hostrow>span{display:block;min-width:0;margin-right:auto}
+.hostrow b{display:block;font-size:15px;color:var(--text)}
+.hostrow small{display:block;margin-top:2px}
+.hostrow>svg{flex:none;color:var(--gray)}
+.hostrow>.dot{margin-right:4px}
+.settled{margin:-6px 0 14px;font-size:13px}
+.settled b{margin-left:2px;font-size:14px;color:var(--text)}
+.settled small{display:block}
+tr[data-act]{outline:0}
+@media(max-width:600px){
+ body{min-height:100dvh}
+ html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+ /* Top bar: the brand and the three tools on one row. */
+ header .wrap{flex-wrap:nowrap;min-height:52px;padding:0;gap:8px}
+ .brand{font-size:17px}
+ .tools{gap:4px}
+ /* With the tabs gone from this row there is room for the help button on the narrowest phones too. */
+ .tools .square{display:flex}
+ /* Tab bar: fixed to the bottom edge, above the phone's own gesture area. It is opaque, so nothing is blurred behind it. */
+ nav{position:fixed;left:0;right:0;bottom:0;z-index:8;order:0;width:auto;gap:2px;
+  padding:5px max(8px,env(safe-area-inset-left)) calc(5px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right));
+  border-top:1px solid var(--line);background:#0b0f12}
+ nav button{min-height:52px;padding:6px 0;gap:3px;border-radius:12px;font-size:12px}
+ /* The page ends above the bar, and so do messages. */
+ #app{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+ #toasts{bottom:calc(74px + env(safe-area-inset-bottom))}
+ footer{flex-wrap:wrap;margin:22px 0 14px}
+ footer button{margin-left:0}
+ /* Title: smaller, closer to the bar, so the first panel starts higher. */
+ .title{gap:6px;margin:14px 0 12px}
+ h1{font-size:25px}
+ .eyebrow{margin-bottom:4px}
+ /* The line under the title: status, host menu and refresh, always in one row. A long status takes a second line inside
+    the row, so the row keeps its height when the wording changes while a refresh runs and nothing under it moves. */
+ .controls{gap:8px;padding-bottom:0;flex-wrap:nowrap}
+ .controls .state{display:block;flex:1 1 0;min-width:0;margin-right:0;white-space:normal;line-height:16px;max-height:32px;overflow:hidden}
+ .controls .state .dot{margin-right:7px;vertical-align:1px}
+ .controls .state time{white-space:nowrap}
+ .explain{margin:0 0 12px}
+ /* A column heading breaks between words, never inside one: 净收益 /（估算）, not 净收益（估 / 算）. */
+ th{word-break:keep-all}
+ /* The earnings headline: the income, then the electricity estimate and the net directly under it. */
+ .sum .cap{order:1}
+ .sum .side{flex:0 0 100%;order:2;flex-direction:column;align-items:stretch;gap:0;margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
+ .sum .side>span{min-height:34px}
+ .sum .side b{order:9;margin-left:auto;padding-left:10px}
+ .sum>strong,.full .sum>strong,.sum.stack>strong,.full .sum.stack>strong{font-size:34px}
+ /* The overview's first panel. */
+ .glance{display:block;margin-bottom:18px;padding-top:14px;padding-bottom:5px}
+ .glance .twin{margin:0 0 12px}
+ .attention,.leases,.hostline{margin-bottom:14px}
+ /* No text under 12 px. */
+ .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
+ .plot{margin-left:40px}.gridline span{left:-40px}
+ /* The per-GPU controls take a row of their own, shared out so each choice is wide enough to press. */
+ .percard>.spread>.row{width:100%;margin-left:0;flex-wrap:nowrap;gap:8px}
+ .percard>.spread>.row .toggle{flex:3}
+ .percard>.spread>.row .toggle:has([data-act^="by"]){flex:2}
+ .percard>.spread>.row .toggle button{flex:1;min-width:0;padding:0 4px}
+ /* A table keeps to the columns that fit and never scrolls sideways. A heading, a name or a line of words may wrap; a figure never does.
+    A date may stand over its time. A command wraps inside its box. */
+ .scroll{padding-right:0;margin-right:0}
+ .scroll :is(td:first-child,td:first-child time,td.lt,th.lt),.percard td small.under{white-space:normal}
+ code{white-space:pre-wrap;overflow-wrap:anywhere}
+ :is(.percard,.ledger,.records) th{white-space:normal;vertical-align:bottom}
+ :is(.percard,.ledger) :is(td,th){padding-left:6px;padding-right:6px}
+ /* A day's line of the ledger opens its breakdown. A small arrow at the end of the line says so. */
+ /* The last column keeps clear of the edge, so the note button of its heading stays inside the table. */
+ .scroll :is(td,th):last-child{padding-right:16px}
+ .ledger tr[data-act] td:last-child{position:relative}
+ .ledger tr[data-act] td:last-child::after{content:"";position:absolute;right:3px;top:50%;width:6px;height:6px;margin-top:-4px;border:solid var(--gray);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+ /* The repair log: a long result wraps inside its pill instead of pushing the table sideways. */
+ :is(.records,dialog) td:nth-child(3){white-space:normal}
+ :is(.records,dialog) td .badge{white-space:normal;text-align:left;border-radius:13px}
+ /* The host page's first panel: the state pills, then the line that says what the host is. */
+ .hostline>.spread{flex-direction:column;align-items:flex-start;gap:8px}
+ /* Nothing that scrolls is blurred or widely shadowed. */
+ .panel{box-shadow:none}
+ dialog::backdrop{backdrop-filter:none;background:#000c}
+ .gpu{filter:none}
+ /* The sheet: a grip at its top edge, and room for the phone's gesture area under its last line. */
+ dialog>.spread:first-child{padding-top:20px}
+ dialog>.spread:first-child::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#ffffff26}
+ dialog .row .inspect{flex:1}
+}
+/* A phone held sideways, or any short and narrow window: the tabs share the top row with the brand mark and the tools. */
+@media(min-width:601px) and (max-width:920px) and (max-height:520px){
+ header .wrap{flex-wrap:nowrap;min-height:56px;padding:0;gap:8px}
+ nav{order:0;width:auto;margin:0 auto;gap:2px}
+ nav button{padding:8px 9px;white-space:nowrap}
+ .brand{min-width:44px;max-width:44px;gap:14px;overflow:hidden;white-space:nowrap}
+ .brand span{flex:none}
+ .title{margin:14px 0 12px}
+}
+/* Fingers: every control is at least 44 px tall and wide, a tap acts at once, and the page's own press feedback replaces the grey flash. */
+@media(pointer:coarse){
+ button,a,select,summary,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .link,.chip,.toast,.brand,summary{min-height:44px}
+ .link,.chip{min-width:44px}
+ .toggle button{height:44px;min-width:44px}
+ .square,select,.doc,.inspect{height:44px}
+ .square,.tools .square,.fleet .square{width:44px}
+ .tools button{min-height:44px;min-width:44px}
+ nav button{min-height:44px}
+ /* A field is typed into at 16 px, so the browser does not zoom the page in. */
+ input{height:44px;font-size:16px}
+ .doc,.inspect{min-width:44px}
+ .hint{padding:15px;margin:-15px -14px -15px -11px}
+ .host-links,.links{gap:0 22px}
+ /* The rate button starts clear of the note button before it, so a finger cannot land on both. */
+ .mini{min-height:44px;min-width:44px;margin:-14px 0 -14px 16px}
+ .cmds li{gap:2px 12px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,::before,::after,::backdrop{animation:none!important;transition:none!important}
+ details::details-content{transition:none!important}
 }
