@@ -604,6 +604,52 @@ tr[data-act]{outline:0}
  .mini{min-height:44px;min-width:44px;margin:-14px 0 -14px 16px}
  .cmds li{gap:2px 12px}
 }
+/* ---- Every notice can be closed ----
+   The all-good line, each line of the needs-attention list on the overview, the banners at the top of a page and the
+   short messages at its foot carry a small close control. A closing notice folds away; .out holds it while it does. */
+.x{flex:none;width:28px;height:28px;border-radius:8px;color:var(--gray)}
+.x:hover{background:#ffffff0d;color:var(--text)}
+.out{overflow:hidden;pointer-events:none}
+.notice{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.notice>span{min-width:0}
+.notice .x{margin:-4px -6px -4px 0;color:inherit;opacity:.8}
+.notice .x:hover{opacity:1;color:inherit}
+.calm .spread>.row:first-child{min-width:0}
+.calm .spread>.row:last-child{flex:none;flex-wrap:nowrap}
+.calm .x,.issue .x{margin-right:-6px}
+.toast .x{margin:-3px -8px -3px 2px;color:#ffffffb0}
+/* Closed problem lines are counted on one quiet line, beside the heading, with the way to bring them back. */
+.attention:not(.calm)>.spread{justify-content:flex-start;flex-wrap:wrap;gap:4px 16px}
+.attention:not(.calm)>.spread>.link:last-child{margin-left:auto}
+.hid{display:flex;align-items:center;gap:0 5px;margin:0;font-size:13px;color:var(--gray)}
+.hid[hidden]{display:none}
+.hid .link{font-size:13px}
+/* The list's spacing belongs to the list, not to whichever line happens to be first or last, so a line that leaves takes
+   nothing with it and the lines that stay do not shift when it is gone. */
+.attention>.spread+.issue{margin-top:0}
+.issue:last-child{padding-bottom:13px}
+.attention:not(.calm)>.spread{margin-bottom:10px;transition:margin-bottom var(--t-mid) var(--ease-out)}
+.attention:not(.calm)::after{content:"";display:block;margin-bottom:-11px}
+/* With every line closed the section is that one line. */
+.attention{transition:padding var(--t-mid) var(--ease-out)}
+.attention.quiet{padding-top:12px;padding-bottom:23px}
+.attention.quiet>.spread{margin-bottom:0}
+.attention.quiet h2{display:none}
+@media(max-width:600px){
+ /* A problem line's close control sits at its top corner, clear of the repair button. */
+ .issue{position:relative}
+ .issue .x{position:absolute;top:6px;right:-8px;margin:0}
+ .issue .what{padding-right:28px}
+ .hid{order:3;flex-basis:100%}
+ .attention.quiet .hid{order:0;flex-basis:auto}
+}
+@media(pointer:coarse){
+ .x{min-width:44px;min-height:44px}
+ .notice .x,.calm .x,.toast .x{margin:-10px -12px -10px 0}
+ .issue .x{margin-right:-12px}
+}
+@media(max-width:600px) and (pointer:coarse){.issue .x{top:0;right:-14px;margin:0}.issue .what{padding-right:32px}}
+@media(max-width:370px){.issue .x{right:-10px}}
 @media(prefers-reduced-motion:reduce){
  *,::before,::after,::backdrop{animation:none!important;transition:none!important}
  details::details-content{transition:none!important}
