@@ -110,7 +110,7 @@ const notes=()=>noteCache[zh]??=({
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
  ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
- eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay.','这台主机目前是否符合领取空闲奖励的条件。')],
+ eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲奖励的条件。显卡全部出租时赚的是租金，这时不计空闲奖励属于正常。')],
  guard:[T('Guard service','锁频服务'),T('The program on the host that sets and releases the clock locks.','主机上负责设锁和解锁的程序。')],
  marker:[T('Memory lock marker','显存锁定标记'),T('A marker the guard leaves while a card is locked. Expect Present while mining Pearl and Absent on a rented card.','锁频服务设锁时留下的标记。挖 Pearl 时应为「有锁」，出租中的卡应为「无锁」。')],
  created:[T('Order created','平台创建'),T('When the platform created this rental order.','平台创建这笔租约的时间。')],
@@ -176,13 +176,14 @@ function demo(){
        locked:!ai,guard:true,mode:ai?'rented':'pearl',lease:ai?{start:time-4250,rate:floor,running:true}:null}
    })
    const history=Array.from({length:7},(_,k)=>({at:time-86400*k-2160,action:'hold',reason:'collecting_seven_days_at_current_price',price:floor,ok:true}))
-   return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:[],
+   return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:i?[]:['observer'],since:i?{}:{observer:time-95},
      ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
      peers:8,available:floor+.02,window:{coverage:.96,occupancy_lower_bound:i?.61:.73,median:34,completed_waits:6,longest_open_minutes:32,fresh:true},
      market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017})),
      observer:i?'running':'off',order:null,events:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
- // Two fictional problems and a short repair log, so a visitor sees how a fix is ordered and followed.
+ // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
+ // so a visitor sees how a fix is ordered and followed.
  const orders=[{id:3,host:0,action:'observer',state:'sent',created:time-95,done:null,note:null},
   {id:2,host:0,action:'relock',state:'failed',created:time-17400,done:time-17352,note:'rented'},
   {id:1,host:1,action:'telemetry',state:'done',created:time-33100,done:time-33046,note:'done'}]
@@ -271,9 +272,9 @@ const heading=()=>screen==='manage'?`<h1>${hostName(data.hosts[host])}</h1>${but
  `<h1>${labels()[screen]}</h1>${host>-1?button('all',T('Show all hosts','显示全部主机'),T('Only ','仅看 ')+hostName(data.hosts[host])+I('close',12),'chip')+button('manage'+host,T('Manage this host','管理这台主机'),I('wrench',13)+T('Manage','管理'),'chip quiet'):''}`
 function notices(){
  // The overview and the host page list every problem with its fix, so the banner is for the other pages.
- const bad=screen==='overview'||screen==='manage'?[]:hosts().filter(h=>h.issues.length)
+ const bad=screen==='overview'||screen==='manage'?[]:hosts().filter(h=>flagged(h).length)
  return `${failed&&!away('n:lost')?banner('n:lost',T('Connection lost. These are the readings from ','连接中断。下面是 ')+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
- ${bad.length&&!away('n:partial')?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+h.issues.map(issueName).join(T(', ','、'))).join(' / ')):''}`
+ ${bad.length&&!away('n:partial')?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
 }
 // A banner: one thing to tell, and a control to close it.
 const banner=(k,text,more='')=>`<p class="notice${going(k)}" data-note="${k}"${more}><span>${text}</span>${shutButton(k)}</p>`
@@ -292,7 +293,7 @@ function forget(){
  })
  if(!any)live.add('ok')
  if(failed)live.add('n:lost')
- if(data.hosts.some(h=>h.issues.length))live.add('n:partial')
+ if(data.hosts.some(h=>flagged(h).length))live.add('n:partial')
  if(lagging(cardHistory()))live.add('n:behind')
  let changed=false
  for(const k of closed)if(!live.has(k)&&!leaving.has(k)){closed.delete(k);changed=true}
@@ -482,10 +483,12 @@ function chip(){
  const fans=[25,51].map(cx=>`<g transform="translate(${cx} 20)"><circle r="12" fill="#0c1116" stroke="#556168"/>${Array.from({length:9},(_,i)=>`<path transform="rotate(${i*40})" d="M-1-3 Q-5-8 1-11 L5-9 Q-1-7 2-3Z" fill="#87949d"/>`).join('')}<circle r="2.7" fill="#48565e"/></g>`).join('')
  return `<svg class="gpu" viewBox="0 0 74 42" aria-hidden="true"><path fill="#b9cad4" d="M2 3h6v36H5V6H2z"/><path fill="#d3a559" d="M18 33h36v4H18z"/><path fill="#3b4851" stroke="#70818b" d="M9 6h54l6 6v16l-6 6H9z"/><path d="M19 3h39" stroke="currentColor" stroke-width="2"/>${fans}</svg>`
 }
-const paid=h=>h.paid==='paid'?badge(T('Idle pay eligible','奖励合格')):badge(h.paid?paidName(h.paid):T('Pay unverified','奖励待核实'),'orange')
+// On a host with every card rented no idle pay is the normal state, told without colour.
+const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲奖励'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
+const paid=h=>h.paid==='paid'?badge(T('Idle pay eligible','奖励合格')):badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 function hostTitle(h){
  return `<div class="host-title row">${chip()}<div><h2>${hostName(h)}</h2><span>${gpuCount(h.cards.length)} · Lium Spot${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
- ${h.online?badge(T('Online','在线')):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
+ ${h.online?badge(T('Online','在线')):blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c){
@@ -520,7 +523,7 @@ function hostCard(h){
  ${deviceHead()}
  ${h.cards.map(cardLine).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}
  <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
- <div><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b class="${h.paid==='paid'?'green':'orange'}">${h.paid?paidName(h.paid):'—'}</b></div>
+ <div><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${h.paid==='paid'?paidName('paid'):allOut(h)&&softPay(h.paid)?T('Rented · none','出租中 · 不计'):payName(h)||'—'}</b></div>
  ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):''),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:''),'inspect')}</div>
  <div class="host-links">${button('gain'+idx,T('Earnings of this host','这台主机的收益'),labels().earn+I('next',15),'link')}${button('focus'+idx,T('Open the GPU monitor for this host','查看此主机的显卡监控'),labels().pulse+I('next',15),'link')}</div></section>`
 }
@@ -734,7 +737,7 @@ function marketChart(h,values){
  <div class="legend"><span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span></div></div>`
 }
 // Whether pricing runs by itself on this host.
-const automation=h=>h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):badge(T('Check timer','检查定时任务'),'orange')
+const automation=h=>h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):behind(h)?badge(T('Review running late','调价评估稍有延迟'),'gray'):badge(T('Check timer','检查定时任务'),'orange')
 // A row of label and value. Pass a notes() key to put its explanation beside the label.
 const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b>${b}</b></div>`
 function pricing(h){
@@ -801,8 +804,43 @@ const lastOrder=(i,action)=>canFix()?data.orders.find(o=>o.host===i&&o.action===
 const underway=o=>o?.state==='new'||o?.state==='sent'
 // Why this host cannot be sent an order at all, or nothing.
 const shut=i=>!takes(i)?T('This host cannot take repair orders yet.','这台主机暂时不能接收修复指令。'):silent(data.hosts[i])?T('The host is not reporting, so an order would never arrive.','主机没有上报，指令送不到。'):''
+// A condition that normally puts itself right is raised only once it has lasted longer than this, in seconds. The service
+// times each condition per host (since: when it was first seen in an unbroken run), under the issue's own code, or offline,
+// pay, lock:<card>. A condition with no line here, or one the service did not time, is raised at once, as before.
+const GRACE={
+ sync:600,       // Lium syncs its orders whenever a rental starts or ends, and that takes a few minutes
+ allocation:600, // the platform's list and the host's agree again once that sync is through
+ platform:180,   // one status call that failed: the next reports normally get through
+ pods:180,       // the same, for the list of rentals
+ sensor:180,     // a once-a-minute GPU reading that was missed: the next one normally arrives
+ observer:180,   // the host's own recovery check brings the handoff recorder back
+ offline:180,    // a short drop reconnects by itself
+ pricing:480,    // a review that ran late is caught up at the timer's next run
+ clocks:300,     // the guard checks its locks on a schedule and corrects them itself
+ lock:300,       // a card that just went idle, or just started Pearl, gets its lock a little later
+ ledger:1800,    // the ledger is read again with the reports that follow
+ split:1800,     // and the per-GPU split is worked out again with it
+ pay:1800}       // idle pay returns by itself once the node is verified again: after a rental, a restart, a short drop
+// How long a condition has lasted, where the service timed it.
+const lasting=(h,k)=>{const from=h.since?.[k];return N(from)?Math.max(0,data.time-from):null}
+// Still inside the time it is given to put itself right.
+const mending=(h,k)=>{const limit=GRACE[k.split(':')[0]],age=lasting(h,k);return !!limit&&age!==null&&age<=limit}
+// A length of time in words.
+const lasts=s=>{const m=Math.floor(s/60);return m<90?T(m+' min',m+' 分钟'):m<2880?T(Math.round(m/60)+' h',Math.round(m/60)+' 小时'):T(Math.round(m/1440)+' days',Math.round(m/1440)+' 天')}
+// Every card rented: the host earns rent, not idle pay, so no idle pay is what should happen and nothing to tell.
+const allOut=h=>h.cards.length>0&&h.cards.every(c=>c.mode==='rented')
+// Idle pay states that return by themselves. Any other state is the platform's decision and is raised at once.
+const softPay=v=>!v||v==='not_paid'||v==='pending'
+const payTone=h=>h.paid==='paid'?'green':softPay(h.paid)&&(allOut(h)||mending(h,'pay'))?'gray':'orange'
+// A node the platform shows offline, for a moment so far.
+const blip=h=>h.online===false&&mending(h,'offline')
+// The timers are on and a pricing review is late, for a moment so far.
+const behind=h=>!!h.auto&&!!h.sampling&&mending(h,'pricing')
+// Issue codes worth a banner: not those still inside the time they are given.
+const flagged=h=>h.issues.filter(x=>!mending(h,x))
 // Everything wrong with one host, in plain words, each with the repair that fits (fix) or none.
-function problems(h){
+// wait: the key the service times it under. soon: why it normally clears by itself.
+function conditions(h){
  const i=data.hosts.indexOf(h),out=[],has=x=>h.issues.includes(x)
  const add=(key,title,detail,fix=null,more={})=>out.push({host:i,key,title,detail,fix,...more})
  if(silent(h)){
@@ -811,28 +849,67 @@ function problems(h){
    issueName(first?'waiting':'stale')+T('. A repair order cannot reach a host that does not report. Check the reporting service on the host itself.','。主机不上报时，修复指令送不到，请到主机上检查上报服务。'),null,{since:first?null:h.at})
   return out
  }
- if(h.online===false)add('offline',T('Node is not online','节点不在线'),T('Lium shows this node as offline, so nobody can rent it. Bring the node containers up first. If it stays offline, run the recovery check from the host page.','平台显示这个节点不在线，租客租不到。先拉起节点容器；仍不在线时，到主机页运行恢复检查。'),'node')
- if(has('platform'))add('platform',issueName('platform'),T('The node containers may not be running.','节点容器可能没有在运行。'),'node')
- if(has('pods'))add('pods',issueName('pods'),T('The node could not list its rentals. Bringing its containers up usually clears this.','节点列不出当前租约，拉起节点容器后一般会恢复。'),'node')
- if(has('allocation'))add('lease',issueName('allocation'),T('The lease watcher may be stuck. A restart makes it check again.','租约监视可能卡住了，重启后会重新核对。'),'leasewatch')
- if(has('sync'))add('sync',issueName('sync'),T('This usually clears by itself within minutes. If it stays, restart the lease watcher.','一般几分钟内自行结束。一直不消失时，重启租约监视。'),'leasewatch')
- if(has('sensor'))add('sensor',issueName('sensor'),T('The once-a-minute GPU readings did not arrive.','每分钟一次的显卡读数没有取到。'),'telemetry')
- if(has('observer')||h.observer==='off')add('observer',h.observer==='off'?T('Handoff recorder is not running','租约切换记录没有运行'):issueName('observer'),T('Rentals still work. Only the timing log of lock releases is missing.','不影响出租，只是缺少解锁耗时的记录。'),'observer')
+ if(h.online===false)add('offline',T('Node is not online','节点不在线'),T('Lium shows this node as offline, so nobody can rent it. Bring the node containers up first. If it stays offline, run the recovery check from the host page.','平台显示这个节点不在线，租客租不到。先拉起节点容器；仍不在线时，到主机页运行恢复检查。'),'node',{wait:'offline',soon:T('A short drop usually reconnects by itself','短暂掉线通常会自己重新连上')})
+ if(has('platform'))add('platform',issueName('platform'),T('The node containers may not be running.','节点容器可能没有在运行。'),'node',{wait:'platform',soon:T('The next report usually gets through','通常下一次上报就能读到')})
+ if(has('pods'))add('pods',issueName('pods'),T('The node could not list its rentals. Bringing its containers up usually clears this.','节点列不出当前租约，拉起节点容器后一般会恢复。'),'node',{wait:'pods',soon:T('It usually clears with the next reports','通常随后几次上报就会恢复')})
+ if(has('allocation'))add('lease',issueName('allocation'),T('The lease watcher may be stuck. A restart makes it check again.','租约监视可能卡住了，重启后会重新核对。'),'leasewatch',{wait:'allocation',soon:T('The two lists usually agree again within minutes','通常几分钟内会重新对上')})
+ if(has('sync'))add('sync',issueName('sync'),T('This usually clears by itself within minutes. If it stays, restart the lease watcher.','一般几分钟内自行结束。一直不消失时，重启租约监视。'),'leasewatch',{wait:'sync',soon:T('It usually ends by itself within minutes','通常几分钟内自行结束')})
+ if(has('sensor'))add('sensor',issueName('sensor'),T('The once-a-minute GPU readings did not arrive.','每分钟一次的显卡读数没有取到。'),'telemetry',{wait:'sensor',soon:T('The next reading usually arrives','通常下一分钟的读数就会补上')})
+ if(has('observer')||h.observer==='off')add('observer',h.observer==='off'?T('Handoff recorder is not running','租约切换记录没有运行'):issueName('observer'),T('Rentals still work. Only the timing log of lock releases is missing.','不影响出租，只是缺少解锁耗时的记录。'),'observer',{wait:'observer',soon:T('The recorder usually comes back by itself','记录程序通常会自己恢复')})
  if(h.auto===false)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
- else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing')
+ else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
  if(h.sampling===false)add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
  const before=out.length
  for(const c of h.cards){
-  if(c.mode==='pearl'&&c.locked===false)add('open'+c.index,cardName(c)+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),T('It draws more power than it needs to.','功耗会比需要的高。'),'relock')
+  if(c.mode==='pearl'&&c.locked===false)add('open'+c.index,cardName(c)+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),T('It draws more power than it needs to.','功耗会比需要的高。'),'relock',{wait:'lock:'+c.index,soon:T('A card that just went idle is usually locked a little later','卡刚空闲下来时，锁频通常稍后自动加上')})
   else if(c.locked&&c.mode!=='pearl')add('held'+c.index,cardName(c)+T(' has the clock lock on but is not mining Pearl',' 锁频开着，但没有在挖 Pearl'),c.mode==='rented'?T('A rented card should run unlocked. The recovery check puts the locks back in step.','出租中的卡不应该上锁。恢复检查会把锁频状态重新对齐。'):T('The lock is meant for Pearl mining only. The recovery check puts things back in step.','锁频只用于挖 Pearl。恢复检查会把状态重新对齐。'),'recover')
   else if(c.guard===false)add('guard'+c.index,cardName(c)+T(': the guard service is not running','：锁频服务没有运行'),T('Without it the card is not locked when it goes idle.','它不运行时，卡空闲下来也不会上锁。'),'relock')
  }
- if(has('clocks')&&out.length===before)add('clocks',issueName('clocks'),T('The guard service may have stopped.','锁频服务可能停了。'),'relock')
+ if(has('clocks')&&out.length===before)add('clocks',issueName('clocks'),T('The guard service may have stopped.','锁频服务可能停了。'),'relock',{wait:'clocks',soon:T('The guard usually corrects this by itself','锁频服务通常会自己校正')})
  for(const c of h.cards)if(c.temp>=78)add('hot'+c.index,cardName(c)+T(' is running hot · ',' 温度偏高 · ')+num(c.temp,0,'°C'),T('Nothing can be done from here. Check the fans and the airflow, clear dust, cool the room, or lower the power limit.','这里无法远程处理。请检查风扇和风道、清灰、降低环境温度，或调低功耗上限。'))
- if(has('ledger'))add('ledger',issueName('ledger'),T('Nothing to do. It settles by itself, usually at the next report.','不需要操作，通常下一次上报就会恢复。'))
- if(has('split'))add('split',issueName('split'),T('Nothing to do. The host ledger is unaffected, and the split is worked out again at the next report.','不需要操作。主机账单不受影响，下次上报会重新分摊。'))
- if(h.paid!=='paid')add('pay',T('Idle pay: ','空闲奖励：')+(h.paid?paidName(h.paid):T('unverified','待核实')),T('Usual causes: the node just came online or restarted and is still being verified, it dropped offline recently, or the platform is reviewing it. It normally returns by itself. If it lasts more than a day, look at the node on Lium.','常见原因：节点刚上线或刚重启、还在验证，最近掉过线，或平台正在核查。一般会自行恢复；超过一天请到 Lium 后台查看这个节点。'))
+ if(has('ledger'))add('ledger',issueName('ledger'),T('Nothing to do. It settles by itself, usually at the next report.','不需要操作，通常下一次上报就会恢复。'),null,{wait:'ledger',soon:T('It usually settles at the next report','通常下一次上报就会恢复'),stuck:T('It usually settles at the next report and has not this time. There is no repair to order from here. If it lasts, look at the node on Lium.','通常下一次上报就会恢复，这次还没有。这里没有可以下发的修复操作；长时间不恢复请到 Lium 后台查看这个节点。')})
+ if(has('split'))add('split',issueName('split'),T('Nothing to do. The host ledger is unaffected, and the split is worked out again at the next report.','不需要操作。主机账单不受影响，下次上报会重新分摊。'),null,{wait:'split',soon:T('It is usually worked out again at the next report','通常下次上报会重新分摊'),stuck:T('It is usually worked out again at the next report and has not been this time. The host ledger is unaffected.','通常下次上报会重新分摊，这次还没有。主机账单不受影响。')})
+ // Not on a host with every card rented: there no idle pay is what should happen.
+ // Rented out, a held, blocked or refused idle pay is still the platform's decision, and is told.
+ if(h.paid!=='paid'&&!(allOut(h)&&softPay(h.paid))){
+  const name=h.paid?paidName(h.paid):T('unverified','待核实'),why=T('Usual causes: the node just came online or restarted and is still being verified, it dropped offline recently, or the platform is reviewing it. It normally returns by itself. If it lasts more than a day, look at the node on Lium.','常见原因：节点刚上线或刚重启、还在验证，最近掉过线，或平台正在核查。一般会自行恢复；超过一天请到 Lium 后台查看这个节点。')
+  add('pay',T('Idle pay: ','空闲奖励：')+name,why,null,softPay(h.paid)?{wait:'pay',soon:T('It usually returns by itself once the node is verified again','节点重新通过验证后通常会自行恢复'),
+   late:t=>T('Idle pay has not returned for '+t,'空闲奖励已 '+t+'未恢复'),stuck:T('State now: ','当前状态：')+name+T('. ','。')+why}:{})
+ }
+ // Timed and still inside its grace period: not raised. Timed and past it: raised, saying that it did not recover and for how long.
+ for(const p of out){
+  const limit=p.wait?GRACE[p.wait.split(':')[0]]:0,age=p.wait?lasting(h,p.wait):null
+  if(!limit||age===null)continue
+  p.age=age
+  p.limit=limit
+  if(age<=limit)p.mending=true
+  else{
+   const t=lasts(age)
+   p.title=p.late?p.late(t):p.title+' · '+T('not recovered after '+t,'已 '+t+'未恢复')
+   if(p.stuck)p.detail=p.stuck
+  }
+ }
  return out
+}
+// What needs attention on a host: every condition except those still inside their grace period.
+function problems(h){return conditions(h).filter(p=>!p.mending)}
+// Those inside it: not raised and not counted, but told quietly so they are not invisible.
+const healing=h=>conditions(h).filter(p=>p.mending)
+// On the overview: how many conditions are putting themselves right, as a quiet way to the host's page.
+function healTail(tag){
+ const by=hosts().map(h=>[h,healing(h).length]).filter(x=>x[1])
+ return `<${tag} class="heal"${by.length?'':' hidden'}>${by.map(([h,n])=>{
+  const words=(data.hosts.length>1?hostName(h)+' · ':'')+T(n+(n===1?' item':' items')+' recovering by itself',n+' 项正在自动恢复')
+  return button('manage'+data.hosts.indexOf(h),words+T(': open this host',' · 打开这台主机'),words+I('next',13),'link')}).join('')}</${tag}>`
+}
+// On the host's page: what each one is, for how long, why it normally clears, and when it would be raised.
+function mendList(h){
+ const list=healing(h)
+ return `<section class="panel mending"${list.length?'':' hidden'}>${list.length?`<div class="spread"><h2>${T('Recovering by itself','正在自动恢复')} <small>${list.length}</small></h2><small>${T('Not raised: these normally clear without you','暂不提醒，通常会自行恢复')}</small></div>
+ ${list.map(p=>{
+  // A repair ordered for it all the same shows how far it got.
+  const o=p.fix?lastOrder(p.host,p.fix):null,recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
+  return `<div class="mend"><span class="sign">${I('refresh',17)}</span><div class="what"><b>${p.title}</b><small>${p.age<60?T('just started','刚出现'):T('for ','已 ')+lasts(p.age)} · ${p.soon}${T('; raised after ','；超过 ')+lasts(p.limit)+T('','会提醒你')}</small>${recent?progress(o):''}</div></div>`}).join('')}`:''}</section>`
 }
 // An order's state in words, its colour, and how far along it is (0 submitted, 1 sent, 2 ended).
 function orderState(o){
@@ -873,11 +950,11 @@ function attention(list,own=false){
  if(!list.length){
   const fleet=hosts(),cards=fleet.flatMap(h=>h.cards).length,k=host>-1?'ok:'+host:'ok'
   if(away(k))return ''
-  return `<section class="panel attention calm${going(k)}" data-note="${k}"><div class="spread"><div class="row">${I('tick',17)}<b>${own?T('Nothing needs attention on this host','这台主机没有需要处理的问题'):T('All good','一切正常')}</b>${own?'':`<small>${T(fleet.length+(fleet.length===1?' host':' hosts')+' reporting · '+gpuCount(cards),fleet.length+' 台主机在上报 · '+gpuCount(cards))}</small>`}</div><div class="row">${log}${shutButton(k)}</div></div></section>`
+  return `<section class="panel attention calm${going(k)}" data-note="${k}"><div class="spread"><div class="row">${I('tick',17)}<b>${own?T('Nothing needs attention on this host','这台主机没有需要处理的问题'):T('All good','一切正常')}</b>${own?'':`<small>${T(fleet.length+(fleet.length===1?' host':' hosts')+' reporting · '+gpuCount(cards),fleet.length+' 台主机在上报 · '+gpuCount(cards))}</small>${healTail('span')}`}</div><div class="row">${log}${shutButton(k)}</div></div></section>`
  }
  const key=p=>'p:'+p.host+':'+p.key
  const rows=own?list:list.filter(p=>!away(key(p))),hid=own?0:list.filter(p=>closed.has(key(p))).length,left=list.length-hid
- return `<section class="panel attention${left?'':' quiet'}"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${left}</small></h2>${own?'':`<p class="hid"${hid?'':' hidden'}>${T(hid+(hid===1?' notice hidden':' notices hidden'),'已隐藏 '+hid+' 条提示')} · ${button('unshut',T('Show the hidden notices again','重新显示已隐藏的提示'),T('Show','显示'),'link')}</p>`}${log}</div>${rows.map(p=>issueRow(p,own)).join('')}</section>`
+ return `<section class="panel attention${left?'':' quiet'}"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${left}</small></h2>${own?'':`<p class="hid"${hid?'':' hidden'}>${T(hid+(hid===1?' notice hidden':' notices hidden'),'已隐藏 '+hid+' 条提示')} · ${button('unshut',T('Show the hidden notices again','重新显示已隐藏的提示'),T('Show','显示'),'link')}</p>${healTail('p')}`}${log}</div>${rows.map(p=>issueRow(p,own)).join('')}</section>`
 }
 // Closes a notice. It folds away and fades, and what follows moves up with it, so nothing jumps when it is gone.
 // The page's own state changes at once: a refresh in the middle finds the notice closed.
@@ -941,12 +1018,12 @@ function glance(){
  ${hosts().map(h=>{
   const i=data.hosts.indexOf(h),out=h.cards.filter(c=>c.mode==='rented').length,todo=problems(h).length,gone=silent(h)
   const state=gone?T('Not reporting','没有上报'):h.online===false?T('Node is not online','节点不在线'):T(out+' of '+h.cards.length+' rented',h.cards.length+' 张中 '+out+' 张在租')
-  return button('manage'+i,T('Manage ','管理 ')+hostName(h),`<span><b>${hostName(h)}</b><small>${state}${gone?'':' · '+price(h.price)+T(' / GPU·h',' / 卡·小时')}</small></span>${todo?`<i class="count" data-c="${todo}"></i>`:point(h.online?'green':'orange')}${I('next',15)}`,'hostrow')}).join('')}</section>`
+  return button('manage'+i,T('Manage ','管理 ')+hostName(h),`<span><b>${hostName(h)}</b><small>${state}${gone?'':' · '+price(h.price)+T(' / GPU·h',' / 卡·小时')}</small></span>${todo?`<i class="count" data-c="${todo}"></i>`:point(h.online?'green':blip(h)?'gray':'orange')}${I('next',15)}`,'hostrow')}).join('')}</section>`
 }
 function manage(h){
  const i=data.hosts.indexOf(h),list=problems(h),gone=silent(h),days=series(7),n=net(days),top=N(n.left)
  const rows=days.flatMap(d=>d.rows),gross=rows.length?sum(rows,amount):null,today=days.at(-1),d=h.last
- const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${h.online?badge(T('Online','在线')):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
+ const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${h.online?badge(T('Online','在线')):blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
  <small>${gone?'':gpuCount(h.cards.length)+' · '}Lium Spot${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d))}</div>`}
@@ -971,7 +1048,7 @@ function manage(h){
  <p>${T('A repair order travels with the host\'s own report, so a host that is silent cannot be repaired from here. Run these on the host itself, in its terminal or over SSH. This page only lists them.','修复指令是跟着主机自己的上报一起领取的，所以主机不上报时，这里修不了。请在主机上执行下面的命令（本机终端或 SSH 登录后）。这个页面只是把命令列出来。')}</p>
  <ol class="cmds">${cmds().map(([what,line],k)=>`<li><span>${what}</span><code>${e(line)}</code>${button('copy'+k,T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li>`).join('')}</ol></details></section>`
  // A host that sent nothing has no cards or earnings to show: its page leads with what to do on the host itself.
- return `${state}${attention(list,true)}${gone?rescue:`<div class="duo">${cards}${earn}</div>`}${upkeep}${records}${gone?'':rescue}`
+ return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>`}${upkeep}${records}${gone?'':rescue}`
 }
 // Asks before a repair is ordered: what runs, on which host, and what it leaves alone.
 function ask(i,action){
@@ -1399,6 +1476,7 @@ document.addEventListener('click',event=>{
   return modal(T('About this dashboard','看板说明'),`<p>${cloud?T('Each host sends a read-only snapshot every minute. Missing or stale readings are hidden. The controller runs on the host.','各台主机每分钟发送一次只读快照。缺失或过期的数据会隐藏。调价和锁频始终在矿机运行。'):privateView?T('Your local viewer reads only the selected metrics over SSH. Closing the viewer ends updates. Pricing and the Pearl controller keep running on the hosts.','本机通过 SSH 只读采集指定指标。关闭连接窗口停止刷新，矿机上的自动调价和 Pearl 锁频继续运行。'):T('Explore a fictional fleet. Sign in for your private fleet. This page never asks for a Lium key or an SSH password.','公开页面仅展示虚拟主机。登录后查看私人主机。网页无需输入 Lium 密钥或 SSH 密码。')}</p>
   <p>${T('Select a chart point for the daily breakdown. The ledger excludes rewards still settling. Power cost uses the metered energy of each GPU where there are readings, otherwise the current GPU readings, at your rate. It excludes the rest of the host. Times use your own zone ('+zone()+'), with UTC on hover. Ledger days are UTC days.','选择图表中的日期可查看当天明细。合计不含待结算奖励。电费优先按每张显卡的实测耗电计算，没有读数时按当前显卡读数估算，电价可自行设定，未计入主机其他部分。时间按本地时区（'+zone()+'）显示，鼠标悬停可看 UTC；账单日按 UTC 划分。')}</p>
   ${canFix()?`<p>${T('Repairs are a fixed short list. Each one is sent only after you confirm it, and the host carries it out itself. None of them changes a price or touches a running rental.','修复操作只有固定的几种，每一次都要你确认后才下发，由主机自己执行；都不会改价格，也不影响正在运行的租约。')}</p>`:''}
+  <p>${T('What normally puts itself right (a sync on the platform, a short drop, idle pay after a rental) is listed under Needs attention only once it has lasted longer than usual. Until then the host page lists it under Recovering by itself.','通常会自行恢复的情况（平台同步、短暂掉线、出租结束后的空闲奖励等），只有持续超过正常时间才会列入「需要处理」；在那之前，它列在主机页的「正在自动恢复」里。')}</p>
   <p>${privateView?T('A notice you close stays closed in this browser until what it told is over, and shows again the next time. Only which notice was closed is kept there, never a reading or a host name.','关闭的提示在这个浏览器里保持关闭，直到对应的情况结束，下次出现时会再次显示。浏览器只记下关闭了哪一条，不保存读数和主机名。'):T('A notice you close stays closed for this visit.','关闭的提示在本次访问期间保持关闭。')}</p>
   <a class="link" href="${href()}">${T('Pearl clock lock guide','查看 Pearl 锁频教程')} ${I('arrow')}</a>${glossary()}`,true)
  }else if(!data)return
