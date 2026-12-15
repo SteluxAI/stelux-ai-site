@@ -191,6 +191,21 @@ function demo(){
  for(const h of hosts)h.alltime=alltime
  return {time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders}
 }
+// Notices the reader closed, by key: ok, ok:<host>, p:<host>:<problem>, n:<kind>. A key says which notice, nothing else:
+// no reading and no host name. The private view keeps the list in this browser. The demo keeps it for the visit.
+const noteKey=/^(ok(:\d{1,3})?|p:\d{1,3}:[a-z]{1,12}\d{0,2}|n:[a-z]{1,12})$/
+const closed=new Set((()=>{
+ try{const v=privateView?JSON.parse(localStorage.getItem('stelux-closed')||'[]'):[];return Array.isArray(v)?v.filter(k=>typeof k==='string'&&noteKey.test(k)).slice(0,200):[]}catch{return []}
+})())
+// leaving: closed a moment ago and still folding away on the page.
+const leaving=new Set()
+function keep(){
+ if(!privateView)return
+ try{closed.size?localStorage.setItem('stelux-closed',JSON.stringify([...closed])):localStorage.removeItem('stelux-closed')}catch{}
+}
+const away=k=>closed.has(k)&&!leaving.has(k)
+const going=k=>leaving.has(k)?' out':''
+const shutButton=k=>button('shut '+k,T('Dismiss','关闭'),I('close',13),'x')
 // The electricity rate the viewer chose stays in this browser only.
 const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?NaN:+s;return v>=0&&v<=10?v:null}catch{return null}}
 let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',rate=savedRate()??data?.rate
@@ -257,8 +272,31 @@ const heading=()=>screen==='manage'?`<h1>${hostName(data.hosts[host])}</h1>${but
 function notices(){
  // The overview and the host page list every problem with its fix, so the banner is for the other pages.
  const bad=screen==='overview'||screen==='manage'?[]:hosts().filter(h=>h.issues.length)
- return `${failed?`<p class="notice" role="alert">${T('Connection lost. These are the readings from ','连接中断。下面是 ')}${stamp(shown)}${T('. Retrying.',' 的读数，正在重试。')}</p>`:''}
- ${bad.length?`<p class="notice">${T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')} ${bad.map(h=>hostName(h)+' · '+h.issues.map(issueName).join(T(', ','、'))).join(' / ')}</p>`:''}`
+ return `${failed&&!away('n:lost')?banner('n:lost',T('Connection lost. These are the readings from ','连接中断。下面是 ')+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
+ ${bad.length&&!away('n:partial')?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+h.issues.map(issueName).join(T(', ','、'))).join(' / ')):''}`
+}
+// A banner: one thing to tell, and a control to close it.
+const banner=(k,text,more='')=>`<p class="notice${going(k)}" data-note="${k}"${more}><span>${text}</span>${shutButton(k)}</p>`
+// The per-GPU history is written as each host's readings arrive. When it falls behind them, its figures are older than the rest of the page.
+const lagging=g=>!!g&&N(g.updated)&&data.hosts.some(h=>h.online)&&data.time-g.updated>900
+// A closed notice stays closed while what it told lasts. Once that is over its key is dropped, so the next time shows again:
+// a problem that came back, all-good after a problem in between, the next loss of connection.
+function forget(){
+ const live=new Set()
+ let any=false
+ data.hosts.forEach((h,i)=>{
+  const list=problems(h)
+  for(const p of list)live.add('p:'+i+':'+p.key)
+  if(list.length)any=true
+  else live.add('ok:'+i)
+ })
+ if(!any)live.add('ok')
+ if(failed)live.add('n:lost')
+ if(data.hosts.some(h=>h.issues.length))live.add('n:partial')
+ if(lagging(cardHistory()))live.add('n:behind')
+ let changed=false
+ for(const k of closed)if(!live.has(k)&&!leaving.has(k)){closed.delete(k);changed=true}
+ if(changed)keep()
 }
 // The host menu is drawn once for a host list and a language. A refresh leaves it alone, so it cannot close while open.
 const menu=()=>zh+'|'+data.hosts.map(hostText).join('|')
@@ -613,10 +651,9 @@ function perCard(days){
   monthly?T('Rented share','出租占比'):notes().hours[0],notes().kwh[0]+tipFor('kwh'),notes().net[0]+tipFor('net')]
  // On a phone the card, its rent, what was recorded and the net fit; rewards, hours and energy are left to wider screens.
  const cls=cols.map((_,i)=>(monthly&&i===2)||i===(monthly?4:3)||i===(monthly?5:4)||i===cols.length-3||i===cols.length-2?'opt':'')
- // The history is written as each host's readings arrive. When it falls behind them, the figures here are older than the rest of the page.
- const behind=N(g.updated)&&data.hosts.some(h=>h.online)&&data.time-g.updated>900
+ const behind=lagging(g)&&!away('n:behind')
  return `<section class="panel full percard">${head}${lead}
- ${behind?`<p class="notice">${T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')}${stamp(g.updated,true)}${T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')}</p>`:''}
+ ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
  <p>${T('On a multi-GPU host each card shows its share of the host ledger, and the cards add up to it. History starts the day per-GPU tracking began.','多卡主机上，每张卡显示的是它在主机账单里分到的部分，各卡相加等于主机账单。历史从开始按卡追踪那天算起。')}${g.months?'':' '+T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>
  ${lines.length?table(cols,lines,cls):`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
@@ -823,18 +860,59 @@ function fixButton(i,action,short=false){
 // One problem: what it is, where, since when, and its fix. own: on the host's own page, where the host is not named again.
 function issueRow(p,own){
  const h=data.hosts[p.host],o=p.fix?lastOrder(p.host,p.fix):null,recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
- return `<div class="issue"><span class="sign">${I('alert',18)}</span>
+ const k='p:'+p.host+':'+p.key
+ return `<div class="issue${own?'':going(k)}"${own?'':` data-note="${k}"`}><span class="sign">${I('alert',18)}</span>
  <div class="what"><b>${p.title}</b><small>${own?'':hostName(h)+' · '}${p.since?T('last report ','最后上报 ')+stamp(p.since,true)+' · ':''}${p.detail}</small>${recent?progress(o):''}</div>
- <div class="fix">${p.fix&&canFix()?shut(p.host)?`<small class="why">${shut(p.host)}</small>`:fixButton(p.host,p.fix):''}${own?'':button('manage'+p.host,T('Manage this host','管理这台主机'),T('Manage','管理')+I('next',15),'link')}</div></div>`
+ <div class="fix">${p.fix&&canFix()?shut(p.host)?`<small class="why">${shut(p.host)}</small>`:fixButton(p.host,p.fix):''}${own?'':button('manage'+p.host,T('Manage this host','管理这台主机'),T('Manage','管理')+I('next',15),'link')+shutButton(k)}</div></div>`
 }
 // The list of problems. With none it is one calm line.
+// On the overview each line can be closed, and so can the calm line anywhere. Closed problems are counted on one quiet
+// line that brings them all back. The host page always lists every problem of its host.
 function attention(list,own=false){
  const log=!own&&canFix()&&data.orders.some(o=>hosts().includes(data.hosts[o.host]))?button('records',T('Repair log, last 24 hours','操作记录，最近 24 小时'),I('list',15)+T('Repair log','操作记录'),'link'):''
  if(!list.length){
-  const fleet=hosts(),cards=fleet.flatMap(h=>h.cards).length
-  return `<section class="panel attention calm"><div class="spread"><div class="row">${I('tick',17)}<b>${own?T('Nothing needs attention on this host','这台主机没有需要处理的问题'):T('All good','一切正常')}</b>${own?'':`<small>${T(fleet.length+(fleet.length===1?' host':' hosts')+' reporting · '+gpuCount(cards),fleet.length+' 台主机在上报 · '+gpuCount(cards))}</small>`}</div>${log}</div></section>`
+  const fleet=hosts(),cards=fleet.flatMap(h=>h.cards).length,k=host>-1?'ok:'+host:'ok'
+  if(away(k))return ''
+  return `<section class="panel attention calm${going(k)}" data-note="${k}"><div class="spread"><div class="row">${I('tick',17)}<b>${own?T('Nothing needs attention on this host','这台主机没有需要处理的问题'):T('All good','一切正常')}</b>${own?'':`<small>${T(fleet.length+(fleet.length===1?' host':' hosts')+' reporting · '+gpuCount(cards),fleet.length+' 台主机在上报 · '+gpuCount(cards))}</small>`}</div><div class="row">${log}${shutButton(k)}</div></div></section>`
  }
- return `<section class="panel attention"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${list.length}</small></h2>${log}</div>${list.map(p=>issueRow(p,own)).join('')}</section>`
+ const key=p=>'p:'+p.host+':'+p.key
+ const rows=own?list:list.filter(p=>!away(key(p))),hid=own?0:list.filter(p=>closed.has(key(p))).length,left=list.length-hid
+ return `<section class="panel attention${left?'':' quiet'}"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${left}</small></h2>${own?'':`<p class="hid"${hid?'':' hidden'}>${T(hid+(hid===1?' notice hidden':' notices hidden'),'已隐藏 '+hid+' 条提示')} · ${button('unshut',T('Show the hidden notices again','重新显示已隐藏的提示'),T('Show','显示'),'link')}</p>`}${log}</div>${rows.map(p=>issueRow(p,own)).join('')}</section>`
+}
+// Closes a notice. It folds away and fades, and what follows moves up with it, so nothing jumps when it is gone.
+// The page's own state changes at once: a refresh in the middle finds the notice closed.
+const token=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+const noteAt=k=>[...document.querySelectorAll('[data-note]')].find(el=>el.dataset.note===k)
+function dismiss(k){
+ if(!noteKey.test(k)||leaving.has(k))return
+ closed.add(k)
+ keep()
+ if(still()||!noteAt(k))return render()
+ leaving.add(k)
+ render()
+ const el=noteAt(k),done=()=>{
+  if(!leaving.delete(k))return
+  // The focus moves to the next notice's close control, or to the line that brings the closed ones back.
+  const all=[...document.querySelectorAll('[data-act^="shut "]')],at=all.findIndex(b=>el?.contains(b)),had=el?.contains(document.activeElement)
+  const next=all[at+1]||all[at-1]
+  const parent=el?.parentNode
+  el?.remove()
+  parent?.normalize()
+  render()
+  if(had)(next?.isConnected?next:$('[data-act="unshut"]'))?.focus({preventScroll:true})
+ }
+ if(!el)return done()
+ const s=getComputedStyle(el),zero='0px'
+ el.animate([{height:el.offsetHeight+'px',paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,marginTop:s.marginTop,marginBottom:s.marginBottom,borderTopWidth:s.borderTopWidth,borderBottomWidth:s.borderBottomWidth,opacity:1},
+  {height:zero,paddingTop:zero,paddingBottom:zero,marginTop:zero,marginBottom:zero,borderTopWidth:zero,borderBottomWidth:zero,opacity:0}],
+  {duration:parseFloat(token('--t-slow'))||300,easing:token('--ease-out')||'ease-out',fill:'forwards'}).finished.then(done,done)
+}
+// Brings back the problem lines closed on this view.
+function reveal(){
+ for(const k of [...closed])if(k.startsWith('p:')&&(host<0||k.startsWith('p:'+host+':')))closed.delete(k)
+ keep()
+ render()
+ $('.attention [data-act^="shut "]')?.focus({preventScroll:true})
 }
 // Repair orders as a table. named: say which host each one was for.
 function orderTable(list,named=false){
@@ -939,7 +1017,7 @@ const toasts=document.body.appendChild(Object.assign(document.createElement('div
 toasts.setAttribute('role','status')
 function toast(text,tone='green'){
  const el=Object.assign(document.createElement('div'),{className:'toast '+tone})
- el.innerHTML=I(tone==='green'?'tick':'info',17)+'<span>'+e(text)+'</span>'
+ el.innerHTML=I(tone==='green'?'tick':'info',17)+'<span>'+e(text)+'</span><button type="button" class="x" aria-label="'+T('Dismiss','关闭')+'" title="'+T('Dismiss','关闭')+'">'+I('close',13)+'</button>'
  const drop=()=>{
   if(el.classList.contains('out'))return
   el.classList.add('out')
@@ -1138,6 +1216,7 @@ function draw(){
   if(host>=data.hosts.length)host=-1
   // The host page needs a host that exists.
   if(screen==='manage'&&host<0){screen='overview';history.replaceState(null,'',address())}
+  forget()
  }
  const before=held(),tab=$('nav .chosen'),from=tab?.getBoundingClientRect(),lead=$('#notices')?.nextElementSibling?.getBoundingClientRect()
  late=false
@@ -1306,6 +1385,8 @@ document.addEventListener('click',event=>{
   return
  }
  if(k==='refresh')return refresh()
+ if(k.startsWith('shut '))return dismiss(k.slice(5))
+ if(k==='unshut')return reveal()
  if(k==='logout'&&cloud){
   data=null
   document.body.textContent=T('Signing out…','正在退出…')
@@ -1318,6 +1399,7 @@ document.addEventListener('click',event=>{
   return modal(T('About this dashboard','看板说明'),`<p>${cloud?T('Each host sends a read-only snapshot every minute. Missing or stale readings are hidden. The controller runs on the host.','各台主机每分钟发送一次只读快照。缺失或过期的数据会隐藏。调价和锁频始终在矿机运行。'):privateView?T('Your local viewer reads only the selected metrics over SSH. Closing the viewer ends updates. Pricing and the Pearl controller keep running on the hosts.','本机通过 SSH 只读采集指定指标。关闭连接窗口停止刷新，矿机上的自动调价和 Pearl 锁频继续运行。'):T('Explore a fictional fleet. Sign in for your private fleet. This page never asks for a Lium key or an SSH password.','公开页面仅展示虚拟主机。登录后查看私人主机。网页无需输入 Lium 密钥或 SSH 密码。')}</p>
   <p>${T('Select a chart point for the daily breakdown. The ledger excludes rewards still settling. Power cost uses the metered energy of each GPU where there are readings, otherwise the current GPU readings, at your rate. It excludes the rest of the host. Times use your own zone ('+zone()+'), with UTC on hover. Ledger days are UTC days.','选择图表中的日期可查看当天明细。合计不含待结算奖励。电费优先按每张显卡的实测耗电计算，没有读数时按当前显卡读数估算，电价可自行设定，未计入主机其他部分。时间按本地时区（'+zone()+'）显示，鼠标悬停可看 UTC；账单日按 UTC 划分。')}</p>
   ${canFix()?`<p>${T('Repairs are a fixed short list. Each one is sent only after you confirm it, and the host carries it out itself. None of them changes a price or touches a running rental.','修复操作只有固定的几种，每一次都要你确认后才下发，由主机自己执行；都不会改价格，也不影响正在运行的租约。')}</p>`:''}
+  <p>${privateView?T('A notice you close stays closed in this browser until what it told is over, and shows again the next time. Only which notice was closed is kept there, never a reading or a host name.','关闭的提示在这个浏览器里保持关闭，直到对应的情况结束，下次出现时会再次显示。浏览器只记下关闭了哪一条，不保存读数和主机名。'):T('A notice you close stays closed for this visit.','关闭的提示在本次访问期间保持关闭。')}</p>
   <a class="link" href="${href()}">${T('Pearl clock lock guide','查看 Pearl 锁频教程')} ${I('arrow')}</a>${glossary()}`,true)
  }else if(!data)return
  else if(k==='rate'){
