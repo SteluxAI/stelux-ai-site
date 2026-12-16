@@ -72,7 +72,8 @@ const button=(action,name,body,cls='',more='')=>{
 const within=ms=>AbortSignal.timeout?.(ms)
 // One form for every hourly price and rate: two decimals, three when the third is not zero (0.16, 0.125).
 const price=v=>usd(v,Math.round(v*1000)%10?3:2)
-const perKwh=price
+// A price per kWh as the bill gives it: up to four decimals ($0.1875), no trailing zeros past the cents.
+const perKwh=v=>usd(v,Math.round(v*1e4)%10?4:Math.round(v*1000)%10?3:2)
 const pressed=on=>` aria-pressed="${on}"`
 const modes=()=>({pearl:T('Pearl mining','Pearl 挖矿'),rented:T('AI rental','AI 出租'),standby:T('Standby','待机'),unknown:T('Unverified','未核实')})
 const tones={pearl:'green',rented:'violet',standby:'gray',unknown:'orange'}
@@ -107,6 +108,7 @@ const notes=()=>noteCache[zh]??=({
  wall:[T('Power at the wall','整机功耗'),T('What a host takes from the socket: its GPUs and CPU, read from the hardware\'s own counters, the rest of the host from the settings, and the power supply\'s loss on all of it.','主机从插座取的总功率：显卡和 CPU 来自硬件自带的计数器，主机其他部分按电价设置里填的瓦数，再加上电源在这些用电上的损耗。')],
  rest:[T('Rest of host','其他部分'),T('Board, memory, fans and drives. They have no counter, so their draw is the figure in the settings.','主板、内存、风扇、硬盘等。它们没有计数器，功耗按电价设置里填的数字估算。')],
  loss:[T('PSU loss','电源损耗'),T('Power lost as heat in the power supply: host power × (1/efficiency − 1).','电源转换时变成热量损失的电：主机用电 × (1/效率 − 1)。')],
+ avg:[T('Monthly average price','月平均电价'),T('Every hour is priced at one price: the electricity bill\'s energy charges divided by the kWh it billed. Fixed monthly fees are left out. Enter a new bill in the settings and the average follows.','每个小时都按同一个电价：电费账单的电费金额 ÷ 账单用电量（kWh），不含每月固定费用。在电价设置里填入新账单，平均价会自动更新。')],
  tou:[T('Time-of-use price','分时电价'),T('Each hour is priced at the period in force at its start, on the tariff\'s own clock. Hours outside every period use the default price.','每个小时按它开始时（按电价时区的钟点）所在的时段计价，不在任何时段内的小时按默认电价。')],
  power:[T('Power cost (metered)','电费（实测）'),T('Each host\'s energy at the wall, hour by hour, each hour at its own price, added up by UTC day so it lines up with the ledger. Where a counter reading is missing, that part is estimated from the power reading.','每台主机每小时的整机耗电，各按那一小时的电价计价，再按 UTC 日相加，与账单的日子对齐。计数器读数缺失的部分，按功耗读数估算。')],
  cardpower:[T('Per-GPU electricity','每卡电费分摊'),T('Each card carries its own GPU energy plus 1/N of the host\'s CPU, rest and power-supply loss (N: the host\'s cards). The host\'s cost for the day, priced hour by hour, is shared in that proportion, so the cards add up to the host.','每张卡计入自己的显卡耗电，加上主机 CPU、其他部分和电源损耗的 1/N（N 为这台主机的显卡数）。主机当天逐小时计价的电费按这个比例分给各卡，所以各卡相加等于主机电费。')],
@@ -182,9 +184,12 @@ const tariffs=new WeakMap()
 // The price of a moment (epoch seconds) under a tariff, worked out as the service does: the first band that holds at the
 // moment's local weekday, month and time of day in the tariff's own zone gives it, otherwise the default. A band whose end
 // is before its start runs past midnight.
+// The bill's average: its energy charges over its kWh, to a hundredth of a cent, as the service works it out.
+const billRate=b=>Math.round(b.usd/b.kwh*1e4)/1e4
 function tariff(s){
  let f=tariffs.get(s)
  if(f)return f
+ if(s.bill){const r={band:null,rate:billRate(s.bill)};f=()=>r;tariffs.set(s,f);return f}
  const fmt=new Intl.DateTimeFormat('en-US',{timeZone:s.tz,weekday:'short',month:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'})
  const bands=s.rates.bands.map(b=>({...b,low:minuteOf(b.from),high:minuteOf(b.to)})),known=new Map()
  f=t=>{
@@ -216,11 +221,16 @@ function monthsText(list){
 const dayKinds=()=>({all:T('Every day','每天'),weekdays:T('Weekdays','工作日'),weekends:T('Weekends','周末')})
 // A period of the tariff, named by its price against the default price: peak above it, off-peak below it, standard at it.
 function periodName(s,band){
+ if(s.bill)return T('Monthly average','月平均')
  const b=band===null||band===undefined?null:s.rates.bands[band]
  if(!b)return T('Standard','平段')
  const months=monthsText(b.months)
  return (b.rate>s.rates.default?T('Peak','高峰'):b.rate<s.rates.default?T('Off-peak','低谷'):T('Standard','平段'))+(months?' · '+months:'')
 }
+// The bill an average comes from, in one line: amounts, the price they give and the bill's dates when known.
+const billDate=d=>d?d.slice(5).replace('-','/'):''
+const billLine=b=>T(`Electricity bill${b.from&&b.to?' '+billDate(b.from)+'–'+billDate(b.to):''}: ${usd(b.usd)} ÷ ${num(b.kwh,2,' kWh')} = <b>${perKwh(billRate(b))}/kWh</b>. Every hour is priced at this average, so the cost does not jump between hours.`,
+ `电费账单${b.from&&b.to?' '+billDate(b.from)+'–'+billDate(b.to):''}：${usd(b.usd)} ÷ ${num(b.kwh,2,' kWh')} = <b>${perKwh(billRate(b))}/kWh</b>。每小时都按这个平均电价计价，电费不会随时段跳动。`)
 const bandHours=b=>b?dayKinds()[b.days]+' '+b.from+'–'+b.to:T('All other hours','其余时间')
 // When the period in force at t next changes, looking a quarter of an hour at a time up to eight days ahead. null: never.
 let until={}
@@ -968,7 +978,7 @@ function marketChart(h,values){
  <div class="legend"><span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span></div></div>`
 }
 // Whether pricing runs by itself on this host.
-const automation=h=>h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):behind(h)?badge(T('Review running late','调价评估稍有延迟'),'gray'):badge(T('Check timer','检查定时任务'),'orange')
+const automation=h=>h.fixed?badge(T('Fixed price · auto-pricing off','固定价格 · 自动调价已关闭'),'gray'):h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):behind(h)?badge(T('Review running late','调价评估稍有延迟'),'gray'):badge(T('Check timer','检查定时任务'),'orange')
 // A row of label and value. Pass a notes() key to put its explanation beside the label.
 const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b>${b}</b></div>`
 function pricing(h){
@@ -1087,7 +1097,8 @@ function conditions(h){
  if(has('sync'))add('sync',issueName('sync'),T('This usually clears by itself within minutes. If it stays, restart the lease watcher.','一般几分钟内自行结束。一直不消失时，重启租约监视。'),'leasewatch',{wait:'sync',soon:T('It usually ends by itself within minutes','通常几分钟内自行结束')})
  if(has('sensor'))add('sensor',issueName('sensor'),T('The once-a-minute GPU readings did not arrive.','每分钟一次的显卡读数没有取到。'),'telemetry',{wait:'sensor',soon:T('The next reading usually arrives','通常下一分钟的读数就会补上')})
  if(has('observer')||h.observer==='off')add('observer',h.observer==='off'?T('Handoff recorder is not running','租约切换记录没有运行'):issueName('observer'),T('Rentals still work. Only the timing log of lock releases is missing.','不影响出租，只是缺少解锁耗时的记录。'),'observer',{wait:'observer',soon:T('The recorder usually comes back by itself','记录程序通常会自己恢复')})
- if(h.auto===false)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
+ // Auto-pricing switched off on purpose (a fixed price) is no fault: only a timer that should run and does not is.
+ if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
  else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
  if(h.sampling===false)add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
  const before=out.length
@@ -1328,11 +1339,11 @@ function hostEnergy(h){
  const now=h.power_now,f=tariff(s)(data.time)
  return `<section class="panel full energy">${head}
  <div class="net"><span>${T('Energy','整机耗电')} <b>${num(wall/1000,2,' kWh')}</b></span><span>${T('Electricity','电费')}${tipFor('power')} <b>${usd(cost)}</b></span><span>${T('Average draw','平均功耗')} <b>${num(hours?wall/hours:null,0,' W')}</b></span>
- ${N(now?.wall_w)?`<span>${T('Now','现在')} <b>${num(now.wall_w,0,' W')}</b></span>`:''}<span>${T('Price now','当前电价')}${tipFor('tou')} <b>${perKwh(f.rate)}/kWh</b> ${periodName(s,f.band)}</span></div>
+ ${N(now?.wall_w)?`<span>${T('Now','现在')} <b>${num(now.wall_w,0,' W')}</b></span>`:''}<span>${T('Price now','当前电价')}${tipFor(s.bill?'avg':'tou')} <b>${perKwh(f.rate)}/kWh</b> ${periodName(s,f.band)}</span></div>
  ${table(cols,rows,cls)}
- <h3>${T('By price period','按电价时段')}</h3>
- ${table([T('Period','时段'),T('Price','电价'),T('Energy','耗电'),T('Electricity','电费')],periods)}
- <p>${T(`GPUs and the CPU from their own counters${est>.02?` (${pct(est)} estimated where a reading was missing)`:''}, the rest of the host at ${num(s.base[i])} W from the settings, the power supply at ${num(s.eff*100,0,'%')} efficiency. Each hour at its own price; UTC days.`,`显卡和 CPU 来自它们自己的计数器${est>.02?`（缺读数的 ${pct(est)} 按功耗读数估算）`:''}，主机其他部分按设置的 ${num(s.base[i])} W，电源效率 ${num(s.eff*100,0,'%')}。每小时按当时电价计价，按 UTC 日统计。`)} ${rateButton()}</p></section>`
+ ${s.bill?`<h3>${T('Price','电价')}</h3><p class="bill">${billLine(s.bill)}</p>`:`<h3>${T('By price period','按电价时段')}</h3>
+ ${table([T('Period','时段'),T('Price','电价'),T('Energy','耗电'),T('Electricity','电费')],periods)}`}
+ <p>${T(`GPUs and the CPU from their own counters${est>.02?` (${pct(est)} estimated where a reading was missing)`:''}, the rest of the host at ${num(s.base[i])} W from the settings, the power supply at ${num(s.eff*100,0,'%')} efficiency. ${s.bill?'Every hour at the bill\'s average price':'Each hour at its own price'}; UTC days.`,`显卡和 CPU 来自它们自己的计数器${est>.02?`（缺读数的 ${pct(est)} 按功耗读数估算）`:''}，主机其他部分按设置的 ${num(s.base[i])} W，电源效率 ${num(s.eff*100,0,'%')}。${s.bill?'每小时都按账单月平均电价计价':'每小时按当时电价计价'}，按 UTC 日统计。`)} ${rateButton()}</p></section>`
 }
 // Every rental of this host in the last 30 days with its own electricity, from its start to its latest reading.
 // A rental whose renter left the card idle used little power, and says so.
@@ -1374,7 +1385,7 @@ function ask(i,action){
 // there, the demo keeps them for the visit, and a look-only sign-in or the local viewer can only read them.
 // looker: this sign-in was refused an order or a change as look-only. draft: the settings being edited. offer: the price this
 // browser once kept, offered once as the default price.
-let looker=false,draft=null,offer=null,saving=false
+let looker=false,draft=null,offer=null,saving=false,mode='tou'
 const readOnly=()=>looker||privateView&&!cloud
 const ZONES=['America/New_York','America/Detroit','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu','Europe/London','Europe/Berlin','Asia/Shanghai','Asia/Tokyo','UTC']
 const quarters=Array.from({length:96},(_,q)=>pad(q>>2)+':'+pad(q%4*15))
@@ -1384,7 +1395,8 @@ function openTariff(){
  offer=savedRate()
  try{localStorage.removeItem('stelux-rate')}catch{}
  if(!s)return modal(T('Electricity price','电价'),`<div class="tariff"><p>${T('Power cost on this page uses ','本页电费按 ')}<b>${perKwh(rate)}/kWh</b>${T(', the price the service gives. Time-of-use periods, the rest of each host and the power supply can be set here once the service meters electricity.','计算，这是服务给出的电价。服务开始计量电量后，可以在这里设置分时电价、每台主机其他部分的功耗和电源效率。')}</p></div>`)
- draft=structuredClone({tz:s.tz,rates:s.rates,base:s.base,eff:s.eff})
+ draft=structuredClone({tz:s.tz,rates:s.rates,base:s.base,eff:s.eff,...(s.bill&&{bill:s.bill})})
+ mode=s.bill?'bill':'tou'
  showTariff()
 }
 const opts=(list,on)=>list.map(([v,n])=>`<option value="${e(v)}"${v===on?' selected':''}>${e(n)}</option>`).join('')
@@ -1404,6 +1416,17 @@ function tariffForm(){
  ${ro?`<p class="orange">${looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，这里只显示当前设置。')}</p>`:''}
  ${!privateView?`<p class="quiet">${T('Sample data: changes apply to this visit only and are not saved.','示例数据：修改只在本次浏览中生效，不会保存。')}</p>`:saved?'':`<p class="quiet">${T('The default settings are in use: nothing has been saved yet.','目前使用的是默认设置，还没有保存过。')}</p>`}
  ${N(offer)&&!ro?`<p class="offer"><span>${T('This browser had a price of ','这个浏览器以前保存过电价 ')}<b>${perKwh(offer)}/kWh</b>${T('.','。')}</span>${button('useold',T('Use it as the default price','把它用作默认电价'),T('Use as default price','用作默认电价'),'link')}</p>`:''}
+ <h4>${T('How electricity is priced','电价计算方式')}</h4>
+ <div class="choice" role="radiogroup">
+ <label><input type="radio" name="t-mode" value="bill"${mode==='bill'?' checked':''}${off}> ${T('Monthly average from the bill','按电费账单月平均')} <small>${T('one price for every hour: the cost does not jump','每小时同一个价，电费不会跳动')}</small></label>
+ <label><input type="radio" name="t-mode" value="tou"${mode==='tou'?' checked':''}${off}> ${T('Time-of-use periods','分时电价')} <small>${T('peak and off-peak prices by hour','按时段分高峰、平段')}</small></label></div>
+ <div class="billform"${mode==='bill'?'':' hidden'}>
+ <label class="field">${T('Energy charges on the bill','账单电费')} <small>USD</small><input id="t-usd" type="number" inputmode="decimal" min="0" max="100000" step="0.01" value="${N(v.bill?.usd)?v.bill.usd:''}"${off}></label>
+ <label class="field">${T('kWh on the bill','账单用电量')} <small>kWh</small><input id="t-kwh" type="number" inputmode="decimal" min="1" max="1000000" step="0.01" value="${N(v.bill?.kwh)?v.bill.kwh:''}"${off}></label>
+ <div class="grid"><label>${T('Bill from','账单开始')}<input id="t-from" type="date" value="${e(v.bill?.from||'')}"${off}></label><label>${T('Bill to','账单结束')}<input id="t-to" type="date" value="${e(v.bill?.to||'')}"${off}></label></div>
+ <p class="line" id="t-avg">${avgText(v.bill)}</p>
+ <p class="line">${T('Leave out fixed monthly fees (a plan or service charge): they do not grow with the GPUs\' use.','不要算入每月固定费用（套餐费、服务费等），它们不随显卡用电变化。')}</p></div>
+ <div class="tou"${mode==='tou'?'':' hidden'}>
  <h4>${T('Time-of-use periods','分时电价时段')}</h4>
  <p class="line">${notes().tou[1]}</p>
  ${v.rates.bands.map((b,j)=>band(b,j,off)).join('')||`<p class="line">${T('No periods: every hour is at the default price.','没有时段：所有小时都按默认电价。')}</p>`}
@@ -1412,7 +1435,7 @@ function tariffForm(){
  <p class="line">${T('For every hour outside the periods above.','用于上面各时段以外的所有小时。')}</p>
  <label class="field">${T('Time zone of the tariff','电价时区')}<select id="t-zone"${off}>${opts([...ZONES.map(z=>[z,z]),['other',T('Other…','其他…')]],other?'other':v.tz)}</select></label>
  <input id="t-zone-other" type="text" spellcheck="false" autocomplete="off" maxlength="40" aria-label="${T('Time zone name','时区名')}" placeholder="Area/City" value="${other?e(v.tz):''}"${other?'':' hidden'}${off}>
- <p class="line">${T('The periods are read on this zone\'s clock, as the utility bills them.','时段按这个时区的钟点计算，与电力公司计费一致。')}</p>
+ <p class="line">${T('The periods are read on this zone\'s clock, as the utility bills them.','时段按这个时区的钟点计算，与电力公司计费一致。')}</p></div>
  <h4>${T('Each host','每台主机')}</h4>
  ${[0,1].map(i=>`<label class="field">${data.hosts[i]?hostName(data.hosts[i]):T('Host ','主机 ')+(i+1)} · ${notes().rest[0]} <small>W</small><input id="t-base${i}" type="number" inputmode="decimal" min="0" max="1000" step="1" value="${N(v.base[i])?v.base[i]:''}"${off}></label>`).join('')}
  <p class="line">${T('Board, memory, fans and drives: everything but the GPUs and the CPU, which are metered. Read it once at the wall with the GPUs idle, then take away their readings.','主板、内存、风扇、硬盘等显卡和 CPU 以外的部分（显卡和 CPU 有实测）。可以在显卡空闲时用插座电表读一次整机功耗，再减去显卡和 CPU 的读数。')}</p>
@@ -1421,6 +1444,8 @@ function tariffForm(){
  <p class="orange" id="t-error" role="alert" hidden></p>
  <div class="row">${ro?button('close',T('Close','关闭'),T('Close','关闭'),'inspect'):`<button class="inspect primary"${saving?' disabled':''}>${saving?T('Saving…','正在保存…'):T('Save','保存')}</button>${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}`}</div></form>`
 }
+// The average the two bill figures give, said as the form fills in.
+const avgText=b=>N(b?.usd)&&N(b?.kwh)&&b.kwh>0?T('Average: ','平均电价：')+`<b>${perKwh(billRate(b))}/kWh</b>`:T('Fill in both figures to see the average.','填好两个数字后显示平均电价。')
 // Draws the sheet, or redraws it in place where it is open: a period added or removed keeps the scroll.
 function showTariff(){
  const el=$('#modal'),form=el.open&&el.querySelector('#tariff')
@@ -1429,14 +1454,16 @@ function showTariff(){
  form.outerHTML=tariffForm()
  el.scrollTop=y
 }
-// The settings as the form holds them, in the shape the service takes: exactly tz, rates, base and eff.
+// The settings as the form holds them, in the shape the service takes: tz, rates, base and eff, and bill when the
+// monthly average is chosen. The time-of-use periods are kept either way, so switching back loses nothing.
 function readTariff(){
  const f=$('#tariff'),val=id=>f.querySelector('#'+id)?.value??'',n=x=>String(x).trim()===''?NaN:+x
  const bands=[...f.querySelectorAll('.band')].map(el=>{
   const q=k=>el.querySelector(`[name="${k}"]`).value,months=[...el.querySelectorAll('[name="m"]:checked')].map(c=>+c.value)
   return {days:q('days'),from:q('from'),to:q('to'),...(months.length&&months.length<12?{months}:{}),rate:n(q('rate'))}
  })
- return {tz:val('t-zone')==='other'?val('t-zone-other').trim():val('t-zone'),rates:{default:n(val('t-default')),bands},base:[0,1].map(i=>n(val('t-base'+i))),eff:Math.round(n(val('t-eff'))*10)/1000}
+ return {tz:val('t-zone')==='other'?val('t-zone-other').trim():val('t-zone'),rates:{default:n(val('t-default')),bands},base:[0,1].map(i=>n(val('t-base'+i))),eff:Math.round(n(val('t-eff'))*10)/1000,
+  ...(f.querySelector('[name="t-mode"]:checked')?.value==='bill'&&{bill:{usd:n(val('t-usd')),kwh:n(val('t-kwh')),...(val('t-from')&&{from:val('t-from')}),...(val('t-to')&&{to:val('t-to')})}})}
 }
 // The service's own checks, said in words. '' when the settings pass.
 function tariffError(v){
@@ -1452,6 +1479,13 @@ function tariffError(v){
  }
  if(!v.base.every(x=>amount(x,0,1000)))return T('The rest of each host must be from 0 to 1000 W.','每台主机其他部分的功耗需要在 0 到 1000 W 之间。')
  if(!amount(v.eff,.5,1))return T('The power supply efficiency must be from 50% to 100%.','电源效率需要在 50% 到 100% 之间。')
+ if(v.bill){
+  if(!amount(v.bill.usd,0,100000))return T('The bill\'s energy charges must be from 0 to 100,000 USD.','账单电费需要在 0 到 100,000 美元之间。')
+  if(!amount(v.bill.kwh,1,1000000))return T('The bill\'s kWh must be from 1 to 1,000,000.','账单用电量需要在 1 到 1,000,000 kWh 之间。')
+  if(!amount(billRate(v.bill),0,10))return T('Charges ÷ kWh must come to 0–10 USD per kWh: check both figures.','电费 ÷ 用电量需要在 0 到 10 美元/kWh 之间，请检查两个数字。')
+  const date=x=>x===undefined||/^\d{4}-\d{2}-\d{2}$/.test(x)
+  if(!date(v.bill.from)||!date(v.bill.to)||v.bill.from&&v.bill.to&&v.bill.from>v.bill.to)return T('Check the bill\'s dates: the start must not be after the end.','请检查账单日期：开始不能晚于结束。')
+ }
  return ''
 }
 // Saves the settings. The signed-in page sends them to the service, then reads the figures again. The demo keeps them for the visit.
@@ -2113,7 +2147,14 @@ document.addEventListener('click',event=>{
   if(k==='area'||k==='bar')$('.plot')?.classList.add('draw')
  })
 })
+// The bill's average follows its two figures as they are typed.
+document.addEventListener('input',e=>{
+ if(e.target.id!=='t-usd'&&e.target.id!=='t-kwh')return
+ const n=id=>{const v=$('#'+id)?.value;return String(v??'').trim()===''?NaN:+v},out=$('#t-avg')
+ if(out)out.innerHTML=avgText({usd:n('t-usd'),kwh:n('t-kwh')})
+})
 document.addEventListener('change',e=>{
+ if(e.target.name==='t-mode'){mode=e.target.value;const f=$('#tariff');if(f){f.querySelector('.billform').hidden=mode!=='bill';f.querySelector('.tou').hidden=mode!=='tou'}return}
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
  if(e.target.id!=='filter')return
  const from=screen
