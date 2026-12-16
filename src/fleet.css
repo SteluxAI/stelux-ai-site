@@ -123,6 +123,9 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .hot{color:var(--orange);font-weight:700}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px}
 .host-foot b{display:block;margin-top:3px;font-size:15px}
+/* Pearl earnings: the idle pay per card-hour, and under it what is left after electricity. */
+.host-foot .pearl>small{display:block;margin-top:2px;font-size:12px}
+.host-foot b.gray{color:var(--muted)}
 .inspect{padding:0 14px}
 footer{margin:27px 0 35px}
 .full h3{margin-top:24px}.full .value{font-size:32px}
