@@ -148,6 +148,8 @@ const notes=()=>noteCache[zh]??=({
  waits:[T('Completed waits','再出租次数'),T('How many times the host was rented again after a rental ended, within the window.','这段时间内，退租后再次租出的次数。')]})
 const hint=(name,text)=>`<button type="button" class="hint" data-hint="${e(text)}" data-name="${e(name)}" aria-label="${e(name+(zh?'：':': ')+text)}">${I('info',14)}</button>`
 const tipFor=k=>hint(...notes()[k])
+// A term's note with today's figures on its first lines (the tip keeps line breaks): what a card would otherwise say in small print.
+const tipWith=(k,lines)=>{const [name,text]=notes()[k],top=lines.filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1));return hint(name,(top.length?top.join('\n')+'\n\n':'')+text)}
 const fields=['rent','idle','extra','adj']
 const amount=r=>sum(fields,k=>r.pending&&['idle','extra'].includes(k)?0:r[k])
 const total=(rows,k)=>sum(rows,r=>r.pending&&['idle','extra'].includes(k)?0:r[k])
@@ -871,13 +873,13 @@ function fleet(){
  const now=['rented','pearl','standby','unknown'].map(k=>[k,cards.filter(g=>g.mode===k).length]).filter(([k,n])=>n||k!=='unknown')
  let list,center
  if(t){
-  // Over the chosen days: the share of the cards' time in each state, and how many card-hours that was. What they do now, below.
+  // Over the chosen days: the share of the cards' time in each state, one line each, as the rows read before. What they do now, below.
   // The same three arcs, rows and notes for every choice of days (one that does not apply is empty or hidden), so a change of
   // days moves the arcs and rolls the figures where they are. The shares are rounded together, so they add up to 100.
   const none=t.none>=60?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
   const pct=shares(parts.map(([,v])=>v/whole*100))
   parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${k==='none'?'gray':tones[k]})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
-  list=parts.map(([k,v],i)=>`<div class="spread"${k==='none'&&!v?' hidden':''}>${point(k==='none'?'gray':tones[k])} <span class="what"><span class="name">${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''}</span><small>${num(v/3600,v>=36000?0:1,T(' GPU·h',' 卡·小时'))}</small></span><b>${pct[i]}%</b></div>`).join('')
+  list=parts.map(([k,v],i)=>`<div class="spread"${k==='none'&&!v?' hidden':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''} <b>${pct[i]}%</b></div>`).join('')
    +`<p class="now"${t.days<period?'':' hidden'}>${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
    +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${modes()[k]} ${n}</span>`).join(' · ')}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
@@ -934,8 +936,8 @@ function powerPart(a,watts){
  <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small>${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
  <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small>${!ds.length?'':(period===1?T('UTC day · metered','UTC 日 · 实测'):T('About ','日均 ')+usd(spent/elapsed)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
  ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts')+`<div class="key watts">${whs.filter(([,,x])=>x>0).map(([k,n])=>`<span><i class="${k}"></i>${n}</span>`).join('')}</div>`:''}
- <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipFor('wall')}</span><strong data-n>${w(now.wall)}</strong><small${now.missing?' class="orange"':''}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)}</small></div>
- <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipFor('nowrate')}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines">${loss&&!hour.rented?'<span>'+T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费')+'</span>':''}<span>${hour.parts.map(x=>'<i>'+x+'</i>').join(' · ')}</span>${basis?'<span>'+basis+'</span>':''}</small></div></div>
+ <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipWith('wall',[T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)])}</span><strong data-n>${w(now.wall)}</strong><small class="orange"${now.missing?'':' hidden'}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):''}</small></div>
+ <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
  <div class="footnote">${T('GPU and CPU metered · the rest from settings','显卡和 CPU 实测 · 其余按设置估算')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(now.rate)+'/kWh '+I('edit',13),'link')}</div>`
 }
 function chip(){
@@ -1499,7 +1501,9 @@ function runs(list,keys=['action','price','reason','ok']){
 const again=n=>n>1?' · '+T(n+' in a row','连续 '+n+' 次'):''
 // Market readings on their own scale, with the host's asking price drawn across them.
 function marketChart(h,values){
- if(!values.length)return `<div class="empty slim">${T('No market readings yet','还没有市场报价')}</div>`
+ // Sampled, but no listing of this model had a price (a model few others rent out): say that, not that nothing was sampled.
+ const tries=h.market.length
+ if(!values.length)return `<div class="empty slim">${tries?T(`Sampled ${tries} time${tries>1?'s':''}; no other listing of this model had a price`,`已采样 ${tries} 次，市场上没有同型号的其他挂牌`):T('No market readings yet','还没有市场报价')}</div>`
  const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=N(ask)?[...prices,ask]:prices
  const lo=Math.min(...all),hi=Math.max(...all),room=Math.max((hi-lo)*.18,.002),base=lo-room,span=hi+room-base
  const pos=v=>(v-base)/span*100
