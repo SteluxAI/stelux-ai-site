@@ -35,7 +35,9 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
 .title{margin:34px 0 25px}
 .controls{align-self:flex-end;padding-bottom:2px}
 .eyebrow{font-size:12px;color:#95afa9;font-weight:600;letter-spacing:.12em;margin-bottom:8px}
-.eyebrow span{color:#6b7f7d}
+/* The "/" is dimmer than the words beside it, yet readable: it sits on the body's green glow, not the flat page colour, and keeps
+   4.5:1 even against the glow at its brightest. */
+.eyebrow span{color:#748987}
 .lium{width:14px;height:14px;border:3px solid var(--mint);border-bottom-color:transparent;border-radius:50%;transform:rotate(-24deg)}
 .state{display:flex;align-items:center;gap:8px;margin-right:12px;color:var(--muted);font-size:13px;white-space:nowrap}
 .dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:currentColor}
