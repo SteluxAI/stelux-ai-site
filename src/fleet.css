@@ -256,6 +256,8 @@ article .spread>div{min-width:0}
 .market{margin:4px 0 14px}
 .market .bars{position:relative;height:108px;margin-left:52px;padding:0;gap:4px;border-bottom:1px solid var(--line)}
 .market .bars>small{position:absolute;left:-52px;transform:translateY(50%);font-size:12px}
+/* The columns sit in one box of their own, so the chart grows in as one piece (see the motion rules). */
+.market .cols{display:flex;align-items:flex-end;gap:inherit;width:100%;height:100%}
 .market .ask{position:absolute;left:0;right:0;border-top:1px dashed var(--violet);pointer-events:none}
 .askkey{color:var(--violet);white-space:nowrap}
 .askkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed var(--violet)}
@@ -420,16 +422,18 @@ nav .chosen::before{opacity:1;background:#74face11;box-shadow:inset 0 0 0 1px #7
 .toggle .on::before{opacity:1;background:#293139}
 nav .glide::before,.toggle .glide::before{transition:none;animation:glide var(--t-slow) var(--ease-spring) var(--gd,0ms) backwards}
 @keyframes glide{from{transform:translate(var(--dx,0),var(--dy,0)) scaleX(var(--sx,1))}}
-/* Charts draw themselves in once, when their view appears. */
-:is(.swap,.mix,.draw) :is(.wipe,.wipe svg,.tick i,.tick b,.bars span,.meter i,.cover){animation-duration:var(--t-draw);animation-timing-function:var(--ease-out);animation-fill-mode:backwards;
- animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + var(--k,0)*8ms + 70ms + var(--after,0ms) - var(--late,0ms))}
+/* Charts draw themselves in once, when their view appears. Each chart moves as one: its columns grow together, and its points
+   appear together once the line has nearly drawn itself in. Started one after another, columns and points each began a moving
+   piece of their own, frame after frame, which kept a phone busy for up to a second (80-odd columns on the pricing page). */
+:is(.swap,.mix,.draw) :is(.wipe,.wipe svg,.tick i,.tick b,.cols,.meter i,.cover){animation-duration:var(--t-draw);animation-timing-function:var(--ease-out);animation-fill-mode:backwards;
+ animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms + var(--after,0ms) - var(--late,0ms))}
 :is(.swap,.mix,.draw) .wipe{animation-name:wipe}
 :is(.swap,.mix,.draw) .wipe svg{animation-name:unwipe}
-:is(.swap,.mix,.draw) .tick i{animation-name:dot;animation-duration:var(--t-mid)}
-:is(.swap,.mix,.draw) :is(.tick b,.bars span){animation-name:grow}
+:is(.swap,.mix,.draw) .tick i{animation-name:dot;animation-duration:var(--t-mid);animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 220ms + var(--after,0ms) - var(--late,0ms))}
+:is(.swap,.mix,.draw) :is(.tick b,.bars .cols){animation-name:grow}
 :is(.swap,.mix) .meter i{animation-name:stretch}
 :is(.swap,.mix) .cover{animation-name:uncover}
-.tick b,.bars span{transform-origin:50% 100%}
+.tick b,.bars .cols{transform-origin:50% 100%}
 .meter i{transform-origin:0 50%}
 .cover{stroke:var(--panel);stroke-width:17}
 @keyframes wipe{from{transform:translateX(-100%)}}
@@ -945,12 +949,18 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 @media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}.clocks .unlock{border:13px solid transparent;background-clip:padding-box;margin:-13px -13px -13px -7px}}
 .power.wall>.sbar{grid-column:1/-1;margin:2px 0 0}
 .sbar+.key.mixkey{margin-top:8px}
-/* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. */
+/* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. It grows by a transform,
+   which the browser animates without drawing the page again on every frame (a moving clip had to be painted each frame). */
 :is(.swap,.mix,.draw) .sbar{animation:reveal var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 20ms + var(--after,0ms) - var(--late,0ms))}
-@keyframes reveal{from{clip-path:inset(0 100% 0 0 round 6px)}to{clip-path:inset(0 0 0 0 round 6px)}}
+.sbar{transform-origin:0 50%}
+@keyframes reveal{from{transform:scaleX(0)}}
+/* Its words fade in as it nears its width, so they are never seen stretched. */
+:is(.swap,.mix,.draw) .sbar .in{animation:appear var(--t-mid) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 160ms + var(--after,0ms) - var(--late,0ms))}
 /* A choice on the same page changes it where it is: bars and rings slide to their new size, and a chart that changed draws
-   itself in over a copy of the old one, which fades (and never replays its own entrance). */
-.sbar .seg{transition:flex-grow var(--t-draw) var(--ease-out),background-color var(--t-fast),color var(--t-fast),filter var(--t-fast)}
+   itself in over a copy of the old one, which fades (and never replays its own entrance).
+   The parts of a bar take their new size at once; after a choice, slide() in fleet.js moves them there by transforms. A size
+   that eased by itself laid the whole page out again on every frame, and on every refresh too. */
+.sbar .seg{transition:background-color var(--t-fast),color var(--t-fast),filter var(--t-fast)}
 .ring circle{transition:stroke-dasharray var(--t-draw) var(--ease-out),stroke-dashoffset var(--t-draw) var(--ease-out)}
 .plot>.was{position:absolute;inset:0;z-index:-1;pointer-events:none;animation:depart var(--t-mid) var(--ease-in) forwards}
 .plot>.was *{animation:none!important;transition:none!important}
