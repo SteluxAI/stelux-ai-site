@@ -209,6 +209,8 @@ input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 :is(.percard,.ledger) :is(td,th):nth-child(2){text-align:left}
 .percard td small{margin-left:6px}
 .percard td small.orange{color:var(--orange)}
+/* A day's Pearl idle pay per idle hour, under the amount. */
+.percard td small.rate{display:block;margin:2px 0 0;font-size:12px;color:var(--muted)}
 .scroll .sumrow td{background:#171c21}
 .sumrow td:first-child{color:var(--muted)}
 .scroll .sumrow.total td{border-top:1px solid #ffffff30;font-weight:600;color:var(--text)}
@@ -501,6 +503,24 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 .sum.stack .side b{order:9;margin-left:auto;padding-left:10px}
 .sum.stack>strong,.full .sum.stack>strong{font-size:32px}
 .glance{display:none}
+/* Settings sheet. */
+.settings h3{margin:20px 0 8px;font-size:14px}.settings h3:first-child{margin-top:4px}
+.settings .muted{font-size:13px;color:var(--muted);margin:0 0 10px}
+.settings .choice{margin:0 0 10px}.settings .choice small{color:var(--muted)}
+
+.settings .row{flex-wrap:wrap;gap:10px}
+.hidden-note{margin:12px 2px 0;font-size:13px;color:var(--muted)}.hidden-note .link{margin-left:6px}
+footer .foot-links{gap:18px;margin-left:auto}
+/* The overview's first line: net per hour now, today, the last 7 days, GPUs rented. Four across, two by two on a phone. */
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.summary .tile{padding:18px 20px}
+.summary .tile>span{display:block;font-size:13px;color:var(--muted)}
+.summary .tile>strong{display:block;margin:6px 0 4px;font-size:30px;font-weight:650;letter-spacing:-.035em;line-height:1.1}
+.summary .tile>strong small{font-size:14px;font-weight:400;letter-spacing:0;color:var(--muted)}
+.summary .tile>small{display:block;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.summary .tile>small.green{color:var(--green)}.summary .tile>small.orange,.summary .tile>strong.orange{color:var(--orange)}
+.summary .lead{border-color:#7ee2b84d;background:linear-gradient(127deg,#7ee2b814,transparent 70%),var(--panel)}
+@media(max-width:900px){.summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}.summary .tile{padding:14px 15px}.summary .tile>strong{font-size:24px}}
 .hostrow{width:100%;min-height:58px;justify-content:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);border-radius:0;text-align:left}
 .hostrow>span{display:block;min-width:0;margin-right:auto}
 .hostrow b{display:block;font-size:15px;color:var(--text)}
@@ -627,7 +647,7 @@ tr[data-act]{outline:0}
  /* The card's id may drop under its name when the columns need the room. */
  .percard td:nth-child(2)>small:not([class]){display:inline-block}
 }
-@media(min-width:601px) and (max-width:760px){
+@media(min-width:601px) and (max-width:860px){
  .percard .fold{display:none}
  .percard td:nth-child(2) small.more{display:flex;flex-wrap:wrap;gap:0 10px;margin:2px 0 0;font-size:12px;white-space:normal}
  .percard td .more>:not(.unfold){display:none}
