@@ -278,6 +278,9 @@ td.lt,th.lt{text-align:left}
 .kvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));column-gap:22px;overflow:hidden}
 .kvs .kv,article .kvs .kv:last-child{min-width:0;margin-top:-1px;padding:10px 0;border-bottom:0;border-top:1px solid var(--line)}
 .kvs+.kvs{border-top:1px solid var(--line)}
+/* A card's Pearl idle pay: the rate, and under it what is left after its electricity. */
+.kv b small.after{display:block;margin-top:2px;font-size:12px;font-weight:400;text-align:right}
+.kv b .muted{color:var(--muted);font-weight:400}
 article>.kvs:last-child{margin-bottom:-10px}
 @media(max-width:600px){
  .kvs{grid-template-columns:minmax(0,1fr)}
