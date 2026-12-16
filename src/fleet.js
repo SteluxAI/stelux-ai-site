@@ -2023,6 +2023,7 @@ function showNote(el){
 }
 function hideNote(){noted=null;pinned=false;tip.hidden=true}
 document.addEventListener('mouseover',event=>{
+ if(moving)return
  const el=event.target.closest?.('[data-hint]')
  if(el)showNote(el)
  else if(noted&&!pinned)hideNote()
@@ -2034,7 +2035,14 @@ document.addEventListener('keydown',event=>{
  // A column heading opens its sheet from the keyboard too.
  if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('th[data-act]')){event.preventDefault();event.target.click()}
 })
+// A wheel moves the page under a still pointer: hover would lift cards and pop notes one after another.
+// Hold hover effects (never clicks) from the first wheel step until the page has rested for 200 ms. Touch and scripted scrolls do not start it.
+let moving=0
+const rest=()=>{moving=0;document.documentElement.classList.remove('moving')}
+const move=()=>{if(moving)clearTimeout(moving);else document.documentElement.classList.add('moving');moving=setTimeout(rest,200)}
+addEventListener('wheel',move,{passive:true})
 addEventListener('scroll',()=>{
+ if(moving)move()
  if(performance.now()<quiet)return
  if(noted&&(performance.now()<tapped||noted===document.activeElement&&noted.matches(':focus-visible')))showNote(noted)
  else hideNote()
