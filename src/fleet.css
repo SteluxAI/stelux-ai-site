@@ -857,8 +857,24 @@ tr[data-act]{outline:0}
  *,::before,::after,::backdrop{animation:none!important;transition:none!important}
  details::details-content{transition:none!important}
 }
+/* Edges. The page keeps clear of the screen's sides: at least 20 px on a phone, about 4% of the width on wider
+   screens (at most 52 px), the same on every view. */
+:root{--gutter:clamp(20px,4vw,52px)}
+.wrap{width:min(1280px,100% - 2*var(--gutter))}
+@media(max-width:370px){.panel{padding:14px}}
+/* Current rentals on a phone: the card's name on its own line, then its state on the left and the money on the right,
+   so no column is squeezed into a narrow strip. */
+@media(max-width:520px){
+ .lease{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);row-gap:8px}
+ .lease>div:first-child{grid-column:1/-1}
+ .lease>div:nth-child(2){align-items:flex-start}
+ .lease>div:last-child{text-align:right}
+ .lease small{font-size:12px}
+}
+/* The phone's tab bar keeps its labels further from the screen's sides where the labels still fit. */
+@media(min-width:360px) and (max-width:600px){nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
 /* GPU monitor: one tile per card, first. */
-.livecards .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:14px}
+.livecards .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin-top:14px}
 .gputile{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
 .gputile .spread{align-items:flex-start;gap:10px}
 .gputile .spread>div{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -891,9 +907,9 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
 .gcard .mixbar{margin:12px 0 0}
 .gcard .mixkey{margin-top:9px;gap:4px 14px}
 .gcard small.when{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
-/* Card titles stay on one line, so every tile's rows line up; the full name is in the title. */
+/* A long card title wraps onto a second line instead of being cut off. */
 :is(.gcard,.gputile)>.spread>div{min-width:0;flex:1 1 auto}
-:is(.gcard,.gputile)>.spread b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.gcard,.gputile)>.spread b{display:block;overflow-wrap:anywhere}
 /* GPU activity: one 48-hour strip per card. Rented violet, locked mint, unlocked without a renter orange. */
 .tl>.spread{align-items:center;gap:8px 18px;flex-wrap:wrap}
 .tl h2 small{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
@@ -915,7 +931,7 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 .tl-marks span.end{right:0;transform:none;color:var(--text)}
 .tl-row{padding:14px 0;border-top:1px solid var(--line);align-items:start}
 .tl-row:first-of-type{border-top:0}
-.tl-name b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-name b{display:block;font-size:14px;overflow-wrap:anywhere}
 .tl-name small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .tl-now{display:inline-block;margin-top:8px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff0d}
 .tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}
@@ -1015,7 +1031,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 #modal h3 small{color:var(--muted);font-weight:400}
 .dlist{display:grid;grid-template-columns:max-content minmax(60px,1fr) max-content;align-items:center;gap:7px 12px;font-size:13px}
 .drow{display:contents}
-.drow>span{color:var(--muted);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.drow>span{color:var(--muted);max-width:190px;overflow-wrap:anywhere}
 .drow>b{text-align:right;font-weight:600}
 .drow>small{grid-column:2/-1;margin-top:-4px;color:var(--muted);font-size:11.5px}
 .drow>small:empty{display:none}
