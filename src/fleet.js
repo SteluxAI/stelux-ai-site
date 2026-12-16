@@ -2116,36 +2116,43 @@ function toast(text,tone='green'){
  setTimeout(drop,5600)
 }
 // Headline figures count to their new value when a refresh changes them. The text ends exactly as the page rendered it.
-// Every new text costs the page a restyle, a layout and a paint, so all the figures count in one loop and change at most
-// ROLL_STEP ms apart (30 a second reads as smooth for digits). Only figures on screen count: draw() leaves the others, and all
-// of them under an open sheet, at their new value.
-let rolling=[],rollFrame=0,rollAt=0
+// Every new text costs the page a restyle, a layout and a paint, so all the figures count in one loop and change about
+// ROLL_STEP ms apart, on the first frame after it (30 a second reads as smooth for digits). Only figures on screen count:
+// draw() leaves the others, and all of them under an open sheet, at their new value.
+let rolling=[],rollFrame=0,rollTimer=0,rollAt=0
 const ROLL_STEP=33
 const figure=s=>/^(\D*)(\d+(?:\.(\d+))?)(\D*)$/.exec(s)
 function settle(){
  cancelAnimationFrame(rollFrame)
+ clearTimeout(rollTimer)
  for(const c of rolling)c.node.data=c.to
  rolling=[]
- rollFrame=0
+ rollFrame=rollTimer=0
+}
+// The next step waits in a timer until just before its time and then for the next frame, so the frames in between run nothing
+// (a frame asked for on every frame cost five or six empty calls a step on a fast screen).
+function rollNext(){
+ rollTimer=setTimeout(()=>{rollTimer=0;rollFrame=requestAnimationFrame(rollStep)},Math.max(0,rollAt+ROLL_STEP-4-performance.now()))
 }
 function rollStep(now){
  rollFrame=0
- if(now-rollAt>=ROLL_STEP||rolling.every(c=>now-c.start>=420)){
-  rollAt=now
-  rolling=rolling.filter(c=>{
-   const t=Math.min(1,Math.max(0,now-c.start)/420)
-   c.node.data=t>=1?c.to:c.pre+(c.x+(c.y-c.x)*(1-(1-t)**3)).toFixed(c.places)+c.post
-   return t<1
-  })
- }
- if(rolling.length)rollFrame=requestAnimationFrame(rollStep)
+ // The timer is set from the clock, not from the frame's time: that can be a frame or more behind it, and the steps would come
+ // that much sooner.
+ rollAt=performance.now()
+ rolling=rolling.filter(c=>{
+  const t=Math.min(1,Math.max(0,now-c.start)/420)
+  c.node.data=t>=1?c.to:c.pre+(c.x+(c.y-c.x)*(1-(1-t)**3)).toFixed(c.places)+c.post
+  return t<1
+ })
+ if(rolling.length)rollNext()
 }
 function roll(el,from,to){
  const a=figure(from),b=figure(to),node=el.firstChild
  if(!a||!b||a[1]!==b[1]||a[4]!==b[4]||el.childNodes.length!==1||node.nodeType!==3)return
  node.data=from
  rolling.push({node,to,x:+a[2],y:+b[2],places:(b[3]||'').length,pre:b[1],post:b[4],start:performance.now()})
- rollFrame||=requestAnimationFrame(rollStep)
+ // The first new text is a step later: it starts from the old one, which is what the figure shows now.
+ if(!rollFrame&&!rollTimer){rollAt=performance.now();rollNext()}
 }
 // The marker of the chosen tab glides there from the tab that was chosen before.
 // at: when the glide began, for a marker that takes over one already under way (a negative delay puts it at the same point).
@@ -2485,44 +2492,75 @@ function ease(moved){
 }
 // After a choice, the parts of a bar on screen slide from where they were to their new size, as in an app. Each part moves and
 // scales (a transform: the browser animates it without laying the page out again on every frame) and its words are scaled back
-// by the inverse, so they never stretch: the part's edge uncovers them. A part that was not drawn before grows from its own place.
+// by the inverse, so they never stretch: the part's edge uncovers them.
+// The bar stays one strip all the way. Its parts start edge to edge where they were drawn and end edge to edge where they now lie,
+// and every edge moves along the same eased progress, so each gap keeps its width throughout. A part that was not drawn starts
+// as a sliver at its place in that line; the room of a part no longer drawn goes at once to the parts that stay, in proportion to
+// their size (as it did when the sizes eased by themselves), and they slide on from there.
+// A choice made while a bar still slides starts from where its parts were drawn at that moment (read before the change): the
+// slide under way is stopped first, so where a part now lies is measured without it.
 // A minute's refresh never slides: its bars take their new sizes at once.
-function slide(was){
- for(const [seg,a] of was){
-  if(!seg.isConnected||seg.hidden)continue
-  const b=seg.getBoundingClientRect()
-  if(!b.width||Math.abs(a.left-b.left)<.5&&Math.abs(a.width-b.width)<.5)continue
-  const [moves,words]=slideFrames(Math.max(.05,a.width/b.width),a.width?a.left-b.left:0)
-  seg.animate(moves,{duration:360})
-  seg.firstElementChild?.animate(words,{duration:360})
+// SLIVER: the width a new part starts at, as a share of its own. WORDS: the smallest scale a part's words are scaled back from
+// (at most 20 times); a new part's words show once it is past it.
+const SLIVER=.002,WORDS=.05
+function slide(bars){
+ for(const parts of bars)for(const [seg] of parts)for(const x of seg.getAnimations({subtree:true}))if(x.id==='slide')x.cancel()
+ // Every new place is read after that in one go: a read between two animate() calls would restyle the page each time.
+ const plans=bars.map(parts=>parts.map(([seg,a])=>[seg,a,seg.isConnected&&!seg.hidden?seg.getBoundingClientRect():null]))
+ const time=ms('--t-draw')||360,curve=bezier(token('--ease-out'))
+ for(const parts of plans){
+  const was=parts.filter(([,a])=>a.width>0),now=parts.filter(([,,b])=>b?.width>0),kept=now.filter(([,a])=>a.width>0)
+  if(!kept.length)continue
+  // The line the parts start in: the bar as it was drawn, the parts drawn now in their order with the gap the bar now has.
+  const from=Math.min(...was.map(([,a])=>a.left)),to=Math.max(...was.map(([,a])=>a.right))
+  const gap=now.length>1?(now.at(-1)[2].right-now[0][2].left-sum(now,([,,b])=>b.width))/(now.length-1):0
+  const grow=(to-from-gap*(now.length-1)-sum(now,([,a,b])=>a.width?0:b.width*SLIVER))/sum(kept,([,a])=>a.width)
+  if(!(grow>0))continue
+  let x=from
+  const go=now.map(([seg,a,b])=>{
+   const w=a.width?a.width*grow:b.width*SLIVER,dx=x-b.left
+   x+=w+gap
+   return {seg,dx,s0:w/b.width,fresh:!a.width,off:Math.abs(w-b.width)}
+  }).filter(p=>Math.abs(p.dx)>=.5||p.off>=.5)
+  if(!go.length)continue
+  const at=steps(go.map(p=>p.s0),curve)
+  for(const {seg,dx,s0,fresh} of go){
+   const moves=[],words=[]
+   for(const t of at){
+    const p=eased(t,curve),s=s0+(1-s0)*p
+    moves.push({offset:t,transformOrigin:'0 50%',transform:`translateX(${(dx*(1-p)).toFixed(2)}px) scaleX(${s.toFixed(5)})`})
+    words.push({offset:t,transformOrigin:'0 50%',transform:`scaleX(${(1/Math.max(WORDS,s)).toFixed(4)})`,...fresh&&{opacity:s<WORDS?0:1}})
+   }
+   seg.animate(moves,{duration:time,id:'slide'})
+   seg.firstElementChild?.animate(words,{duration:time,id:'slide'})
+  }
  }
 }
-// The keyframes of one part: its scale from s0 to 1 and its offset from dx to 0 along the page's ease-out, and the inverse scale
-// for its words. Both run straight from one keyframe to the next, so the keyframes sit close enough for the words to stay true
-// (within 0.25 %) between them: the part's scale changes by at most 10 % from one to the next, and none are over 1/16 of the time apart.
-function slideFrames(s0,dx){
- const at=t=>{const p=eased(t);return [p,s0+(1-s0)*p]},far=(s,v)=>Math.abs(Math.log(v/s))>Math.log(1.1),moves=[],words=[]
- const put=(t,[p,s])=>{
-  moves.push({offset:t,transformOrigin:'0 50%',transform:`translateX(${(dx*(1-p)).toFixed(2)}px) scaleX(${s.toFixed(4)})`})
-  words.push({offset:t,transformOrigin:'0 50%',transform:`scaleX(${(1/s).toFixed(4)})`})
- }
- let t=0,s=s0
- put(0,[0,s0])
+// The keyframe times of one bar's slide, shared by all its parts, so their edges meet at every keyframe and run straight between.
+// They sit close enough for the words to stay true (within 0.25 %) between two of them: no part's scale changes by over 10 % from
+// one to the next (counted from WORDS up, where its words show), and none are over 1/16 of the time apart.
+function steps(scales,curve){
+ const size=(t,s0)=>Math.max(WORDS,s0+(1-s0)*eased(t,curve)),far=(t,u)=>scales.some(s0=>Math.abs(Math.log(size(u,s0)/size(t,s0)))>Math.log(1.1))
+ const at=[0]
+ let t=0
  while(t<1){
   let lo=t,hi=Math.min(1,t+1/16)
-  if(far(s,at(hi)[1]))for(let i=0;i<12;i++){const m=(lo+hi)/2;if(far(s,at(m)[1]))hi=m;else lo=m}
+  if(far(t,hi))for(let i=0;i<12;i++){const m=(lo+hi)/2;if(far(t,m))hi=m;else lo=m}
   else lo=hi
   t=lo>t?lo:hi
-  const v=at(t);s=v[1];put(t,v)
+  at.push(t)
  }
- return [moves,words]
+ return at
 }
-// The page's ease-out curve (--ease-out, cubic-bezier(.22,1,.36,1)) at time t from 0 to 1.
-function eased(t){
+// The four numbers of an ease curve token such as --ease-out (cubic-bezier(.22,1,.36,1), its value if the token cannot be read).
+const bezier=v=>{const c=/cubic-bezier\(([^)]*)\)/.exec(v)?.[1].split(',').map(Number);return c?.length===4&&c.every(Number.isFinite)?c:[.22,1,.36,1]}
+// Where an ease curve [x1,y1,x2,y2] is at time t from 0 to 1.
+function eased(t,[x1,y1,x2,y2]){
  if(t>=1)return 1
+ const at=(u,a,b)=>3*(1-u)**2*u*a+3*(1-u)*u*u*b+u**3
  let lo=0,hi=1,u=t
- for(let i=0;i<20;i++){u=(lo+hi)/2;if(3*(1-u)**2*u*.22+3*(1-u)*u*u*.36+u**3<t)lo=u;else hi=u}
- return 3*(1-u)**2*u+3*(1-u)*u*u+u**3
+ for(let i=0;i<20;i++){u=(lo+hi)/2;if(at(u,x1,x2)<t)lo=u;else hi=u}
+ return at(u,y1,y2)
 }
 const parts=html=>{const t=document.createElement('template');t.innerHTML=html;return [...t.content.childNodes]}
 // Sets what an element holds, in place when the new content has the same outline as the old.
@@ -2667,7 +2705,7 @@ function draw(){
  // What changed: nothing but the readings (''), the page ('swap'), or a choice on the same page ('mix').
  const kind=before.key===drawn?'':drawn&&drawn.split(',')[0]===screen?'mix':'swap'
  // Before a choice changes the page in place, where each part of the bars on screen was, so it can slide from there (slide()).
- const bars=kind==='mix'&&data&&!still()?[...document.querySelectorAll('#app .sbar')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight}).flatMap(b=>[...b.children].map(s=>[s,s.getBoundingClientRect()])):[]
+ const bars=kind==='mix'&&data&&!still()?[...document.querySelectorAll('#app .sbar')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight}).map(b=>[...b.children].map(s=>[s,s.getBoundingClientRect()])):[]
  late=false
  hideNote()
  bar()
