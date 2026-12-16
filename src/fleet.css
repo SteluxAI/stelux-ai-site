@@ -514,15 +514,6 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 .hidden-note{margin:12px 2px 0;font-size:13px;color:var(--muted)}.hidden-note .link{margin-left:6px}
 footer .foot-links{gap:18px;margin-left:auto}
 /* The overview's first line: net per hour now, today, the last 7 days, GPUs rented. Four across, two by two on a phone. */
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
-.summary .tile{padding:18px 20px}
-.summary .tile>span{display:block;font-size:13px;color:var(--muted)}
-.summary .tile>strong{display:block;margin:6px 0 4px;font-size:30px;font-weight:650;letter-spacing:-.035em;line-height:1.1}
-.summary .tile>strong small{font-size:14px;font-weight:400;letter-spacing:0;color:var(--muted)}
-.summary .tile>small{display:block;font-size:12.5px;line-height:1.5;color:var(--muted)}
-.summary .tile>small.green{color:var(--green)}.summary .tile>small.orange,.summary .tile>strong.orange{color:var(--orange)}
-.summary .lead{border-color:#7ee2b84d;background:linear-gradient(127deg,#7ee2b814,transparent 70%),var(--panel)}
-@media(max-width:900px){.summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}.summary .tile{padding:14px 15px}.summary .tile>strong{font-size:24px}}
 .hostrow{width:100%;min-height:58px;justify-content:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);border-radius:0;text-align:left}
 .hostrow>span{display:block;min-width:0;margin-right:auto}
 .hostrow b{display:block;font-size:15px;color:var(--text)}
@@ -580,8 +571,10 @@ tr[data-act]{outline:0}
  .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
  .plot{margin-left:40px}.gridline span{left:-40px}
  /* The per-GPU controls take a row of their own, shared out so each choice is wide enough to press. */
- .percard>.spread>.row{width:100%;margin-left:0;flex-wrap:nowrap;gap:8px}
+ .percard>.spread>.row{width:100%;margin-left:0;flex-wrap:wrap;gap:8px}
  .percard>.spread>.row .toggle{flex:3}
+ /* With four periods, the periods get a row of their own so each is wide enough for a finger. */
+ .percard>.spread>.row .toggle:not(:has([data-act^="by"])){flex:1 1 100%;order:3}
  .percard>.spread>.row .toggle:has([data-act^="by"]){flex:2}
  .percard>.spread>.row .toggle button{flex:1;min-width:0;padding:0 4px}
  /* A table keeps to the columns that fit and never scrolls sideways. A heading, a name or a line of words may wrap; a figure never does.
@@ -820,3 +813,88 @@ i.gpu{background:var(--mint)}i.cpu{background:var(--violet)}i.rest{background:#6
  *,::before,::after,::backdrop{animation:none!important;transition:none!important}
  details::details-content{transition:none!important}
 }
+/* GPU monitor: one tile per card, first. */
+.livecards .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:14px}
+.gputile{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.gputile .spread{align-items:flex-start;gap:10px}
+.gputile .spread>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gputile .spread small{color:var(--muted);font-size:12px}
+.gputile .earn{margin:14px 0 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.gputile .earn>span{flex-basis:100%;color:var(--muted);font-size:12px}
+.gputile .earn strong{font-size:24px;line-height:1.25}
+.gputile .earn strong small{font-size:13px;color:var(--muted);font-weight:500;margin-left:2px}
+.gputile .earn>small{font-size:13px;color:var(--muted)}
+.gputile .stats{display:grid;grid-template-columns:1.7fr 1fr .8fr;gap:8px;border-top:1px solid var(--line);padding-top:11px}
+.gputile .stats span{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
+.gputile .stats b{font-size:14px;white-space:nowrap}
+.gputile .stats small{display:block;font-size:12px;margin-top:3px;white-space:nowrap}
+.gputile small.today{display:block;margin-top:11px;font-size:12px;color:var(--muted)}
+.livecards>.spread small{color:var(--muted);font-size:12px}
+details.readings{margin-top:4px}
+details.readings>summary{cursor:pointer;padding:12px 0;font-size:14px;font-weight:600}
+details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:400;font-size:12px}
+.todayhosts{margin-top:18px}
+.gputile .stats b i{font-style:normal}.gputile .stats b i.orange{color:var(--orange)}
+/* Earnings head: the income's sources as one bar, each in its colour, with shares. */
+.mixbar{margin:16px 0 0;height:10px}
+.mixkey{margin-top:10px;gap:6px 20px;font-size:13px;color:var(--muted)}
+.mixkey span{display:inline-flex;align-items:center;gap:6px}
+.mixkey b{font-size:14px}
+.mixkey small{font-size:12px;color:var(--muted)}
+i.src-rent{background:var(--violet)}i.src-idle{background:var(--mint)}i.src-extra{background:#8fb8ff}i.src-adj{background:#6f7d88}
+.net .settle{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:#f2b9761a;color:var(--orange)}
+.net .settle b{color:var(--orange)}
+.gcard .mixbar{margin:12px 0 0}
+.gcard .mixkey{margin-top:9px;gap:4px 14px}
+.gcard small.when{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+/* Card titles stay on one line, so every tile's rows line up; the full name is in the title. */
+:is(.gcard,.gputile)>.spread>div{min-width:0;flex:1 1 auto}
+:is(.gcard,.gputile)>.spread b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* GPU activity: one 48-hour strip per card. Rented violet, locked mint, unlocked without a renter orange. */
+.tl>.spread{align-items:center;gap:8px 18px;flex-wrap:wrap}
+.tl h2 small{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.tl .key{margin:0;font-size:12px;color:var(--muted)}
+.tl .key span{display:inline-flex;align-items:center;gap:6px}
+.tl .key i{display:block;width:10px;height:10px;border-radius:3px}
+.tl .key i.tl-tick{width:2px;height:12px;border-radius:1px;background:#f2b976b3}
+.tl{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-tick:#f2b976cc}
+i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:var(--tl-o)}
+.tl-axis,.tl-row{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:8px 20px}
+.tl-axis{margin-top:16px}
+.tl-marks{position:relative;height:17px;font-size:12px;color:var(--muted)}
+.tl-marks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.tl-marks span.end{right:0;transform:none;color:var(--text)}
+.tl-row{padding:14px 0;border-top:1px solid var(--line);align-items:start}
+.tl-row:first-of-type{border-top:0}
+.tl-name b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-name small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.tl-now{display:inline-block;margin-top:8px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff0d}
+.tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}
+.tl-bar{height:16px;border-radius:5px;background-color:#ffffff0a}
+.tl-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px;font-size:13px}
+.tl-list li{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tl-list li .dot{align-self:center;flex:none}
+.tl-list time{color:var(--muted);font-variant-numeric:tabular-nums;min-width:96px}
+.tl-list small{color:var(--muted);font-size:12px}
+.tl-list li.quiet{color:var(--muted);font-size:12px}
+@media(max-width:700px){.tl-axis,.tl-row{grid-template-columns:minmax(0,1fr)}.tl-axis>div:first-child{display:none}.tl-name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}.tl-name small{margin:0}.tl-now{margin:0}}
+.tl-list .dot.violet{color:var(--violet)}.tl-list .dot.green{color:var(--mint)}.tl-list .dot.orange{color:var(--orange)}.tl-list .dot.gray{color:var(--gray)}
+/* Table tools: a heading opens its sort-and-filter sheet; a sorted or filtered column shows a small mark. */
+th[data-act]{cursor:pointer}
+th[data-act]:hover,th[data-act]:focus-visible,th[aria-sort]{color:var(--text)}
+th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inline-block;vertical-align:-1px}
+.tstate{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--muted);margin:12px 0 -2px}
+.rep{color:var(--muted)}
+.tfilter{display:grid;gap:12px;margin-top:14px}
+.tfilter .sorts{gap:8px;flex-wrap:wrap}
+.tfilter .sorts button.on{border-color:#80f4d066;color:var(--mint)}
+.tfilter input[type=search]{width:100%;box-sizing:border-box;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#ffffff08;color:var(--text);font:inherit;font-size:14px}
+.tfilter input[type=search]:focus{outline:2px solid #80f4d055;outline-offset:1px}
+.tf-list{max-height:min(320px,42vh);overflow:auto;display:grid;gap:1px;border:1px solid var(--line);border-radius:10px;padding:4px}
+.tf-list label,.tf-all{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:14px}
+.tf-list label:hover{background:#ffffff08}
+.tf-list label[hidden]{display:none}
+.tf-list span{min-width:0;overflow-wrap:anywhere}
+.tf-list small{margin-left:auto;color:var(--muted);font-size:12px}
+.tfilter input[type=checkbox]{accent-color:#5fd3ac;width:16px;height:16px;flex:none}
+.tfilter .row.end{justify-content:flex-end;gap:14px}
