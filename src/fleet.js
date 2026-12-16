@@ -736,6 +736,13 @@ function cardLine(c){
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
 }
+// One card's UTC day so far from the per-GPU history: what was recorded for it and that less its electricity.
+function todayCard(h,c){
+ const r=(cardHistory()?.days||[]).find(r=>r.host===data.hosts.indexOf(h)&&r.id===c.id&&r.date===day(data.time))
+ if(!r)return ''
+ const t=tally([r])
+ return `<small class="today">${T('Today ','今天收入 ')}${usd(t.recorded)}${N(t.net)?` · ${T('after power ','扣电费后 ')}<span${t.net<0?' class="orange"':''}>${usd(t.net)}</span>`:''}</small>`
+}
 function liveRentals(){
  const fleet=visible()
  const list=fleet.flatMap(h=>h.cards.map(c=>({c,h})))
@@ -747,7 +754,7 @@ function liveRentals(){
   const duration=N(elapsed)?T(Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m',Math.floor(elapsed/3600)+' 小时 '+Math.floor(elapsed%3600/60)+' 分'):'—'
   return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${p?T('since ','开始于 ')+stamp(p.start,true):'—'}</small></div>
   <div>${badge(p?.running?T('Running','运行中'):T('Allocated','已分配'),p?.running?'violet':'orange')}<small>${duration}</small></div>
-  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600):'—'}</small></div></div>`
+  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600):'—'}</small>${todayCard(h,c)}</div></div>`
  }).join('')
  // With nothing rented the panel is one line: its title and the count.
  return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}</strong></div>
