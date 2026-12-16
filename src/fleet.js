@@ -387,7 +387,7 @@ const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?
 let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1
 // fetched: this device's clock at the last good reply. tries, retry: back-off after a failed one. late: a redraw is owed.
 // shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
-let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
+let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted='',styled=''
 // The page, host filter and period live in the address, so reload, Back and bookmarks keep them. The language is the reader's choice and stays through Back.
 const sample=new URLSearchParams(location.search).has('demo')
 function readAddress(){
@@ -713,8 +713,10 @@ function plot(all,hours=false){
  flush()
  let grid=''
  for(let j=0;low+j*step<=high+1e-9;j++){const v=low+j*step;grid+=`<div class="gridline" style="top:${y(v)}%"><span>${usd(v,hours?places:v%1?1:0)}</span></div>`}
- return `<div class="plot">${grid}
- <div class="wipe"><svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>${style==='area'?paths:''}</svg></div>
+ // Everything drawn is one layer (.wipe, a little larger than the plot so the labels beside and under it are inside) around
+ // the chart laid out in the plot's own box (.run): the pair that a sweep moves against each other.
+ return `<div class="plot"><div class="wipe"><div class="run">${grid}
+ <svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>${style==='area'?paths:''}</svg>
  ${days.map((d,i)=>{
   let h=N(d.value)?y(d.value):y(0)
   let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value,3)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
@@ -724,7 +726,7 @@ function plot(all,hours=false){
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
   ${mark?`<small>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
- }).join('')}</div>`
+ }).join('')}</div></div></div>`
 }
 // An hour on the reader's clock, and the hour that starts at t as a span.
 const hhmm=t=>pad(new Date(t*1000).getHours())+':00'
@@ -2410,15 +2412,21 @@ function restore(k){
 // scrolled sideways, the pointer's hover and a text selection elsewhere stay as they are, and the browser lays out
 // only what is new. A part whose shape changed (a row more, another element) is replaced whole.
 // moved: during a choice the reader made, what was put in anew ([new, old]) and the activity strips repainted ([strip]), for ease().
-// A chart that changed is put in whole there, so it can draw itself in over the old one.
+// A chart that changed is put in whole there, so the new one can sweep in over the old one.
 function morph(old,next,moved=null){
  if(old.nodeType===3&&next.nodeType===3){if(old.data!==next.data)old.data=next.data;return}
  if(old.isEqualNode(next))return
- // A chart still fading out under the new one (after a choice) is the page's own motion: a refresh leaves it, and the new
- // chart's draw-in, alone and updates the chart around them.
- const fading=old.nodeType===1&&old.classList.contains('plot')?old.querySelector(':scope>.was'):null
- const own=fading?[...old.childNodes].filter(n=>n!==fading):[...old.childNodes]
- if(old.nodeType!==1||next.nodeType!==1||old.localName!==next.localName||old.namespaceURI!==next.namespaceURI||own.length!==next.childNodes.length||/^(select|input|textarea)$/.test(old.localName)||moved&&old.classList.contains('plot')){
+ const plot=old.nodeType===1&&old.classList.contains('plot')
+ // A chart in the middle of its sweep (after a choice) is the page's own motion. A refresh that leaves the chart as it is
+ // leaves the sweep alone. One that changes the chart ends the sweep first, so the chart is brought up to date at rest.
+ if(plot&&old.sweep&&!moved){
+  const twin=old.cloneNode(true)
+  twin.classList.remove('sweep')
+  twin.querySelector(':scope>.was')?.remove()
+  if(twin.isEqualNode(next))return
+  old.sweep()
+ }
+ if(old.nodeType!==1||next.nodeType!==1||old.localName!==next.localName||old.namespaceURI!==next.namespaceURI||old.childNodes.length!==next.childNodes.length||/^(select|input|textarea)$/.test(old.localName)||moved&&plot){
   old.replaceWith(next)
   moved?.push([next,old])
   return
@@ -2428,37 +2436,96 @@ function morph(old,next,moved=null){
  const kept=old.localName==='details'?'open':''
  for(const a of [...old.attributes])if(a.name!==kept&&!next.hasAttribute(a.name))old.removeAttribute(a.name)
  for(const a of next.attributes)if(a.name!==kept&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value)
- if(fading)old.classList.add('draw')
  const kids=[...next.childNodes]
- own.forEach((n,i)=>morph(n,kids[i],moved))
+ ;[...old.childNodes].forEach((n,i)=>morph(n,kids[i],moved))
+}
+// A chart that changed after a choice (the days, line or bars, the host) changes in one motion: a single edge crosses it from
+// the left, the new chart to its left, the chart being left still whole to its right. Nothing fades, so the chart is never dim
+// or blank, and nothing pops in after the edge has passed. Each chart is a layer (.wipe; .slip inside .was for the one leaving)
+// around the chart itself (.run); the layer moves one way and the chart in it exactly as far the other way, so the chart stands
+// still and only the layer's edge travels. Transforms alone: the browser runs it off the main thread, at the screen's own frame rate.
+// The two layers start together and share one length and one curve (as --t-sweep and --ease-sweep in the style sheet).
+// was: the chart being left, already out of the page. Pressed again mid-sweep, it goes into the leaving layer as it is, its own
+// sweep still running (a scripted animation keeps its place when its element moves), so a second edge follows the first.
+const SWEEP={duration:460,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'},ACROSS='calc(100% + var(--wl) + var(--wr))'
+// Where the chart is in its panel (null without one), read before and after a choice.
+const chartTop=()=>{const el=$('.plot:not([hidden])'),box=el?.closest('.panel');return box?el.getBoundingClientRect().top-box.getBoundingClientRect().top:null}
+// What a choice can move on the page: each part under the notices, and in a row of panels each panel (on a phone they are
+// one under the other).
+const blocks=parts=>parts.flatMap(n=>n.nodeType!==1?[]:n.matches('.duo,.pair')?[...n.children]:[n])
+// The parts of a view against the ones on the page, when a choice left one out or brought one in (a host with nothing rented
+// has no rentals panel): each part that stays is paired with its new self, so the page still changes where it is. null when
+// too little stays for that (the view is laid in anew then).
+const partKey=n=>n.nodeType===1?n.localName+'.'+[...n.classList].filter(c=>!/^(swap|mix|fade|draw)$/.test(c)).slice(0,2).join('.'):'#'+n.nodeType
+function match(now,next){
+ const pairs=[]
+ let i=0,kept=0
+ for(const n of next){
+  const k=partKey(n)
+  let j=i
+  while(j<now.length&&partKey(now[j])!==k)j++
+  if(j===now.length){pairs.push([null,n]);continue}
+  for(;i<j;i++)pairs.push([now[i],null])
+  pairs.push([now[i++],n])
+  if(n.nodeType===1)kept++
+ }
+ for(;i<now.length;i++)pairs.push([now[i],null])
+ return kept*2>=next.filter(n=>n.nodeType===1).length?pairs:null
+}
+// The glides of parts that a choice moved, still running: the next choice reads where they are and takes over from there.
+let glides=[]
+const GLIDE={duration:SWEEP.duration,easing:SWEEP.easing}
+function sweep(el,was){
+ const layer=el.querySelector(':scope>.wipe'),chart=layer?.firstElementChild
+ // No chart to draw (no entries yet): what was there simply goes.
+ if(!chart)return
+ let out=null
+ const run=[]
+ if(was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild){
+  // .was stays where it is and clips, so the layer moving right in it (.slip) never makes the page wider.
+  const slip=document.createElement('div'),box=document.createElement('div')
+  out=document.createElement('div')
+  out.className='was'
+  slip.className='slip'
+  box.className='run'
+  out.inert=true
+  out.setAttribute('aria-hidden','true')
+  box.append(...was.childNodes)
+  box.querySelectorAll('[id],[data-act],[data-hint],[tabindex]').forEach(x=>['id','data-act','data-hint','tabindex'].forEach(a=>x.removeAttribute(a)))
+  slip.append(box)
+  out.append(slip)
+  el.prepend(out)
+  run.push(slip.animate({transform:['none','translateX(100%)']},SWEEP),box.animate({transform:['none',`translateX(calc(0px - ${ACROSS}))`]},SWEEP))
+ }
+ // The layers clip only while they move: at rest a point's note may reach outside the chart.
+ el.classList.add('sweep')
+ run.push(layer.animate({transform:['translateX(-100%)','none']},SWEEP),chart.animate({transform:[`translateX(${ACROSS})`,'none']},SWEEP))
+ const end=()=>{
+  if(el.sweep!==end)return
+  el.sweep=null
+  out?.remove()
+  el.classList.remove('sweep')
+  run.forEach(a=>a.cancel())
+ }
+ el.sweep=end
+ // It ends when its animations do (cut short too). The timer is only a net under that.
+ run.at(-1).finished.then(end,end)
+ setTimeout(end,SWEEP.duration*3)
 }
 // After a choice brought the page up to date in place, like an app: what kept its outline was changed where it is (its figures
-// roll, its bars and rings slide to their new size by their style rules), a chart that changed draws itself in while the old one
-// fades under it, an activity strip repaints from the left, and any other part whose outline changed fades in. Nothing else moves.
+// roll, its bars and rings slide to their new size by their style rules), a chart that changed is swept in from the left over the
+// one before, an activity strip repaints from the left, and a part that was not shown before fades in. A part whose outline
+// changed is simply there: dimming it first would read as a blink. Nothing else moves.
 const EASE='cubic-bezier(.22,1,.36,1)'
 function ease(moved){
  for(const [el,was] of moved){
   if(el.nodeType!==1)continue
-  if(el.classList.contains('plot')){
-   el.classList.add('draw')
-   if(was?.nodeType!==1)continue
-   const copy=document.createElement('div')
-   copy.className='was'
-   copy.inert=true
-   copy.setAttribute('aria-hidden','true')
-   // Pressed again before the last fade ended: only the chart just left fades, never the ones before it.
-   was.querySelectorAll(':scope>.was').forEach(x=>x.remove())
-   copy.append(...was.childNodes)
-   copy.querySelectorAll('[id],[data-act],[data-hint],[tabindex]').forEach(x=>['id','data-act','data-hint','tabindex'].forEach(a=>x.removeAttribute(a)))
-   el.prepend(copy)
-   const gone=()=>copy.remove()
-   copy.addEventListener('animationend',gone)
-   setTimeout(gone,700)
-  }else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
+  if(el.classList.contains('plot'))sweep(el,was)
+  else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
   else{
-   // A part laid out anew fades in, and a chart inside it draws itself in as it would on its own.
-   el.querySelectorAll('.plot').forEach(p=>p.classList.add('draw'))
-   el.animate([{opacity:.4},{opacity:1}],{duration:220,easing:EASE})
+   el.querySelectorAll('.plot').forEach(p=>sweep(p))
+   // A part that was not there comes in a moment later, once what was in its place has moved on.
+   if(!was||was.nodeType===1&&was.hidden&&!el.hidden)el.animate([{opacity:0},{opacity:0,offset:.3},{opacity:1}],{duration:GLIDE.duration})
   }
  }
 }
@@ -2569,7 +2636,7 @@ function render1(){
   late=false
   pieces=null
   $('#app').style.minHeight=''
-  drawn=painted=''
+  drawn=painted=styled=''
   $('#app').innerHTML=`<section class="panel loader">${I('help',26)}<h2>${T('This page could not be drawn','这一页显示不出来')}</h2>
   <p>${T('The data did not match what this page expects. Reload the page. If it stays like this, the host readings need a look.','数据和页面预期的格式对不上。请重新加载页面；如果还是这样，需要检查主机上报的数据。')}</p>
   ${privateView?button('refresh',T('Retry','重试'),T('Retry now','立即重试'),'inspect'):''}</section>`
@@ -2605,7 +2672,7 @@ function draw(){
  const chosen=$('nav .chosen')
  if(tab&&chosen&&chosen!==tab)glide(chosen,from)
  if(!data){
-  drawn=painted=''
+  drawn=painted=styled=''
   rise=0
   $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h2>${cloud?T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h2>
   <p>${cloud?T('Unable to refresh. It retries by itself while this page is open.','暂时无法刷新。页面开着时会自动重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。')}</p>
@@ -2617,24 +2684,38 @@ function draw(){
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
  // What changed: nothing but the readings (''), the page ('swap'), or a choice on the same page ('mix').
  const kind=before.key===drawn?'':drawn&&drawn.split(',')[0]===screen?'mix':'swap'
- let fresh=[],ghosted=false
+ let fresh=[],ghosted=false,chartWas=null,partsWas=null,entered=false
  if(filter&&list&&filter.dataset.menu===menu()){
+  const now=[],piecewise=kind&&drawn&&!document.hidden
+  for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
+  // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
+  // as it is across it). Where every panel and the chart are on the screen is read now, before anything is changed: the
+  // title and the notices above them are part of what may move them.
+  const choice=kind!=='swap'&&(kind||styled&&styled!==style)&&!still()
+  if(choice){chartWas=chartTop();partsWas=blocks(now).map(n=>[n,n.getBoundingClientRect().top])}
   fill($('.heading'),heading())
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
   // Another view replaces it: the old one fades out over the new one, which eases in.
-  const now=[],piecewise=kind&&drawn&&!document.hidden
-  for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
   if(kind||view!==painted){
    const next=parts(view)
    // New readings, and a choice on the same page (a period, a chart style, a host), change the page where it is when its outline
    // is the same. Only another page fades out and goes in anew.
-   if(kind!=='swap'&&next.length===now.length){
-    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent]),moved=kind&&!quiet?[]:null
-    now.forEach((n,i)=>morph(n,next[i],moved))
+   // A choice that leaves a part out or brings one in still does, part by part (match()).
+   const pairs=kind==='swap'?null:next.length===now.length?now.map((n,i)=>[n,next[i]]):kind==='mix'?match(now,next):null
+   if(pairs){
+    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent]),moved=choice?[]:null
+    let at=list
+    for(const [old,to] of pairs){
+     if(!to){old.remove();continue}
+     if(!old){at.after(to);at=to;moved?.push([to,null]);entered=true;continue}
+     morph(old,to,moved)
+     at=old.isConnected?old:to
+    }
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
     if(moved)ease(moved)
    }else{
+    partsWas=chartWas=null
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
     if(piecewise)app.style.minHeight=app.offsetHeight+'px'
     if(kind&&drawn){fresh=next;ghosted=leave(now,lead,kind)}
@@ -2654,7 +2735,35 @@ function draw(){
  rise=0
  drawn=before.key
  painted=view
+ styled=style
  laid(()=>restore(before))
+ // A choice that moved panels (one above them came, went or changed height) or the chart in its panel (a line more or less
+ // of figures above it on a phone): each glides to its new place from where it was on the screen, in step with the chart's
+ // sweep, by a transform alone. Nothing jumps, and the layout is not touched again. A panel put in anew is simply in its place.
+ if(partsWas){
+  // Glides still running were part of where things were. They end here, before the new places are read.
+  glides.forEach(a=>a.cancel())
+  glides=[]
+  const H=innerHeight,plot=chartWas===null?null:$('.plot:not([hidden])'),lift=plot?chartWas-chartTop():0
+  const go=partsWas.map(([el,top])=>{
+   if(!el.isConnected)return null
+   const r=el.getBoundingClientRect(),by=top-r.top
+   // Only what is on the screen, before or after.
+   return Math.abs(by)>1&&Math.abs(by)<=2*H&&Math.max(r.bottom,r.bottom+by)>0&&Math.min(r.top,r.top+by)<H?[el,by]:null
+  }).filter(Boolean)
+  for(const [el,by] of go){
+   const a=el.animate({transform:[`translateY(${by.toFixed(1)}px)`,'none']},GLIDE)
+   glides.push(a)
+   // Pushed down by a panel that grew, it comes out from under that panel, never across it (.beneath; a new panel coming
+   // in above is not there yet, so nothing is put under it).
+   if(by<0&&!entered){
+    const off=()=>el.classList.remove('beneath')
+    el.classList.add('beneath')
+    a.finished.then(off,off)
+   }
+  }
+  if(plot&&Math.abs(lift)>1&&Math.abs(lift)<=120)glides.push(plot.animate({transform:[`translateY(${lift.toFixed(1)}px)`,'none']},GLIDE))
+ }
  // The entrance starts once the page is back in place, so its offset is never measured as a shift.
  // A new page eases in panel after panel. A choice on the same page only dissolves.
  // With the old view fading out on top, the new one waits a moment for it (a fade-through, as apps do), so the two are never
@@ -2884,7 +2993,7 @@ document.addEventListener('click',event=>{
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
  // The marker of a row of choices starts to glide to the one just chosen at once. The page drawn after it takes the glide over
- // where it has got to, and a chart whose kind changed draws itself in.
+ // where it has got to.
  const at=performance.now()
  if(segment&&hit.matches('.toggle button')&&!hit.classList.contains('on')){
   for(const b of hit.parentNode.children){b.classList.toggle('on',b===hit);if(b.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',b===hit)}
@@ -2893,7 +3002,6 @@ document.addEventListener('click',event=>{
  answer(lift,()=>{
   const picked=document.activeElement
   if(segment&&picked?.matches?.('.toggle .on'))glide(picked,segment,at)
-  if(k==='area'||k==='bar')$('.plot')?.classList.add('draw')
  })
 })
 // The bill's average follows its two figures as they are typed.
