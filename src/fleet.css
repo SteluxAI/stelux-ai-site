@@ -35,7 +35,7 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
 .title{margin:34px 0 25px}
 .controls{align-self:flex-end;padding-bottom:2px}
 .eyebrow{font-size:12px;color:#95afa9;font-weight:600;letter-spacing:.12em;margin-bottom:8px}
-.eyebrow span{color:#526362}
+.eyebrow span{color:#6b7f7d}
 .lium{width:14px;height:14px;border:3px solid var(--mint);border-bottom-color:transparent;border-radius:50%;transform:rotate(-24deg)}
 .state{display:flex;align-items:center;gap:8px;margin-right:12px;color:var(--muted);font-size:13px;white-space:nowrap}
 .dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:currentColor}
@@ -162,6 +162,12 @@ dl{margin:0}dt{margin-top:12px;font-size:14px;font-weight:600}dd{margin:2px 0 0;
 dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
 input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 .loader{margin:8vh auto;max-width:550px}
+/* Without readings the loader is the whole page, so its title is the page's heading (h1). It keeps the panel title's size. */
+.loader h1{font-size:17px;letter-spacing:-.025em;line-height:inherit}
+@media(max-width:600px){.loader h1{font-size:15px}}
+/* The page heading takes the focus when the control in use went away (another page, a closed sheet), so screen readers say
+   where the reader now is and Tab goes on from the top. It is not a control, so it shows no focus ring. */
+h1[tabindex]:focus{outline:none;animation:none}
 .empty{min-height:170px;padding-top:60px;color:var(--muted)}
 @media(max-width:1100px){
  .wrap{width:95%}.panel{padding:19px}.duo,.pair{gap:14px}.device small{display:block}
@@ -465,7 +471,10 @@ details[open]>summary::before{transform:rotate(45deg)}
  details.still::details-content{transition:none}
 }
 /* Notes and messages. */
-#tip{transform-origin:50% 100%;transition:opacity var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out),display var(--t-fast) allow-discrete}
+#tip{transform-origin:50% 100%;transition:opacity var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out),display var(--t-fast) allow-discrete,overlay var(--t-fast) allow-discrete}
+/* The note is a manual popover where the browser has them, so it is drawn above an open sheet. These undo the browser's own
+   popover box (centred, inset 0): the page places the note itself. */
+#tip[popover]{inset:auto;margin:0;overflow:visible;height:auto}
 #tip[hidden]{opacity:0;transform:scale(.96)}
 @starting-style{#tip{opacity:0;transform:scale(.96)}}
 .tick .tip{transition:opacity var(--t-fast) var(--ease-out)}
@@ -777,7 +786,7 @@ tr[data-act]{outline:0}
 .rentals .green{color:var(--mint)}
 :is(.energy,.rentals) td small.more{display:none}
 .tariff{margin-top:6px}
-.tariff h4{margin-top:22px}
+#modal .tariff h3{display:block;margin:22px 0 0;font-size:13px;font-weight:600;letter-spacing:.06em;color:#95afa9}
 .tariff .line{margin:6px 0 0;font-size:13px;line-height:1.55}
 .tariff .quiet,.tariff .offer,.tariff>.orange{margin:12px 0 0;font-size:13px}
 .tariff .offer{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
