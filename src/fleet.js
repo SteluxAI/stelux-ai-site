@@ -389,8 +389,9 @@ let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host
 // shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
 let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
 // odd: the last refresh got an answer, but not one this page can read (not JSON, or not in the shape it expects). The service is
-// up then, so the page says so rather than calling it a lost connection. signedOut: the reader pressed Sign out. The page is leaving,
-// and nothing on it may ask, draw or report any more (its parts are gone).
+// up then, so the page says so rather than calling it a lost connection. It changes only when a refresh ends: a retry still on its
+// way leaves what the page says as it was. signedOut: the reader pressed Sign out. The page is leaving, and nothing on it may ask,
+// draw or report any more (its parts are gone).
 let odd=false,signedOut=false
 // The page, host filter and period live in the address, so reload, Back and bookmarks keep them. The language is the reader's choice and stays through Back.
 const sample=new URLSearchParams(location.search).has('demo')
@@ -2086,7 +2087,8 @@ async function saveTariff(v){
  const say=r?.status===403?T('This sign-in can view only. Nothing was changed.','此登录只能查看，设置没有修改。'):r?.status===422?T('The service did not accept these settings. Check them and try again.','服务没有接受这些设置，请检查后再试。'):
   r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。')
  // A toast would sit under the open sheet, behind its backdrop. The form says it on its own message line, beside Save, and Save
- // takes the focus back for another try (Close, when this sign-in turned out to be look-only). With the form closed, a toast says it.
+ // takes the focus back for another try (Close, when this sign-in turned out to be look-only). With the form closed, a toast says it,
+ // once no other sheet covers the page.
  if(!form)return toast(say,'orange')
  showTariff()
  const line=$('#t-error')
@@ -2130,6 +2132,11 @@ const still=()=>calm.matches||document.hidden
 const toasts=document.body.appendChild(Object.assign(document.createElement('div'),{id:'toasts'}))
 toasts.setAttribute('role','status')
 function toast(text,tone='green'){
+ // An answer can land while a sheet it is not about is open (the reader closed the form and opened Help meanwhile). The page
+ // under an open sheet is behind its backdrop and inert: a message there could not be read, and screen readers would not say it.
+ // It waits for the sheet to close, then shows on the page the reader is back on.
+ const sheet=$('#modal')
+ if(sheet?.open)return sheet.addEventListener('close',()=>toast(text,tone),{once:true})
  const el=Object.assign(document.createElement('div'),{className:'toast '+tone})
  el.innerHTML=I(tone==='green'?'tick':'info',17)+'<span>'+e(text)+'</span><button type="button" class="x" aria-label="'+T('Dismiss','关闭')+'" title="'+T('Dismiss','关闭')+'">'+I('close',13)+'</button>'
  const drop=()=>{
@@ -2406,7 +2413,7 @@ function place(el){
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
 const viewKey=()=>[screen,host,by,period,zh,reach,tlSpan].join()
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
-const named=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
+const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
 function held(){
  // A control in a sheet that is closing is not the one in use: the sheet gives the focus back to its opener (modal()).
@@ -2416,7 +2423,7 @@ function held(){
  const panels=[...app.querySelectorAll('section')],first=seen||!scrollY?-1:panels.findIndex(s=>s.getBoundingClientRect().bottom>0)
  return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:viewKey(),
   open:new Set([...app.querySelectorAll('details')].filter(d=>d.open).map(place)),left:new Map([...app.querySelectorAll('.scroll')].filter(s=>s.scrollLeft).map(s=>[place(s),s.scrollLeft])),
-  act,nth:act?named(act).indexOf(el):-1,filter:el?.id==='filter',heading:el?.localName==='h1',
+  act,nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',heading:el?.localName==='h1',
   term:[...app.querySelectorAll('[data-hint]')].indexOf(term),name:term?.dataset.name,pin:pinned,focus:!!el?.dataset?.hint}
 }
 function restore(k){
@@ -2431,7 +2438,7 @@ function restore(k){
    pinned=k.pin
   }
  }
- const same=k.act?named(k.act):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
+ const same=k.act?controls(k.act):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
  el?.focus({preventScroll:true})
  // The control in use went with the view (a link to another page, a closed notice, a cleared table) or cannot take the focus
  // here, or the heading had it: the new heading takes it, so screen readers say where the reader is and Tab goes on from there,
@@ -2530,7 +2537,8 @@ function tell(body){
 }
 function oops(what,where=''){
  const key=what+' '+where
- if(!cloud||errorsTold.has(key)||errorsTold.size>=5)return
+ // After Sign out the page's parts are gone: what fails then is the leaving page, not a fault worth a report.
+ if(!cloud||signedOut||errorsTold.has(key)||errorsTold.size>=5)return
  errorsTold.add(key)
  tell({kind:'error',what:String(what).slice(0,400),where:/^[\w.-]{0,40}(:\d{1,7}){0,2}$/.test(where)?where:''})
 }
@@ -2754,7 +2762,7 @@ function modal(title,content,wide=false,kind=''){
  // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it.
  hideNote()
  // A sheet opened from inside another (Electricity from Settings) keeps the first one's opener: that is where the reader came from.
- if(!el.open){const a=document.activeElement,act=a?.dataset?.act;opener=act?{act,nth:named(act).indexOf(a)}:null}
+ if(!el.open){const a=document.activeElement,act=a?.dataset?.act;opener=act?{act,nth:controls(act).indexOf(a)}:null}
  if(!el.dataset.watched){el.dataset.watched=1;el.addEventListener('close',()=>{
   closedAt=performance.now()+300
   // The browser gives the focus back to the control that opened the sheet. When a refresh redrew that control meanwhile, or it
@@ -2762,7 +2770,7 @@ function modal(title,content,wide=false,kind=''){
   // the same control drawn anew, else to the page's heading, so the next Tab goes on from the page and not from the top.
   const a=document.activeElement
   if(a&&a!==document.body&&!el.contains(a))return
-  const same=opener?named(opener.act):[],to=same[opener?.nth]||same[0]
+  const same=opener?controls(opener.act):[],to=same[opener?.nth]||same[0]
   to?.focus({preventScroll:true})
   if(document.activeElement!==to)toHeading()
  })}
@@ -2782,8 +2790,10 @@ async function refresh(more=false){
  // The first load shows the loader. Later ones only mark the status, so the page is drawn once per refresh.
  if(data)showStatus()
  else render()
+ // unreadable: this answer came but cannot be read. odd takes it once the outcome is known, so a redraw while the answer is on its
+ // way still says what the last one was.
+ let unreadable=false
  try{
-  odd=false
   if(!cloud&&!viewer)throw Error()
   // The per-card history changes slowly and is the larger part of the answer, so it is asked for about every fifth time.
   const live=cloud&&!!data?.gpus&&Date.now()-cardsAt<270000
@@ -2793,8 +2803,8 @@ async function refresh(more=false){
   if(!r.ok)throw Error()
   // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
   // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
-  const next=await r.json().catch(error=>{odd=error?.name==='SyntaxError';throw error})
-  odd=true
+  const next=await r.json().catch(error=>{unreadable=error?.name==='SyntaxError';throw error})
+  unreadable=true
   if(next.version!==1||!Array.isArray(next.hosts)||!next.hosts.length||!N(next.time))throw Error()
   if(next.gpus)cardsAt=Date.now()
   else{
@@ -2812,6 +2822,7 @@ async function refresh(more=false){
   tries=0
  }catch{
   failed=true
+  odd=unreadable
   tries++
   // A short outage keeps the last readings on screen, clearly marked. After 150 s they are too old to show.
   if(data&&Date.now()-fetched>150000){data=null;$('#modal').close()}
@@ -3009,7 +3020,8 @@ document.addEventListener('change',e=>{
  answer(false)
 })
 // Back and forward put the whole page in at once: the browser restores the scroll position right after, and needs the page's full height.
-addEventListener('popstate',()=>{readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
+// After Sign out the page has no parts left to put in: Back then only changes the address.
+addEventListener('popstate',()=>{if(signedOut)return;readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
 $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
  if(e.target.id!=='tariff'||!data)return
