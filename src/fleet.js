@@ -555,15 +555,24 @@ function cardHistory(){
 // ---- Electricity over past days: metered where the service metered, filled in where it did not ----
 // The service meters each host hour by hour, writes a day per host and UTC day, and the page shares a host's day out between
 // its cards. A ledger day it metered in full is taken as metered. One it metered only in part (metering began that day, or the
-// readings stopped for a while) is filled to the whole day at that day's own average. One it did not meter at all is filled at
+// readings stopped for a while) is filled to the whole day (hostSecs) at that day's own average. One it did not meter at all is filled at
 // the host's (or the card's) average over the days it did. Only where there is nothing metered at all do the GPUs' own readings
 // stand in, which leaves out the CPU, the rest of the host and the power supply. Each figure says which of these it is.
 // The seconds a metered day covers: its longest-metered part (the energy rows end at the host's last report).
 const meteredSecs=d=>Math.max(0,...d.parts.map(p=>p.seconds||0))
-// The length of a UTC ledger day: today only as far as it has gone.
-const daySecs=date=>date===day(data.time)?data.time%86400:86400
+// The seconds of a UTC day one host is charged electricity for: the whole day, today only as far as it has gone, and a host that
+// stopped reporting only up to its last report. Its energy rows end there and what it did after is not known, so its day is not
+// filled past that moment (it might be off, and its ledger is frozen there too).
+// What the page cannot tell apart: a host switched off for part of a day and one whose readings were lost. Both leave the day
+// metered in part, and both are filled to the day. The odometers bridge a gap in the reports of up to 6 hours, so in practice a
+// day metered in part is the day metering began, or a host down for longer than that; the basis line says so.
+function hostSecs(i,date){
+ const h=data.hosts[i],start=Date.parse(date+'T00:00:00Z')/1000,last=h&&silent(h)&&N(h.at)&&h.at>0?h.at:data.time
+ return Math.max(0,Math.min(start+86400,data.time,last)-start)
+}
 // A metered day counts as whole when it covers the day bar a few minutes (a live answer moves the clock past the last energy row).
-const wholeDay=(d,want)=>meteredSecs(d)>=want*.95-900
+// So does a day with no energy rows yet that has hardly begun: the first minutes after UTC midnight, before the service writes it.
+const wholeDay=(secs,want)=>secs>=want*.95-900
 // What one host, or one card, cost per second on average over the days the service metered it: cost and energy at the wall.
 // Kept for one set of power data. null: under an hour metered.
 const averages=new WeakMap()
@@ -592,18 +601,35 @@ function pastRate(){
  if(p&&!pastRates.has(p)){const wh=sum(p.days,wallWh);pastRates.set(p,wh>0?sum(p.days,d=>d.cost)/wh*1000:null)}
  return (p&&pastRates.get(p))??rate
 }
-// One card day's electricity: its share of its host's metered day (filled to the whole day at that day's own average where the
-// service metered part of it), or for a day the service did not meter, the card's metered average over the days it did.
-// whole: metered over the whole day. null: the card has no metered day at all.
+// How one host's UTC day is to be counted. Every figure of a host-day goes through here, so the income head, the 1-day host table
+// and the cards agree: metered when the service metered (about) all of it; filled to the day at that day's own average when it
+// metered part of it (f: the metered figures times this); at the host's metered average (or the card's) when it metered none.
+// whole: metered, nothing filled in. null: the host has under an hour metered in all, so its GPUs' own readings stand in.
+function hostDay(i,date){
+ if(!average(i))return null
+ const want=hostSecs(i,date),d=powerDay(i,date),s=d?meteredSecs(d):0
+ if(wholeDay(s,want))return {d,want,f:d?1:0,whole:true}
+ return s>=600?{d,want,f:want/s,whole:false}:{d:null,want,f:0,whole:false}
+}
+// One host's electricity for one UTC day, by hostDay: cost and energy at the wall.
+function hostCost(i,date){
+ const x=hostDay(i,date)
+ if(!x)return null
+ if(x.d||x.whole)return {cost:x.d?x.d.cost*x.f:0,wh:x.d?wallWh(x.d)*x.f:0,whole:x.whole,d:x.d}
+ const a=average(i)
+ return {cost:a.cost*x.want,wh:a.wh*x.want,whole:false,d:null}
+}
+// One card day's electricity: its share of its host's day, counted as hostDay counts the host (so the cards add up to it), or for
+// a day the service did not meter, the card's metered average over the days it did.
+// whole: metered over the whole day. null: the host has no metered day to go by.
 function dayPower(r){
- const want=N(r.span)&&r.span>0?r.span:daySecs(r.date),d=powerDay(r.host,r.date),c=d?cardShare(r.host,r.id,r.date):null
- if(c){
-  if(wholeDay(d,want))return {cost:c.cost,wh:c.wh,whole:true}
-  const s=meteredSecs(d)
-  if(s>=600)return {cost:c.cost*want/s,wh:c.wh*want/s,whole:false}
- }
+ const x=hostDay(r.host,r.date)
+ if(!x)return null
+ const c=x.d?cardShare(r.host,r.id,r.date):null
+ if(c)return {cost:c.cost*x.f,wh:c.wh*x.f,whole:x.whole}
+ if(x.whole&&!x.d)return {cost:0,wh:0,whole:true}
  const a=average(r.host,r.id)
- return a?{cost:a.cost*want,wh:a.wh*want,whole:false}:null
+ return a?{cost:a.cost*x.want,wh:a.wh*x.want,whole:false}:null
 }
 // The day rows of one card's month, when the answer holds every one of them (the current month, and any month the 32 days of
 // day rows reach back over in full). null for an older month: only its month total is kept.
@@ -650,7 +676,8 @@ function tally(rows,monthly=false){
 const powerName=t=>t.basis==='metered'?T('Power (metered)','电费（实测）'):t.basis==='partly'?T('Power (partly est.)','电费（部分估算）'):T('Est. power cost','电费估算')
 // The hours each selected host has ledger days for among the given dates. A host is charged for power only on the
 // days its own ledger covers, so one that joined later does not pull the fleet's net below the sum of its cards.
-const ledgerHours=dates=>new Map(hosts().map(h=>[h,sum((h.ledger||[]).filter(r=>dates.has(r.date)),r=>r.date===day(data.time)?data.time%86400/3600:24)]))
+// Each day counts as hostSecs counts it: today so far, and a silent host's day up to its last report.
+const ledgerHours=dates=>new Map(hosts().map(h=>{const i=data.hosts.indexOf(h);return [h,sum((h.ledger||[]).filter(r=>dates.has(r.date)),r=>hostSecs(i,r.date)/3600)]}))
 // Metered energy of every selected GPU over its host's ledger hours, or null when any card lacks enough readings.
 function metered(dates,span){
  const g=data.gpus,cards=hosts().flatMap(h=>h.cards.map(c=>({host:data.hosts.indexOf(h),id:c.id,hours:span.get(h)}))).filter(c=>c.hours)
@@ -665,6 +692,24 @@ function metered(dates,span){
  }
  return {kwh,cover:seen/all,partial:seen/all<.95}
 }
+// One host's electricity over those of the given dates its ledger has, each day by hostCost. The income head and the 1-day host
+// table both take it, so the table's rows add up to the head. own: the service never metered this host, so its GPUs' own
+// readings (or its present draw) over its ledger hours stand in, at the average metered price: GPUs only. spend null: no reading.
+function hostSpend(h,dates,price){
+ const i=data.hosts.indexOf(h),list=(h.ledger||[]).filter(r=>dates.has(r.date)).map(r=>r.date)
+ const out={spend:0,kwh:0,n:list.length,full:0,gpu:0,est:0,own:false}
+ if(!list.length)return out
+ if(!average(i)){
+  const hours=sum(list,date=>hostSecs(i,date))/3600,m=metered(new Set(list),new Map([[h,hours]])),w=power([h]),k=m?m.kwh:N(w)?w/1000*hours:null
+  return N(k)&&N(price)?{...out,spend:k*price,kwh:k,own:true}:{...out,spend:null,own:true}
+ }
+ for(const date of list){
+  const c=hostCost(i,date)
+  out.spend+=c.cost;out.kwh+=c.wh/1000
+  if(c.whole){out.full++;if(c.d){out.gpu+=sum(c.d.parts,p=>p.wh);out.est+=sum(c.d.parts,p=>p.est)}}
+ }
+ return out
+}
 // Earnings minus the power cost for the same days: metered where the service meters the hosts, otherwise from the GPUs' readings.
 function net(days){
  const live=days.filter(d=>N(d.value)),watts=power()
@@ -673,38 +718,29 @@ function net(days){
  const waiting=live.filter(d=>d.pending).length
  // Idle pay Lium has already worked out for a day that is still settling: known, just not in the income yet.
  const held=sum(live.flatMap(d=>(d.rows||[]).filter(r=>r.pending&&N(r.idle))),r=>r.idle)
- // Each host's electricity for each UTC day it has on the ledger.
- const pairs=[...span.keys()].flatMap(h=>{const i=data.hosts.indexOf(h);return (h.ledger||[]).filter(r=>dates.has(r.date)).map(r=>({h,i,date:r.date,d:powerDay(i,r.date)}))})
  const price=pastRate()
- if(pairs.some(p=>p.d)){
-  // The service meters these hosts: day by day, as metered, filled in where it metered part of a day or none of it.
-  let spend=0,kwh=0,full=0,gpu=0,est=0,missing=false
+ // The service meters these hosts when any of them with ledger days here has a metered hour to go by, even if none of these
+ // days has its energy yet (the first minutes of a UTC day): day by day, as metered, filled in where it metered part or none.
+ if([...span].some(([h,x])=>x>0&&average(data.hosts.indexOf(h)))){
+  let spend=0,kwh=0,full=0,gpu=0,est=0,n=0,missing=false
   const own=[]
-  for(const h of new Set(pairs.map(p=>p.h))){
-   const mine=pairs.filter(p=>p.h===h),a=average(mine[0].i)
-   if(!a){
-    // A host the service never metered: its GPUs' own readings, or its present draw, over its ledger hours.
-    const m=metered(dates,new Map([[h,span.get(h)]])),w=power([h]),k=m?m.kwh:N(w)?w/1000*span.get(h):null
-    if(!N(k)){missing=true;continue}
-    spend+=k*price;kwh+=k;own.push(h)
-    continue
-   }
-   for(const {date,d} of mine){
-    const want=daySecs(date),s=d?meteredSecs(d):0
-    if(d&&wholeDay(d,want)){spend+=d.cost;kwh+=wallWh(d)/1000;full++;gpu+=sum(d.parts,p=>p.wh);est+=sum(d.parts,p=>p.est)}
-    else if(s>=600){spend+=d.cost*want/s;kwh+=wallWh(d)/1000*want/s}
-    else{spend+=a.cost*want;kwh+=a.wh*want/1000}
-   }
+  for(const h of span.keys()){
+   const x=hostSpend(h,dates,price)
+   if(!x.n)continue
+   n+=x.n;full+=x.full
+   if(!N(x.spend)){missing=true;continue}
+   spend+=x.spend;kwh+=x.kwh;gpu+=x.gpu;est+=x.est
+   if(x.own)own.push(h)
   }
   if(missing)spend=null
-  const n=pairs.length,all=full===n
+  const all=full===n
   // Worked out from the two figures as they are shown, in whole cents, so income − cost = net reads true on the page.
   const left=N(spend)?cents(cents(sum(live,d=>d.value))-cents(spend)):null,ratio=gpu>0?est/gpu:0
   const wallText=T(`${num(kwh,1)} kWh at the wall: GPUs and CPU from their counters, the rest of each host from the settings, plus the power supply's loss. Each hour is priced at its own time-of-use price, and the days are the ledger's UTC days.${ratio>.02?` ${pct(ratio)} of the GPU and CPU energy had no counter reading and was estimated from the power reading.`:''}`,
    `整机耗电 ${num(kwh,1)} kWh：显卡和 CPU 来自硬件计数器，主机其他部分按设置估算，再加电源损耗。每小时按当时的分时电价计价，按账单的 UTC 日对齐。${ratio>.02?`其中 ${pct(ratio)} 的显卡和 CPU 耗电没有计数器读数，按功耗读数估算。`:''}`)
   if(all)return {spend,left,name:T('Power cost (metered)','电费（实测）'),label:T('Net','净收益'),basis:wallText,waiting,held,daily:hours&&N(left)?left/hours*24:null,metered:true}
   const names=own.map(hostText).join(T(', ','、'))
-  const basis=!N(spend)?T('Needs a power reading from every host.','需要每台主机的耗电读数。'):T(`Metered in full on ${full} of ${n} host-days. A day metered only in part is filled to the whole day at that day's average, and a day not metered at the host's metered average. `,`${n} 个主机日中有 ${full} 个全天实测。只测到部分时段的日子按当天平均补足全天，没有实测的日子按这台主机的实测日平均估算。`)+wallText
+  const basis=!N(spend)?T('Needs a power reading from every host.','需要每台主机的耗电读数。'):T(`Metered in full on ${full} of ${n} host-days. A day metered only in part is filled to the whole day (for a host that stopped reporting, to its last report) at that day's average, and a day not metered at the host's metered average. Hours a host was switched off cannot be told from hours without readings, so they are filled in too. `,`${n} 个主机日中有 ${full} 个全天实测。只测到部分时段的日子按当天平均补足全天（停止上报的主机只补到最后一次上报），没有实测的日子按这台主机的实测日平均估算。主机关机的时段与缺读数的时段无法区分，也会被补足。`)+wallText
    +(own.length?T(` ${names}: no metered days, so its GPUs' own power readings × ${perKwh(price)}/kWh, GPUs only.`,`${names} 没有实测日，按显卡自身功耗读数 × ${perKwh(price)}/kWh 估算，只算显卡。`):'')
   return {spend,left,name:T('Power cost (partly est.)','电费（部分估算）'),basis,waiting,held,daily:N(left)&&hours?left/hours*24:null}
  }
@@ -724,8 +760,10 @@ function net(days){
 function span(days){
  const have=days.filter(d=>d.rows.length),n=days.length
  // The part after the span is always there (hidden when not needed), so a change of days updates the caption where it is.
- const part=n>1&&have.length&&have.length<n?'<span class="nb"> · '+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':'<span class="nb" hidden></span>'
- return (n===1?T('Today so far (UTC day)','今天到目前（UTC 日）'):T('Last '+n+' days','近 '+n+' 天'))+part
+ const part=n>1&&have.length&&have.length<n?' <span class="nb">· '+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':' <span class="nb" hidden></span>'
+ // Each part keeps its separator in front of it and stays on one line: a phone breaks the caption between the parts, so a
+ // line never ends on "·" or inside "Last 7 days".
+ return ' <span class="nb">· '+(n===1?T('Today so far (UTC day)','今天到目前（UTC 日）'):T('Last '+n+' days','近 '+n+' 天'))+'</span>'+part
 }
 // Opens the electricity rate. It shows the rate in use, so the estimate beside it explains itself.
 const rateButton=()=>button('rate',T('Electricity price settings','电价设置'),(N(rate)?perKwh(rate)+'/kWh ':'')+I('edit',12),'mini')
@@ -736,13 +774,16 @@ const rateButton=()=>button('rate',T('Electricity price settings','电价设置'
 // A host that stopped reporting keeps its last ledger in the answer, so its money stays in every total; but what it earned since
 // is missing until it reports again. While a host that reported in the last 30 days (the ledger's reach) is silent, the caption
 // says the totals may be partial, and which host. The place is always there (hidden when not needed), so the caption updates where it is.
+// On a narrow screen the note wraps only before its separator or between two hosts, never inside a host's name: each piece is
+// kept whole (the first with the separator and the lead, the last with the tail), and the line may break between pieces.
 function partialNote(){
- const quiet=hosts().filter(h=>silent(h)&&N(h.at)&&h.at>0&&data.time-h.at<30*86400),names=quiet.map(hostName)
- return `<span class="orange"${quiet.length?'':' hidden'}>${quiet.length?' · '+T('may be partial: '+names.join(', ')+' not reporting','可能不完整：'+names.join('、')+' 未上报'):''}</span>`
+ const quiet=hosts().filter(h=>silent(h)&&N(h.at)&&h.at>0&&data.time-h.at<30*86400),names=quiet.map(hostName),last=names.length-1
+ const pieces=names.map((n,k)=>(k?'':'· '+T('may be partial: ','可能不完整：'))+n+(k<last?T(',','、'):T(' not reporting',' 未上报')))
+ return `<span class="orange"${quiet.length?'':' hidden'}>${pieces.map((p,k)=>(k?T(' ',''):' ')+'<span class="nb">'+p+'</span>').join('')}</span>`
 }
 function income(n,gross,days,stack=''){
  return `<div class="sum${stack}"><strong data-n>${usd(gross)}</strong>${N(n.left)?`<div class="side"><span class="cost">${n.name} <b>${usd(-n.spend)}</b>${hint(n.name,n.basis)}${rateButton()}</span><span class="left">${n.label||notes().net[0]} <b data-n${n.left<0?' class="orange"':''}>${n.approx?'≈ ':''}${usd(n.left)}</b>${tipFor('net')}</span></div>`:''}
- <small class="cap">${T('Income (recorded)','收入（已记录）')}${tipFor('recorded')} · ${span(days)}${partialNote()}</small></div>`
+ <small class="cap">${T('Income (recorded)','收入（已记录）')}${tipFor('recorded')}${span(days)}${partialNote()}</small></div>`
 }
 // Rewards of the last day or two are not in the income yet.
 const settling=n=>{
@@ -944,13 +985,24 @@ function openCardSource(i,id,k){
  modal(e(m)+(b?' · '+e(b):'')+' · '+name,`<div class="dsum"><strong class="tone-${k}">${usd(v)}</strong><span>${monthly?e(month):scopeName(days)}${v>0?' · '+T(pc+'% of this GPU\'s income','占这张卡收入 '+pc+'%'):''}</span></div>
  <p class="dnote">${k==='rent'?rentNote():k==='idle'?notes().pearlday[1]:notes().extra[1]}</p>${rowsBars(list,'src-'+k)}`)
 }
-// The 1-day view: each host's UTC day so far, income less its metered electricity.
+// The 1-day view: each host's UTC day so far, income less its electricity. Each host's day is counted as the head above counts it
+// (hostSpend), and every host the head counts is listed, a hidden one too while it has money today, so the rows add up to the
+// head: the income, cost and idle pay columns are each shared out in whole cents from their totals (largest remainder), and each
+// net is its row's income + idle pay − cost. A cost not metered in full is marked ≈, and so is the net that takes it.
 function todayHosts(d){
- const lines=visible().map(h=>{
-  const i=data.hosts.indexOf(h),rows=(h.ledger||[]).filter(r=>r.date===d.date),got=rows.length?sum(rows,amount):null,cost=powerDay(i,d.date)?.cost
-  const wait=!rows.length||rows.some(r=>r.pending),est=wait?sum(h.cards.map(c=>idleToday(c)).filter(N),x=>x):0
-  const left=N(got)&&N(cost)?got+est-cost:null
-  return [`<b>${hostName(h)}</b>`,usd(got)+(est>0?`<small class="under">${T('+ idle pay ≈ ','+ 补助≈')}${usd(est)}</small>`:wait?`<small class="under">${T('idle pay settles later','补助待结算')}</small>`:''),N(cost)?usd(-cost):'—',`<b${N(left)&&left<0?' class="orange"':''}>${est>0&&N(left)?'≈ ':''}${usd(left)}</b>`]
+ const price=pastRate(),dates=new Set([d.date])
+ const list=hosts().filter(h=>!hidden(h)||(h.ledger||[]).some(r=>r.date===d.date)).map(h=>{
+  const rows=(h.ledger||[]).filter(r=>r.date===d.date),got=rows.length?sum(rows,amount):null
+  const pw=data.power&&rows.length?hostSpend(h,dates,price):null,wait=!rows.length||rows.some(r=>r.pending)
+  return {h,got,wait,cost:pw?.spend,filled:!!pw&&(pw.own||pw.full<pw.n),est:wait?sum(h.cards.map(c=>idleToday(c)).filter(N),x=>x):0}
+ })
+ // Whole cents for one column, adding up to its total in cents. A column with a negative entry (an adjustment) is rounded entry by entry.
+ const split=xs=>{const v=xs.map(x=>N(x)?x:0);return v.some(x=>x<0)?v.map(x=>Math.round(x*100)):apportion(v,Math.round(sum(v,x=>x)*100))}
+ const got=split(list.map(x=>x.got)),cost=split(list.map(x=>x.cost)),est=split(list.map(x=>x.est))
+ const lines=list.map((x,k)=>{
+  const left=N(x.got)&&N(x.cost)?(got[k]+est[k]-cost[k])/100:null
+  return [`<b>${hostName(x.h)}</b>`,(N(x.got)?usd(got[k]/100):'—')+(x.est>0?`<small class="under">${T('+ idle pay ≈ ','+ 补助≈')}${usd(est[k]/100)}</small>`:x.wait?`<small class="under">${T('idle pay settles later','补助待结算')}</small>`:''),
+   N(x.cost)?(x.filled?'≈ ':'')+usd(-cost[k]/100):'—',`<b${N(left)&&left<0?' class="orange"':''}>${(x.est>0||x.filled)&&N(left)?'≈ ':''}${usd(left)}</b>`]
  })
  return `<div class="todayhosts">${table([T('Host','主机'),T('Income','收入'),T('Electricity','电费'),T('Net','净收益')],lines,['lt','','',''])}</div>`
 }
@@ -1507,9 +1559,11 @@ function perCard(days){
  const shared=r=>(data.hosts[r.host]?.cards.length||0)>1||r.basis==='time'||r.basis==='even'||rows.some(x=>x.host===r.host&&x.id!==r.id)
  const title=r=>{const m=r.name||data.hosts[r.host]?.model,b=brand(r,m),t=e(m)+(b?' · '+e(b):'');return `<b title="${t}">${t}</b>`},when=r=>e(monthly?r.month:r.date)
  const hours=s=>num(s/3600,1,' h')
- const energy=t=>N(t.kwh)?(t.partial?'≈ ':'')+num(t.kwh,2,' kWh'):'—'
- // A cost the service did not meter in full is marked ≈, as its energy is; the line under the table says how it was worked out.
- const costCell=(t,p=2)=>N(t.cost)?(t.basis==='metered'?'':'≈ ')+usd(-t.cost,p):'—'
+ // Energy that is not the card's metered share at the wall (filled in, or its GPU's own energy alone) is marked ≈, and so is a
+ // cost the service did not meter in full; the line under the table says how each was worked out. A month's net worked out from
+ // such a cost is marked too. A day's net is not: on a phone its three decimals leave no room for the mark beside them.
+ const energy=t=>N(t.kwh)?(t.partial||t.gpuOnly?'≈ ':'')+num(t.kwh,2,' kWh'):'—'
+ const costCell=(t,p=2)=>N(t.cost)?(t.basis==='metered'?'':'≈ ')+usd(-t.cost,p):'—',netCell=(t,v,p=2)=>N(v)?(monthly&&t.basis!=='metered'?'≈ ':'')+usd(v,p):'—'
  const scope=monthly?T('This month','本月'):scopeName(days)
  // Every card leads with what was recorded for it. The electricity estimate and the net follow under it, each by name.
  const sums=cards.map(c=>tally(rows.filter(r=>key(r)===key(c)&&(!monthly||r.month===month)),monthly))
@@ -1538,14 +1592,14 @@ function perCard(days){
   const marks=[even?notes().even[0]+' '+num(r.even)+T('d',' 天')+tipFor('even'):'',r.pending?T(num(r.pending)+(r.pending>1?' days':' day')+' pending',num(r.pending)+' 天待结算'):''].filter(Boolean).join(' · ')
   return [when(r),title(r)+`<small>#${e(r.id)}</small><small class="when">${when(r)}</small>`+(monthly?marks&&`<small class="orange under">${marks}</small>`:(even?` <small class="orange mark">${notes().even[0]}</small>`+tipFor('even'):'')+(r.pending?`<small class="orange only6">${T('Pending','待结算')}</small>`:'')),
    ...(monthly?[num(r.days)]:[]),...money(r,t),
-   monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),costCell(t,p),usd(p===3&&N(t.recorded)&&N(t.cost)?t.recorded-t.cost:t.net,p)]
+   monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),costCell(t,p),netCell(t,p===3&&N(t.recorded)&&N(t.cost)?t.recorded-t.cost:t.net,p)]
  }
  const groups=[...new Set(rows.map(r=>monthly?r.month:r.date))].sort().reverse()
  const lines=groups.flatMap(k=>{
   const set=rows.filter(r=>(monthly?r.month:r.date)===k).sort(order),out=set.map(line)
   if(monthly&&set.length>1){
    const t=tally(set,true),seen=t.rented+t.free
-   out.push(Object.assign([e(k),`<b>${T('All GPUs','全部显卡')}</b><small class="when">${e(k)}</small>`,'',usd(t.rent),usd(t.idle),usd(t.extra),...(adj?[usd(t.adj)]:[]),usd(t.recorded),seen?pct(t.rented/seen):'—',energy(t),costCell(t),usd(t.net)],{cls:'sumrow'}))
+   out.push(Object.assign([e(k),`<b>${T('All GPUs','全部显卡')}</b><small class="when">${e(k)}</small>`,'',usd(t.rent),usd(t.idle),usd(t.extra),...(adj?[usd(t.adj)]:[]),usd(t.recorded),seen?pct(t.rented/seen):'—',energy(t),costCell(t),netCell(t,t.net)],{cls:'sumrow'}))
   }
   return out
  })
