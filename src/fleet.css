@@ -31,6 +31,8 @@ nav button{padding:10px 16px;border-radius:9px}
 .tools .square,.fleet .square{background:none;border:0;width:24px}
 .tools .square:hover,.square:hover,.inspect:hover{background:#ffffff0b;color:var(--mint)}
 select{padding-right:6px;background-color:var(--panel);min-width:116px}
+/* A long host name is cut in the host menu rather than widening the whole page. */
+#filter{max-width:18rem;text-overflow:ellipsis}
 .title,.host-foot,.power,.distribution{display:flex;justify-content:space-between;align-items:center}
 .title{margin:34px 0 25px}
 .controls{align-self:flex-end;padding-bottom:2px}
@@ -222,7 +224,12 @@ input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 .scroll .sumrow td{background:#171c21}
 .sumrow td:first-child{color:var(--muted)}
 .scroll .sumrow.total td{border-top:1px solid #ffffff30;font-weight:600;color:var(--text)}
+/* The line that shows the rest of a long table spans it, left aligned, on every screen (the first cell is not hidden here). */
+.scroll tr.tmore td{display:table-cell;position:static;text-align:left;padding:6px 0;background:none}
+.scroll tr.tmore .link{position:sticky;left:0}
 article small{white-space:nowrap}
+/* A card's long model name beside its title is cut short rather than running off the page. */
+article>.spread>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .when{display:none}
 @media(max-width:600px){
  .gcards{grid-template-columns:minmax(0,1fr);gap:10px}.full .gcard .value{font-size:24px}
@@ -339,9 +346,6 @@ button:disabled:hover{color:inherit}
 .upkeep,.records,.rescue{margin-top:18px}
 .cards{display:flex;flex-direction:column}
 .cards>.spread{margin-bottom:6px}
-.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0 6px}
-.twin span,.twin small{display:block;font-size:13px;color:var(--muted);min-height:19px}
-.twin strong{display:block;margin:3px 0 2px;font-size:30px;letter-spacing:-.035em;line-height:1.15}
 .job{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(86px,auto);gap:6px 16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
 .upkeep>.spread{margin-bottom:12px;flex-wrap:wrap}
 .job>div:first-child>small{display:block;margin-top:2px;line-height:1.55}
@@ -369,9 +373,8 @@ dialog .reason{margin:10px 0}
 }
 @media(max-width:600px){
  .what b{font-size:14px}
- .twin strong{font-size:24px}
  .hostline .kvs{grid-template-columns:minmax(0,1fr)}
- .twin span,.twin small,.cmds span,.steps,.steps small{font-size:12px}
+ .cmds span,.steps,.steps small{font-size:12px}
  .records td,.records th,dialog td,dialog th{padding:11px 8px;font-size:12px}
  code{font-size:12px}
 }
@@ -576,7 +579,6 @@ tr[data-act]{outline:0}
  .sum>strong,.full .sum>strong,.sum.stack>strong,.full .sum.stack>strong{font-size:34px}
  /* The overview's first panel. */
  .glance{display:block;margin-bottom:18px;padding-top:14px;padding-bottom:5px}
- .glance .twin{margin:0 0 12px}
  .attention,.leases,.hostline{margin-bottom:14px}
  /* No text under 12 px. */
  .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
