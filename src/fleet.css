@@ -503,6 +503,8 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 .sum.stack .side b{order:9;margin-left:auto;padding-left:10px}
 .sum.stack>strong,.full .sum.stack>strong{font-size:32px}
 .glance{display:none}
+/* Current rentals: the card's day so far under the lease estimate. */
+.lease small.today{flex-basis:100%;margin-top:-8px;text-align:right}
 /* Settings sheet. */
 .settings h3{margin:20px 0 8px;font-size:14px}.settings h3:first-child{margin-top:4px}
 .settings .muted{font-size:13px;color:var(--muted);margin:0 0 10px}
