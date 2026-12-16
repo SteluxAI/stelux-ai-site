@@ -48,12 +48,14 @@ const day=t=>new Date(t*1000).toISOString().slice(0,10)
 const dateLabel=d=>d.slice(5).replace('-','/')
 const pad=n=>String(n).padStart(2,'0')
 // Times show in the viewer's own zone. The UTC value stays on hover. Ledger days remain UTC days.
+// A time is a count of seconds a date can hold. Anything else in a reading shows as a dash rather than stopping the page.
+const timed=t=>N(t)&&t!==0&&Math.abs(t)<8.64e12
 const clock=(t,full=false)=>{
- if(!t)return '—'
+ if(!timed(t))return '—'
  const d=new Date(t*1000)
  return (full?pad(d.getMonth()+1)+'-'+pad(d.getDate())+' ':'')+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())
 }
-const stamp=(t,full=false)=>t?`<time datetime="${new Date(t*1000).toISOString()}" title="${new Date(t*1000).toISOString().slice(0,19).replace('T',' ')} UTC">${clock(t,full)}</time>`:'—'
+const stamp=(t,full=false)=>timed(t)?`<time datetime="${new Date(t*1000).toISOString()}" title="${new Date(t*1000).toISOString().slice(0,19).replace('T',' ')} UTC">${clock(t,full)}</time>`:'—'
 const zone=()=>{const m=-new Date().getTimezoneOffset(),a=Math.abs(m);return 'UTC'+(m<0?'−':'+')+Math.floor(a/60)+(a%60?':'+pad(a%60):'')}
 const rollover=()=>{const d=new Date(Math.floor(Date.now()/864e5)*864e5);return pad(d.getHours())+':'+pad(d.getMinutes())}
 // The pricing review runs at 13:00 New York time. Returns that moment on the viewer's clock.
@@ -126,7 +128,7 @@ const notes=()=>noteCache[zh]??=({
  nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at its lease rate, each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价，其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
  pearlday:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy for the card\'s idle hours, while it ran the limited Pearl default job. Under it: that day\'s amount per idle hour. A multi-GPU host\'s subsidy is shared out by each card\'s idle hours. "Net after power" is the card\'s income less its electricity.','显卡空闲、跑限频的 Pearl 默认任务时，Lium 给的平台补助。下方小字是当天每个空闲小时的金额。多卡主机的补助按每张卡的空闲小时分摊。「扣电费后净收益」是这张卡的收入减去它的电费。')],
  pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 14 settled days. "After power" takes off this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate.','这张卡最近 14 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣电费后」再减去这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。')],
- pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. This is what one card actually received per idle hour on this host\'s last 14 settled days. "After power" takes off the electricity the host draws now, shared per card. A new card shows "Settling" until its first day settles.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。这里是这台主机的显卡最近 14 个已结算日、每张卡每个空闲小时实际拿到的补助。「扣电费后」再减去主机现在每张卡分摊的电费。新显卡在第一天结算前显示「待结算」。')],
+ pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. A host\'s card shows it as a rate: what one of its GPUs actually received per idle hour on the host\'s last 14 settled days. A new GPU shows "Settling" until its first day settles.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。主机卡片上显示为单价：这台主机最近 14 个已结算日里，每张显卡每个空闲小时实际拿到的补助。新显卡在第一天结算前显示「待结算」。')],
  ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
  eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲奖励的条件。显卡全部出租时赚的是租金，这时不计空闲奖励属于正常。')],
  guard:[T('Guard service','锁频服务'),T('The program on the host that sets and releases the clock locks.','主机上负责设锁和解锁的程序。')],
@@ -384,28 +386,30 @@ function storedNotes(){
 }
 const closed=new Set(privateView?storedNotes():[])
 // leaving: closed a moment ago and still folding away on the page. dropped: keys this page let go of since it last wrote the list.
-const leaving=new Set(),dropped=new Set()
-const letGo=k=>{if(closed.delete(k))dropped.add(k)}
+// learned: keys another tab closed, each with when this tab heard of it. That tab may hold a newer answer than this one (a hidden tab
+// does not ask), so this tab keeps such a key until an answer it asked for after that time says the notice's matter is over.
+const leaving=new Set(),dropped=new Set(),learned=new Map()
+const letGo=k=>{learned.delete(k);if(closed.delete(k))dropped.add(k)}
 // Another tab of this page may have closed a notice since this one read the list. What is stored stays, less what this page let go of.
 function keep(){
  if(!privateView)return
- for(const k of storedNotes())if(!dropped.has(k))closed.add(k)
+ for(const k of storedNotes())if(!closed.has(k)&&!dropped.has(k)){closed.add(k);learned.set(k,Date.now())}
  dropped.clear()
  try{closed.size?localStorage.setItem('stelux-closed',JSON.stringify([...closed])):localStorage.removeItem('stelux-closed')}catch{}
 }
 // What the "totals may be partial" banner listed: one key per host and issue code. A code of another shape shares one key.
 const listedKey=(i,x)=>'q:'+i+':'+(/^[a-z]{1,12}\d{0,2}$/.test(x)?x:'other')
-// How many notices are closed: the banner's own marks are not counted.
-const closedCount=()=>[...closed].filter(k=>!k.startsWith('q:')).length
+// How many notices are closed: the banner's own marks are not counted, nor the banner while a new problem shows it again.
+const closedCount=()=>[...closed].filter(k=>!k.startsWith('q:')&&!(k==='n:partial'&&data&&unlisted(partialHosts()))).length
 const away=k=>closed.has(k)&&!leaving.has(k)
 const going=k=>leaving.has(k)?' out':''
 const shutButton=k=>button('shut '+k,T('Dismiss','关闭'),I('close',13),'x')
 // The price this browser once kept for itself, before prices came from the service. The settings offer it once, then it is gone.
 const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?NaN:+s;return v>=0&&v<=10?v:null}catch{return null}}
 let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1
-// fetched: this device's clock at the last good reply. tries, retry: back-off after a failed one. late: a redraw is owed.
-// shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
-let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
+// fetched: this device's clock at the last good reply. asked: when the request for that reply was sent. tries, retry: back-off after
+// a failed one. late: a redraw is owed. shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
+let fetched=data?Date.now():0,asked=0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
 // The page, host filter, period and the other choices of what to show live in the address, so reload, Back and bookmarks keep them.
 // The language is the reader's choice and stays through Back.
 const sample=new URLSearchParams(location.search).has('demo')
@@ -517,10 +521,13 @@ const heading=()=>screen==='manage'?`<h1>${hostName(data.hosts[host])}</h1>${but
 // The hosts the "totals may be partial" banner names on this view. The overview and the host page list every problem with its fix,
 // so the banner is for the other pages.
 const partialHosts=()=>screen==='overview'||screen==='manage'?[]:visible().filter(h=>flagged(h).length)
+// A closed banner shows again while it would list a problem it did not list when it was closed. That is decided for the view on
+// screen and kept nowhere, so a tab that shows other hosts cannot undo a close made in another.
+const unlisted=bad=>bad.some(h=>flagged(h).some(x=>!closed.has(listedKey(data.hosts.indexOf(h),x))))
 function notices(){
  const bad=partialHosts()
  return `${failed&&!away('n:lost')?banner('n:lost',T('Connection lost. These are the readings from ','连接中断。下面是 ')+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
- ${bad.length&&!away('n:partial')?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
+ ${bad.length&&(!away('n:partial')||unlisted(bad))?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
 }
 // A banner: one thing to tell, and a control to close it.
 const banner=(k,text,more='')=>`<p class="notice${going(k)}" data-note="${k}"${more}><span>${text}</span>${shutButton(k)}</p>`
@@ -542,12 +549,13 @@ function forget(){
  if(failed)live.add('n:lost')
  if(data.hosts.some(h=>flagged(h).length))live.add('n:partial')
  if(lagging(cardHistory()))live.add('n:behind')
- // The partial banner was closed for the problems it listed then. A problem it would list now and did not then brings it back,
- // and the marks of what it listed go with the close.
- if(closed.has('n:partial')&&!leaving.has('n:partial')&&partialHosts().some(h=>flagged(h).some(x=>!closed.has(listedKey(data.hosts.indexOf(h),x)))))live.delete('n:partial')
- if(!live.has('n:partial')||!closed.has('n:partial'))for(const k of live)if(k.startsWith('q:'))live.delete(k)
+ // The marks of what the partial banner listed go with its close. Whether a problem brings it back depends on the view (see
+ // unlisted()), so nothing here does: what is let go of depends on the answer alone.
+ if(!closed.has('n:partial'))for(const k of live)if(k.startsWith('q:'))live.delete(k)
+ // A key another tab closed waits for an answer this tab asked for after hearing of it: an older one may not show its matter yet.
+ for(const [k,t] of learned)if(asked>t)learned.delete(k)
  let changed=false
- for(const k of closed)if(!live.has(k)&&!leaving.has(k)){letGo(k);changed=true}
+ for(const k of closed)if(!live.has(k)&&!leaving.has(k)&&!learned.has(k)){letGo(k);changed=true}
  if(changed)keep()
 }
 // The host menu is drawn once for a host list and a language. A refresh leaves it alone, so it cannot close while open.
@@ -1268,6 +1276,9 @@ function reconcile(){
 // ---- Table tools: sort a column, filter it by its values (with a search), as in a spreadsheet ----
 // A table is known by its page and a name of its own (on a host's page, with that host), never by its column names: a choice
 // holds through the once-a-minute refresh and a change of language, and two tables with the same columns on one page keep apart.
+// A sort or filter is kept by column position, so a table whose columns change with what it shows has a name for each set of
+// columns, after a '/' (the per-GPU table by day or by month, the ledger with or without adjustments): a choice stays with the
+// columns it was made on and comes back with them, never landing on another column.
 // Its number in tableKeys only grows, so a heading on the page always names the right table.
 // whole: the long tables the reader asked to see in full (see table()), for this visit.
 const arranged=new Map(),tableKeys=[],tableVals=new Map(),whole=new Set()
@@ -1330,11 +1341,12 @@ function table(columns,rows,cls=[],name='',first=0){
  const rest=cut?`<tr class="tmore"><td colspan="${columns.length}">${button('tall'+id+'.'+cut,T(`Show all ${count} rows`,`显示全部 ${count} 行`),T(`Show all ${count} rows`,`显示全部 ${count} 行`),'link')}</td></tr>`+shown.filter(r=>totals.includes(r)).map(line).join(''):''
  return `${note}<div class="scroll"><table><thead><tr>${columns.map((c,i)=>`<th scope="col"${k(i)}${st?.by===i?` aria-sort="${st.dir>0?'ascending':'descending'}"`:''} data-act="tcol${id}.${i}" tabindex="0" title="${T('Sort and filter','排序和筛选')}">${c}${mark(i)}</th>`).join('')}</tr></thead><tbody>${lead.map(line).join('')}${rest}</tbody></table></div>`
 }
-// The lines a table on the page now holds, as filtered and in its order, each as what it was made from. null: that table is not
-// on the page (no lines in the period), so the caller takes every line itself.
+// The lines a table on the page now holds, as filtered and in its order, each as what it was made from. name: without the part
+// after '/', so whichever set of columns is on the page. null: that table is not on the page (no lines in the period), so the
+// caller takes every line itself.
 function tableLines(name){
- const key=tableKey(name),id=tableKeys.indexOf(key),t=tableVals.get(key)
- return id>=0&&t&&document.querySelector(`[data-act="tcol${id}.0"]`)?t.lines().map(r=>r.src).filter(Boolean):null
+ const at=tableKey(name),id=tableKeys.findIndex((k,j)=>(k===at||k.startsWith(at+'/'))&&document.querySelector(`[data-act="tcol${j}.0"]`)),t=tableVals.get(tableKeys[id])
+ return id>=0&&t?t.lines().map(r=>r.src).filter(Boolean):null
 }
 // A screen too narrow for the optional columns (cls 'opt') shows them on a line under the row's name (its second cell) instead,
 // each with its heading. Which of them show is up to the style sheet: 'fold' columns are the first to go.
@@ -1401,7 +1413,7 @@ function ledger(days){
  return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${rows.length?csvButton('csvledger'):''}${periods()}</div></div>
  ${headline(days,rows)}
  ${reconcile()}
- ${rows.length?table(cols,lines,['','','','opt','opt'],'ledger',first):`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`}</section>`
+ ${rows.length?table(cols,lines,['','','','opt','opt'],'ledger'+(adj?'/adj':''),first):`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`}</section>`
 }
 // The per-GPU rows of the chosen days (every month in the monthly view) for the chosen host. A card no host reports any more
 // (a swapped card) once its last day is older than the hide setting, and the cards of a hidden host, are left out: of the cards,
@@ -1483,7 +1495,7 @@ function perCard(days){
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
  ${g.months?'':`<p class="hidden-note">${T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>`}
- ${lines.length?table(cols,lines,cls,'cards',monthly?0:lines.filter(r=>groups.slice(0,7).includes(r.src?.date)).length):`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
+ ${lines.length?table(cols,lines,cls,'cards/'+(monthly?'month':'day')+(adj?'+adj':''),monthly?0:lines.filter(r=>groups.slice(0,7).includes(r.src?.date)).length):`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
 }
 // The same rows as the per-GPU table, as plain numbers: as it shows them, filtered and in its order.
 function cardsFile(days){
@@ -2772,22 +2784,46 @@ function modal(title,content,wide=false){
  el.showModal()
  el.querySelector('input')?.select()
 }
-// The page reads every host's lists as lists, each card and each metered day as an object, so one missing or broken field
-// in an answer cannot stop the whole page from showing. An answer with a host that is no object, or a clock no date can hold,
-// is not used: false.
+// The parts of an answer the page walks through are made what it expects: each list a list, each line of a list of records an
+// object, each issue a name, each run of a timeline a list, and the timeline, the latest pricing decision, the per-GPU history
+// and the electricity part objects. A line that is not is left out, a list or part that is not is read as missing, so one broken
+// line or list does not stop every page from showing.
+// Single values are not checked here: a time the page cannot read shows as a dash (see timed()). An answer with a host that is no
+// object, or a clock no date can hold, is not used: false.
+const thing=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
+const things=v=>Array.isArray(v)?v.filter(thing):[]
 function sound(next){
- if(Math.abs(next.time)>8.64e12||!next.hosts.every(h=>h&&typeof h==='object'&&!Array.isArray(h)))return false
+ if(Math.abs(next.time)>8.64e12||!next.hosts.every(thing))return false
+ const tidy=d=>{d.seg=Array.isArray(d.seg)?d.seg.filter(Array.isArray):[]}
  for(const h of next.hosts){
-  for(const k of ['issues','market','history','events'])if(!Array.isArray(h[k]))h[k]=[]
-  h.cards=Array.isArray(h.cards)?h.cards.filter(c=>c&&typeof c==='object'):[]
-  if(h.ledger!=null&&!Array.isArray(h.ledger))h.ledger=null
+  h.issues=Array.isArray(h.issues)?h.issues.filter(x=>typeof x==='string'):[]
+  for(const k of ['market','history','events','cards'])h[k]=things(h[k])
+  if(h.ledger!=null)h.ledger=Array.isArray(h.ledger)?things(h.ledger):null
+  if(h.tl_days!=null)h.tl_days=things(h.tl_days)
+  if(thing(h.timeline))h.timeline.cards=things(h.timeline.cards)
+  else if(h.timeline!=null)h.timeline=null
+  for(const d of [...h.tl_days||[],...h.timeline?.cards||[]])tidy(d)
+  // The private page lists the pricing loop's recent decisions.
+  if(thing(h.loop)&&h.loop.recent!=null)h.loop.recent=things(h.loop.recent)
+  if(h.last!=null&&!thing(h.last))h.last=null
+ }
+ if(Array.isArray(next.orders))next.orders=things(next.orders)
+ // The per-GPU history needs its days. Without them it is left out, as if this answer had not carried it.
+ const g=next.gpus
+ if(g!=null&&!(thing(g)&&Array.isArray(g.days)))delete next.gpus
+ else if(g){
+  g.days=things(g.days)
+  if(g.months!=null)g.months=Array.isArray(g.months)?things(g.months):null
  }
  const p=next.power
  // The electricity part needs its settings. Without them it is left out, as if the service had sent none.
- if(p!=null&&(typeof p!=='object'||!p.settings||typeof p.settings!=='object'))delete next.power
+ if(p!=null&&!(thing(p)&&thing(p.settings)))delete next.power
  else if(p){
-  p.days=Array.isArray(p.days)?p.days.filter(d=>d&&typeof d==='object'&&Array.isArray(d.parts)):[]
-  p.leases=Array.isArray(p.leases)?p.leases.filter(l=>l&&typeof l==='object'):[]
+  p.days=things(p.days).filter(d=>Array.isArray(d.parts))
+  for(const d of p.days){d.parts=things(d.parts);d.by_band=things(d.by_band)}
+  p.leases=things(p.leases)
+  // The watts each host draws besides its GPUs and CPU: without them the page says it does not know.
+  if(!Array.isArray(p.settings.base))p.settings.base=[]
  }
  return true
 }
@@ -2803,7 +2839,7 @@ async function refresh(more=false){
  try{
   if(!cloud&&!viewer)throw Error()
   // The per-card history changes slowly and is the larger part of the answer, so it is asked for about every fifth time.
-  const live=cloud&&!!data?.gpus&&Date.now()-cardsAt<270000
+  const live=cloud&&!!data?.gpus&&Date.now()-cardsAt<270000,sent=Date.now()
   const r=await fetch(cloud?'/api/fleet'+(live?'?live=1':''):'/fleet',{cache:'no-store',credentials:cloud?'same-origin':'omit',redirect:'error',
     headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
   if(cloud&&r.status===401){data=null;location.replace(signin());return}
@@ -2822,6 +2858,7 @@ async function refresh(more=false){
   if(data)next.hosts.forEach((h,i)=>{if(!h.timeline&&data.hosts[i]?.timeline){h.timeline=data.hosts[i].timeline;if(data.hosts[i].tl_days)h.tl_days=data.hosts[i].tl_days}})
   data=next
   fetched=Date.now()
+  asked=sent
   failed=false
   tries=0
  }catch{
@@ -2847,11 +2884,15 @@ document.addEventListener('selectionchange',()=>{
  clearTimeout(owed)
  owed=setTimeout(()=>{if(late&&getSelection().isCollapsed)render()},400)
 })
-// Another tab of this page closed a notice or brought notices back: this one follows at once, so neither undoes the other.
+// Another tab of this page closed a notice or brought notices back: this one follows at once. A key it closed is learned, so this
+// tab, whose answer may be older, does not let go of it at its next drawing (see forget()).
 if(privateView)addEventListener('storage',event=>{
  if(event.key!==null&&event.key!=='stelux-closed')return
  const now=storedNotes()
  if(now.length===closed.size&&now.every(k=>closed.has(k)))return
+ const at=Date.now()
+ for(const k of now)if(!closed.has(k))learned.set(k,at)
+ for(const k of learned.keys())if(!now.includes(k))learned.delete(k)
  closed.clear()
  for(const k of now)closed.add(k)
  dropped.clear()
