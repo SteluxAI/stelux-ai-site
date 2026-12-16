@@ -720,7 +720,7 @@ function plot(all,hours=false){
   let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value,3)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
    dateLabel(d.date)+' · '+(N(d.value)?usd(d.value)+(d.today?T(' · today so far',' · 今天未结束'):d.pending?T(' · rewards pending',' · 奖励待结算'):''):T('No entry','无账单'))
   const mark=hours?d.today||new Date(d.date*1000).getHours()%3===0&&Math.abs(i-days.findIndex(x=>x.today))>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
-  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%;--k:${i}">
+  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
   ${mark?`<small>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
@@ -1509,7 +1509,7 @@ function marketChart(h,values){
  const pos=v=>(v-base)/span*100
  const sorted=[...prices].sort((a,b)=>a-b),mid=(sorted[(sorted.length-1)>>1]+sorted[sorted.length>>1])/2,last=values.at(-1)
  const say=T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)
- return `<div class="market"><div class="bars" role="img" aria-label="${say}">${values.map((m,i)=>`<span style="height:${pos(m.price).toFixed(1)}%;--k:${i}" title="${clock(m.at,true)} · ${price(m.price)}"></span>`).join('')}
+ return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${values.map(m=>`<span style="height:${pos(m.price).toFixed(1)}%" title="${clock(m.at,true)} · ${price(m.price)}"></span>`).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
  <div class="legend"><span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span></div></div>`
@@ -1757,6 +1757,8 @@ function attention(list,own=false){
 // Closes a notice. It folds away and fades, and what follows moves up with it, so nothing jumps when it is gone.
 // The page's own state changes at once: a refresh in the middle finds the notice closed.
 const token=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+// A duration token in ms. A minifier writes 300ms as .3s, so the unit is read, not assumed.
+const ms=n=>{const v=token(n),x=parseFloat(v);return /ms$/.test(v)?x:/s$/.test(v)?x*1000:NaN}
 const noteAt=k=>[...document.querySelectorAll('[data-note]')].find(el=>el.dataset.note===k)
 function dismiss(k){
  if(!noteKey.test(k)||leaving.has(k))return
@@ -1780,7 +1782,7 @@ function dismiss(k){
  const s=getComputedStyle(el),zero='0px'
  el.animate([{height:el.offsetHeight+'px',paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,marginTop:s.marginTop,marginBottom:s.marginBottom,borderTopWidth:s.borderTopWidth,borderBottomWidth:s.borderBottomWidth,opacity:1},
   {height:zero,paddingTop:zero,paddingBottom:zero,marginTop:zero,marginBottom:zero,borderTopWidth:zero,borderBottomWidth:zero,opacity:0}],
-  {duration:parseFloat(token('--t-slow'))||300,easing:token('--ease-out')||'ease-out',fill:'forwards'}).finished.then(done,done)
+  {duration:ms('--t-slow')||300,easing:token('--ease-out')||'ease-out',fill:'forwards'}).finished.then(done,done)
 }
 // Brings back the problem lines closed on this view.
 function reveal(){
@@ -2114,25 +2116,36 @@ function toast(text,tone='green'){
  setTimeout(drop,5600)
 }
 // Headline figures count to their new value when a refresh changes them. The text ends exactly as the page rendered it.
-let rolling=[]
+// Every new text costs the page a restyle, a layout and a paint, so all the figures count in one loop and change at most
+// ROLL_STEP ms apart (30 a second reads as smooth for digits). Only figures on screen count: draw() leaves the others, and all
+// of them under an open sheet, at their new value.
+let rolling=[],rollFrame=0,rollAt=0
+const ROLL_STEP=33
 const figure=s=>/^(\D*)(\d+(?:\.(\d+))?)(\D*)$/.exec(s)
 function settle(){
- for(const c of rolling){cancelAnimationFrame(c.frame);c.node.data=c.to}
+ cancelAnimationFrame(rollFrame)
+ for(const c of rolling)c.node.data=c.to
  rolling=[]
+ rollFrame=0
+}
+function rollStep(now){
+ rollFrame=0
+ if(now-rollAt>=ROLL_STEP||rolling.every(c=>now-c.start>=420)){
+  rollAt=now
+  rolling=rolling.filter(c=>{
+   const t=Math.min(1,Math.max(0,now-c.start)/420)
+   c.node.data=t>=1?c.to:c.pre+(c.x+(c.y-c.x)*(1-(1-t)**3)).toFixed(c.places)+c.post
+   return t<1
+  })
+ }
+ if(rolling.length)rollFrame=requestAnimationFrame(rollStep)
 }
 function roll(el,from,to){
  const a=figure(from),b=figure(to),node=el.firstChild
  if(!a||!b||a[1]!==b[1]||a[4]!==b[4]||el.childNodes.length!==1||node.nodeType!==3)return
- const x=+a[2],y=+b[2],places=(b[3]||'').length,start=performance.now(),c={node,to,frame:0}
- const step=now=>{
-  const t=Math.min(1,Math.max(0,now-start)/420)
-  if(t>=1){node.data=to;rolling=rolling.filter(v=>v!==c);return}
-  node.data=b[1]+(x+(y-x)*(1-(1-t)**3)).toFixed(places)+b[4]
-  c.frame=requestAnimationFrame(step)
- }
  node.data=from
- rolling.push(c)
- c.frame=requestAnimationFrame(step)
+ rolling.push({node,to,x:+a[2],y:+b[2],places:(b[3]||'').length,pre:b[1],post:b[4],start:performance.now()})
+ rollFrame||=requestAnimationFrame(rollStep)
 }
 // The marker of the chosen tab glides there from the tab that was chosen before.
 // at: when the glide began, for a marker that takes over one already under way (a negative delay puts it at the same point).
@@ -2169,26 +2182,33 @@ function warm(){
 // The first time a page shows a weight of type or a character it has not used yet, the browser loads that font then, in the
 // middle of the switch. So once per language, when the page is idle, the characters of every other page are set out of sight in
 // each weight the page uses, one page per idle moment, and taken away at once. Nothing of it is kept.
-const lettered=new Set()
+// Setting them all out at once took half a second on a mid phone, right after the page appeared, so a tap then waited for it.
+// They are set out in small pieces instead (one weight, LETTERS characters), as many as fit in each idle moment, at least one.
+const lettered=new Set(),LETTERS=40
 function letters(){
  if(!data||lettered.has(zh))return
  lettered.add(zh)
- const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=zh
- const step=()=>{
+ const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=zh,jobs=[]
+ const step=deadline=>{
   if(!data||zh!==lang)return
   const v=views.shift()
   if(v){
    const keep=[screen,host]
    try{[screen,host]=v;for(const c of page().replace(/<[^>]*>|&[#\w]+;|\s/g,''))seen.add(c)}catch{}finally{[screen,host]=keep}
+   if(!views.length){const all=[...seen];for(const w of [400,500,600,700])for(let i=0;i<all.length;i+=LETTERS)jobs.push([w,all.slice(i,i+LETTERS).join('')])}
    return idle(step)
   }
-  const box=document.createElement('div')
-  box.setAttribute('aria-hidden','true')
-  box.style.cssText='position:absolute;left:0;top:0;width:320px;visibility:hidden;pointer-events:none;contain:layout paint style'
-  box.innerHTML=[400,500,600,700].map(w=>`<p style="font-weight:${w}">${e([...seen].join(''))}</p>`).join('')
-  document.body.append(box)
-  box.offsetHeight
-  box.remove()
+  if(!jobs.length)return
+  do{
+   const [w,text]=jobs.shift(),box=document.createElement('div')
+   box.setAttribute('aria-hidden','true')
+   box.style.cssText=`position:absolute;left:0;top:0;width:320px;visibility:hidden;pointer-events:none;contain:layout paint style;font-weight:${w}`
+   box.textContent=text
+   document.body.append(box)
+   box.offsetHeight
+   box.remove()
+  }while(jobs.length&&deadline?.timeRemaining?.()>8)
+  if(jobs.length)idle(step)
  }
  idle(step)
 }
@@ -2433,8 +2453,9 @@ function morph(old,next,moved=null){
  own.forEach((n,i)=>morph(n,kids[i],moved))
 }
 // After a choice brought the page up to date in place, like an app: what kept its outline was changed where it is (its figures
-// roll, its bars and rings slide to their new size by their style rules), a chart that changed draws itself in while the old one
-// fades under it, an activity strip repaints from the left, and any other part whose outline changed fades in. Nothing else moves.
+// roll, its bars slide to their new size by slide() and its rings by their style rules), a chart that changed draws itself in
+// while the old one fades under it, an activity strip repaints from the left, and any other part whose outline changed fades in.
+// Nothing else moves.
 const EASE='cubic-bezier(.22,1,.36,1)'
 function ease(moved){
  for(const [el,was] of moved){
@@ -2461,6 +2482,47 @@ function ease(moved){
    el.animate([{opacity:.4},{opacity:1}],{duration:220,easing:EASE})
   }
  }
+}
+// After a choice, the parts of a bar on screen slide from where they were to their new size, as in an app. Each part moves and
+// scales (a transform: the browser animates it without laying the page out again on every frame) and its words are scaled back
+// by the inverse, so they never stretch: the part's edge uncovers them. A part that was not drawn before grows from its own place.
+// A minute's refresh never slides: its bars take their new sizes at once.
+function slide(was){
+ for(const [seg,a] of was){
+  if(!seg.isConnected||seg.hidden)continue
+  const b=seg.getBoundingClientRect()
+  if(!b.width||Math.abs(a.left-b.left)<.5&&Math.abs(a.width-b.width)<.5)continue
+  const [moves,words]=slideFrames(Math.max(.05,a.width/b.width),a.width?a.left-b.left:0)
+  seg.animate(moves,{duration:360})
+  seg.firstElementChild?.animate(words,{duration:360})
+ }
+}
+// The keyframes of one part: its scale from s0 to 1 and its offset from dx to 0 along the page's ease-out, and the inverse scale
+// for its words. Both run straight from one keyframe to the next, so the keyframes sit close enough for the words to stay true
+// (within 0.25 %) between them: the part's scale changes by at most 10 % from one to the next, and none are over 1/16 of the time apart.
+function slideFrames(s0,dx){
+ const at=t=>{const p=eased(t);return [p,s0+(1-s0)*p]},far=(s,v)=>Math.abs(Math.log(v/s))>Math.log(1.1),moves=[],words=[]
+ const put=(t,[p,s])=>{
+  moves.push({offset:t,transformOrigin:'0 50%',transform:`translateX(${(dx*(1-p)).toFixed(2)}px) scaleX(${s.toFixed(4)})`})
+  words.push({offset:t,transformOrigin:'0 50%',transform:`scaleX(${(1/s).toFixed(4)})`})
+ }
+ let t=0,s=s0
+ put(0,[0,s0])
+ while(t<1){
+  let lo=t,hi=Math.min(1,t+1/16)
+  if(far(s,at(hi)[1]))for(let i=0;i<12;i++){const m=(lo+hi)/2;if(far(s,at(m)[1]))hi=m;else lo=m}
+  else lo=hi
+  t=lo>t?lo:hi
+  const v=at(t);s=v[1];put(t,v)
+ }
+ return [moves,words]
+}
+// The page's ease-out curve (--ease-out, cubic-bezier(.22,1,.36,1)) at time t from 0 to 1.
+function eased(t){
+ if(t>=1)return 1
+ let lo=0,hi=1,u=t
+ for(let i=0;i<20;i++){u=(lo+hi)/2;if(3*(1-u)**2*u*.22+3*(1-u)*u*u*.36+u**3<t)lo=u;else hi=u}
+ return 3*(1-u)**2*u+3*(1-u)*u*u+u**3
 }
 const parts=html=>{const t=document.createElement('template');t.innerHTML=html;return [...t.content.childNodes]}
 // Sets what an element holds, in place when the new content has the same outline as the old.
@@ -2599,6 +2661,13 @@ function draw(){
   forget()
  }
  const before=held(),tab=$('nav .chosen'),from=tab?.getBoundingClientRect(),lead=$('#notices')?.nextElementSibling?.getBoundingClientRect()
+ // The figures that may count up: those on screen, read here while the page is still laid out as it was last shown (so this
+ // costs no layout of its own). None under an open sheet, and none when motion is reduced.
+ const counting=data&&!still()&&!$('#modal').open?[...document.querySelectorAll('#app [data-n]')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight}):[]
+ // What changed: nothing but the readings (''), the page ('swap'), or a choice on the same page ('mix').
+ const kind=before.key===drawn?'':drawn&&drawn.split(',')[0]===screen?'mix':'swap'
+ // Before a choice changes the page in place, where each part of the bars on screen was, so it can slide from there (slide()).
+ const bars=kind==='mix'&&data&&!still()?[...document.querySelectorAll('#app .sbar')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.bottom>0&&r.top<innerHeight}).flatMap(b=>[...b.children].map(s=>[s,s.getBoundingClientRect()])):[]
  late=false
  hideNote()
  bar()
@@ -2615,8 +2684,6 @@ function draw(){
  shown=data.time
  const view=page()
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
- // What changed: nothing but the readings (''), the page ('swap'), or a choice on the same page ('mix').
- const kind=before.key===drawn?'':drawn&&drawn.split(',')[0]===screen?'mix':'swap'
  let fresh=[],ghosted=false
  if(filter&&list&&filter.dataset.menu===menu()){
   fill($('.heading'),heading())
@@ -2630,10 +2697,10 @@ function draw(){
    // New readings, and a choice on the same page (a period, a chart style, a host), change the page where it is when its outline
    // is the same. Only another page fades out and goes in anew.
    if(kind!=='swap'&&next.length===now.length){
-    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent]),moved=kind&&!quiet?[]:null
+    const quiet=still(),figures=counting.map(el=>[el,el.textContent]),moved=kind&&!quiet?[]:null
     now.forEach((n,i)=>morph(n,next[i],moved))
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
-    if(moved)ease(moved)
+    if(moved){ease(moved);slide(bars)}
    }else{
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
     if(piecewise)app.style.minHeight=app.offsetHeight+'px'
@@ -2753,10 +2820,15 @@ async function refresh(more=false){
   if(failed&&!document.hidden)retry=setTimeout(refresh,[5,15,30][Math.min(tries,3)-1]*1000)
   else if(owing)setTimeout(refresh,0)
   owing=false
+  // The minute's poll counts from this answer. On a clock of its own it could fall due seconds after the tab was shown again
+  // (which asks at once), and ask twice for the same readings. A poll that falls due while the page is hidden asks nothing,
+  // and arms nothing: the page asks again when it is shown.
+  clearTimeout(poll)
+  poll=setTimeout(()=>{if(!document.hidden)refresh()},60000)
  }
 }
 // The owed redraw waits a moment after the selection clears, so the click that cleared it still lands.
-let owed=0,owing=false
+let owed=0,owing=false,poll=0
 document.addEventListener('selectionchange',()=>{
  if(!late)return
  clearTimeout(owed)
@@ -2935,8 +3007,11 @@ if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).
  location.replace('https://fleet.stelux.ai/'+(new URLSearchParams(location.search).has('lang')?'?lang='+lang():''))
 }else if(privateView){
  refresh()
- setInterval(()=>{if(!document.hidden)refresh()},60000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
  window.addEventListener('pageshow',event=>{if(event.persisted)refresh()})
  if(cloud)window.addEventListener('pagehide',()=>{data=null;$('#modal')?.close();$('#app')?.replaceChildren()})
-}else render()
+}else{
+ // The demo draws in a task of its own once its script has run: one long task (the script, then the first page) would hold a
+ // slow phone for half a second before it could draw anything.
+ setTimeout(render)
+}
