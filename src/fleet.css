@@ -744,7 +744,7 @@ tr[data-act]{outline:0}
 .power .key span{gap:6px}
 .key i{display:block;width:8px;height:8px;border-radius:2px}
 .key b{color:var(--text);font-weight:500}
-i.gpu{background:var(--mint)}i.cpu{background:var(--violet)}i.rest{background:#6f7d88}i.loss{background:var(--orange)}
+:is(i,.seg).gpu{background:var(--mint)}:is(i,.seg).cpu{background:var(--violet)}:is(i,.seg).rest{background:#8a97a1}:is(i,.seg).loss{background:var(--orange)}
 .hostpower{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:auto;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .hostpower span{display:inline-flex;align-items:center;gap:6px}
 .hostpower b{color:var(--text);font-weight:500;font-size:14px}
@@ -844,7 +844,7 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
 .mixkey span{display:inline-flex;align-items:center;gap:6px}
 .mixkey b{font-size:14px}
 .mixkey small{font-size:12px;color:var(--muted)}
-i.src-rent{background:var(--violet)}i.src-idle{background:var(--mint)}i.src-extra{background:#8fb8ff}i.src-adj{background:#6f7d88}
+:is(i,.seg).src-rent{background:var(--violet)}:is(i,.seg).src-idle{background:var(--mint)}:is(i,.seg).src-extra{background:#8fb8ff}:is(i,.seg).src-adj{background:#6f7d88}
 .net .settle{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:#f2b9761a;color:var(--orange)}
 .net .settle b{color:var(--orange)}
 .gcard .mixbar{margin:12px 0 0}
@@ -860,11 +860,14 @@ i.src-rent{background:var(--violet)}i.src-idle{background:var(--mint)}i.src-extr
 .tl .key span{display:inline-flex;align-items:center;gap:6px}
 .tl .key i{display:block;width:10px;height:10px;border-radius:3px}
 .tl .key i.tl-tick{width:2px;height:12px;border-radius:1px;background:#f2b976b3}
-.tl{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-tick:#f2b976cc}
+.tl,#modal{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-tick:#f2b976cc}
 i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:var(--tl-o)}
 .tl-axis,.tl-row{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:8px 20px}
 .tl-axis{margin-top:16px}
-.tl-marks{position:relative;height:17px;font-size:12px;color:var(--muted)}
+.tl-marks{position:relative;height:17px;font-size:12px;color:var(--muted);container-type:inline-size}
+@container (max-width:1000px){.tl-marks .e4{display:none}}
+@container (max-width:600px){.tl-marks .e6{display:none}}
+@container (max-width:400px){.tl-marks .e8{display:none}}
 .tl-marks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .tl-marks span.end{right:0;transform:none;color:var(--text)}
 .tl-row{padding:14px 0;border-top:1px solid var(--line);align-items:start}
@@ -901,3 +904,65 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .tf-list small{margin-left:auto;color:var(--muted);font-size:12px}
 .tfilter input[type=checkbox]{accent-color:#5fd3ac;width:16px;height:16px;flex:none}
 .tfilter .row.end{justify-content:flex-end;gap:14px}
+
+/* A split bar: each part a button in its colour, carrying its share, amount and name inside, as many as fit. The items are laid
+   right to left in the order share, amount, name and wrap onto a hidden second line, so the name goes first, then the amount.
+   A part too thin for even its share shows nothing; pointing at it still tells all. */
+.sbar{display:flex;gap:2px;height:26px;margin:16px 0 0}
+.sbar .seg{flex:0 1 0;min-width:0;height:100%;padding:0 9px;border-radius:6px;container-type:inline-size;color:#0b1512;overflow:hidden;justify-content:flex-start}
+.sbar .seg:hover,.sbar .seg:focus-visible{color:#0b1512;filter:brightness(1.1)}
+.moving .sbar .seg:hover{filter:none}
+.sbar .seg .in{color:inherit}
+.sbar .in{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-end;align-items:center;align-content:flex-start;column-gap:7px;width:100%;height:18px;line-height:18px;overflow:hidden;font-size:12.5px;white-space:nowrap}
+.sbar .in>*{flex:none;color:inherit;margin:0}
+.sbar .in b{font-weight:650}
+.sbar .in em{font-style:normal;font-weight:500;opacity:.75}
+.sbar .in small{font-size:12px;font-weight:500;opacity:.72}
+@container (max-width:30px){.sbar .in{visibility:hidden}}
+.sbar.slim{height:22px;margin-top:12px}
+.sbar.slim .seg{padding:0 7px;border-radius:5px}
+.sbar.slim .in{font-size:12px;height:16px;line-height:16px}
+.sbar+.key.few{margin-top:8px}
+@media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}.clocks .unlock{border:13px solid transparent;background-clip:padding-box;margin:-13px -13px -13px -7px}}
+.power.wall>.sbar{grid-column:1/-1;margin:2px 0 0}
+.sbar+.key.mixkey{margin-top:8px}
+/* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. */
+:is(.swap,.mix,.draw) .sbar{animation:reveal var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms - var(--late,0ms))}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0 round 6px)}to{clip-path:inset(0 0 0 0 round 6px)}}
+/* Detail sheets behind the bars, the chart's hours and the activity strips. */
+.dsum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:4px 0 6px}
+.dsum strong{font-size:30px;line-height:1.15;letter-spacing:-.01em}
+.dsum span{color:var(--muted);font-size:13px}
+.dsum .tone-rent{color:var(--violet)}.dsum .tone-idle{color:var(--mint)}.dsum .tone-extra{color:#8fb8ff}
+.dnote{color:var(--muted);font-size:13px;line-height:1.6;margin:8px 0 0}
+#modal h3{display:flex;align-items:baseline;gap:8px;margin:20px 0 10px}
+#modal h3 small{color:var(--muted);font-weight:400}
+.dlist{display:grid;grid-template-columns:max-content minmax(60px,1fr) max-content;align-items:center;gap:7px 12px;font-size:13px}
+.drow{display:contents}
+.drow>span{color:var(--muted);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.drow>b{text-align:right;font-weight:600}
+.drow>small{grid-column:2/-1;margin-top:-4px;color:var(--muted);font-size:11.5px}
+.drow>small:empty{display:none}
+.dtrack{display:block;height:8px;border-radius:4px;background:#ffffff0d;overflow:hidden}
+.dtrack>i{display:block;height:100%;border-radius:4px}
+.dtable{width:100%;font-size:13px}
+.tl-sums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 14px}
+.tl-sum{padding:10px 12px;border-radius:10px;background:#ffffff08}
+.tl-sum span{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.tl-sum i{width:9px;height:9px;border-radius:3px;display:block}
+.tl-sum i.tl-tick{width:2px;height:11px;border-radius:1px;background:var(--tl-tick)}
+.tl-sum b{display:block;margin-top:3px;font-size:16px}
+.tl-bar.big{height:22px;border-radius:6px}
+.tl-ends{display:flex;justify-content:space-between;margin-top:5px;font-size:11.5px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.chips span{padding:2px 8px;border-radius:999px;background:#f2b9761a;color:var(--orange);font-size:12px;font-variant-numeric:tabular-nums}
+@media(min-width:560px){.tl-sums{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* An activity strip can be pointed along for each stretch and opened for all 48 hours. */
+.tl .tl-bar[role=button]{cursor:pointer;transition:box-shadow var(--t-fast)}
+.tl .tl-bar[role=button]:hover{box-shadow:0 0 0 1px #ffffff33}
+.moving .tl .tl-bar[role=button]:hover{box-shadow:none}
+/* A Pearl card without its lock, beside its memory clock: "checking" while the guard is between letting go and locking again. */
+.clocks .unlock{display:inline-flex;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:12px;background:#ffffff0d}
+.clocks .unlock.orange{background:#f2b9761a;color:var(--orange)}
+.clocks .unlock.gray{color:var(--muted)}
+.hour.loss>span{color:var(--orange)}
