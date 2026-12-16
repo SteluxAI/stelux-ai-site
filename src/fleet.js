@@ -393,6 +393,11 @@ let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host
 // fetched: this device's clock at the last good reply. tries, retry: back-off after a failed one. late: a redraw is owed.
 // shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
 let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
+// odd: the last refresh got an answer, but not one this page can read (not JSON, or not in the shape it expects). The service is
+// up then, so the page says so rather than calling it a lost connection. It changes only when a refresh ends: a retry still on its
+// way leaves what the page says as it was. signedOut: the reader pressed Sign out. The page is leaving, and nothing on it may ask,
+// draw or report any more (its parts are gone).
+let odd=false,signedOut=false
 // The page, host filter and period live in the address, so reload, Back and bookmarks keep them. The language is the reader's choice and stays through Back.
 const sample=new URLSearchParams(location.search).has('demo')
 function readAddress(){
@@ -435,6 +440,8 @@ function hiddenNote(){
  return gone?`<p class="hidden-note">${T(gone+(gone>1?' offline hosts':' offline host')+' hidden',' 已隐藏 '+gone+' 台不在线的主机')} · ${button('showhidden',T('Show hidden hosts','显示已隐藏的主机'),T('Show','显示'),'link')} ${button('settings',T('Settings','设置'),T('Change in settings','在设置里修改'),'link')}</p>`:''
 }
 const hideName=v=>({'-1':T('Never','不隐藏'),0:T('As soon as it goes offline','一不在线就隐藏'),1:T('Offline for 1 hour','离线 1 小时后'),24:T('Offline for 1 day','离线 1 天后'),168:T('Offline for 7 days','离线 7 天后')})[v]
+// Settings open with or without readings: the language and the help are wanted most while the service cannot be reached.
+// Only the electricity row needs the readings, so it is left out until they come.
 function openSettings(){
  const n=closed.size
  modal(T('Settings','设置'),`<div class="settings">
@@ -444,8 +451,8 @@ function openSettings(){
  <p class="muted">${T('Hide a host that stopped reporting, and a card no host reports any more (a swapped card), after:','主机停止上报、或某张显卡已不再被任何主机上报（例如换下的显卡），多久后自动隐藏：')}</p>
  <div class="choice">${HIDE.map(v=>`<label><input type="radio" name="s-hide" value="${v}"${v===hideAfter?' checked':''}><b>${hideName(v)}</b>${v===24?`<small>${T('Default','默认')}</small>`:''}</label>`).join('')}</div>
  <p class="muted">${T('Hidden hosts leave the overview, the GPU monitor and its alerts; a line says how many and shows them again. Earnings, the ledger and every total keep them. Kept in this browser.','被隐藏的主机不再出现在总览、显卡监控和提醒里，页面上会有一行说明隐藏了几台，可以随时显示。收益、账单和所有合计不受影响。只保存在这个浏览器里。')}</p>
- <h3>${T('Electricity','电价')}</h3>
- <div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>
+ ${data?`<h3>${T('Electricity','电价')}</h3>
+ <div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>`:''}
  <h3>${T('Notices','提醒')}</h3>
  <div class="row">${n?button('reopen',T('Show the notices you closed again','重新显示已关闭的提醒'),T('Show '+n+' closed '+(n>1?'notices':'notice')+' again','重新显示已关闭的 '+n+' 条提醒'),'doc'):`<span class="muted">${T('No closed notices','没有已关闭的提醒')}</span>`}</div>
  <h3>${T('Help','帮助')}</h3>
@@ -488,7 +495,7 @@ function bar(){
 // Where the data comes from and when the readings on screen were taken. Redrawn on its own while a refresh runs.
 function status(){
  const old=privateView&&!failed&&fetched&&Date.now()-fetched>150000
- const name=privateView?(failed?T('Disconnected','连接中断'):old?T('Older readings, updating','读数较旧，正在更新'):busy?T('Refreshing','更新中'):cloud?T('Cloud','云端连接'):T('Local connection','本机连接')):T('Demo data','示例数据')
+ const name=privateView?(failed?odd?T('Answer unreadable','回复无法读取'):T('Disconnected','连接中断'):old?T('Older readings, updating','读数较旧，正在更新'):busy?T('Refreshing','更新中'):cloud?T('Cloud','云端连接'):T('Local connection','本机连接')):T('Demo data','示例数据')
  return `<span class="state">${point(privateView&&!failed&&!old?'green':'orange')}${name}${shown?' · '+T('updated ','更新于 ')+stamp(shown):''}</span>`
 }
 function showStatus(){
@@ -496,12 +503,12 @@ function showStatus(){
  if(s)s.outerHTML=status()
  $('[data-act="refresh"]')?.classList.toggle('spin',busy)
 }
-const heading=()=>screen==='manage'?`<h1>${hostName(data.hosts[host])}</h1>${button('home',T('Back to the overview of all hosts','返回全部主机的总览'),I('back',14)+labels().overview,'chip quiet')}`:
- `<h1>${labels()[screen]}</h1>${host>-1?button('all',T('Show all hosts','显示全部主机'),T('Only ','仅看 ')+hostName(data.hosts[host])+I('close',12),'chip')+button('manage'+host,T('Manage this host','管理这台主机'),I('wrench',13)+T('Manage','管理'),'chip quiet'):''}`
+const heading=()=>screen==='manage'?`<h1 tabindex="-1">${hostName(data.hosts[host])}</h1>${button('home',T('Back to the overview of all hosts','返回全部主机的总览'),I('back',14)+labels().overview,'chip quiet')}`:
+ `<h1 tabindex="-1">${labels()[screen]}</h1>${host>-1?button('all',T('Show all hosts','显示全部主机'),T('Only ','仅看 ')+hostName(data.hosts[host])+I('close',12),'chip')+button('manage'+host,T('Manage this host','管理这台主机'),I('wrench',13)+T('Manage','管理'),'chip quiet'):''}`
 function notices(){
  // The overview and the host page list every problem with its fix, so the banner is for the other pages.
  const bad=screen==='overview'||screen==='manage'?[]:visible().filter(h=>flagged(h).length)
- return `${failed&&!away('n:lost')?banner('n:lost',T('Connection lost. These are the readings from ','连接中断。下面是 ')+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
+ return `${failed&&!away('n:lost')?banner('n:lost',(odd?T('The service answered, but this page could not read the answer. These are the readings from ','服务有回复，但这个页面读不懂。下面是 '):T('Connection lost. These are the readings from ','连接中断。下面是 '))+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
  ${bad.length&&!away('n:partial')?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
 }
 // A banner: one thing to tell, and a control to close it.
@@ -1971,14 +1978,15 @@ function dismiss(k){
  render()
  const el=noteAt(k),done=()=>{
   if(!leaving.delete(k))return
-  // The focus moves to the next notice's close control, or to the line that brings the closed ones back.
+  // The focus moves to the next notice's close control, or to the line that brings the closed ones back, else (the last
+  // notice, or All good) to the page's heading.
   const all=[...document.querySelectorAll('[data-act^="shut "]')],at=all.findIndex(b=>el?.contains(b)),had=el?.contains(document.activeElement)
   const next=all[at+1]||all[at-1]
   const parent=el?.parentNode
   el?.remove()
   parent?.normalize()
   render()
-  if(had)(next?.isConnected?next:$('[data-act="unshut"]'))?.focus({preventScroll:true})
+  if(had){const to=next?.isConnected?next:$('[data-act="unshut"]');if(to)to.focus({preventScroll:true});else toHeading()}
  }
  if(!el)return done()
  const s=getComputedStyle(el),zero='0px'
@@ -1993,12 +2001,19 @@ function reveal(){
  render()
  $('.attention [data-act^="shut "]')?.focus({preventScroll:true})
 }
-// Repair orders as a table. named: say which host each one was for.
+// Repair orders as a table. named: say which host each one was for; that is the Repair log sheet, whose table is a plain one
+// (a sheet has no sorting or filtering: a column's own sheet would take its place).
 function orderTable(list,named=false){
- return table([T('Time','时间'),T('Action','操作'),T('Result','结果')],list.map(o=>{
+ const cols=[T('Time','时间'),T('Action','操作'),T('Result','结果')],rows=list.map(o=>{
   const [text,tone]=orderState(o)
   return [stamp(o.created,true),e(repairs()[o.action]?.[0]??T('Another action','其他操作'))+(named?`<small class="under">${hostName(data.hosts[o.host])}</small>`:''),
-   badge(text,tone)+(o.done&&!underway(o)?`<small class="under">${stamp(o.done,true)}</small>`:'')]}),['','lt','lt'])
+   badge(text,tone)+(o.done&&!underway(o)?`<small class="under">${stamp(o.done,true)}</small>`:'')]})
+ return named?plainTable(cols,rows,['','lt','lt']):table(cols,rows,['','lt','lt'])
+}
+// What the Repair log sheet lists: the last 24 hours' orders for the hosts in view. Drawn again by each refresh while it is open.
+function repairLog(){
+ const mine=canFix()?data.orders.filter(o=>data.hosts[o.host]&&(host===-1||o.host===host)):[]
+ return mine.length?orderTable(mine,true):`<p>${T('No repairs were ordered in the last 24 hours.','最近 24 小时没有下发过修复操作。')}</p>`
 }
 // Commands for a host that stopped reporting. They are the same for every host and name no machine.
 const cmds=()=>[[T('Is the reporting timer running?','上报定时任务还在运行吗？'),'systemctl status stelux-fleet.timer'],
@@ -2177,7 +2192,7 @@ function tariffForm(){
  ${ro?`<p class="orange">${looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，这里只显示当前设置。')}</p>`:''}
  ${!privateView?`<p class="quiet">${T('Sample data: changes apply to this visit only and are not saved.','示例数据：修改只在本次浏览中生效，不会保存。')}</p>`:saved?'':`<p class="quiet">${T('The default settings are in use: nothing has been saved yet.','目前使用的是默认设置，还没有保存过。')}</p>`}
  ${N(offer)&&!ro?`<p class="offer"><span>${T('This browser had a price of ','这个浏览器以前保存过电价 ')}<b>${perKwh(offer)}/kWh</b>${T('.','。')}</span>${button('useold',T('Use it as the default price','把它用作默认电价'),T('Use as default price','用作默认电价'),'link')}</p>`:''}
- <h4>${T('How electricity is priced','电价计算方式')}</h4>
+ <h3>${T('How electricity is priced','电价计算方式')}</h3>
  <div class="choice" role="radiogroup">
  <label><input type="radio" name="t-mode" value="bill"${mode==='bill'?' checked':''}${off}> ${T('Monthly average from the bill','按电费账单月平均')} <small>${T('one price for every hour: the cost does not jump','每小时同一个价，电费不会跳动')}</small></label>
  <label><input type="radio" name="t-mode" value="tou"${mode==='tou'?' checked':''}${off}> ${T('Time-of-use periods','分时电价')} <small>${T('peak and off-peak prices by hour','按时段分高峰、平段')}</small></label></div>
@@ -2188,7 +2203,7 @@ function tariffForm(){
  <p class="line" id="t-avg">${avgText(v.bill)}</p>
  <p class="line">${T('Leave out fixed monthly fees (a plan or service charge): they do not grow with the GPUs\' use.','不要算入每月固定费用（套餐费、服务费等），它们不随显卡用电变化。')}</p></div>
  <div class="tou"${mode==='tou'?'':' hidden'}>
- <h4>${T('Time-of-use periods','分时电价时段')}</h4>
+ <h3>${T('Time-of-use periods','分时电价时段')}</h3>
  <p class="line">${notes().tou[1]}</p>
  ${v.rates.bands.map((b,j)=>band(b,j,off)).join('')||`<p class="line">${T('No periods: every hour is at the default price.','没有时段：所有小时都按默认电价。')}</p>`}
  ${ro?'':button('bandadd',T('Add a period','添加时段'),'+ '+T('Add a period','添加时段'),'link',v.rates.bands.length>=8?' disabled':'')}
@@ -2197,7 +2212,7 @@ function tariffForm(){
  <label class="field">${T('Time zone of the tariff','电价时区')}<select id="t-zone"${off}>${opts([...ZONES.map(z=>[z,z]),['other',T('Other…','其他…')]],other?'other':v.tz)}</select></label>
  <input id="t-zone-other" type="text" spellcheck="false" autocomplete="off" maxlength="40" aria-label="${T('Time zone name','时区名')}" placeholder="Area/City" value="${other?e(v.tz):''}"${other?'':' hidden'}${off}>
  <p class="line">${T('The periods are read on this zone\'s clock, as the utility bills them.','时段按这个时区的钟点计算，与电力公司计费一致。')}</p></div>
- <h4>${T('Each host','每台主机')}</h4>
+ <h3>${T('Each host','每台主机')}</h3>
  ${[0,1].map(i=>`<label class="field">${data.hosts[i]?hostName(data.hosts[i]):T('Host ','主机 ')+(i+1)} · ${notes().rest[0]} <small>W</small><input id="t-base${i}" type="number" inputmode="decimal" min="0" max="1000" step="1" value="${N(v.base[i])?v.base[i]:''}"${off}></label>`).join('')}
  <p class="line">${T('Board, memory, fans and drives: everything but the GPUs and the CPU, which are metered. Read it once at the wall with the GPUs idle, then take away their readings.','主板、内存、风扇、硬盘等显卡和 CPU 以外的部分（显卡和 CPU 有实测）。可以在显卡空闲时用插座电表读一次整机功耗，再减去显卡和 CPU 的读数。')}</p>
  <label class="field">${T('Power supply efficiency','电源效率')} <small>%</small><input id="t-eff" type="number" inputmode="decimal" min="50" max="100" step="0.5" value="${N(v.eff)?+(v.eff*100).toFixed(1):''}"${off}></label>
@@ -2217,14 +2232,16 @@ function showTariff(){
 }
 // The settings as the form holds them, in the shape the service takes: tz, rates, base and eff, and bill when the
 // monthly average is chosen. The time-of-use periods are kept either way, so switching back loses nothing.
-function readTariff(){
+// keep: the bill's figures too, whichever is chosen, for a form drawn again (a period added or removed): they are dropped only
+// when the settings are sent.
+function readTariff(keep=false){
  const f=$('#tariff'),val=id=>f.querySelector('#'+id)?.value??'',n=x=>String(x).trim()===''?NaN:+x
  const bands=[...f.querySelectorAll('.band')].map(el=>{
   const q=k=>el.querySelector(`[name="${k}"]`).value,months=[...el.querySelectorAll('[name="m"]:checked')].map(c=>+c.value)
   return {days:q('days'),from:q('from'),to:q('to'),...(months.length&&months.length<12?{months}:{}),rate:n(q('rate'))}
  })
  return {tz:val('t-zone')==='other'?val('t-zone-other').trim():val('t-zone'),rates:{default:n(val('t-default')),bands},base:[0,1].map(i=>n(val('t-base'+i))),eff:Math.round(n(val('t-eff'))*10)/1000,
-  ...(f.querySelector('[name="t-mode"]:checked')?.value==='bill'&&{bill:{usd:n(val('t-usd')),kwh:n(val('t-kwh')),...(val('t-from')&&{from:val('t-from')}),...(val('t-to')&&{to:val('t-to')})}})}
+  ...((keep||f.querySelector('[name="t-mode"]:checked')?.value==='bill')&&{bill:{usd:n(val('t-usd')),kwh:n(val('t-kwh')),...(val('t-from')&&{from:val('t-from')}),...(val('t-to')&&{to:val('t-to')})}})}
 }
 // The service's own checks, said in words. '' when the settings pass.
 function tariffError(v){
@@ -2260,23 +2277,37 @@ async function saveTariff(v){
   return render()
  }
  saving=true
- draft=v
+ // The form is drawn again as it is, with the bill's figures, so a refusal leaves everything typed in place.
+ draft=$('#tariff')?readTariff(true):v
  showTariff()
  let r=null
  try{r=await fetch('/api/settings',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(v),signal:within(12000)})}catch{}
  saving=false
+ if(signedOut)return
+ // The form still open: the one this answer is for. The reader may have closed it meanwhile, or opened another sheet.
+ const form=$('#modal').open&&$('#tariff')
  if(r?.status===401){data=null;location.replace(signin());return}
  if(r?.status===204){
-  $('#modal').close()
+  if(form)$('#modal').close()
   toast(T('Electricity settings saved. The figures are being worked out again.','电价设置已保存，正在按新设置重新计算。'))
   cardsAt=0
   refresh(true)
   return
  }
  if(r?.status===403)looker=true
- if($('#modal').open&&$('#tariff'))showTariff()
- toast(r?.status===403?T('This sign-in can view only. Nothing was changed.','此登录只能查看，设置没有修改。'):r?.status===422?T('The service did not accept these settings. Check them and try again.','服务没有接受这些设置，请检查后再试。'):
-  r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。'),'orange')
+ const say=r?.status===403?T('This sign-in can view only. Nothing was changed.','此登录只能查看，设置没有修改。'):r?.status===422?T('The service did not accept these settings. Check them and try again.','服务没有接受这些设置，请检查后再试。'):
+  r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。')
+ // A toast would sit under the open sheet, behind its backdrop. The form says it on its own message line, beside Save, and Save
+ // takes the focus back for another try (Close, when this sign-in turned out to be look-only). With the form closed, a toast says it,
+ // once no other sheet covers the page.
+ if(!form)return toast(say,'orange')
+ showTariff()
+ const line=$('#t-error')
+ line.textContent=say
+ line.hidden=false
+ $('#tariff :is(button.primary,[data-act="close"])')?.focus({preventScroll:true})
+ // The line and the buttons under it, in view together.
+ line.parentNode.lastElementChild.scrollIntoView({block:'nearest'})
 }
 // Places the order. Only the signed-in private page sends anything. The sample page says so and stops.
 async function send({host:i,action}){
@@ -2312,6 +2343,11 @@ const still=()=>calm.matches||document.hidden
 const toasts=document.body.appendChild(Object.assign(document.createElement('div'),{id:'toasts'}))
 toasts.setAttribute('role','status')
 function toast(text,tone='green'){
+ // An answer can land while a sheet it is not about is open (the reader closed the form and opened Help meanwhile). The page
+ // under an open sheet is behind its backdrop and inert: a message there could not be read, and screen readers would not say it.
+ // It waits for the sheet to close, then shows on the page the reader is back on.
+ const sheet=$('#modal')
+ if(sheet?.open)return sheet.addEventListener('close',()=>toast(text,tone),{once:true})
  const el=Object.assign(document.createElement('div'),{className:'toast '+tone})
  el.innerHTML=I(tone==='green'?'tick':'info',17)+'<span>'+e(text)+'</span><button type="button" class="x" aria-label="'+T('Dismiss','关闭')+'" title="'+T('Dismiss','关闭')+'">'+I('close',13)+'</button>'
  const drop=()=>{
@@ -2512,8 +2548,13 @@ function skeleton(){
  ${screen==='overview'?`${panel(0,'slim')}<div class="duo">${panel(7)}${panel(6)}</div><div class="pair">${panel(5)}${panel(5)}</div>`:screen==='earn'?panel(8,'full')+panel(9,'full'):`<div class="pair">${panel(9)}${panel(9)}</div>`}</div>`
 }
 // One floating note for every term. It is positioned in the viewport, so tables and panels cannot clip it.
-const tip=document.body.appendChild(Object.assign(document.createElement('div'),{id:'tip',hidden:true}))
+// It lives in the page's header, a landmark that is never redrawn, so screen readers find it in the page's outline.
+// An open sheet is in the browser's top layer, above any z-index: a note from inside it would be drawn under it. Where the
+// browser has popovers, the note is a manual one and joins the top layer when it shows, above whatever is open then.
+const tip=($('header')||document.body).appendChild(Object.assign(document.createElement('div'),{id:'tip',hidden:true}))
 tip.setAttribute('role','tooltip')
+const lifted=typeof tip.showPopover==='function'
+if(lifted)tip.popover='manual'
 let noted=null,pinned=false,tapped=0
 const narrow=matchMedia('(max-width:600px)')
 // at: for a note that follows the pointer along an element (the activity strips): its own name and text, and the pointer's x.
@@ -2524,12 +2565,14 @@ function showNote(el,at){
  const name=at?at[0]:el.dataset.name,text=at?at[1]:el.dataset.hint
  if(tip.hidden||said!==name+'\n'+text){tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:name}),text);said=name+'\n'+text}
  tip.hidden=false
+ // Shown before it is measured: a popover not showing has no size.
+ if(lifted&&!tip.matches(':popover-open'))tip.showPopover()
  const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,nav=narrow.matches&&$('nav'),floor=nav?nav.getBoundingClientRect().top:innerHeight
  tip.style.left=Math.max(8,Math.min(innerWidth-w-8,(at?at[2]:r.left+r.width/2)-w/2))+'px'
  // Above the term where there is room, else below it, else as low as the screen allows.
  tip.style.top=(r.top-h-8>8?r.top-h-8:r.bottom+8+h<=floor-8?r.bottom+8:Math.max(8,floor-h-8))+'px'
 }
-function hideNote(){noted=null;pinned=false;tip.hidden=true}
+function hideNote(){noted=null;pinned=false;tip.hidden=true;if(lifted&&tip.matches(':popover-open'))tip.hidePopover()}
 document.addEventListener('mouseover',event=>{
  if(moving)return
  const el=event.target.closest?.('[data-hint]')
@@ -2580,14 +2623,18 @@ function place(el){
 }
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
 const viewKey=()=>[screen,host,by,period,zh,reach,tlSpan].join()
+// The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
+const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
+const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
 function held(){
- const app=$('#app'),el=document.activeElement,act=el?.dataset?.act,term=pinned&&noted?noted:el?.dataset?.hint?el:null
+ // A control in a sheet that is closing is not the one in use: the sheet gives the focus back to its opener (modal()).
+ const app=$('#app'),el=document.activeElement,act=el?.closest?.('dialog:not([open])')?undefined:el?.dataset?.act,term=pinned&&noted?noted:el?.dataset?.hint?el:null
  const box=el&&el!==document.body&&app.contains(el)?el.getBoundingClientRect():null,seen=box&&box.bottom>0&&box.top<innerHeight
  // The control in use stays where it is. With none on screen, the first panel still in view does.
  const panels=[...app.querySelectorAll('section')],first=seen||!scrollY?-1:panels.findIndex(s=>s.getBoundingClientRect().bottom>0)
  return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:viewKey(),
   open:new Set([...app.querySelectorAll('details')].filter(d=>d.open).map(place)),left:new Map([...app.querySelectorAll('.scroll')].filter(s=>s.scrollLeft).map(s=>[place(s),s.scrollLeft])),
-  act,nth:act?[...document.querySelectorAll('[data-act="'+act+'"]')].indexOf(el):-1,filter:el?.id==='filter',
+  act,nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',heading:el?.localName==='h1',
   term:[...app.querySelectorAll('[data-hint]')].indexOf(term),name:term?.dataset.name,pin:pinned,focus:!!el?.dataset?.hint}
 }
 function restore(k){
@@ -2602,8 +2649,12 @@ function restore(k){
    pinned=k.pin
   }
  }
- const same=k.act?document.querySelectorAll('[data-act="'+k.act+'"]'):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
+ const same=k.act?controls(k.act):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
  el?.focus({preventScroll:true})
+ // The control in use went with the view (a link to another page, a closed notice, a cleared table) or cannot take the focus
+ // here, or the heading had it: the new heading takes it, so screen readers say where the reader is and Tab goes on from there,
+ // not from <body>.
+ if((k.act||k.heading)&&document.activeElement===document.body)toHeading()
  const panel=k.first>=0&&k.key===viewKey()?app.querySelectorAll('section')[k.first]:null
  const moved=el&&k.top!==null&&app.contains(el)?el.getBoundingClientRect().top-k.top:panel?panel.getBoundingClientRect().top-k.edge:0
  if(Math.abs(moved)>1){
@@ -2697,7 +2748,8 @@ function tell(body){
 }
 function oops(what,where=''){
  const key=what+' '+where
- if(!cloud||errorsTold.has(key)||errorsTold.size>=5)return
+ // After Sign out the page's parts are gone: what fails then is the leaving page, not a fault worth a report.
+ if(!cloud||signedOut||errorsTold.has(key)||errorsTold.size>=5)return
  errorsTold.add(key)
  tell({kind:'error',what:String(what).slice(0,400),where:/^[\w.-]{0,40}(:\d{1,7}){0,2}$/.test(where)?where:''})
 }
@@ -2765,6 +2817,7 @@ function answer(lift,after){
  later(()=>{if(queued===q)render()})
 }
 function render(){
+ if(signedOut)return
  const q=queued
  queued=null
  if(q?.lift)toTop()
@@ -2781,7 +2834,7 @@ function render1(){
   pieces=null
   $('#app').style.minHeight=''
   drawn=painted=''
-  $('#app').innerHTML=`<section class="panel loader">${I('help',26)}<h2>${T('This page could not be drawn','这一页显示不出来')}</h2>
+  $('#app').innerHTML=`<section class="panel loader">${I('help',26)}<h1 tabindex="-1">${T('This page could not be drawn','这一页显示不出来')}</h1>
   <p>${T('The data did not match what this page expects. Reload the page. If it stays like this, the host readings need a look.','数据和页面预期的格式对不上。请重新加载页面；如果还是这样，需要检查主机上报的数据。')}</p>
   ${privateView?button('refresh',T('Retry','重试'),T('Retry now','立即重试'),'inspect'):''}</section>`
  }
@@ -2818,8 +2871,9 @@ function draw(){
  if(!data){
   drawn=painted=''
   rise=0
-  $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h2>${cloud?T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h2>
-  <p>${cloud?T('Unable to refresh. It retries by itself while this page is open.','暂时无法刷新。页面开着时会自动重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。')}</p>
+  // Without readings this panel is the whole page, so its title is the page's heading.
+  $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h1 tabindex="-1">${cloud?odd?T('The dashboard service\'s answer cannot be read','看板服务的回复无法读取'):T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h1>
+  <p>${cloud?odd?T('The service answered, but this page could not read the answer. It retries by itself while this page is open.','服务有回复，但这个页面读不懂。页面开着时会自动重试。'):T('Unable to refresh. It retries by itself while this page is open.','暂时无法刷新。页面开着时会自动重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。')}</p>
   ${button('refresh',T('Retry','重试'),T('Retry now','立即重试'),'inspect')}</section>`:skeleton()
   return
  }
@@ -2865,6 +2919,9 @@ function draw(){
  rise=0
  drawn=before.key
  painted=view
+ // An open Repair log follows the orders as they are sent and carried out, like the page under it.
+ const log=$('#modal[open][data-kind="records"] .log')
+ if(log)fill(log,repairLog())
  laid(()=>restore(before))
  // The entrance starts once the page is back in place, so its offset is never measured as a shift.
  // A new page eases in panel after panel. A choice on the same page only dissolves.
@@ -2908,10 +2965,27 @@ function setArranged(key,st){
  if(st.by<0&&!Object.keys(st.keep).length)arranged.delete(key)
  else arranged.set(key,st)
 }
-let closedAt=0
-function modal(title,content,wide=false){
+// opener: the control that opened the sheet now open, by its name and place on the page.
+let closedAt=0,opener=null
+// kind: what the sheet shows, for the sheets a refresh brings up to date while they are open ('records').
+function modal(title,content,wide=false,kind=''){
  const el=$('#modal')
- if(!el.dataset.watched){el.dataset.watched=1;el.addEventListener('close',()=>{closedAt=performance.now()+300})}
+ // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it.
+ hideNote()
+ // A sheet opened from inside another (Electricity from Settings) keeps the first one's opener: that is where the reader came from.
+ if(!el.open){const a=document.activeElement,act=a?.dataset?.act;opener=act?{act,nth:controls(act).indexOf(a)}:null}
+ if(!el.dataset.watched){el.dataset.watched=1;el.addEventListener('close',()=>{
+  closedAt=performance.now()+300
+  // The browser gives the focus back to the control that opened the sheet. When a refresh redrew that control meanwhile, or it
+  // is hidden at this width, or another page is shown now, the focus is left in the closed sheet or on <body>: then it goes to
+  // the same control drawn anew, else to the page's heading, so the next Tab goes on from the page and not from the top.
+  const a=document.activeElement
+  if(a&&a!==document.body&&!el.contains(a))return
+  const same=opener?controls(opener.act):[],to=same[opener?.nth]||same[0]
+  to?.focus({preventScroll:true})
+  if(document.activeElement!==to)toHeading()
+ })}
+ el.dataset.kind=kind
  el.className=wide?'wide':''
  el.innerHTML=`<div class="spread"><h2 id="modal-title">${title}</h2>${button('close',T('Close','关闭'),I('close'),'square')}</div>${content}`
  el.setAttribute('aria-labelledby','modal-title')
@@ -2920,13 +2994,16 @@ function modal(title,content,wide=false){
 }
 // more: ask once again as soon as the running request ends, for a repair order placed meanwhile.
 async function refresh(more=false){
- if(!privateView)return
+ if(!privateView||signedOut)return
  if(busy){owing||=more;return}
  busy=true
  clearTimeout(retry)
  // The first load shows the loader. Later ones only mark the status, so the page is drawn once per refresh.
  if(data)showStatus()
  else render()
+ // unreadable: this answer came but cannot be read. odd takes it once the outcome is known, so a redraw while the answer is on its
+ // way still says what the last one was.
+ let unreadable=false
  try{
   if(!cloud&&!viewer)throw Error()
   // The per-card history changes slowly and is the larger part of the answer, so it is asked for about every fifth time.
@@ -2935,7 +3012,10 @@ async function refresh(more=false){
     headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
   if(cloud&&r.status===401){data=null;location.replace(signin());return}
   if(!r.ok)throw Error()
-  const next=await r.json()
+  // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
+  // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
+  const next=await r.json().catch(error=>{unreadable=error?.name==='SyntaxError';throw error})
+  unreadable=true
   if(next.version!==1||!Array.isArray(next.hosts)||!next.hosts.length||!N(next.time))throw Error()
   if(next.gpus)cardsAt=Date.now()
   else{
@@ -2947,11 +3027,13 @@ async function refresh(more=false){
   // So do the 48-hour timelines, which only the full answer carries.
   if(data)next.hosts.forEach((h,i)=>{if(!h.timeline&&data.hosts[i]?.timeline){h.timeline=data.hosts[i].timeline;if(data.hosts[i].tl_days)h.tl_days=data.hosts[i].tl_days}})
   data=next
+  odd=false
   fetched=Date.now()
   failed=false
   tries=0
  }catch{
   failed=true
+  odd=unreadable
   tries++
   // A short outage keeps the last readings on screen, clearly marked. After 150 s they are too old to show.
   if(data&&Date.now()-fetched>150000){data=null;$('#modal').close()}
@@ -2997,7 +3079,8 @@ document.addEventListener('click',event=>{
  let lift=false
  if(k==='close')return $('#modal').close()
  if(k.startsWith('tcol')){const [id,i]=k.slice(4).split('.').map(Number);return openColumn(id,i)}
- if(k.startsWith('tclear')){arranged.delete(tableKeys[+k.slice(6)]);return answer(false)}
+ // Clear goes with the sorting it clears: the focus moves to the same table's first heading, where sorting starts again.
+ if(k.startsWith('tclear')){const id=+k.slice(6);arranged.delete(tableKeys[id]);return answer(false,()=>$(`[data-act^="tcol${id}."]`)?.focus({preventScroll:true}))}
  if(k.startsWith('tf-')&&filtering){
   const {key,i,items}=filtering,st=arranged.get(key)||{by:-1,dir:1,keep:{}}
   if(k==='tf-asc'||k==='tf-desc'){st.by=i;st.dir=k==='tf-asc'?1:-1}
@@ -3029,6 +3112,7 @@ document.addEventListener('click',event=>{
  if(k==='unshut')return reveal()
  if(k==='logout'&&cloud){
   data=null
+  signedOut=true
   document.body.textContent=T('Signing out…','正在退出…')
   // The last timings go first, while the session still holds (a second at most).
   settleGaps();Promise.race([feelSend(),new Promise(r=>setTimeout(r,1000))])
@@ -3036,7 +3120,11 @@ document.addEventListener('click',event=>{
    .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
   return
  }
- if(k==='language')zh=!zh
+ if(k==='language'){
+  zh=!zh
+  // Pressed in the Settings sheet: the sheet is drawn again in the new language, with the focus back on the same button.
+  if($('#modal').open&&$('#modal .settings')){openSettings();$('#modal [data-act="language"]')?.focus()}
+ }
  else if(k==='showhidden')showAll=!showAll
  else if(k==='reopen'){closed.clear();keep();$('#modal').close()}
  else if(k==='settings')return openSettings()
@@ -3047,17 +3135,30 @@ document.addEventListener('click',event=>{
   <p>${T('What normally puts itself right (a sync on the platform, a short drop, idle pay after a rental) is listed under Needs attention only once it has lasted longer than usual. Until then the host page lists it under Recovering by itself.','通常会自行恢复的情况（平台同步、短暂掉线、出租结束后的空闲奖励等），只有持续超过正常时间才会列入「需要处理」；在那之前，它列在主机页的「正在自动恢复」里。')}</p>
   <p>${privateView?T('A notice you close stays closed in this browser until what it told is over, and shows again the next time. Only which notice was closed is kept there, never a reading or a host name.','关闭的提示在这个浏览器里保持关闭，直到对应的情况结束，下次出现时会再次显示。浏览器只记下关闭了哪一条，不保存读数和主机名。'):T('A notice you close stays closed for this visit.','关闭的提示在本次访问期间保持关闭。')}</p>
   <a class="link" href="${href()}">${T('Pearl clock lock guide','查看 Pearl 锁频教程')} ${I('arrow')}</a>${glossary()}`,true)
- }else if(!data)return
+ }
+ // A page tab needs no readings: without them the page draws that tab's outline (or the outage panel), and fills it once they come.
+ else if(k in labels()){screen=k;lift=true}
+ else if(!data)return
  else if(k==='rate')return openTariff()
  else if(k==='useold'){
-  const input=$('#t-default')
-  if(input&&N(offer)){input.value=offer;input.focus()}
+  const input=$('#t-default'),f=$('#tariff')
+  // A default price is the time-of-use one. With the bill's average chosen, its field is hidden: time-of-use is chosen first, so
+  // the reader sees the price go in. Nothing is saved until Save.
+  if(input&&f&&N(offer)){
+   mode='tou'
+   const pick=f.querySelector('[name="t-mode"][value="tou"]')
+   if(pick)pick.checked=true
+   f.querySelector('.billform').hidden=true
+   f.querySelector('.tou').hidden=false
+   input.value=offer
+   input.focus()
+  }
   offer=null
   hit.closest('.offer')?.remove()
   return
  }else if(k==='bandadd'||/^banddel\d$/.test(k)){
   if(readOnly()||!$('#tariff'))return
-  draft=readTariff()
+  draft=readTariff(true)
   if(k==='bandadd'){if(draft.rates.bands.length<8)draft.rates.bands.push({days:'weekdays',from:'15:00',to:'19:00',rate:N(draft.rates.default)?draft.rates.default:0})}
   else draft.rates.bands.splice(+k.slice(7),1)
   showTariff()
@@ -3075,14 +3176,12 @@ document.addEventListener('click',event=>{
   const d=series()[+k.slice(6)]
   return modal(d.date+T(' · UTC day',' · UTC 日')+(d.today?T(' · today so far',' · 今天未结束'):''),d.rows.length?heads().map((h,i)=>kv(h,(i===1||i===2)&&d.pending?(d.rows.every(r=>r.pending)?'':usd(total(d.rows,fields[i]),3)+' + ')+T('Pending','待结算'):usd(total(d.rows,fields[i]),3))).join('')+kv('',usd(d.value,3),'recorded'):`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
  }else if(k==='records'){
-  const mine=canFix()?data.orders.filter(o=>data.hosts[o.host]&&(host===-1||o.host===host)):[]
-  return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),mine.length?orderTable(mine,true):`<p>${T('No repairs were ordered in the last 24 hours.','最近 24 小时没有下发过修复操作。')}</p>`,true)
+  return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),`<div class="log">${repairLog()}</div>`,true,'records')
  }else if(/^fix\d+-[a-z]+$/.test(k)){
   const [i,action]=k.slice(3).split('-')
   if(data.hosts[+i]&&Object.hasOwn(repairs(),action)&&canFix())ask(+i,action)
   return
- }else if(k in labels()){screen=k;lift=true}
- else if(k==='home'){screen='overview';host=-1;lift=true}
+ }else if(k==='home'){screen='overview';host=-1;lift=true}
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
  else if(k.startsWith('gain')){host=+k.slice(4);screen='earn';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
@@ -3132,7 +3231,8 @@ document.addEventListener('change',e=>{
  answer(false)
 })
 // Back and forward put the whole page in at once: the browser restores the scroll position right after, and needs the page's full height.
-addEventListener('popstate',()=>{readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
+// After Sign out the page has no parts left to put in: Back then only changes the address.
+addEventListener('popstate',()=>{if(signedOut)return;readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
 $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
  if(e.target.id!=='tariff'||!data)return
@@ -3148,6 +3248,8 @@ if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).
  refresh()
  setInterval(()=>{if(!document.hidden)refresh()},60000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+ // The network back (a phone off the train, Wi-Fi again): ask at once rather than wait out the back-off (up to 30 s).
+ window.addEventListener('online',()=>{if(failed&&!document.hidden)refresh()})
  window.addEventListener('pageshow',event=>{if(event.persisted)refresh()})
  if(cloud)window.addEventListener('pagehide',()=>{data=null;$('#modal')?.close();$('#app')?.replaceChildren()})
 }else render()
