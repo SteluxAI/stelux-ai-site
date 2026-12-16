@@ -355,6 +355,12 @@ function demo(){
  hosts[0].timeline={at,cards:[{id:'7c41e9a2',seg:[[0,610,'l'],[610,1490,'r'],[1490,1880,'l'],[1880,1960,'o'],[1960,leased,'l'],[leased,2880,'r']],blips:checks(20).filter(m=>m<610||m>1490&&m<1880||m>1960&&m<leased-5)},
   {id:'b03f58d6',seg:[[0,2880,'l']],blips:checks(32)}]}
  hosts[1].timeline={at,cards:[{id:'2e9d07c4',seg:[[0,1200,'l'],[1200,1730,'r'],[1730,2877,'l'],[2877,2880,'o']],blips:checks(12).filter(m=>m<1200||m>1730&&m<2860)}]}
+ // Fictional kept days before the 48 hours, for the 7- and 30-day views: four weeks, locked for Pearl with a rental most days.
+ const first=Math.floor(at/86400)*86400
+ for(const h of hosts)h.tl_days=h.timeline.cards.flatMap((c,j)=>Array.from({length:29},(_,k)=>{
+  const base=first-(28-k)*86400,r0=((k*7+j*5)%13)*60+120,r1=Math.min(1440,r0+180+((k*11+j*3)%9)*60)
+  return {card:c.id,day:new Date(base*1000).toISOString().slice(0,10),seg:(k+j)%4===3?[[0,1440,'l']]:[[0,r0,'l'],[r0,r1,'r'],[r1,1440,'l']],blips:[]}
+ }))
  const d={time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders}
  demoPower(d,demoSettings??=demoTariff())
  return d
@@ -376,7 +382,7 @@ const going=k=>leaving.has(k)?' out':''
 const shutButton=k=>button('shut '+k,T('Dismiss','关闭'),I('close',13),'x')
 // The price this browser once kept for itself, before prices came from the service. The settings offer it once, then it is gone.
 const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?NaN:+s;return v>=0&&v<=10?v:null}catch{return null}}
-let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',rate=data?.rate,reach=1
+let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1
 // fetched: this device's clock at the last good reply. tries, retry: back-off after a failed one. late: a redraw is owed.
 // shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
 let fetched=data?Date.now():0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted=''
@@ -389,6 +395,7 @@ function readAddress(){
  period=[1,7,14,30].includes(+q.get('days'))?+q.get('days'):7
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
+ tlSpan=[8,24,48,168,720].includes(+q.get('tl'))?+q.get('tl'):48
  if(screen==='manage'&&host<0)screen='overview'
 }
 function address(){
@@ -401,6 +408,7 @@ function address(){
  if(period!==7)q.set('days',period)
  if(style!=='area')q.set('chart',style)
  if(by!=='day')q.set('by',by)
+ if(tlSpan!==48)q.set('tl',tlSpan)
  return location.pathname+'?'+q
 }
 readAddress()
@@ -613,8 +621,9 @@ function net(days){
 // How many days a set of figures covers, and since when, where the ledger is shorter than the period asked for.
 function span(days){
  const have=days.filter(d=>d.rows.length),n=days.length
- if(n===1)return T('Today so far (UTC day)','今天到目前（UTC 日）')
- return T('Last '+n+' days','近 '+n+' 天')+(have.length&&have.length<n?' · <span class="nb">'+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':'')
+ // The part after the span is always there (hidden when not needed), so a change of days updates the caption where it is.
+ const part=n>1&&have.length&&have.length<n?'<span class="nb"> · '+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':'<span class="nb" hidden></span>'
+ return (n===1?T('Today so far (UTC day)','今天到目前（UTC 日）'):T('Last '+n+' days','近 '+n+' 天'))+part
 }
 // Opens the electricity rate. It shows the rate in use, so the estimate beside it explains itself.
 const rateButton=()=>button('rate',T('Electricity price settings','电价设置'),(N(rate)?perKwh(rate)+'/kWh ':'')+I('edit',12),'mini')
@@ -635,19 +644,16 @@ const settling=n=>{
 }
 // One bar for a total split into parts, each a button in its colour. Inside each part: its share, its amount and its name,
 // as many as fit (CSS drops the name first, then the amount). Pointing at a part tells all of it and what it means; a part
-// with an act opens a sheet with more on a click or a tap. Parts of zero or less are not drawn: the caller lists those.
+// with an act opens a sheet with more on a click or a tap. Parts of zero or less are not drawn (the caller lists those), but keep
+// a hidden place of the same shape, so a change of days updates the bar where it is.
 function splitBar(parts,label,cls=''){
- const shown=parts.filter(p=>N(p.v)&&p.v>0),whole=sum(shown,p=>p.v)
+ const drawn=p=>N(p.v)&&p.v>0,shown=parts.filter(drawn),whole=sum(shown,p=>p.v)
  if(!(whole>0))return ''
- return `<div class="sbar${cls?' '+cls:''}" role="group" aria-label="${e(label)}">${shown.map(p=>{
+ return `<div class="sbar${cls?' '+cls:''}" role="group" aria-label="${e(label)}">${parts.map(p=>{
+  if(!drawn(p))return `<button type="button" class="seg ${p.cls}" hidden><span class="in"><small></small><b></b><em></em></span></button>`
   const share=Math.round(p.v/whole*100)+'%',say=p.text+' · '+share
-  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(zh?'。':'. ')+p.note:'')+(p.act?(zh?' 点击查看明细。':' Click for details.'):''))}"${p.act?` data-act="${p.act}"`:''} aria-label="${e(p.name+' '+say)}"><span class="in"><small>${share}</small><b>${p.text}</b><em>${e(p.name)}</em></span></button>`
- }).join('')}</div>${small(shown,whole)}`
-}
-// A part under an eighth of the bar has no room for its figure (on a phone, not even for its share): it is said under the bar.
-function small(shown,whole){
- const few=shown.filter(p=>p.v/whole<.125)
- return few.length?`<div class="key mixkey few">${few.map(p=>`<span><i class="${p.cls}"></i>${e(p.name)} <b>${p.text}</b> ${Math.round(p.v/whole*100)}%</span>`).join('')}</div>`:''
+  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(zh?'。':'. ')+p.note:'')+(p.act?(zh?' 点击查看明细。':' Click for details.'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+say)}"><span class="in"><small>${share}</small><b>${p.text}</b><em>${e(p.name)}</em></span></button>`
+ }).join('')}</div>`
 }
 const rentNote=()=>T('What renters paid for the hours they used the GPUs.','租客按使用显卡的时长支付的租金。')
 // Under the head: only what it does not already say. Pass tips=false where a table below already explains the terms.
@@ -659,13 +665,18 @@ function headline(days,rows,tips=true){
  // Where the income came from: one bar, each source in its colour (rent violet like a rented card, idle pay mint like Pearl), with its share.
  const parts=fields.map((k,i)=>({k,name:heads()[i],v:rows.some(r=>N(r[k])&&(i===0||i===3||!r.pending))?total(rows,k):null})).filter(p=>N(p.v)&&(p.v!==0||p.k==='rent'||p.k==='idle'))
  const pos=sum(parts.filter(p=>p.v>0),p=>p.v),share=v=>pos>0&&v>0?Math.round(v/pos*100)+'%':''
- const bar=splitBar(parts.map(p=>({cls:'src-'+p.k,name:p.name,v:p.v,text:usd(p.v),note:p.k==='rent'?rentNote():notes()[p.k]?.[1],act:'src'+p.k})),T('Where the income came from','收入来源'))
+ // Every source has its place in the bar, drawn or not, so a change of days updates it where it is.
+ const every=fields.map((k,i)=>parts.find(p=>p.k===k)||{k,name:heads()[i],v:null})
+ const bar=splitBar(every.map(p=>({cls:'src-'+p.k,name:p.name,v:p.v,text:N(p.v)?usd(p.v):'',note:p.k==='rent'?rentNote():notes()[p.k]?.[1],act:'src'+p.k})),T('Where the income came from','收入来源'))
  const below=parts.filter(p=>p.v<0)
- const key=below.length?`<div class="key mixkey">${below.map(p=>`<span><i class="src-${p.k}"></i>${p.name} <b>${usd(p.v)}</b></span>`).join('')}</div>`:''
+ const key=`<div class="key mixkey"${below.length?'':' hidden'}>${below.map(p=>`<span><i class="src-${p.k}"></i>${p.name} <b>${usd(p.v)}</b></span>`).join('')}</div>`
  const cut=top&&N(gross)&&gross>0?`<span>${T('Electricity takes','电费占收入')} <b${n.spend/gross>.5?' class="orange"':''}>${Math.round(n.spend/gross*100)}%</b></span>`:''
- return `${income(n,gross,days)}${bar}${key}
- <div class="net">${top?today?'':`<span>${T('Net per day','日均净收益')} <b>${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`}${today?'':cut}${settling(n)}</div>`
+ // The same parts for every choice of days (one that does not apply is hidden), so a change of days updates them where they are.
+ return `${income(n,gross,days)}${bar||'<div class="sbar" hidden></div>'}${key}
+ <div class="net">${slot(top?today?'':`<span>${T('Net per day','日均净收益')} <b>${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`)}${slot(today?'':cut)}${slot(settling(n))}</div>`
 }
+// A place in a line of parts that keeps its spot when empty (hidden), so the line updates where it is.
+const slot=html=>html||'<span hidden></span>'
 function periods(){
  return `<div class="toggle">${[1,7,14,30].map(p=>button('days'+p,p+T(p>1?' days':' day',' 天'),p+T('D',' 天'),period===p?'on':'',pressed(period===p))).join('')}</div>`
 }
@@ -729,7 +740,7 @@ function hourSeries(){
   const rent=sum((h.ledger||[]).filter(r=>r.date===date),r=>N(r.rent)?r.rent:0),per=[]
   for(const t of tl.cards){
    const c=h.cards.find(x=>x.id===t.id),rate=c?pearlCard(h,c)?.pay:null,m=hours.map(()=>({r:0,f:0}))
-   for(const [a,b,st] of t.seg){
+   for(const [a,b,st] of Array.isArray(t.seg)?t.seg:[]){
     for(let x=Math.max(tl.at+a*60,start),to=Math.min(tl.at+b*60,start+86400);x<to;){
      const k=Math.floor((x-start)/3600),end=Math.min(to,start+(k+1)*3600)
      m[k][st==='r'?'r':'f']+=(end-x)/60
@@ -822,27 +833,63 @@ function earnings(days){
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn} <small>USD</small></h2><div class="row">${periods()}<div class="toggle graph">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div></div></div>
  ${headline(days,rows)}
- ${days.length===1?(hs?plot(hs,true):'')+todayHosts(days[0]):plot(days)}
- <div class="footnote">${open?'<i class="dot open"></i>':''}<span>${state?state+' · ':''}${hs?T('Hours: idle pay estimated · ','每小时的补助为估算 · '):''}${T('UTC days, starting '+rollover()+' your time','按 UTC 日统计，本地 '+rollover()+' 换日')}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
+ ${days.length===1?hs?plot(hs,true):'<div class="plot" hidden></div>':plot(days)}${days.length===1?todayHosts(days[0]):'<div class="todayhosts" hidden></div>'}
+ <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span>${state?state+' · ':''}${hs?T('Hours: idle pay estimated · ','每小时的补助为估算 · '):''}${T('UTC days, starting '+rollover()+' your time','按 UTC 日统计，本地 '+rollover()+' 换日')}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
  </section>`
 }
+// The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today, the UTC day so far.
+const daysName=()=>period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
+// How the visible cards' time went over those days, from the per-card day rows: rented, idle (Pearl mining with idle pay), and
+// time with no record (a card or host off, or before the rows began). null when there are no rows (the local viewer's first look).
+function cardTime(a){
+ const dates=new Set(series().map(d=>d.date)),hosts=new Set(a.map(h=>data.hosts.indexOf(h))),today=day(data.time)
+ const rows=(cardHistory()?.days||[]).filter(r=>dates.has(r.date)&&hosts.has(r.host))
+ if(!rows.length)return null
+ let rented=0,free=0,span=0
+ for(const r of rows){
+  const x=Math.max(0,r.rented||0),y=Math.max(0,r.free||0)
+  rented+=x;free+=y;span+=Math.max(x+y,N(r.span)?r.span:r.date===today?data.time%86400:86400)
+ }
+ return span>0?{rented,free,none:Math.max(0,span-rented-free),span,days:new Set(rows.map(r=>r.date)).size}:null
+}
+// Whole percentages that add up to 100: each share rounded down, then the largest remainders rounded up.
+function shares(xs){
+ const total=xs.reduce((a,x)=>a+x,0)
+ if(!(total>0))return xs.map(()=>0)
+ const base=xs.map(x=>Math.floor(x/total*100)),left=100-base.reduce((a,x)=>a+x,0)
+ xs.map((x,i)=>[x/total*100-base[i],i]).sort((p,q)=>q[0]-p[0]).slice(0,left).forEach(([,i])=>base[i]++)
+ return base
+}
 function fleet(){
- const a=visible(),cards=a.flatMap(h=>h.cards),watts=power(a)
+ const a=visible(),cards=a.flatMap(h=>h.cards),watts=power(a),t=cardTime(a)
  let start=0,arcs=''
- const list=['rented','pearl','standby','unknown'].map(k=>{
-   const ct=cards.filter(g=>g.mode===k).length
-   if(k==='unknown'&&!ct)return ''
-   if(ct){
-    let len=ct/cards.length*100
-    arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${tones[k]})" pathLength="100" stroke-dasharray="${len===100?100:len-1.5} 100" stroke-dashoffset="${-start}" />`
-    start+=len
-   }
-   return `<div class="spread">${point(tones[k])} ${modes()[k]}${k==='pearl'?tipFor(k):''} <b>${ct}</b></div>`
- }).join('')
- return `<section class="panel fleet"><div class="spread"><h2>${T('GPU status','显卡状态')}</h2>${button('pulse',labels().pulse,labels().pulse+I('next',15),'link')}</div>
+ const arc=(tone,len)=>{
+  if(!(len>0))return
+  arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${tone})" pathLength="100" stroke-dasharray="${len>=99.95?100:Math.max(.4,len-1.5).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}" />`
+  start+=len
+ }
+ const now=['rented','pearl','standby','unknown'].map(k=>[k,cards.filter(g=>g.mode===k).length]).filter(([k,n])=>n||k!=='unknown')
+ let list,center
+ if(t){
+  // Over the chosen days: the share of the cards' time in each state, and how many card-hours that was. What they do now, below.
+  // The same three arcs, rows and notes for every choice of days (one that does not apply is empty or hidden), so a change of
+  // days moves the arcs and rolls the figures where they are. The shares are rounded together, so they add up to 100.
+  const none=t.none>=60?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
+  const pct=shares(parts.map(([,v])=>v/whole*100))
+  parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${k==='none'?'gray':tones[k]})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
+  list=parts.map(([k,v],i)=>`<div class="spread"${k==='none'&&!v?' hidden':''}>${point(k==='none'?'gray':tones[k])} <span class="what"><span class="name">${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''}</span><small>${num(v/3600,v>=36000?0:1,T(' GPU·h',' 卡·小时'))}</small></span><b>${pct[i]}%</b></div>`).join('')
+   +`<p class="now"${t.days<period?'':' hidden'}>${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
+   +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${modes()[k]} ${n}</span>`).join(' · ')}</p>`
+  center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
+ }else{
+  for(const [k,n] of now)arc(tones[k],n/cards.length*100)
+  list=now.map(([k,n])=>`<div class="spread">${point(tones[k])} ${modes()[k]}${k==='pearl'?tipFor(k):''} <b>${n}</b></div>`).join('')
+  center=`<strong data-n>${cards.length}</strong><small>${T('GPUs','张显卡')}</small>`
+ }
+ return `<section class="panel fleet"><div class="spread"><h2>${T('GPU status','显卡状态')}${t?` <small class="span">${daysName()}</small>`:''}</h2>${button('pulse',labels().pulse,labels().pulse+I('next',15),'link')}</div>
  <div class="distribution"><div class="ring">
  <svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="66" stroke="#28323a"/>${arcs}<circle class="cover" cx="80" cy="80" r="66" pathLength="100" stroke-dasharray="100 101" stroke-dashoffset="-100.5"/></svg>
- <strong data-n>${cards.length}</strong><small>${T('GPUs','张显卡')}</small></div><div class="modes">${list}</div></div>
+ ${center}</div><div class="modes">${list}</div></div>
  ${powerPart(a,watts)}</section>`
 }
 // The power part of the fleet panel. With the service's figures: what the hosts draw at the wall now, by part; what an hour
@@ -855,15 +902,40 @@ function powerPart(a,watts){
  <div><span>${T('Est. power cost','电费估算')}</span><strong>${cost(watts)}<small>${T(' / h',' / 小时')}</small></strong>${N(watts)?'<small>'+usd(watts/1000*rate*24)+T(' / day',' / 天')+'</small>':''}</div></div>
  <div class="footnote">${T('GPU readings only','仅计算显卡')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(rate)+'/kWh '+I('edit',13),'link')}</div>`
  const s=data.power?.settings,f=s?tariff(s)(data.time):null,next=s?nextChange(s,data.time):null
- const date=day(data.time),ds=a.map(h=>powerDay(data.hosts.indexOf(h),date)).filter(Boolean)
- const parts=[['gpu',T('GPUs','显卡'),now.gpu],['cpu','CPU',now.cpu],['rest',T('Rest of host','其他部分'),now.rest],['loss',T('PSU loss','电源损耗'),now.loss]]
- const w=x=>num(x,0,' W'),hour=hourNow(a,now),loss=hour.hourly<-.0005
+ // The chosen days' metered energy and cost, each host's day as the service priced it hour by hour.
+ const dates=series().map(d=>d.date),hostIs=a.map(h=>data.hosts.indexOf(h)),mine=i=>dates.map(d=>powerDay(i,d)).filter(Boolean)
+ const ds=hostIs.flatMap(mine),days=new Set(ds.map(d=>d.day)).size,name=daysName()
+ const kwh=ds.length?sum(ds,wallWh)/1000:null,spent=ds.length?sum(ds,d=>d.cost):null
+ // The days the figures cover, today only as far as it has gone, and the first metered day of these hosts only from when the
+ // metering began (the most any host was metered that day): the daily cost is over these, not over the count of dates.
+ const secs=d=>Math.max(0,...d.parts.map(p=>p.seconds||0)),tags=new Set(hostIs.map(i=>TAGS[i]))
+ const since=(data.power?.days||[]).filter(d=>tags.has(d.tag)).map(d=>d.day).sort()[0],today=day(data.time)
+ const share=dd=>{
+  if(dd===today)return data.time%86400/86400
+  if(dd!==since)return 1
+  const m=Math.max(0,...hostIs.map(i=>{const x=powerDay(i,dd);return x?secs(x):0}))
+  return m>0?Math.min(1,m/86400):1
+ }
+ const elapsed=sum([...new Set(ds.map(d=>d.day))],share)
+ // The average draw: each host's energy over its own metered hours, the hosts added up. When a host was metered for less of
+ // these days than the others (it joined, or was off), that is the draw while metered, and it says so.
+ const secsOf=i=>sum(mine(i),secs)
+ const avg=ds.length?sum(hostIs,i=>{const secs=secsOf(i);return secs>0?sum(mine(i),wallWh)/(secs/3600):0}):null
+ // 15 minutes of slack: the energy rows end at the last snapshot, and a live answer keeps them while the clock moves on.
+ const whole=hostIs.every(i=>secsOf(i)>=elapsed*86400*.95-900)
+ // The income panel prices only the days on each host's ledger; this one every metered day. When those differ, it says so.
+ const onLedger=new Set(a.flatMap(h=>(h.ledger||[]).map(r=>data.hosts.indexOf(h)+' '+r.date)))
+ const extra=ds.some(d=>!onLedger.has(TAGS.indexOf(d.tag)+' '+d.day))
+ const whs=[['gpu',T('GPUs','显卡'),sum(ds,d=>sum(d.parts.filter(p=>p.part!=='cpu'),p=>p.wh))],['cpu','CPU',sum(ds,d=>sum(d.parts.filter(p=>p.part==='cpu'),p=>p.wh))],
+  ['rest',T('Rest','其他部分'),sum(ds,d=>d.rest_wh)],['loss',T('PSU loss','电源损耗'),sum(ds,d=>d.loss_wh)]]
+ const kw=x=>num(x/1000,x>=10000?0:1,' kWh'),w=x=>num(x,0,' W'),hour=hourNow(a,now),loss=hour.hourly<-.0005
+ const basis=s?(s.bill?T('monthly avg. price','按月平均电价'):periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):'')):''
  return `<div class="power wall">
- <div><span>${I('bolt',15)} ${notes().wall[0]}${tipFor('wall')}</span><strong data-n>${w(now.wall)}</strong>${now.missing?`<small class="orange">${T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数')}</small>`:''}</div>
- <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipFor('nowrate')}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small>${loss&&!hour.rented?T('Nothing rented: idle pay is below the power cost · ','没有出租，补助低于电费 · '):''}${hour.parts.join(' · ')}${s?' · '+(s.bill?T('at the monthly average price','按月平均电价'):periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):'')):''}</small></div>
- ${splitBar(parts.map(([k,name,x])=>({cls:k,name,v:x,text:w(x),note:partNote()[k]})),notes().wall[0],'slim watts')}
- <div><span>${T('Energy today','今天耗电')}</span><strong data-n>${ds.length?num(sum(ds,wallWh)/1000,1,' kWh'):'—'}</strong></div>
- <div><span>${T('Electricity today','今天电费')}</span><strong data-n>${ds.length?usd(sum(ds,d=>d.cost)):'—'}</strong><small>${ds.length?T('UTC day · metered','UTC 日 · 实测'):T('No metered energy yet','还没有实测电量')}</small></div></div>
+ <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small>${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
+ <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small>${!ds.length?'':(period===1?T('UTC day · metered','UTC 日 · 实测'):T('About ','日均 ')+usd(spent/elapsed)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
+ ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts')+`<div class="key watts">${whs.filter(([,,x])=>x>0).map(([k,n])=>`<span><i class="${k}"></i>${n}</span>`).join('')}</div>`:''}
+ <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipFor('wall')}</span><strong data-n>${w(now.wall)}</strong><small${now.missing?' class="orange"':''}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)}</small></div>
+ <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipFor('nowrate')}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines">${loss&&!hour.rented?'<span>'+T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费')+'</span>':''}<span>${hour.parts.map(x=>'<i>'+x+'</i>').join(' · ')}</span>${basis?'<span>'+basis+'</span>':''}</small></div></div>
  <div class="footnote">${T('GPU and CPU metered · the rest from settings','显卡和 CPU 实测 · 其余按设置估算')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(now.rate)+'/kWh '+I('edit',13),'link')}</div>`
 }
 function chip(){
@@ -943,101 +1015,161 @@ function cardCost(h,c){
  return N(watts)&&N(p?.rate)?watts/1000*p.rate:null
 }
 // How long a stretch of minutes is, in words.
-const minutes=m=>m<60?T(m+' min',m+' 分钟'):T(Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''),Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''))
+// Two days and longer read in days and hours.
+const minutes=m=>m>=2880?T(Math.floor(m/1440)+' d'+(Math.floor(m%1440/60)?' '+Math.floor(m%1440/60)+' h':''),Math.floor(m/1440)+' 天'+(Math.floor(m%1440/60)?' '+Math.floor(m%1440/60)+' 小时':'')):m<60?T(m+' min',m+' 分钟'):T(Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''),Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''))
 // A local time as plain text, MM-DD HH:MM, for titles and the activity list.
 const clockText=t=>{const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
 const tlName=()=>({r:T('Rented','出租中'),l:T('Locked · mining Pearl','锁频 · Pearl 挖矿'),o:T('Unlocked, not rented','未锁频 · 没有出租')})
-// One card's 48 hours as plain changes, newest first: when a rental began and ended, when the lock came back, and any
-// stretch it stayed unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed.
-function changes(c,at){
- const out=[],seg=c.seg,when=m=>clockText(at+m*60)
- for(let i=seg.length-1;i>=0;i--){
-  const [a,b,s]=seg[i],p=seg[i-1],next=p&&a-p[1]<=3?p[2]:null
-  if(s==='r'&&a>2)out.push({at:a,tone:'violet',text:T('Rental started','开始出租'),more:b<2876?T('ran ','租了 ')+minutes(b-a):T('still rented','仍在出租')})
-  else if(s==='l'&&next==='r')out.push({at:a,tone:'green',text:T('Rental ended, locked again for Pearl','租约结束，重新锁频挖 Pearl'),more:''})
-  else if(s==='l'&&next==='o')out.push({at:a,tone:'green',text:T('Locked again','重新锁频'),more:''})
-  else if(s==='o'&&next==='r')out.push({at:a,tone:'orange',text:T('Rental ended, but not locked again','租约结束，但没有重新锁频'),more:minutes(b-a)})
-  else if(s==='o'&&b-a>3)out.push({at:a,tone:'orange',text:T('Unlocked without a renter','解锁了，但没有出租'),more:minutes(b-a)})
-  if(p&&a-p[1]>10)out.push({at:p[1],tone:'gray',text:T('No readings','没有读数'),more:minutes(a-p[1])})
+// The activity strips show the last 8 hours, a day, 48 hours, 7 days or 30 days. The hosts send their last 48 hours of
+// once-a-minute readings; the service keeps each finished UTC day of them (tl_days) for 30 days, so the longer views fill in
+// from the day it started keeping them.
+const SPANS=[8,24,48,168,720]
+const spanName=(h=tlSpan)=>({8:T('last 8 h','最近 8 小时'),24:T('last 24 h','最近 1 天'),48:T('last 48 h','最近 48 小时'),168:T('last 7 days','最近 7 天'),720:T('last 30 days','最近 30 天')})[h]
+const spanShort=h=>({8:T('8 h','8 小时'),24:T('1 day','1 天'),48:T('48 h','48 小时'),168:T('7 days','7 天'),720:T('30 days','30 天')})[h]
+// One card's runs [from, to, state] and brief unlocks, in seconds: the kept days first, up to where the 48 hours begin, then those.
+// Touching runs of one state are joined, so a kept day and the next read as one stretch.
+// Only the three states a timeline has are drawn, whatever else a stored day might hold.
+const TL_STATES=['r','l','o']
+function tlCard(h,id){
+ const tl=h?.timeline,t=tl?.cards.find(x=>x.id===id)
+ if(!t||!N(tl.at))return null
+ const start=tl.at,seg=[],blips=[]
+ for(const d of (h.tl_days||[]).filter(d=>d.card===id).sort((a,b)=>a.day<b.day?-1:a.day>b.day?1:0)){
+  const base=Date.parse(d.day+'T00:00:00Z')/1000
+  if(!N(base))continue
+  for(const [a,b,s] of Array.isArray(d.seg)?d.seg:[]){const x=base+a*60,y=Math.min(base+b*60,start);if(y>x&&TL_STATES.includes(s))seg.push([x,y,s])}
+  for(const m of Array.isArray(d.blips)?d.blips:[]){const x=base+m*60;if(N(x)&&x<start)blips.push(x)}
  }
- return out.map(x=>({...x,when:when(x.at)}))
+ for(const [a,b,s] of Array.isArray(t.seg)?t.seg:[])if(TL_STATES.includes(s))seg.push([start+a*60,start+b*60,s])
+ for(const m of Array.isArray(t.blips)?t.blips:[])if(N(m))blips.push(start+m*60)
+ const runs=[]
+ for(const r of seg){const p=runs.at(-1);if(p&&p[2]===r[2]&&r[0]-p[1]<=150)p[1]=Math.max(p[1],r[1]);else runs.push([...r])}
+ return {id,seg:runs,blips,first:Math.min(runs[0]?.[0]??start,start),end:start+2880*60}
 }
-// One card's 48 hours as one element: the runs are hard colour stops of one gradient, the brief unlocks thin stops of a second one on top.
-// off: minutes this card's readings start after the shared axis does.
-function tlPaint(t,off=0){
- const pos=m=>Math.min(100,Math.max(0,(m+off)/2880*100)).toFixed(3)+'%',runs=[],marks=[]
+// The window every strip shares: the chosen span, ending now (where the newest 48 hours end).
+function tlWindow(list){
+ const to=Math.min(Math.max(...list.map(x=>x.card.end)),data.time+600)
+ return {from:to-tlSpan*3600,to}
+}
+// One card as one element: the runs are hard colour stops of one gradient, the brief unlocks thin stops of a second one on top.
+// Over more than two days the unlocks would be a haze of lines: they are counted instead.
+function tlPaint(card,{from,to}){
+ const w=to-from,pos=x=>Math.min(100,Math.max(0,(x-from)/w*100)).toFixed(3)+'%',runs=[],marks=[]
  let x='0%'
- for(const [a,b,s] of t.seg){
-  const from=pos(a),to=pos(Math.max(b,a+4))
-  if(from!==x)runs.push(`transparent ${x} ${from}`)
-  runs.push(`var(--tl-${s}) ${from} ${to}`);x=to
+ for(const [a,b,s] of card.seg){
+  if(b<=from||a>=to)continue
+  const p=pos(a),q=pos(Math.max(b,a+w*.0014))
+  if(p!==x)runs.push(`transparent ${x} ${p}`)
+  runs.push(`var(--tl-${s}) ${p} ${q}`);x=q
  }
  runs.push(`transparent ${x} 100%`)
- for(const m of t.blips){const a=(m+off)/2880*100;marks.push(`transparent ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${(a+.12).toFixed(3)}%`,`transparent ${(a+.12).toFixed(3)}%`)}
+ if(w<=48*3600)for(const t of card.blips){
+  if(t<from||t>to)continue
+  const a=(t-from)/w*100
+  marks.push(`transparent ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${(a+.12).toFixed(3)}%`,`transparent ${(a+.12).toFixed(3)}%`)
+ }
  return `background-image:${marks.length?`linear-gradient(90deg,${marks.join(',')}),`:''}linear-gradient(90deg,${runs.join(',')})`
 }
-// The time in each state over the 48 hours, and the brief unlocks.
-function tlTotals(t){
+// The minutes in each state inside the window, the minutes without readings, and the brief unlocks.
+function tlTotals(card,{from,to}){
  const m={r:0,l:0,o:0}
- for(const [a,b,s] of t.seg)m[s]+=b-a
- return {...m,none:Math.max(0,2880-m.r-m.l-m.o),blips:t.blips.length,day:t.blips.filter(x=>x>=1440).length}
+ for(const [a,b,s] of card.seg){const x=Math.max(a,from),y=Math.min(b,to);if(y>x)m[s]+=(y-x)/60}
+ for(const k in m)m[k]=Math.round(m[k])
+ const inside=card.blips.filter(t=>t>=from&&t<=to)
+ return {...m,none:Math.max(0,Math.round((to-from)/60)-m.r-m.l-m.o),blips:inside.length,day:card.blips.filter(t=>t>=to-86400).length,inside}
 }
-function tlSum(t){
- const m=tlTotals(t)
+function tlSum(card,win){
+ const m=tlTotals(card,win)
  return ['r','l','o'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(zh?'，':', ')+(m.blips?(zh?'，短暂解锁 ':', brief unlocks ')+m.blips+(zh?' 次':''):'')+(zh?'。':'.')
+}
+// The window's changes, newest first: when a rental began and ended, when the lock came back, and any stretch it stayed
+// unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed.
+function changes(card,{from,to}){
+ const out=[],seg=card.seg
+ for(let i=seg.length-1;i>=0;i--){
+  const [a,b,s]=seg[i],p=seg[i-1],next=p&&a-p[1]<=180?p[2]:null
+  if(b<=from)break
+  const len=Math.round((b-a)/60)
+  if(s==='r'&&a>from+120)out.push({at:a,tone:'violet',text:T('Rental started','开始出租'),more:b<to-240?T('ran ','租了 ')+minutes(len):T('still rented','仍在出租')})
+  else if(s==='l'&&next==='r')out.push({at:a,tone:'green',text:T('Rental ended, locked again for Pearl','租约结束，重新锁频挖 Pearl'),more:''})
+  else if(s==='l'&&next==='o')out.push({at:a,tone:'green',text:T('Locked again','重新锁频'),more:''})
+  else if(s==='o'&&next==='r')out.push({at:a,tone:'orange',text:T('Rental ended, but not locked again','租约结束，但没有重新锁频'),more:minutes(len)})
+  else if(s==='o'&&len>3)out.push({at:a,tone:'orange',text:T('Unlocked without a renter','解锁了，但没有出租'),more:minutes(len)})
+  if(p&&a-p[1]>600&&p[1]>=from)out.push({at:p[1],tone:'gray',text:T('No readings','没有读数'),more:minutes(Math.round((a-p[1])/60))})
+ }
+ return out.filter(x=>x.at>=from).map(x=>({...x,when:clockText(x.at)}))
 }
 // What the strip shows under the pointer: the stretch there, from when to when and how long, and a brief unlock close by.
 function tlAt(bar,clientX){
- const [i,id,off]=bar.dataset.tl.split(' '),tl=data?.hosts[+i]?.timeline,t=tl?.cards.find(x=>x.id===id)
- if(!t)return null
- const r=bar.getBoundingClientRect(),m=(clientX-r.left)/r.width*2880-(+off),when=x=>clockText(tl.at+x*60)
- const near=t.blips.find(x=>Math.abs(x-m)<=6)
- if(N(near))return [T('Brief unlock','短暂解锁'),when(near)+T(': the lock service let go for a moment while Lium checked the card, and locked it again.','：Lium 检查这张卡时锁频服务短暂放开，随后重新锁上。')]
- const seg=t.seg.find(([a,b])=>m>=a&&m<b+1)
- if(!seg)return [T('No readings','没有读数'),T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
+ const [i,id]=bar.dataset.tl.split(' '),h=data?.hosts[+i],card=tlCard(h,id)
+ if(!card)return null
+ const list=tlList(),win=tlWindow(list),r=bar.getBoundingClientRect(),w=win.to-win.from,x=win.from+(clientX-r.left)/r.width*w
+ if(w<=48*3600){
+  const near=card.blips.find(t=>Math.abs(t-x)<=Math.max(360,w/r.width*4))
+  if(N(near))return [T('Brief unlock','短暂解锁'),clockText(near)+T(': the lock service let go for a moment while Lium checked the card, and locked it again.','：Lium 检查这张卡时锁频服务短暂放开，随后重新锁上。')]
+ }
+ const seg=card.seg.find(([a,b])=>x>=a&&x<b+60)
+ if(!seg)return [x<card.first?T('Not kept yet','还没有保存'):T('No readings','没有读数'),x<card.first?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
  const [a,b,s]=seg
- return [tlName()[s],when(a)+' – '+(b>=2870?T('now','现在'):when(b))+' · '+minutes(b-a)]
+ return [tlName()[s],clockText(a)+' – '+(b>=card.end-600?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))]
 }
-// The sheet behind a card's strip: the 48 hours at a glance, every change, and when the brief unlocks were.
+// Every card that has readings, with its runs for the strips.
+function tlList(){
+ return visible().flatMap(h=>(h.timeline?.cards||[]).map(t=>({h,c:h.cards.find(c=>c.id===t.id),card:tlCard(h,t.id)}))).filter(x=>x.c&&x.card?.seg.length)
+}
+// The sheet behind a card's strip: the window at a glance, every change, and when the brief unlocks were.
 function openActivity(i,id){
- const h=data.hosts[i],tl=h?.timeline,t=tl?.cards.find(x=>x.id===id),c=h?.cards.find(x=>x.id===id)
- if(!t)return
- const m=tlTotals(t),all=changes(t,tl.at),recent=t.blips.filter(x=>x>=1440).map(x=>clockText(tl.at+x*60).slice(6))
+ const h=data.hosts[i],card=tlCard(h,id),c=h?.cards.find(x=>x.id===id)
+ if(!card)return
+ const win=tlWindow(tlList()),m=tlTotals(card,win),all=changes(card,win),long=tlSpan>48
+ const recent=m.inside.map(t=>long||tlSpan>24?clockText(t):clockText(t).slice(6))
  const tile=(k,label,v)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${v}</b></div>`
- modal(`${hostName(h)} · GPU ${num(c?.index)} · ${T('last 48 h','最近 48 小时')}`,`<div class="tl-sums">${tile('r',tlName().r,minutes(m.r))}${tile('l',tlName().l,minutes(m.l))}${tile('o',tlName().o,minutes(m.o))}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
- <div class="tl-bar big" style="${tlPaint(t)}" role="img" aria-label="${e(tlSum(t))}"></div><div class="tl-ends"><span>${clockText(tl.at)}</span><span>${T('now','现在')}</span></div>
- <h3>${T('Every change','全部变化')}</h3>${all.length?`<ul class="tl-list">${all.map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${T('No change in 48 hours.','48 小时内没有变化。')}</p>`}
- ${recent.length?`<h3>${T('Brief unlocks, last 24 h','最近 24 小时的短暂解锁')} <small>${recent.length}</small></h3><p class="dnote">${T('Each is the lock service letting go for a few seconds while Lium checks the card (its own test containers, or a rental about to start). It locks again by itself.','每一次都是 Lium 检查这张卡（它自己的测试容器，或即将开始的出租）时，锁频服务放开几秒，随后自动锁回。')}</p><div class="chips">${recent.slice(-60).reverse().map(x=>`<span>${x}</span>`).join('')}</div>`:''}
- ${m.none>30?`<p class="dnote">${T('No readings for ','没有读数：')}${minutes(m.none)}</p>`:''}`,true)
+ modal(`${hostName(h)} · GPU ${num(c?.index)} · ${spanName()}`,`<div class="tl-sums">${tile('r',tlName().r,minutes(m.r))}${tile('l',tlName().l,minutes(m.l))}${tile('o',tlName().o,minutes(m.o))}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
+ <div class="tl-bar big" style="${tlPaint(card,win)}" role="img" aria-label="${e(tlSum(card,win))}"></div><div class="tl-ends"><span>${clockText(win.from)}</span><span>${T('now','现在')}</span></div>
+ <h3>${T('Every change','全部变化')}</h3>${all.length?`<ul class="tl-list">${all.slice(0,200).map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${T('No change in this time.','这段时间内没有变化。')}</p>`}
+ ${recent.length?`<h3>${T('Brief unlocks','短暂解锁')} <small>${recent.length}</small></h3><p class="dnote">${T('Each is the lock service letting go for a few seconds while Lium checks the card (its own test containers, or a rental about to start). It locks again by itself.','每一次都是 Lium 检查这张卡（它自己的测试容器，或即将开始的出租）时，锁频服务放开几秒，随后自动锁回。')}</p><div class="chips">${recent.slice(-60).reverse().map(x=>`<span>${x}</span>`).join('')}</div>`:''}
+ ${(()=>{
+  // Time before the first kept day is not a gap in the readings: nothing was kept from that far back yet.
+  const before=card.first>win.from+600?Math.round((card.first-win.from)/60):0,gap=Math.max(0,m.none-before)
+  return before||gap>30?`<p class="dnote">${before?T('Kept since ','从 ')+clockText(card.first)+T('; each day is kept for 30 days. ',' 开始保存，每天保留 30 天。'):''}${gap>30?T('No readings for ','没有读数：')+minutes(gap):''}</p>`:''
+ })()}`,true)
+}
+// The axis: marks at whole hours (every hour over 8 hours, every 3 over a day, every 6 over 48 hours) or at midnight (every day
+// over 7 days, every fifth day over 30); a date at midnight. Near the ends a mark would run into the edge or "now": how near is too
+// near depends on the width, so the CSS drops those.
+function tlMarks({from,to}){
+ const w=to-from,step=tlSpan<=8?1:tlSpan<=24?3:tlSpan<=48?6:24,marks=[]
+ // On the reader's own whole hours, also in a time zone half an hour off UTC.
+ const r=((new Date(from*1000).getTimezoneOffset()*60)%3600+3600)%3600
+ for(let t=Math.ceil((from-r)/3600)*3600+r;t<to;t+=3600){
+  const d=new Date(t*1000),hr=d.getHours()
+  if(step<24?hr%step:hr||tlSpan>168&&Math.round(t/86400)%5)continue
+  const f=(t-from)/w,gap=(to-t)/w
+  if(f<.031||gap<.05)continue
+  const near=gap<.0833?'e4':gap<.125?'e6':gap<.1667?'e8':''
+  marks.push(`<span${near?` class="${near}"`:''} style="left:${(f*100).toFixed(2)}%">${hr?String(hr).padStart(2,'0')+':00':String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}</span>`)
+ }
+ return marks.join('')
 }
 function activityStrip(){
- const list=visible().flatMap(h=>(h.timeline?.cards||[]).map(t=>({h,t,c:h.cards.find(c=>c.id===t.id),at:h.timeline.at}))).filter(x=>x.c&&x.t.seg.length)
+ const list=tlList()
  if(!list.length)return ''
- const at=Math.min(...list.map(x=>x.at)),end=at+2880*60
- // Hour marks every six hours of local time, the date at midnight.
- const marks=[]
- for(let t=Math.ceil(at/3600)*3600;t<end-10800;t+=3600){
-  const d=new Date(t*1000),h=d.getHours()
-  // Near the right end a mark would run into "now": how near is too near depends on the width, so the CSS drops it there.
-  const gap=(end-t)/3600
-  if(h%6||t-at<5400||gap<2.4)continue
-  marks.push(`<span${gap<8?` class="${gap<4?'e4':gap<6?'e6':'e8'}"`:''} style="left:${((t-at)/(end-at)*100).toFixed(2)}%">${h?String(h).padStart(2,'0')+':00':String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}</span>`)
- }
- const rows=list.map(({h,t,c,at:base})=>{
-  const off=(base-at)/60,paint=tlPaint(t,off),i=data.hosts.indexOf(h)
-  const last=t.seg.at(-1),now=last&&last[1]>=2870?last:null
-  const day=t.blips.filter(m=>m>=1440).length
-  const ch=changes(t,base).slice(0,5)
+ const win=tlWindow(list),first=Math.min(...list.map(x=>x.card.first)),short=first>win.from+3600
+ const rows=list.map(({h,c,card})=>{
+  const i=data.hosts.indexOf(h),last=card.seg.at(-1),now=last&&last[1]>=card.end-600?last:null,len=now?Math.round((now[1]-now[0])/60):0
+  const m=tlTotals(card,win),ch=changes(card,win).slice(0,5)
   return `<div class="tl-row"><div class="tl-name"><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small>
-   ${now?now[2]==='o'&&now[1]-now[0]<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(now[1]-now[0])}</span>`:''}</div>
-   <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${paint}" data-tl="${i} ${e(t.id)} ${off.toFixed(2)}" data-act="tl${i} ${e(t.id)}" data-name="${T('Last 48 hours','最近 48 小时')}" data-hint="${e(tlSum(t)+(zh?' 移动鼠标看每一段，点击查看全部。':' Point along it for each stretch; click for all of it.'))}" aria-label="${e(T('Last 48 hours','最近 48 小时')+': '+tlSum(t))}"></div>
-   <ul class="tl-list">${ch.map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}
-   ${day?`<li class="quiet"><i class="dot gray"></i>${T(`Brief unlocks in the last 24 h: ${day} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${day} 次（锁频服务复查，几分钟内锁回）`)}</li>`:''}
-   ${!ch.length&&!day?`<li class="quiet">${T('No change in 48 hours','48 小时内没有变化')}</li>`:''}</ul></div></div>`
+   ${now?now[2]==='o'&&len<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(len)}</span>`:''}</div>
+   <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${tlPaint(card,win)}" data-tl="${i} ${e(card.id)}" data-act="tl${i} ${e(card.id)}" data-name="${spanName()}" data-hint="${e(tlSum(card,win)+(zh?' 移动鼠标看每一段，点击查看全部。':' Point along it for each stretch; click for all of it.'))}" aria-label="${e(spanName()+': '+tlSum(card,win))}"></div>
+   <ul class="tl-list">${[0,1,2,3,4].map(k=>{const x=ch[k];return x?`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}<small${x.more?'':' hidden'}>${x.more||''}</small></li>`:'<li hidden><i class="dot"></i><time></time> <small hidden></small></li>'}).join('')}
+   <li class="quiet"${m.day?'':' hidden'}><i class="dot gray"></i>${m.day?T(`Brief unlocks in the last 24 h: ${m.day} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${m.day} 次（锁频服务复查，几分钟内锁回）`):''}</li>
+   <li class="quiet"${!ch.length&&!m.day?'':' hidden'}>${T('No change in this time','这段时间内没有变化')}</li></ul></div></div>`
  }).join('')
- return `<section class="panel full tl"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${T('last 48 h','最近 48 小时')}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the last 48 hours, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card.','每条是一张卡最近 48 小时的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁。'))}</h2>
- <div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div></div>
- <div class="tl-axis"><div></div><div class="tl-marks">${marks.join('')}<span class="end">${T('now','现在')}</span></div></div>${rows}</section>`
+ return `<section class="panel full tl"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。'))}</h2>
+ <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${tlSpan<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
+ <div class="toggle">${SPANS.map(s=>button('span'+s,spanName(s),spanShort(s),tlSpan===s?'on':'',pressed(tlSpan===s))).join('')}</div></div></div>
+ <p class="tl-note"${short?'':' hidden'}>${short?T('Kept since ','记录从 ')+clockText(first)+T(': earlier days are not kept yet.',' 开始保存，更早的还没有。'):''}</p>
+ <div class="tl-axis"><div></div><div class="tl-marks">${tlMarks(win)}<span class="end">${T('now','现在')}</span></div></div>${rows}</section>`
 }
 // The GPU monitor's first panel: one tile per card with what it does, whether its idle clock lock holds, its clocks, draw and
 // temperature, what it earns an hour now (the lease rate, or its Pearl idle pay) and that less its electricity, and its UTC day so far.
@@ -1681,7 +1813,7 @@ function hourNow(a,now){
  const rent=sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
  const pay=sum(free,({h,c})=>{const v=pearlCard(h,c)?.pay??idlePay(h,new Set(h.cards.map(x=>x.id)));if(N(v))return v;open++;return 0})
  const cost=now?.hourly,hourly=rent+pay-(N(cost)?cost:0)
- const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('Pearl idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):price(pay)):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
+ const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):price(pay)):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
  return {hourly,parts,rented:out.length}
 }
 // What a phone shows first on the overview, under anything that needs attention: today and the week,
@@ -2231,19 +2363,21 @@ function place(el){
  const panel=el.closest('section')
  return [panel?.querySelector('h2,h3')?.textContent,el.querySelector('summary')?.textContent,panel?[...panel.querySelectorAll(el.localName==='details'?'details':'.scroll')].indexOf(el):0].join('|')
 }
+// What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
+const viewKey=()=>[screen,host,by,period,zh,reach,tlSpan].join()
 function held(){
  const app=$('#app'),el=document.activeElement,act=el?.dataset?.act,term=pinned&&noted?noted:el?.dataset?.hint?el:null
  const box=el&&el!==document.body&&app.contains(el)?el.getBoundingClientRect():null,seen=box&&box.bottom>0&&box.top<innerHeight
  // The control in use stays where it is. With none on screen, the first panel still in view does.
  const panels=[...app.querySelectorAll('section')],first=seen||!scrollY?-1:panels.findIndex(s=>s.getBoundingClientRect().bottom>0)
- return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:[screen,host,by,period,zh,reach].join(),
+ return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:viewKey(),
   open:new Set([...app.querySelectorAll('details')].filter(d=>d.open).map(place)),left:new Map([...app.querySelectorAll('.scroll')].filter(s=>s.scrollLeft).map(s=>[place(s),s.scrollLeft])),
   act,nth:act?[...document.querySelectorAll('[data-act="'+act+'"]')].indexOf(el):-1,filter:el?.id==='filter',
   term:[...app.querySelectorAll('[data-hint]')].indexOf(term),name:term?.dataset.name,pin:pinned,focus:!!el?.dataset?.hint}
 }
 function restore(k){
  const app=$('#app'),again=[]
- if(k.key===[screen,host,by,period,zh,reach].join()){
+ if(k.key===viewKey()){
   app.querySelectorAll('details').forEach(d=>{if(k.open.has(place(d))&&!d.open){d.classList.add('still');d.open=true;again.push(d)}})
   app.querySelectorAll('.scroll').forEach(s=>{const left=k.left.get(place(s));if(left){s.scrollLeft=left;quiet=performance.now()+300}})
   const term=app.querySelectorAll('[data-hint]')[k.term]
@@ -2255,7 +2389,7 @@ function restore(k){
  }
  const same=k.act?document.querySelectorAll('[data-act="'+k.act+'"]'):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
  el?.focus({preventScroll:true})
- const panel=k.first>=0&&k.key===[screen,host,by,period,zh,reach].join()?app.querySelectorAll('section')[k.first]:null
+ const panel=k.first>=0&&k.key===viewKey()?app.querySelectorAll('section')[k.first]:null
  const moved=el&&k.top!==null&&app.contains(el)?el.getBoundingClientRect().top-k.top:panel?panel.getBoundingClientRect().top-k.edge:0
  if(Math.abs(moved)>1){
   // While the rest of the view is still going in, the page is made tall enough for the scroll that keeps the control in place.
@@ -2271,16 +2405,58 @@ function restore(k){
 // Brings a part of the page up to date in place. What did not change is not touched, so an opened section, a table
 // scrolled sideways, the pointer's hover and a text selection elsewhere stay as they are, and the browser lays out
 // only what is new. A part whose shape changed (a row more, another element) is replaced whole.
-function morph(old,next){
+// moved: during a choice the reader made, what was put in anew ([new, old]) and the activity strips repainted ([strip]), for ease().
+// A chart that changed is put in whole there, so it can draw itself in over the old one.
+function morph(old,next,moved=null){
  if(old.nodeType===3&&next.nodeType===3){if(old.data!==next.data)old.data=next.data;return}
  if(old.isEqualNode(next))return
- if(old.nodeType!==1||next.nodeType!==1||old.localName!==next.localName||old.namespaceURI!==next.namespaceURI||old.childNodes.length!==next.childNodes.length||/^(select|input|textarea)$/.test(old.localName)){old.replaceWith(next);return}
+ // A chart still fading out under the new one (after a choice) is the page's own motion: a refresh leaves it, and the new
+ // chart's draw-in, alone and updates the chart around them.
+ const fading=old.nodeType===1&&old.classList.contains('plot')?old.querySelector(':scope>.was'):null
+ const own=fading?[...old.childNodes].filter(n=>n!==fading):[...old.childNodes]
+ if(old.nodeType!==1||next.nodeType!==1||old.localName!==next.localName||old.namespaceURI!==next.namespaceURI||own.length!==next.childNodes.length||/^(select|input|textarea)$/.test(old.localName)||moved&&old.classList.contains('plot')){
+  old.replaceWith(next)
+  moved?.push([next,old])
+  return
+ }
+ if(moved&&old.classList.contains('tl-bar')&&old.getAttribute('style')!==next.getAttribute('style'))moved.push([old])
  // Whether a section is open is the reader's choice, not the page's.
  const kept=old.localName==='details'?'open':''
  for(const a of [...old.attributes])if(a.name!==kept&&!next.hasAttribute(a.name))old.removeAttribute(a.name)
  for(const a of next.attributes)if(a.name!==kept&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value)
+ if(fading)old.classList.add('draw')
  const kids=[...next.childNodes]
- ;[...old.childNodes].forEach((n,i)=>morph(n,kids[i]))
+ own.forEach((n,i)=>morph(n,kids[i],moved))
+}
+// After a choice brought the page up to date in place, like an app: what kept its outline was changed where it is (its figures
+// roll, its bars and rings slide to their new size by their style rules), a chart that changed draws itself in while the old one
+// fades under it, an activity strip repaints from the left, and any other part whose outline changed fades in. Nothing else moves.
+const EASE='cubic-bezier(.22,1,.36,1)'
+function ease(moved){
+ for(const [el,was] of moved){
+  if(el.nodeType!==1)continue
+  if(el.classList.contains('plot')){
+   el.classList.add('draw')
+   if(was?.nodeType!==1)continue
+   const copy=document.createElement('div')
+   copy.className='was'
+   copy.inert=true
+   copy.setAttribute('aria-hidden','true')
+   // Pressed again before the last fade ended: only the chart just left fades, never the ones before it.
+   was.querySelectorAll(':scope>.was').forEach(x=>x.remove())
+   copy.append(...was.childNodes)
+   copy.querySelectorAll('[id],[data-act],[data-hint],[tabindex]').forEach(x=>['id','data-act','data-hint','tabindex'].forEach(a=>x.removeAttribute(a)))
+   el.prepend(copy)
+   const gone=()=>copy.remove()
+   copy.addEventListener('animationend',gone)
+   setTimeout(gone,700)
+  }else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
+  else{
+   // A part laid out anew fades in, and a chart inside it draws itself in as it would on its own.
+   el.querySelectorAll('.plot').forEach(p=>p.classList.add('draw'))
+   el.animate([{opacity:.4},{opacity:1}],{duration:220,easing:EASE})
+  }
+ }
 }
 const parts=html=>{const t=document.createElement('template');t.innerHTML=html;return [...t.content.childNodes]}
 // Sets what an element holds, in place when the new content has the same outline as the old.
@@ -2293,7 +2469,71 @@ function fill(el,html){
 // shown. Then, in the next task after that frame, the page asked for is built. A slow device so shows the answer before the work.
 // queued: what the second step still has to do. Whatever draws first (that step, a refresh, Back) does it, once.
 let queued=null
+// ---- What the signed-in page tells the service about itself ----
+// An error it met (each once, five a visit at most), and how its switches ran: how many, the longest gap between two frames,
+// the frames missed, the long frames, the screen's own frame time and the window's width. Sent every half hour and when the
+// page is put away, never anything about the readings. The service writes it to its logs. The demo and local viewer send nothing.
+const errorsTold=new Set(),feel={switches:0,worst:0,missed:0,long:0,frame:0}
+let feelSent=0,watchStart=0,watchEnd=0,loop=0,active=0
+function tell(body){
+ if(!cloud)return Promise.resolve()
+ try{return fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({...body,screen}),keepalive:true}).catch(()=>{})}
+ catch{return Promise.resolve()}
+}
+function oops(what,where=''){
+ const key=what+' '+where
+ if(!cloud||errorsTold.has(key)||errorsTold.size>=5)return
+ errorsTold.add(key)
+ tell({kind:'error',what:String(what).slice(0,400),where:/^[\w.-]{0,40}(:\d{1,7}){0,2}$/.test(where)?where:''})
+}
+// The file, line and column of an error's first place in the page's own script, as the service takes it.
+const placeOf=error=>(String(error?.stack||'').match(/([\w.-]+\.js)(?:\?[^:\s)]*)?:(\d+):(\d+)/)||[]).slice(1).join(':')
+// Frames are timed only in the 700 ms after a press, so the page does no work for this the rest of the time. One loop at a time:
+// a press while one runs makes it run on; the page going out of view ends it. The screen's own frame time comes from the presses
+// themselves: the lower quarter of their gaps, never more than 16.7 ms, so a 120 Hz screen is judged by its own frames and a
+// slow device that never reaches 60 still counts what it misses.
+let gaps=[]
+function settleGaps(){
+ if(!gaps.length)return
+ const s=[...gaps].sort((x,y)=>x-y),q=s[Math.floor(s.length/4)]
+ if(s.length>=8&&q>=3)feel.frame=Math.min(feel.frame||16.7,q)
+ const frame=feel.frame||16.7
+ for(const g of gaps){feel.worst=Math.max(feel.worst,g);if(g>frame*1.5)feel.missed+=Math.round(g/frame)-1}
+ gaps=[]
+}
+function watch(){
+ feel.switches++
+ watchEnd=performance.now()+700
+ if(active||still())return
+ const me=active=++loop
+ watchStart=performance.now()
+ let last=0
+ const step=t=>{
+  if(me!==active)return
+  if(last)gaps.push(Math.min(t-last,5000))
+  last=t
+  if(t<watchEnd)requestAnimationFrame(step)
+  else{active=0;settleGaps()}
+ }
+ requestAnimationFrame(step)
+}
+function feelSend(){
+ if(!feel.switches||feelSent>=48)return Promise.resolve()
+ feelSent++
+ const sent=tell({kind:'timing',switches:feel.switches,worst:Math.round(feel.worst),missed:feel.missed,long:feel.long,frame:Math.round(feel.frame),width:innerWidth})
+ Object.assign(feel,{switches:0,worst:0,missed:0,long:0})
+ return sent
+}
+if(cloud){
+ addEventListener('error',e=>oops(e.message||'error',String(e.filename||'').split('/').pop().split('?')[0]+':'+(e.lineno||0)+':'+(e.colno||0)))
+ addEventListener('unhandledrejection',e=>oops('unhandled: '+(e.reason?.message||e.reason),placeOf(e.reason)))
+ // Long frames (100 ms or more) count only when they fall in a press's window.
+ try{new PerformanceObserver(l=>{feel.long+=l.getEntries().filter(x=>x.duration>=100&&x.startTime<watchEnd&&x.startTime+x.duration>watchStart).length}).observe({type:'long-animation-frame'})}catch{}
+ setInterval(feelSend,1800000)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){active=0;loop++;settleGaps();feelSend()}})
+}
 function answer(lift,after){
+ watch()
  const tab=$('nav .chosen'),from=tab?.getBoundingClientRect()
  hideNote()
  bar()
@@ -2321,6 +2561,7 @@ function render1(){
  try{draw()}
  catch(error){
   console.error(error)
+  oops('draw: '+String(error?.message||error),placeOf(error))
   late=false
   pieces=null
   $('#app').style.minHeight=''
@@ -2380,15 +2621,18 @@ function draw(){
   // Another view replaces it: the old one fades out over the new one, which eases in.
   const now=[],piecewise=kind&&drawn&&!document.hidden
   for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
-  // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
-  if(piecewise)app.style.minHeight=app.offsetHeight+'px'
   if(kind||view!==painted){
    const next=parts(view)
-   if(!kind&&next.length===now.length){
-    const figures=still()?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent])
-    now.forEach((n,i)=>morph(n,next[i]))
+   // New readings, and a choice on the same page (a period, a chart style, a host), change the page where it is when its outline
+   // is the same. Only another page fades out and goes in anew.
+   if(kind!=='swap'&&next.length===now.length){
+    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent]),moved=kind&&!quiet?[]:null
+    now.forEach((n,i)=>morph(n,next[i],moved))
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
+    if(moved)ease(moved)
    }else{
+    // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
+    if(piecewise)app.style.minHeight=app.offsetHeight+'px'
     if(kind&&drawn){fresh=next;ghosted=leave(now,lead,kind)}
     if(!ghosted)now.forEach(n=>n.remove())
     // A page or a choice the reader made goes in piece by piece. The first page, a refresh, or a page that is not shown, at once.
@@ -2409,9 +2653,12 @@ function draw(){
  laid(()=>restore(before))
  // The entrance starts once the page is back in place, so its offset is never measured as a shift.
  // A new page eases in panel after panel. A choice on the same page only dissolves.
+ // With the old view fading out on top, the new one waits a moment for it (a fade-through, as apps do), so the two are never
+ // read over each other.
  let i=0
  for(const n of fresh)if(n.nodeType===1){
   n.classList.add(kind)
+  if(ghosted)n.style.setProperty('--after','90ms')
   if(kind==='mix'&&!ghosted)n.classList.add('fade')
   if(kind==='swap')n.style.setProperty('--i',Math.min(i++,8))
  }
@@ -2483,7 +2730,7 @@ async function refresh(more=false){
   // The energy part comes with the full answer only. A live answer in between keeps the last one.
   if(live&&!next.power&&data?.power)next.power=data.power
   // So do the 48-hour timelines, which only the full answer carries.
-  if(data)next.hosts.forEach((h,i)=>{if(!h.timeline&&data.hosts[i]?.timeline)h.timeline=data.hosts[i].timeline})
+  if(data)next.hosts.forEach((h,i)=>{if(!h.timeline&&data.hosts[i]?.timeline){h.timeline=data.hosts[i].timeline;if(data.hosts[i].tl_days)h.tl_days=data.hosts[i].tl_days}})
   data=next
   fetched=Date.now()
   failed=false
@@ -2529,6 +2776,8 @@ document.addEventListener('click',event=>{
  const hit=event.target.closest('[data-act]'),k=hit?.dataset.act
  // A table line only answers a tap on a phone. Wider screens show all its columns, and a click there may be selecting text.
  if(!k||hit.localName==='tr'&&!narrow.matches)return
+ // Safari does not focus a button it clicks. The page keeps the pressed control in place, and its marker glides, by the focus.
+ if(hit.matches('button,[role=button]')&&document.activeElement!==hit)hit.focus({preventScroll:true})
  const from=screen,segment=event.target.closest('.toggle')?.querySelector('.on')?.getBoundingClientRect()
  let lift=false
  if(k==='close')return $('#modal').close()
@@ -2566,7 +2815,9 @@ document.addEventListener('click',event=>{
  if(k==='logout'&&cloud){
   data=null
   document.body.textContent=T('Signing out…','正在退出…')
-  fetch('/api/logout',{method:'POST',headers:{'X-Stelux':'1'},signal:within(15000)}).then(r=>{if(!r.ok)throw Error();location.replace(signin())})
+  // The last timings go first, while the session still holds (a second at most).
+  settleGaps();Promise.race([feelSend(),new Promise(r=>setTimeout(r,1000))])
+   .then(()=>fetch('/api/logout',{method:'POST',headers:{'X-Stelux':'1'},signal:within(15000)})).then(r=>{if(!r.ok)throw Error();location.replace(signin())})
    .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
   return
  }
@@ -2621,6 +2872,7 @@ document.addEventListener('click',event=>{
  else if(k.startsWith('gain')){host=+k.slice(4);screen='earn';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
  else if(k.startsWith('days'))period=+k.slice(4)
+ else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4)))tlSpan=+k.slice(4)
  else if(k.startsWith('focus')){host=+k.slice(5);screen='pulse';lift=true}
  else if(/^reach(1|7|30)$/.test(k))reach=+k.slice(5)
  else if(k==='all')host=-1
@@ -2682,5 +2934,5 @@ if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).
  setInterval(()=>{if(!document.hidden)refresh()},60000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
  window.addEventListener('pageshow',event=>{if(event.persisted)refresh()})
- if(cloud)window.addEventListener('pagehide',()=>{data=null;$('#modal').close();$('#app').replaceChildren()})
+ if(cloud)window.addEventListener('pagehide',()=>{data=null;$('#modal')?.close();$('#app')?.replaceChildren()})
 }else render()

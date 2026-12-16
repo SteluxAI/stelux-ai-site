@@ -100,6 +100,13 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .modes{flex:1;color:var(--muted);font-size:14px}
 .modes div{padding:10px 0}
 .modes b{font-size:16px;color:var(--text)}
+/* Over a period the legend gives each state's share and its hours; what the cards do now sits under it. */
+.modes .what{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0}
+.modes .what .name{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.modes .nw{white-space:nowrap}
+.modes .what small{flex-basis:100%;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.modes .now{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line);font-size:12.5px;line-height:1.5}
+.modes .now:not([hidden])+.now{margin-top:2px;padding-top:0;border-top:0}
+.fleet h2 small.span{margin-left:8px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
 .power{border-top:1px solid var(--line);padding:16px 0 15px}
 .power>div{width:50%}.power>div+div{border-left:1px solid var(--line);padding-left:20px}
 .power span{font-size:13px;color:var(--muted);gap:4px}
@@ -109,7 +116,7 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .sub{margin:26px 0 14px}
 .sub h2{font-size:21px}.sub small{background:#192025;border-radius:6px;padding:3px 7px;font-size:13px}
 .host{align-self:stretch}
-.gpu{width:65px;color:var(--mint);filter:drop-shadow(0 3px 5px #0005)}
+svg.gpu{width:65px;color:var(--mint);filter:drop-shadow(0 3px 5px #0005)}
 .host-title{gap:14px;margin-bottom:15px}
 .host-title h2{font-size:18px;margin-bottom:2px}
 .badge,.host-title .badge{display:inline-flex;gap:6px;padding:4px 9px;border-radius:20px;font-size:13px;white-space:nowrap;background:#78ffd210;color:var(--mint)}
@@ -126,6 +133,8 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 /* Pearl earnings: the idle pay per card-hour, and under it what is left after electricity. */
 .host-foot .pearl>small{display:block;margin-top:2px;font-size:12px}
 .host-foot b.gray{color:var(--muted)}
+/* On a phone the price's unit goes under it whole, and a label keeps its (i) beside it. */
+@media(max-width:520px){.host-foot b>small{display:block;white-space:nowrap}.host-foot span{white-space:nowrap}.host-foot{gap:8px}}
 .inspect{padding:0 14px}
 footer{margin:27px 0 35px}
 .full h3{margin-top:24px}.full .value{font-size:32px}
@@ -179,11 +188,11 @@ input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
  .fleet{display:flex}.modes div{padding:6px 0}.power{flex-direction:row;border-top:1px solid var(--line);padding:12px 0}
  .power>div,.power>div+div{text-align:left}.power span{justify-content:flex-start}.power strong{font-size:20px}
  .device{font-size:12px;gap:3px;grid-template-columns:1fr 1.35fr 1fr .7fr .7fr}.device small{display:block;font-size:11px}.mode{gap:4px}
- .device .mark{display:none}.gpu{width:52px}.host-title h2,h2{font-size:15px}.host-title{gap:9px}
+ .device .mark{display:none}svg.gpu{width:52px}.host-title h2,h2{font-size:15px}.host-title{gap:9px}
  .host-foot b,.link{font-size:13px}.host-foot small,.host-foot span,.footnote,footer{font-size:12px}.inspect{padding:0 10px;font-size:13px}
  .host-title .badge{font-size:12px}.footnote,.link{gap:4px}
 }
-@media(max-width:370px){.controls{flex-wrap:wrap}.panel{padding:11px}.doc{padding:0 6px}.income h2 small,.device .dot,.tools .square{display:none}.host-foot small{display:block}}
+@media(max-width:370px){.controls{flex-wrap:wrap}.panel{padding:11px}.doc{padding:0 6px}.income h2 small,.device .dot,.tools .square{display:none}.host-foot small{display:block}.host-foot span{white-space:normal}}
 
 .leases{margin-bottom:18px}
 .leases .spread{padding-bottom:8px}
@@ -390,13 +399,13 @@ button,.doc,.inspect,.chip{transition:background-color var(--t-fast),color var(-
 /* A page the reader switched to eases in, panel after panel. A choice on the same page dissolves. A minute's refresh never animates.
    --late: how long after the view began a piece of it went in (it goes in over a few frames). Its entrance is that much further on,
    so every piece moves as if all had gone in at once. */
-.swap{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc(var(--i,0)*var(--stagger) - var(--late,0ms))}
+.swap{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc(var(--i,0)*var(--stagger) + var(--after,0ms) - var(--late,0ms))}
 .swap:is(.duo,.pair){animation:none}
-.swap:is(.duo,.pair)>*{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) - var(--late,0ms))}
+.swap:is(.duo,.pair)>*{animation:arrive var(--t-slow) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + var(--after,0ms) - var(--late,0ms))}
 .swap:is(.duo,.pair)>:nth-child(2){--j:1}
 .swap:is(.duo,.pair)>:nth-child(3){--j:2}
 .swap:is(.duo,.pair)>:nth-child(n+4){--j:3}
-.fade{animation:appear var(--t-mid) var(--ease-out) backwards;animation-delay:calc(0ms - var(--late,0ms))}
+.fade{animation:appear var(--t-mid) var(--ease-out) backwards;animation-delay:calc(0ms + var(--after,0ms) - var(--late,0ms))}
 @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
 @keyframes appear{from{opacity:0}}
 /* The view being left, fading out over the new one. */
@@ -414,7 +423,7 @@ nav .glide::before,.toggle .glide::before{transition:none;animation:glide var(--
 @keyframes glide{from{transform:translate(var(--dx,0),var(--dy,0)) scaleX(var(--sx,1))}}
 /* Charts draw themselves in once, when their view appears. */
 :is(.swap,.mix,.draw) :is(.wipe,.wipe svg,.tick i,.tick b,.bars span,.meter i,.cover){animation-duration:var(--t-draw);animation-timing-function:var(--ease-out);animation-fill-mode:backwards;
- animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + var(--k,0)*8ms + 70ms - var(--late,0ms))}
+ animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + var(--k,0)*8ms + 70ms + var(--after,0ms) - var(--late,0ms))}
 :is(.swap,.mix,.draw) .wipe{animation-name:wipe}
 :is(.swap,.mix,.draw) .wipe svg{animation-name:unwipe}
 :is(.swap,.mix,.draw) .tick i{animation-name:dot;animation-duration:var(--t-mid)}
@@ -600,7 +609,7 @@ tr[data-act]{outline:0}
  /* Nothing that scrolls is blurred or widely shadowed. */
  .panel{box-shadow:none}
  dialog::backdrop{backdrop-filter:none;background:#000c}
- .gpu{filter:none}
+ svg.gpu{filter:none}
  /* The sheet: a grip at its top edge, and room for the phone's gesture area under its last line. */
  dialog>.spread:first-child{padding-top:20px}
  dialog>.spread:first-child::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#ffffff26}
@@ -738,13 +747,22 @@ tr[data-act]{outline:0}
 .power.wall>div{width:auto}.power.wall>div+div{border-left:0;padding-left:0}
 .power.wall>.split,.power.wall>.key{grid-column:1/-1}
 .power.wall>div>small{line-height:1.45}
+/* The per-hour detail: why, the parts, the price basis, each on its own line; a part never breaks inside. */
+.power small.lines>span{display:block}.power small.lines>span::first-letter{text-transform:uppercase}
+.power small.lines i{font-style:normal;white-space:nowrap}
+.power small i.nb{font-style:normal}
 .meter.split{display:flex;gap:2px;height:8px;margin:2px 0 0;background:none;border-radius:4px}
 .meter.split i{flex:0 1 0;min-width:0;border-radius:2px}
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:-4px}
 .power .key span{gap:6px}
 .key i{display:block;width:8px;height:8px;border-radius:2px}
 .key b{color:var(--text);font-weight:500}
-:is(i,.seg).gpu{background:var(--mint)}:is(i,.seg).cpu{background:var(--violet)}:is(i,.seg).rest{background:#8a97a1}:is(i,.seg).loss{background:var(--orange)}
+/* Power has its own colours, apart from the card states (violet rented, mint Pearl, gray standby, orange unlocked) also as
+   screenshots brighten them: GPU blue, CPU berry, the rest of the machine a warm gray, the power supply's loss olive. */
+:is(i,.seg).gpu{background:#2866cf}:is(i,.seg).cpu{background:#b13683}:is(i,.seg).rest{background:#6b6458}:is(i,.seg).loss{background:#9e9c2e}
+.sbar .seg:is(.gpu,.cpu,.rest){color:#f4f7f9}
+/* White text on the darker parts at full strength: 4.5:1 or better. */
+.sbar .seg:is(.gpu,.cpu,.rest) .in :is(em,small){opacity:1}
 .hostpower{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:auto;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .hostpower span{display:inline-flex;align-items:center;gap:6px}
 .hostpower b{color:var(--text);font-weight:500;font-size:14px}
@@ -864,6 +882,8 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
 i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:var(--tl-o)}
 .tl-axis,.tl-row{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:8px 20px}
 .tl-axis{margin-top:16px}
+.tl .spread>.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 18px}
+.tl-note{margin:10px 0 0;color:var(--muted);font-size:12.5px}
 .tl-marks{position:relative;height:17px;font-size:12px;color:var(--muted);container-type:inline-size}
 @container (max-width:1000px){.tl-marks .e4{display:none}}
 @container (max-width:600px){.tl-marks .e6{display:none}}
@@ -910,9 +930,11 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
    A part too thin for even its share shows nothing; pointing at it still tells all. */
 .sbar{display:flex;gap:2px;height:26px;margin:16px 0 0}
 .sbar .seg{flex:0 1 0;min-width:0;height:100%;padding:0 9px;border-radius:6px;container-type:inline-size;color:#0b1512;overflow:hidden;justify-content:flex-start}
-.sbar .seg:hover,.sbar .seg:focus-visible{color:#0b1512;filter:brightness(1.1)}
+.sbar .seg:hover,.sbar .seg:focus-visible{filter:brightness(1.1)}
 .moving .sbar .seg:hover{filter:none}
-.sbar .seg .in{color:inherit}
+.sbar .seg .in{color:inherit;opacity:0;transition:opacity .18s var(--ease-out)}
+.sbar:hover .seg .in,.sbar:focus-within .seg .in{opacity:1}
+.moving .sbar:hover .seg .in{opacity:0}
 .sbar .in{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-end;align-items:center;align-content:flex-start;column-gap:7px;width:100%;height:18px;line-height:18px;overflow:hidden;font-size:12.5px;white-space:nowrap}
 .sbar .in>*{flex:none;color:inherit;margin:0}
 .sbar .in b{font-weight:650}
@@ -922,13 +944,18 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .sbar.slim{height:22px;margin-top:12px}
 .sbar.slim .seg{padding:0 7px;border-radius:5px}
 .sbar.slim .in{font-size:12px;height:16px;line-height:16px}
-.sbar+.key.few{margin-top:8px}
 @media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}.clocks .unlock{border:13px solid transparent;background-clip:padding-box;margin:-13px -13px -13px -7px}}
 .power.wall>.sbar{grid-column:1/-1;margin:2px 0 0}
 .sbar+.key.mixkey{margin-top:8px}
 /* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. */
-:is(.swap,.mix,.draw) .sbar{animation:reveal var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms - var(--late,0ms))}
+:is(.swap,.mix,.draw) .sbar{animation:reveal var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 20ms + var(--after,0ms) - var(--late,0ms))}
 @keyframes reveal{from{clip-path:inset(0 100% 0 0 round 6px)}to{clip-path:inset(0 0 0 0 round 6px)}}
+/* A choice on the same page changes it where it is: bars and rings slide to their new size, and a chart that changed draws
+   itself in over a copy of the old one, which fades (and never replays its own entrance). */
+.sbar .seg{transition:flex-grow var(--t-draw) var(--ease-out),background-color var(--t-fast),color var(--t-fast),filter var(--t-fast)}
+.ring circle{transition:stroke-dasharray var(--t-draw) var(--ease-out),stroke-dashoffset var(--t-draw) var(--ease-out)}
+.plot>.was{position:absolute;inset:0;z-index:-1;pointer-events:none;animation:depart var(--t-mid) var(--ease-in) forwards}
+.plot>.was *{animation:none!important;transition:none!important}
 /* Detail sheets behind the bars, the chart's hours and the activity strips. */
 .dsum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:4px 0 6px}
 .dsum strong{font-size:30px;line-height:1.15;letter-spacing:-.01em}
@@ -966,3 +993,6 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .clocks .unlock.orange{background:#f2b9761a;color:var(--orange)}
 .clocks .unlock.gray{color:var(--muted)}
 .hour.loss>span{color:var(--orange)}
+/* High contrast: the parts' colours are replaced, so each part gets an outline and its figures always show. */
+@media(forced-colors:active){.sbar .seg{border:1px solid CanvasText;forced-color-adjust:none}.sbar .seg .in{opacity:1}.key i,.tl-bar{forced-color-adjust:none}}
+.key.watts{font-size:12.5px;color:var(--muted)}.key.watts span{display:inline-flex;align-items:center;gap:6px}
