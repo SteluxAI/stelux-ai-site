@@ -540,7 +540,8 @@ tr[data-act]{outline:0}
  /* The earnings headline: the income, then the electricity estimate and the net directly under it. */
  .sum .cap{order:1}
  .sum .side{flex:0 0 100%;order:2;flex-direction:column;align-items:stretch;gap:0;margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
- .sum .side>span{min-height:34px}
+ /* On a very narrow phone the price button may take its own line rather than push past the edge. */
+ .sum .side>span{min-height:34px;flex-wrap:wrap;row-gap:2px}
  .sum .side b{order:9;margin-left:auto;padding-left:10px}
  .sum>strong,.full .sum>strong,.sum.stack>strong,.full .sum.stack>strong{font-size:34px}
  /* The overview's first panel. */
@@ -760,6 +761,16 @@ i.gpu{background:var(--mint)}i.cpu{background:var(--violet)}i.rest{background:#6
 .months small{margin-left:4px}
 .band>.link{margin-top:10px}
 .tariff>.link{margin-top:12px}
+.choice{display:grid;gap:8px;margin-top:10px}
+.choice label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;cursor:pointer}
+.choice label:has(:checked){border-color:#80f4d066;background:#80f4d012}
+.choice label:has(:focus-visible){outline:2px solid var(--mint);outline-offset:1px}
+.choice small{flex-basis:100%;padding-left:24px;color:var(--muted);font-size:12px}
+.choice input{display:inline-block;width:auto;margin:0;accent-color:var(--mint)}
+.billform .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin-top:12px}
+.billform .grid label{font-size:13px;color:var(--muted);min-width:0}
+.billform input[type=date]{display:block;width:100%;min-width:0;margin-top:5px}
+.energy .bill{margin:6px 0 0;font-size:13px;line-height:1.55}
 @media(min-width:601px) and (max-width:920px){
  .fleet>.power.wall{grid-column:1/-1;border-top:1px solid var(--line);padding:14px 0 12px}
  .power.wall>div{text-align:left}.power.wall span{justify-content:flex-start}
