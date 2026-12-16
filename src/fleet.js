@@ -118,6 +118,7 @@ const notes=()=>noteCache[zh]??=({
  standby:[T('Standby','待机'),T('Neither rented nor mining Pearl.','既没有出租，也没有在挖 Pearl。')],
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
+ pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 14 settled days. "After power" takes off this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate.','这张卡最近 14 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣电费后」再减去这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。')],
  pearl:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. This is what one card actually received per idle hour on this host\'s last 14 settled days. "After power" takes off the electricity the host draws now, shared per card. A new card shows "Settling" until its first day settles.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。这里是这台主机的显卡最近 14 个已结算日、每张卡每个空闲小时实际拿到的补助。「扣电费后」再减去主机现在每张卡分摊的电费。新显卡在第一天结算前显示「待结算」。')],
  ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
  eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲奖励的条件。显卡全部出租时赚的是租金，这时不计空闲奖励属于正常。')],
@@ -721,15 +722,29 @@ function liveRentals(){
 const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Workload','任务')}</span><span>${T('Memory','显存频率')}${tipFor('clock')}</span><span>${T('Temp','温度')}</span><span>${T('Power','功耗')}</span></div>`
 // What a host earns per card-hour while its cards run Lium's limited Pearl default job and wait for a renter: Lium's idle pay (a subsidy) over the free hours of
 // its present cards on settled days (last 14), and that less the electricity the host draws now per card. Null until a day settles.
-function pearlNow(h){
- const i=data.hosts.indexOf(h),ids=new Set(h.cards.map(c=>c.id)),from=day(data.time-14*86400)
+function idlePay(h,ids){
+ const i=data.hosts.indexOf(h),from=day(data.time-14*86400)
  const rows=(cardHistory()?.days||[]).filter(r=>r.host===i&&ids.has(r.id)&&!r.pending&&N(r.idle)&&r.free>0&&r.date>=from)
  const free=sum(rows,r=>r.free)/3600
- if(free<1)return null
- const pay=sum(rows,r=>r.idle)/free,p=h.power_now
- const power=N(p?.wall_w)&&N(p?.rate)&&h.cards.length?p.wall_w/1000*p.rate/h.cards.length:null
- return {pay,power,net:N(power)?pay-power:null,days:new Set(rows.map(r=>r.date)).size}
+ return free<1?null:sum(rows,r=>r.idle)/free
 }
+function pearlNow(h){
+ const pay=idlePay(h,new Set(h.cards.map(c=>c.id)))
+ if(!N(pay))return null
+ const p=h.power_now,power=N(p?.wall_w)&&N(p?.rate)&&h.cards.length?p.wall_w/1000*p.rate/h.cards.length:null
+ return {pay,power,net:N(power)?pay-power:null}
+}
+// One card: its own idle pay per idle hour, and that less its electricity now: its own measured draw plus an
+// equal share of the rest of the host (CPU, other parts, power-supply loss).
+function pearlCard(h,c){
+ const pay=c.id?idlePay(h,new Set([c.id])):null
+ if(!N(pay))return null
+ const p=h.power_now,gpus=sum(h.cards,x=>N(x.watts)?x.watts:0)
+ const watts=N(p?.wall_w)&&N(c.watts)&&h.cards.every(x=>N(x.watts))?c.watts+Math.max(0,p.wall_w-gpus)/h.cards.length:null
+ const power=N(watts)&&N(p?.rate)?watts/1000*p.rate:null
+ return {pay,net:N(power)?pay-power:null}
+}
+const pearlText=n=>n?`${price(n.pay)} <small>${T('/ h','/ 小时')}</small>`+(N(n.net)?`<small class="after${n.net<0?' orange':''}">${T('after power ','扣电费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:''):`<span class="muted">${T('Settling','待结算')}</span>`
 function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
@@ -1036,7 +1051,8 @@ function activity(h){
  ${kv(T('Draw / limit','功耗 / 上限'),unit(c.watts,'W')+' / '+unit(c.cap,'W'))}
  ${kv(T('Temperature / fan','温度 / 风扇'),num(c.temp,0,'°C')+' / '+num(c.fan,0,'%'))}
  ${kv(T('GPU load','GPU 负载'),num(c.load,0,'%'))}
- ${kv(T('VRAM used','显存用量'),gb(c.used)+' / '+gb(c.vram,true)+' GB')}</div>
+ ${kv(T('VRAM used','显存用量'),gb(c.used)+' / '+gb(c.vram,true)+' GB')}
+ ${kv('',pearlText(pearlCard(h,c)),'pearlcard')}</div>
  ${c.lease?.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''}</article>`).join('')}
  <h3>${notes().handoff[0]}${hint(notes().handoff[0],notes().handoff[1]+(archived?T(' Capture archived. Open the local report to review the timings.','已归档，请打开本地切换报告核对耗时。'):''))}</h3>
  ${archived?'':`<p>${h.observer!=='running'?T('Recorder unavailable','记录器不可用'):h.order?T('Recording a rental from ','正在记录租约，开始于 ')+stamp(h.order,true):T('Waiting for the next confirmed rental','等待下一笔已确认的真实租约')}</p>`}
