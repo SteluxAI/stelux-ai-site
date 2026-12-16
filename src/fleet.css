@@ -381,9 +381,12 @@ button,.doc,.inspect,.chip{transition:background-color var(--t-fast),color var(-
 :focus-visible{animation:ring var(--t-fast) var(--ease-out)}
 @keyframes ring{from{outline-color:transparent}}
 @media(hover:hover){
- .gcard,.panel.host{transition:transform var(--t-mid) var(--ease-out)}
- .gcard:hover,.panel.host:hover{transform:translateY(-2px)}
+ .gcard{transition:transform var(--t-mid) var(--ease-out)}
+ .gcard:hover{transform:translateY(-2px)}
 }
+/* Wheel scrolling: no hover lift or chart note until the page rests (see 'moving' in fleet.js). Clicks still work. */
+.moving .gcard:hover{transform:none}
+.moving .tick:hover:not(:focus-visible) .tip{display:none}
 /* A page the reader switched to eases in, panel after panel. A choice on the same page dissolves. A minute's refresh never animates.
    --late: how long after the view began a piece of it went in (it goes in over a few frames). Its entrance is that much further on,
    so every piece moves as if all had gone in at once. */
