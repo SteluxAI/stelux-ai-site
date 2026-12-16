@@ -31,6 +31,7 @@ const icons={
  close:'M5 5l14 14M5 19 19 5', tick:'M4 12l5 5L20 6',
  line:'M2 17l7-7 5 4 8-9', bars:'M5 20v-5m7 5V5m7 15V9',
  arrow:'M6 18 18 6M7 6h11v11', edit:'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',
+ funnel:'M3 5h18l-7 8v6l-4 2v-8z',
  info:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 11v6m0-9.1v.1',
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
@@ -85,7 +86,10 @@ const tabs={overview:'overview',earn:'earnings',tune:'pricing',pulse:'gpus',mana
 // Hosts of one model are numbered, so two hosts never share a name.
 const hostText=h=>{const same=data.hosts.filter(x=>x.model===h.model);return h.model+(same.length>1?' #'+(same.indexOf(h)+1):'')}
 const hostName=h=>e(hostText(h))
-const cardName=c=>'GPU '+num(c.index)+' · '+e(c.label)
+// A card's maker label, unless it only repeats the model (a card with no maker name reports its model as the label).
+const sameModel=(a,b)=>{const f=x=>String(x||'').toLowerCase().replace(/nvidia|geforce|[\s·-]+/g,'');return !!f(a)&&!!f(b)&&(f(b).includes(f(a))||f(a).includes(f(b)))}
+const brand=(c,model)=>c?.label&&!sameModel(c.label,model||c.name)?c.label:''
+const cardName=c=>'GPU '+num(c.index)+(brand(c)?' · '+e(brand(c)):'')
 const gpuCount=n=>T(n+' GPU'+(n===1?'':'s'),n+' 张显卡')
 // Lium's own idle-pay states, in words.
 const paidName=v=>({paid:T('Eligible','合格'),not_paid:T('Not paid','未计空闲奖励'),held:T('Held','暂缓发放'),unpaid:T('Unpaid','未发放'),pending:T('Pending','待定'),blocked:T('Blocked','被限制'),ineligible:T('Not eligible','不符合条件')})[v]||e(v)
@@ -102,7 +106,7 @@ const notes=()=>noteCache[zh]??=({
  adj:[T('Adjustments','调整项'),T('Additions or deductions the platform applies to the node ledger.','平台对节点账单做的加减修正。')],
  recorded:[T('Recorded','已记录'),T('Rental fees plus settled rewards plus adjustments. Pending rewards are left out until they settle. This is the ledger, not a payout balance.','租金 + 已结算的奖励 + 调整项。待结算的奖励暂不计入。这是账单记录，不等于已到账金额。')],
  net:[T('Net (est.)','净收益（估算）'),T('Recorded income minus the electricity for the same UTC days: metered where the service meters each host, otherwise estimated from the GPUs\' current draw. The cost beside it says which.','已记录收入减去同一批 UTC 日的电费：服务有每台主机的实测电量时用实测，否则按显卡当前功耗估算。旁边的电费会标明是哪一种。')],
- split:[T('Per-GPU split','按卡分摊'),T('Lium settles per host and day, never per GPU. On a host with several GPUs each figure is that card\'s share: rent in proportion to its own lease time × lease rate, rewards in proportion to its rented or free time, adjustments equally. The cards always add up to the host ledger. A single-GPU host needs no split.','Lium 按主机、按天结算，没有每张卡的数字。多卡主机上，每张卡的金额是分摊出来的：租金按它自己的租约时长 × 单价的比例分，奖励按它出租或空闲的时长分，调整项平分。各卡相加始终等于主机账单。单卡主机不需要分摊。')],
+ split:[T('Per-GPU split','按卡分摊'),T('Lium settles per host and day, never per GPU. On a host with several GPUs each figure is that card\'s share: rent in proportion to its own lease time × lease rate, rewards in proportion to its rented or free time, adjustments equally. The cards always add up to the host ledger. A single-GPU host needs no split. History starts the day per-GPU tracking began.','Lium 按主机、按天结算，没有每张卡的数字。多卡主机上，每张卡的金额是分摊出来的：租金按它自己的租约时长 × 单价的比例分，奖励按它出租或空闲的时长分，调整项平分。各卡相加始终等于主机账单。单卡主机不需要分摊。历史从开始按卡追踪那天算起。')],
  even:[T('Equal split','均分'),T('Part of this day had no matching lease record, so that part was divided equally between the host\'s cards.','这一天有金额找不到对应的租约记录，这部分在主机的各张卡之间平均分配。')],
  hours:[T('Rented time','出租时长'),T('How long this card was under a lease, from lease samples taken every 5 minutes. Time with no valid sample is left out.','这张卡处于出租状态的时间，来自每 5 分钟一次的租约采样。没有有效采样的时间不计入。')],
  kwh:[T('Energy','耗电'),T('Where the service meters the host: the card\'s share of the host\'s energy at the wall (see Per-GPU electricity). Otherwise the card\'s own power reading, added up once a minute; where readings are missing, the gap is filled at the metered average and the figure is marked ≈.','服务有这台主机的实测电量时：这张卡分到的整机耗电（见「每卡电费分摊」）。否则是这张卡自己的功耗读数，每分钟累计一次；缺少读数的时间按已计量部分的平均功耗补足，数字前标 ≈。')],
@@ -344,6 +348,13 @@ function demo(){
  // Like Lium's own: only days that have finished settling.
  const done=hosts.flatMap(h=>h.ledger.filter(r=>!r.pending)),alltime={rent:sum(done,r=>r.rent),idle:sum(done,r=>r.idle)}
  for(const h of hosts)h.alltime=alltime
+ // Fictional 48 hours: the first host's first card was rented twice and is rented now, the others mined Pearl locked,
+ // with brief unlocks for checks; the second host's card is unlocked right now while its guard checks an executor update.
+ // The rental now running starts where the card's lease starts.
+ const at=Math.floor(time/60)*60-48*3600,checks=from=>Array.from({length:64},(_,k)=>from+k*45).filter(m=>m<2860),leased=Math.floor((time-4250-at)/60)
+ hosts[0].timeline={at,cards:[{id:'7c41e9a2',seg:[[0,610,'l'],[610,1490,'r'],[1490,1880,'l'],[1880,1960,'o'],[1960,leased,'l'],[leased,2880,'r']],blips:checks(20).filter(m=>m<610||m>1490&&m<1880||m>1960&&m<leased-5)},
+  {id:'b03f58d6',seg:[[0,2880,'l']],blips:checks(32)}]}
+ hosts[1].timeline={at,cards:[{id:'2e9d07c4',seg:[[0,1200,'l'],[1200,1730,'r'],[1730,2877,'l'],[2877,2880,'o']],blips:checks(12).filter(m=>m<1200||m>1730&&m<2860)}]}
  const d={time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders}
  demoPower(d,demoSettings??=demoTariff())
  return d
@@ -375,7 +386,7 @@ function readAddress(){
  const q=new URLSearchParams(location.search)
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
- period=[7,14,30].includes(+q.get('days'))?+q.get('days'):7
+ period=[1,7,14,30].includes(+q.get('days'))?+q.get('days'):7
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
  if(screen==='manage'&&host<0)screen='overview'
@@ -602,6 +613,7 @@ function net(days){
 // How many days a set of figures covers, and since when, where the ledger is shorter than the period asked for.
 function span(days){
  const have=days.filter(d=>d.rows.length),n=days.length
+ if(n===1)return T('Today so far (UTC day)','今天到目前（UTC 日）')
  return T('Last '+n+' days','近 '+n+' 天')+(have.length&&have.length<n?' · <span class="nb">'+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':'')
 }
 // Opens the electricity rate. It shows the rate in use, so the estimate beside it explains itself.
@@ -615,17 +627,26 @@ function income(n,gross,days,stack=''){
  <small class="cap">${T('Income (recorded)','收入（已记录）')}${tipFor('recorded')} · ${span(days)}</small></div>`
 }
 // Rewards of the last day or two are not in the income yet.
-const settling=n=>n.waiting?`<span class="orange">${n.held>0?T(`About ${usd(n.held)} of idle pay is worked out but still settling; income rises by that once it settles`,`另有约 ${usd(n.held)} 空闲奖励已算出、还在结算，结算后计入收入`):T(n.waiting+(n.waiting>1?' days have':' day has')+' rewards still settling; income rises once they settle',n.waiting+' 天的奖励还在结算，结算后收入会增加')}</span>`:''
+const settling=n=>{
+ if(!n.waiting)return ''
+ const why=n.held>0?T(`About ${usd(n.held)} of idle pay is worked out but still settling. Income rises by that once it settles.`,`另有约 ${usd(n.held)} 空闲奖励已算出、还在结算，结算后计入收入。`):T(n.waiting+(n.waiting>1?' days have':' day has')+' rewards still settling; income rises once they settle.',n.waiting+' 天的奖励还在结算，结算后收入会增加。')
+ return `<span class="settle">${T('Settling','结算中')}${n.held>0?` <b>+${usd(n.held)}</b>`:''}${hint(T('Settling','结算中'),why)}</span>`
+}
 // Under the head: only what it does not already say. Pass tips=false where a table below already explains the terms.
 function headline(days,rows,tips=true){
  const n=net(days),gross=rows.length?sum(rows,amount):null,top=N(n.left)
- return `${income(n,gross,days)}
- <div class="net">${fields.map((k,i)=>i>1&&!total(rows,k)?'':`<span>${heads()[i]}${i&&tips?tipFor(k):''} <b>${usd(rows.some(r=>N(r[k])&&(i===0||i===3||!r.pending))?total(rows,k):null)}</b></span>`).join('')}
- ${top?`<span>${T('Net per day','日均净收益')} <b>${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`}
- ${settling(n)}</div>`
+ // Where the income came from: one bar, each source in its colour (rent violet like a rented card, idle pay mint like Pearl), with its share.
+ const parts=fields.map((k,i)=>({k,name:heads()[i],v:rows.some(r=>N(r[k])&&(i===0||i===3||!r.pending))?total(rows,k):null})).filter(p=>N(p.v)&&(p.v!==0||p.k==='rent'||p.k==='idle'))
+ const pos=sum(parts.filter(p=>p.v>0),p=>p.v),share=v=>pos>0&&v>0?Math.round(v/pos*100)+'%':''
+ const bar=pos>0?`<div class="meter split mixbar" role="img" aria-label="${parts.map(p=>p.name+' '+usd(p.v)+' '+share(p.v)).join(T(', ','，'))}">${parts.filter(p=>p.v>0).map(p=>`<i class="src-${p.k}" style="flex-grow:${(p.v/pos*100).toFixed(1)}"></i>`).join('')}</div>`:''
+ const key=parts.map(p=>`<span><i class="src-${p.k}"></i>${p.name}${p.k!=='rent'&&tips?tipFor(p.k):''} <b>${usd(p.v)}</b>${share(p.v)?`<small>${share(p.v)}</small>`:''}</span>`).join('')
+ const cut=top&&N(gross)&&gross>0?`<span>${T('Electricity takes','电费占收入')} <b${n.spend/gross>.5?' class="orange"':''}>${Math.round(n.spend/gross*100)}%</b></span>`:''
+ return `${income(n,gross,days)}${bar}
+ <div class="key mixkey">${key}</div>
+ <div class="net">${top?`<span>${T('Net per day','日均净收益')} <b>${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`}${cut}${settling(n)}</div>`
 }
 function periods(){
- return `<div class="toggle">${[7,14,30].map(p=>button('days'+p,p+T(' days',' 天'),p+T('D',' 天'),period===p?'on':'',pressed(period===p))).join('')}</div>`
+ return `<div class="toggle">${[1,7,14,30].map(p=>button('days'+p,p+T(p>1?' days':' day',' 天'),p+T('D',' 天'),period===p?'on':'',pressed(period===p))).join('')}</div>`
 }
 function plot(all){
  const first=all.findIndex(d=>N(d.value))
@@ -667,6 +688,15 @@ function plot(all){
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
  }).join('')}</div>`
 }
+// The 1-day view: each host's UTC day so far, income less its metered electricity.
+function todayHosts(d){
+ const lines=visible().map(h=>{
+  const i=data.hosts.indexOf(h),rows=(h.ledger||[]).filter(r=>r.date===d.date),got=rows.length?sum(rows,amount):null,cost=powerDay(i,d.date)?.cost
+  const left=N(got)&&N(cost)?got-cost:null
+  return [`<b>${hostName(h)}</b>${rows.some(r=>r.pending)?`<small>${T('idle pay settles later','补助结算后计入')}</small>`:''}`,usd(got),N(cost)?usd(-cost):'—',`<b${N(left)&&left<0?' class="orange"':''}>${usd(left)}</b>`]
+ })
+ return `<div class="todayhosts">${table([T('Host','主机'),T('Income','收入'),T('Electricity','电费'),T('Net','净收益')],lines,['lt','','',''])}</div>`
+}
 function earnings(days){
  const rows=days.flatMap(d=>d.rows)
  const open=days.find(d=>d.open&&N(d.value))
@@ -674,7 +704,7 @@ function earnings(days){
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn} <small>USD</small></h2><div class="row">${periods()}<div class="toggle graph">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div></div></div>
  ${headline(days,rows)}
- ${plot(days)}
+ ${days.length===1?todayHosts(days[0]):plot(days)}
  <div class="footnote">${open?'<i class="dot open"></i>':''}<span>${state?state+' · ':''}${T('UTC days, starting '+rollover()+' your time','按 UTC 日统计，本地 '+rollover()+' 换日')}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
  </section>`
 }
@@ -707,10 +737,10 @@ function powerPart(a,watts){
  const s=data.power?.settings,f=s?tariff(s)(data.time):null,next=s?nextChange(s,data.time):null
  const date=day(data.time),ds=a.map(h=>powerDay(data.hosts.indexOf(h),date)).filter(Boolean)
  const parts=[['gpu',T('GPUs','显卡'),now.gpu],['cpu','CPU',now.cpu],['rest',T('Rest of host','其他部分'),now.rest],['loss',T('PSU loss','电源损耗'),now.loss]]
- const w=x=>num(x,0,' W'),width=x=>(now.wall>0&&N(x)?x/now.wall*100:0).toFixed(1)
+ const w=x=>num(x,0,' W'),width=x=>(now.wall>0&&N(x)?x/now.wall*100:0).toFixed(1),hour=hourNow(a,now)
  return `<div class="power wall">
  <div><span>${I('bolt',15)} ${notes().wall[0]}${tipFor('wall')}</span><strong data-n>${w(now.wall)}</strong>${now.missing?`<small class="orange">${T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数')}</small>`:''}</div>
- <div><span>${T('Cost now','当前电费')}</span><strong>${price(now.hourly)}<small>${T(' / h',' / 小时')}</small></strong><small>${s?periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):''):perKwh(now.rate)+'/kWh'}</small></div>
+ <div class="hour"><span>${T('Net per hour now','现在每小时净赚')}${tipFor('nowrate')}</span><strong${hour.hourly<0?' class="orange"':''}>${hour.hourly<0?'−':''}${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small>${hour.parts.join(' · ')}${s?' · '+periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):''):''}</small></div>
  <div class="meter split" role="img" aria-label="${parts.map(([,n,x])=>n+' '+w(x)).join(T(', ','，'))}">${parts.map(([k,,x])=>`<i class="${k}" style="flex-grow:${width(x)}"></i>`).join('')}</div>
  <div class="key">${parts.map(([k,n,x])=>`<span><i class="${k}"></i>${n} <b>${w(x)}</b></span>`).join('')}</div>
  <div><span>${T('Energy today','今天耗电')}</span><strong data-n>${ds.length?num(sum(ds,wallWh)/1000,1,' kWh'):'—'}</strong></div>
@@ -731,7 +761,7 @@ function hostTitle(h){
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c){
  const warning=c.locked&&c.mode!=='pearl',m=c.mode in tones?c.mode:'unknown',locked=T('Idle clock lock on','空闲锁频生效中')
- return `<div class="device"><div><strong>GPU ${num(c.index)}</strong> <small>${e(c.label)}</small></div>
+ return `<div class="device"><div><strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small></div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
@@ -756,7 +786,8 @@ function liveRentals(){
   <div>${badge(p?.running?T('Running','运行中'):T('Allocated','已分配'),p?.running?'violet':'orange')}<small>${duration}</small></div>
   <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600):'—'}</small>${todayCard(h,c)}</div></div>`
  }).join('')
- // With nothing rented the panel is one line: its title and the count.
+ // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
+ if(!rows&&!incomplete)return ''
  return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}</strong></div>
  ${rows}
  ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate. A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
@@ -781,16 +812,98 @@ function pearlNow(h){
 function pearlCard(h,c){
  const pay=c.id?idlePay(h,new Set([c.id])):null
  if(!N(pay))return null
+ const power=cardCost(h,c)
+ return {pay,net:N(power)?pay-power:null}
+}
+// What one card costs an hour in electricity now: its own measured draw plus an equal share of the rest of its host. Null without readings.
+function cardCost(h,c){
  const p=h.power_now,gpus=sum(h.cards,x=>N(x.watts)?x.watts:0)
  const watts=N(p?.wall_w)&&N(c.watts)&&h.cards.every(x=>N(x.watts))?c.watts+Math.max(0,p.wall_w-gpus)/h.cards.length:null
- const power=N(watts)&&N(p?.rate)?watts/1000*p.rate:null
- return {pay,net:N(power)?pay-power:null}
+ return N(watts)&&N(p?.rate)?watts/1000*p.rate:null
+}
+// How long a stretch of minutes is, in words.
+const minutes=m=>m<60?T(m+' min',m+' 分钟'):T(Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''),Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''))
+// A local time as plain text, MM-DD HH:MM, for titles and the activity list.
+const clockText=t=>{const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+const tlName=()=>({r:T('Rented','出租中'),l:T('Locked · mining Pearl','锁频 · Pearl 挖矿'),o:T('Unlocked, not rented','未锁频 · 没有出租')})
+// One card's 48 hours as plain changes, newest first: when a rental began and ended, when the lock came back, and any
+// stretch it stayed unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed.
+function changes(c,at){
+ const out=[],seg=c.seg,when=m=>clockText(at+m*60)
+ for(let i=seg.length-1;i>=0;i--){
+  const [a,b,s]=seg[i],p=seg[i-1],next=p&&a-p[1]<=3?p[2]:null
+  if(s==='r'&&a>2)out.push({at:a,tone:'violet',text:T('Rental started','开始出租'),more:b<2876?T('ran ','租了 ')+minutes(b-a):T('still rented','仍在出租')})
+  else if(s==='l'&&next==='r')out.push({at:a,tone:'green',text:T('Rental ended, locked again for Pearl','租约结束，重新锁频挖 Pearl'),more:''})
+  else if(s==='l'&&next==='o')out.push({at:a,tone:'green',text:T('Locked again','重新锁频'),more:''})
+  else if(s==='o'&&next==='r')out.push({at:a,tone:'orange',text:T('Rental ended, but not locked again','租约结束，但没有重新锁频'),more:minutes(b-a)})
+  else if(s==='o'&&b-a>3)out.push({at:a,tone:'orange',text:T('Unlocked without a renter','解锁了，但没有出租'),more:minutes(b-a)})
+  if(p&&a-p[1]>10)out.push({at:p[1],tone:'gray',text:T('No readings','没有读数'),more:minutes(a-p[1])})
+ }
+ return out.map(x=>({...x,when:when(x.at)}))
+}
+function activityStrip(){
+ const list=visible().flatMap(h=>(h.timeline?.cards||[]).map(t=>({h,t,c:h.cards.find(c=>c.id===t.id),at:h.timeline.at}))).filter(x=>x.c&&x.t.seg.length)
+ if(!list.length)return ''
+ const at=Math.min(...list.map(x=>x.at)),end=at+2880*60
+ // Hour marks every six hours of local time, the date at midnight.
+ const marks=[]
+ for(let t=Math.ceil(at/3600)*3600;t<end-10800;t+=3600){
+  const d=new Date(t*1000),h=d.getHours()
+  if(h%6||t-at<5400)continue
+  marks.push(`<span style="left:${((t-at)/(end-at)*100).toFixed(2)}%">${h?String(h).padStart(2,'0')+':00':String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}</span>`)
+ }
+ const rows=list.map(({h,t,c,at:base})=>{
+  // One element per card: the runs are hard colour stops of one gradient, the brief unlocks thin stops of a second one on top.
+  const off=(base-at)/60,pos=m=>Math.min(100,Math.max(0,(m+off)/2880*100)).toFixed(3)+'%'
+  const runs=[],marks=[]
+  let x='0%'
+  for(const [a,b,s] of t.seg){
+   const from=pos(a),to=pos(Math.max(b,a+4))
+   if(from!==x)runs.push(`transparent ${x} ${from}`)
+   runs.push(`var(--tl-${s}) ${from} ${to}`);x=to
+  }
+  runs.push(`transparent ${x} 100%`)
+  for(const m of t.blips){const a=(m+off)/2880*100;marks.push(`transparent ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${Math.max(0,a-.12).toFixed(3)}%`,`var(--tl-tick) ${(a+.12).toFixed(3)}%`,`transparent ${(a+.12).toFixed(3)}%`)}
+  const paint=`background-image:${marks.length?`linear-gradient(90deg,${marks.join(',')}),`:''}linear-gradient(90deg,${runs.join(',')})`
+  const last=t.seg.at(-1),now=last&&last[1]>=2870?last:null
+  const day=t.blips.filter(m=>m>=1440).length
+  const ch=changes(t,base).slice(0,5)
+  return `<div class="tl-row"><div class="tl-name"><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small>
+   ${now?now[2]==='o'&&now[1]-now[0]<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(now[1]-now[0])}</span>`:''}</div>
+   <div class="tl-track"><div class="tl-bar" role="img" style="${paint}" aria-label="${T('Last 48 hours','最近 48 小时')}: ${t.seg.map(([a,b,s])=>tlName()[s]+' '+minutes(b-a)).join(', ')}"></div>
+   <ul class="tl-list">${ch.map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}
+   ${day?`<li class="quiet"><i class="dot gray"></i>${T(`Brief unlocks in the last 24 h: ${day} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${day} 次（锁频服务复查，几分钟内锁回）`)}</li>`:''}
+   ${!ch.length&&!day?`<li class="quiet">${T('No change in 48 hours','48 小时内没有变化')}</li>`:''}</ul></div></div>`
+ }).join('')
+ return `<section class="panel full tl"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${T('last 48 h','最近 48 小时')}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the last 48 hours, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card.','每条是一张卡最近 48 小时的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁。'))}</h2>
+ <div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div></div>
+ <div class="tl-axis"><div></div><div class="tl-marks">${marks.join('')}<span class="end">${T('now','现在')}</span></div></div>${rows}</section>`
+}
+// The GPU monitor's first panel: one tile per card with what it does, whether its idle clock lock holds, its clocks, draw and
+// temperature, what it earns an hour now (the lease rate, or its Pearl idle pay) and that less its electricity, and its UTC day so far.
+function liveCards(){
+ const list=visible().flatMap(h=>h.cards.map(c=>({h,c})))
+ if(!list.length)return ''
+ const tiles=list.map(({h,c})=>{
+  const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c)
+  const earn=m==='rented'?c.lease?.rate:m==='pearl'?pearlCard(h,c)?.pay:null,net=N(earn)&&N(cost)?earn-cost:null
+  const what=m==='rented'?T('Rent','租金'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助'):T('Earnings','收益')
+  const value=N(earn)?`${price(earn)}<small>${T(' / h',' / 小时')}</small>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
+  const lock=m==='pearl'?c.locked===true?`<small class="green">${I('shield',12)} ${T('Locked','已锁频')}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
+  return `<div class="gputile ${tones[m]||'orange'}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modes()[m],tones[m]||'orange')}</div>
+  <div class="earn"><span>${what}${m==='pearl'?tipFor('pearlcard'):''}</span><strong>${value}</strong>${N(net)?`<small${net<0?' class="orange"':''}>${T('after power ','扣电费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:N(cost)?`<small>${T('power ','电费 ')}${price(cost)}${T(' / h',' / 小时')}</small>`:''}</div>
+  <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${lock}</div>
+  <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b></div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b></div></div>
+  ${todayCard(h,c)}</div>`
+ }).join('')
+ const at=Math.max(...visible().map(h=>N(h.at)?h.at:0))
+ return `<section class="panel full livecards"><div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${list.length}</small></h2>${at?`<small>${T('reported ','上报于 ')}${stamp(at)}</small>`:''}</div><div class="tiles">${tiles}</div></section>`
 }
 const pearlText=n=>n?`${price(n.pay)} <small>${T('/ h','/ 小时')}</small>`+(N(n.net)?`<small class="after${n.net<0?' orange':''}">${T('after power ','扣电费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:''):`<span class="muted">${T('Settling','待结算')}</span>`
 function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
- const body=!n?`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${price(n.pay)}${unit}</b>`+(N(n.net)?`<small${n.net<0?' class="orange"':''}>${T('After power ','扣电费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:'')
+ const body=!n?`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${price(n.pay)}${unit}</b>`
  return `<div class="pearl"><span>${T('Pearl idle pay','Pearl 空闲补助')}${tipFor('pearl')}</span>${body}</div>`
 }
 function hostCard(h){
@@ -827,12 +940,52 @@ function reconcile(){
   if(Math.abs(rent-a.rent)<.0101&&Math.abs(idle-a.idle)<.0101&&(at<0||set.every(r=>!r.pending)))at=i
  })
  const after=at<0?[]:rows.filter(r=>r.date>dates[at]),n=at<0?0:dates.length-1-at,rest=usd(sum(after,amount))
- return `<p class="settled">${notes().alltime[0]}${host>-1?T(' (whole account)','（整个账户）'):''}${tipFor('alltime')} <b>${usd(a.rent+a.idle)}</b>${at<0?'':` · <span class="nb">${T('settled through ','结算到 ')}${dates[at].slice(5)}</span>${n&&host===-1?`<small>${T(`${rest} from the ${n>1?n+' days':'day'} after is still settling or belongs to today`,`之后 ${n} 天的 ${rest} 还在结算或属于今天`)}</small>`:''}`}</p>`
+ const after2=n&&host===-1&&at>=0?' '+T(`${rest} from the ${n>1?n+' days':'day'} after is still settling or belongs to today.`,`之后 ${n} 天的 ${rest} 还在结算或属于今天。`):''
+ return `<p class="settled">${notes().alltime[0]}${host>-1?T(' (whole account)','（整个账户）'):''}${hint(notes().alltime[0],notes().alltime[1]+after2)} <b>${usd(a.rent+a.idle)}</b>${at<0?'':` · <span class="nb">${T('settled through ','结算到 ')}${dates[at].slice(5)}</span>`}</p>`
 }
 // cls names a class for a column, by position: it goes on that column's heading and on each of its cells.
+// ---- Table tools: sort a column, filter it by its values (with a search), as in a spreadsheet ----
+// A table is known by its page and its column names, so a choice holds through the once-a-minute refresh.
+// Its number in tableKeys only grows, so a heading on the page always names the right table.
+const arranged=new Map(),tableKeys=[],tableVals=new Map()
+// A cell's text as the reader sees it, without the folded copies of other columns a phone adds under the name.
+const plain=html=>String(html??'').replace(/<small class="more">[\s\S]*$/,'').replace(/<small class="[^"]*\b(?:when|only6|under|mark)\b[^"]*">[\s\S]*?<\/small>/g,' ').replace(/<button[^>]*class="hint"[^>]*>[\s\S]*?<\/button>/g,'')
+ .replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()
+// The number a cell starts with (money, hours, kWh, a share), or null. Dates and times are compared as text.
+const cellNumber=v=>{if(/^\d{2,4}-\d\d/.test(v))return null;const m=v.replace(/,/g,'').match(/^≈?\s*([−-])?\s*\$?\s*(\d+(?:\.\d+)?)/);return m?(m[1]?-1:1)*+m[2]:null}
+const blank=v=>!v||v==='—'
+const figures=list=>{const f=list.filter(v=>!blank(v));return f.length>0&&f.filter(v=>cellNumber(v)!==null).length>=f.length/2}
+const order=(a,b,numeric)=>{
+ if(numeric){const x=cellNumber(a),y=cellNumber(b);if(x!==null||y!==null)return x===null?1:y===null?-1:x-y}
+ return a.localeCompare(b,zh?'zh-CN':'en',{numeric:true})
+}
+const ranked=(list,v,dir,numeric)=>list.sort((a,b)=>{const x=v(a),y=v(b),ea=blank(x),eb=blank(y);return ea!==eb?(ea?1:-1):order(x,y,numeric)*dir})
 function table(columns,rows,cls=[]){
  const k=i=>cls[i]?` class="${cls[i]}"`:''
- return `<div class="scroll"><table><thead><tr>${columns.map((c,i)=>`<th scope="col"${k(i)}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr${row.cls?` class="${row.cls}"`:''}${row.act?` data-act="${row.act}" tabindex="-1"`:''}>${row.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+ const names=columns.map(plain),key=screen+'|'+names.join('|')
+ let id=tableKeys.indexOf(key)
+ if(id<0)id=tableKeys.push(key)-1
+ // Subtotal lines (a day's "all hosts") and the total stay out of sorting and filtering.
+ const body=rows.filter(r=>!/\b(sumrow|total)\b/.test(r.cls||''))
+ // Each cell's plain text is worked out only when it is needed: for a table sorted or filtered, or when a column's sheet opens.
+ let cache=null
+ const values=()=>cache??=body.map(r=>r.map((c,i)=>plain(r.keys?.[i]??c)||'—'))
+ tableVals.set(key,{names,values})
+ const st=arranged.get(key)
+ let shown=rows,kept=0
+ if(st){
+  const keep=Object.entries(st.keep),vals=values()
+  let list=body.map((r,j)=>({r,v:vals[j]}))
+  if(keep.length){kept=keep.length;list=list.filter(({v})=>keep.every(([i,set])=>set.has(v[i])))}
+  if(st.by>=0)ranked(list,x=>x.v[st.by],st.dir,figures(vals.map(v=>v[st.by])))
+  // A line printed under its day's subtotal has no date of its own: once lines move, it shows the date it belongs to.
+  shown=list.map(({r})=>r.keys?Object.assign(r.map((c,i)=>r.keys[i]!=null&&!plain(c)?`<span class="rep">${e(r.keys[i])}</span>`:c),{cls:r.cls,act:r.act}):r)
+  if(!kept)shown=shown.concat(rows.filter(r=>/\btotal\b/.test(r.cls||'')))
+ }
+ const mark=i=>(st?.by===i?`<i class="arrow">${st.dir>0?'↑':'↓'}</i>`:'')+(st?.keep[i]?`<i class="kept">${I('funnel',11)}</i>`:'')
+ const note=st?`<div class="tstate">${kept?T(`Showing ${shown.length} of ${body.length} rows`,`显示 ${shown.length} / ${body.length} 行`):''}${kept&&st.by>=0?' · ':''}${st.by>=0?T('sorted by ','按 ')+e(names[st.by])+(st.dir>0?T(' ascending',' 升序'):T(' descending',' 降序')):''} ${button('tclear'+id,T('Clear sorting and filters','清除排序和筛选'),T('Clear','清除'),'link')}</div>`:''
+ rows=shown
+ return `${note}<div class="scroll"><table><thead><tr>${columns.map((c,i)=>`<th scope="col"${k(i)}${st?.by===i?` aria-sort="${st.dir>0?'ascending':'descending'}"`:''} data-act="tcol${id}.${i}" tabindex="0" title="${T('Sort and filter','排序和筛选')}">${c}${mark(i)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr${row.cls?` class="${row.cls}"`:''}${row.act?` data-act="${row.act}" tabindex="-1"`:''}>${row.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
 // A screen too narrow for the optional columns (cls 'opt') shows them on a line under the row's name (its second cell) instead,
 // each with its heading. Which of them show is up to the style sheet: 'fold' columns are the first to go.
@@ -879,7 +1032,7 @@ function ledger(days){
  const named=(name,when,open)=>`${name}${when?`<small class="when">${when}</small>`:''}${open?`<small class="orange only6">${T('Pending','待结算')}</small>`:''}`
  const lines=[...days].reverse().flatMap(d=>{
   const set=list.flatMap(h=>(h.ledger||[]).filter(r=>r.date===d.date).map(r=>[h,r])),group=set.length>1
-  const out=set.map(([h,r])=>[group?'':d.date,named(hostName(h),group?'':d.date,r.pending),...cells([r],amount(r))])
+  const out=set.map(([h,r])=>Object.assign([group?'':d.date,named(hostName(h),group?'':d.date,r.pending),...cells([r],amount(r))],{keys:{0:d.date}}))
   // On a phone a tap on the day's line opens its breakdown, the same one a point of the chart opens.
   const act='detail'+days.indexOf(d)
   if(!group&&out[0])out[0].act=act
@@ -890,9 +1043,9 @@ function ledger(days){
  const span=T('Last '+period+' days','近 '+period+' 天')
  if(rows.length)lines.push(Object.assign([T('Total','合计'),named(`<b>${span}</b>`,T('Total','合计')),...cells(rows,sum(rows,amount),2)],{cls:'sumrow total'}))
  more(cols,lines,['','','','opt','opt'])
- return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}</h2><div class="row">${rows.length?csvButton('csvledger'):''}${periods()}</div></div>
+ const about=T('UTC billing days. Totals include node adjustments and exclude pending rewards. This is not a payout balance.','按 UTC 账单日统计，合计含节点调整项，不含待结算奖励。实际到账以平台付款记录为准。')
+ return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${rows.length?csvButton('csvledger'):''}${periods()}</div></div>
  ${headline(days,rows,false)}
- <p>${T('UTC billing days. Totals include node adjustments and exclude pending rewards. This is not a payout balance.','按 UTC 账单日统计，合计含节点调整项，不含待结算奖励。实际到账以平台付款记录为准。')}</p>
  ${reconcile()}
  ${rows.length?table(cols,lines,['','','','opt','opt']):`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`}</section>`
 }
@@ -916,23 +1069,30 @@ function perCard(days){
  const rows=all.filter(r=>!gone(r)),left=new Set(all.filter(gone).map(key)).size
  const cards=[...new Map(rows.map(r=>[key(r),r])).values()].sort(order),adj=rows.some(r=>r.adj)
  const shared=r=>(data.hosts[r.host]?.cards.length||0)>1||r.basis==='time'||r.basis==='even'||rows.some(x=>x.host===r.host&&x.id!==r.id)
- const title=r=>`<b>${e(r.name||data.hosts[r.host]?.model)} · ${e(r.label)}</b>`,when=r=>e(monthly?r.month:r.date)
+ const title=r=>{const m=r.name||data.hosts[r.host]?.model,b=brand(r,m),t=e(m)+(b?' · '+e(b):'');return `<b title="${t}">${t}</b>`},when=r=>e(monthly?r.month:r.date)
  const hours=s=>num(s/3600,1,' h')
  const energy=t=>N(t.kwh)?(t.partial?'≈ ':'')+num(t.kwh,2,' kWh'):'—'
  const scope=monthly?T('This month','本月'):T('Last '+period+' days','近 '+period+' 天')
  // Every card leads with what was recorded for it. The electricity estimate and the net follow under it, each by name.
  const sums=cards.map(c=>tally(rows.filter(r=>key(r)===key(c)&&(!monthly||r.month===month)),monthly))
+ // Where one card's income came from: a bar in the source colours (rent violet, Pearl idle pay mint, rented extra blue) and each with its share.
+ const mix=(t,i)=>{
+  const parts=[['rent',heads()[0],t.rent],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle],['extra',heads()[2],t.extra]].filter(([k,,v])=>N(v)&&(v>0||k!=='extra'))
+  const pos=sum(parts.filter(p=>p[2]>0),p=>p[2]),share=v=>pos>0&&v>0?Math.round(v/pos*100)+'%':''
+  if(t.recorded===null)return `<div class="meter split mixbar"></div><div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`
+  return `<div class="meter split mixbar" role="img" aria-label="${parts.map(([,n,v])=>n+' '+usd(v)+' '+share(v)).join(T(', ','，'))}">${parts.filter(p=>p[2]>0).map(([k,,v])=>`<i class="src-${k}" style="flex-grow:${(v/pos*100).toFixed(1)}"></i>`).join('')}</div>
+  <div class="key mixkey">${parts.map(([k,n,v])=>`<span><i class="src-${k}"></i>${n}${k==='idle'&&!i?tipFor('pearlday'):''} <b>${usd(v)}</b>${share(v)?`<small>${share(v)}</small>`:''}</span>`).join('')}</div>`
+ }
  const tiles=cards.map((c,i)=>{
   const t=sums[i],seen=t.rented+t.free
   const index=data.hosts[c.host]?.cards.find(x=>x.id===c.id)?.index
   return `<article class="gcard"><div class="spread"><div>${title(c)}<small>#${e(c.id)}${N(index)?' · GPU '+num(index):''}</small></div>${badge(shared(c)?T('Split','分摊'):T('Whole host','整机'),'gray')}</div>
   <div class="value" data-n>${usd(t.recorded)}</div>
-  <div class="meter"><i style="width:${seen?t.rented/seen*100:0}%"></i></div>
-  <small>${seen?T('Rented ','出租 ')+pct(t.rented/seen)+' · '+hours(t.rented):T('No lease samples','没有租约采样')}</small>
-  <div class="stats"><span>${heads()[0]}<b>${usd(t.recorded===null?null:t.rent)}</b></span><span>${T('Pearl idle pay','Pearl 空闲补助')}${i?'':tipFor('pearlday')}<b>${usd(t.recorded===null?null:t.idle)}</b></span>${t.extra?`<span>${heads()[2]}<b>${usd(t.extra)}</b></span>`:''}
-  <span>${t.measured?T('Power (metered)','电费（实测）'):T('Est. power cost','电费估算')}${i?'':tipFor('cardpower')}<b>${N(t.cost)?usd(-t.cost):'—'}</b></span><span>${T('Net after power','扣电费后净收益')}<b class="${N(t.net)&&t.net<0?'orange':''}">${usd(t.net)}</b></span></div></article>`
+  ${mix(t,i)}
+  <small class="when">${seen?T('Rented ','出租时间 ')+pct(t.rented/seen)+' · '+hours(t.rented):T('No lease samples','没有租约采样')}</small>
+  <div class="stats"><span>${t.measured?T('Power (metered)','电费（实测）'):T('Est. power cost','电费估算')}${i?'':tipFor('cardpower')}<b>${N(t.cost)?usd(-t.cost):'—'}</b></span><span>${T('Net after power','扣电费后净收益')}<b class="${N(t.net)&&t.net<0?'orange':''}">${usd(t.net)}</b></span></div></article>`
  }).join('')
- const lead=tiles?`<small class="cap">${T('Large figure: income (recorded)','卡片大数字：收入（已记录）')} · ${scope}${sums.some(t=>t.pending)?T(' · rewards pending',' · 有奖励待结算'):''}</small>`:''
+ const lead=tiles?`<small class="cap">${T('Income (recorded)','收入（已记录）')} · ${scope}${sums.some(t=>t.pending)?T(' · rewards pending',' · 有奖励待结算'):''}</small>`:''
  // A day's line shows three decimals, a month's two.
  const p=monthly?2:3
  const money=(r,t)=>[usd(r.rent,p),...(r.pending&&!monthly?[N(r.idle)?`<span class="orange">≈${usd(r.idle,p)}</span> <small class="orange">${T('settling','结算中')}</small>`:badge(T('Pending','待结算'),'orange'),'—']:[usd(r.idle,p)+(N(r.idle)&&t.free>=3600?`<small class="rate">${price(r.idle/(t.free/3600))}${T('/h idle','/空闲小时')}</small>`:''),usd(r.extra,p)]),...(adj?[usd(r.adj,p)]:[]),usd(t.recorded,p)]
@@ -940,7 +1100,7 @@ function perCard(days){
   const t=tally([r],monthly),seen=t.rented+t.free,even=r.basis==='even'||r.even
   // A month's marks sit on their own line under the card's name: days split equally, days whose rewards are still settling.
   const marks=[even?notes().even[0]+' '+num(r.even)+T('d',' 天')+tipFor('even'):'',r.pending?T(num(r.pending)+(r.pending>1?' days':' day')+' pending',num(r.pending)+' 天待结算'):''].filter(Boolean).join(' · ')
-  return [when(r),title(r)+`<small>#${e(r.id)}</small><small class="when">${when(r)}</small>`+(monthly?marks&&`<small class="orange under">${marks}</small>`:(even?` <small class="orange">${notes().even[0]}</small>`+tipFor('even'):'')+(r.pending?`<small class="orange only6">${T('Pending','待结算')}</small>`:'')),
+  return [when(r),title(r)+`<small>#${e(r.id)}</small><small class="when">${when(r)}</small>`+(monthly?marks&&`<small class="orange under">${marks}</small>`:(even?` <small class="orange mark">${notes().even[0]}</small>`+tipFor('even'):'')+(r.pending?`<small class="orange only6">${T('Pending','待结算')}</small>`:'')),
    ...(monthly?[num(r.days)]:[]),...money(r,t),
    monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),N(t.cost)?usd(-t.cost,p):'—',usd(t.net,p)]
  }
@@ -964,7 +1124,7 @@ function perCard(days){
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
- <p>${T('On a multi-GPU host each card shows its share of the host ledger, and the cards add up to it. History starts the day per-GPU tracking began.','多卡主机上，每张卡显示的是它在主机账单里分到的部分，各卡相加等于主机账单。历史从开始按卡追踪那天算起。')}${g.months?'':' '+T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>
+ ${g.months?'':`<p class="hidden-note">${T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>`}
  ${lines.length?table(cols,lines,cls):`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
 }
 // The same rows as the per-GPU table, as plain numbers.
@@ -1092,6 +1252,7 @@ function activity(h){
  const gb=(v,whole)=>N(v)?num(v/1024,whole&&v%1024===0?0:1):'—',archived=h.observer==='archived'
  const ev={lock:T('Clock limit set','已设锁'),reset:T('Clock locks released','已解除频率锁'),pearl_die:T('Pearl container exited','Pearl 容器结束'),probe:T('Platform check','平台检查'),reset_error:T('Reset error','复位异常')}
  return `<section class="panel full">${hostTitle(h)}<div class="spread"><h3>${notes().lock[0]}${tipFor('lock')}</h3>${paid(h)}</div>
+ <details class="readings"><summary>${T('All readings of each GPU','每张卡的全部读数')}<small>${T('lock service, fan, load, VRAM','锁频服务、风扇、负载、显存用量')}</small></summary>
  ${h.cards.map(c=>`<article><div class="spread"><div><b>${cardName(c)}</b>${c.name||c.id?` <small>${e(c.name||'')}${c.id?' #'+e(c.id):''}</small>`:''}</div> ${badge(modes()[c.mode]||modes().unknown,tones[c.mode]||'orange')}</div>
  ${c.lease?`<div class="kvs">${kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,T(' s',' 秒')),'release')+kv('',num(c.lease.container,3,T(' s',' 秒')),'pod')}</div>`:''}
  <div class="kvs">${kv('',c.guard===null?'—':c.guard?T('Active','运行中'):T('Check service','需检查'),'guard')}
@@ -1102,11 +1263,11 @@ function activity(h){
  ${kv(T('GPU load','GPU 负载'),num(c.load,0,'%'))}
  ${kv(T('VRAM used','显存用量'),gb(c.used)+' / '+gb(c.vram,true)+' GB')}
  ${kv('',pearlText(pearlCard(h,c)),'pearlcard')}</div>
- ${c.lease?.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''}</article>`).join('')}
- <h3>${notes().handoff[0]}${hint(notes().handoff[0],notes().handoff[1]+(archived?T(' Capture archived. Open the local report to review the timings.','已归档，请打开本地切换报告核对耗时。'):''))}</h3>
+ ${c.lease?.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''}</article>`).join('')}</details>
+ <details class="readings"><summary>${notes().handoff[0]}<small>${T('raw handoff log','原始切换记录')}</small>${hint(notes().handoff[0],notes().handoff[1]+(archived?T(' Capture archived. Open the local report to review the timings.','已归档，请打开本地切换报告核对耗时。'):''))}</summary>
  ${archived?'':`<p>${h.observer!=='running'?T('Recorder unavailable','记录器不可用'):h.order?T('Recording a rental from ','正在记录租约，开始于 ')+stamp(h.order,true):T('Waiting for the next confirmed rental','等待下一笔已确认的真实租约')}</p>`}
  ${table([T('Time','时间'),'GPU',T('Observed event','观测记录')],runs(h.events,['event','check','id','label']).map(({v:x,n,a,b})=>[stamp(b,true)+(n>1&&N(a)&&a!==b?`<small class="since">${T('since ','起于 ')}${stamp(a,true)}</small>`:''),eventCard(h,x),
-  ((x.event==='lock'&&x.check&&({read:T('810 MHz confirmed','已读回 810 MHz'),short:T('Released before readback','读回前已解锁'),unknown:T('Lock not verified','设锁未核实')})[x.check])||ev[x.event]||'—')+again(n)]),['','lt','lt'])}</section>`
+  ((x.event==='lock'&&x.check&&({read:T('810 MHz confirmed','已读回 810 MHz'),short:T('Released before readback','读回前已解锁'),unknown:T('Lock not verified','设锁未核实')})[x.check])||ev[x.event]||'—')+again(n)]),['','lt','lt'])}</details></section>`
 }
 // ---- What needs attention, and the repairs a host accepts ----
 // The repair actions are a fixed list: the host knows these names and nothing else. Each has a name and what it does.
@@ -1353,35 +1514,17 @@ function twin(days,n){
  return `<div class="twin"><div><span>${T('Today so far','今天到目前')}</span><strong data-n>${usd(today.rows.length?today.value:null)}</strong><small>${today.rows.length&&today.pending?T('rewards pending','奖励待结算'):''}</small></div>
  <div><span>${T('Income (recorded)','收入（已记录）')} · ${T('7 days','近 7 天')}</span><strong data-n>${usd(gross)}</strong><small>${top?(n.label||notes().net[0])+' <b'+(n.left<0?' class="orange"':'')+'>'+usd(n.left)+'</b>':''}</small>${have&&have<7?'<small>'+T(have+(have>1?' days':' day')+' of data','有 '+have+' 天数据')+'</small>':''}</div></div>`
 }
-// The overview's first line, on every screen: what a provider wants at a glance. Right now: what the fleet earns an hour (rented cards
-// at their lease rate, the others at their Pearl idle pay) less what the hosts cost in electricity now; today and the last 7 days,
-// income less electricity; and how many cards are rented, with whether anything needs a look.
-function summary(){
- const a=visible(),cards=a.flatMap(h=>h.cards.map(c=>({h,c})))
- if(!cards.length)return ''
+// What the fleet earns in an hour right now: rented cards at their lease rate, the others at their Pearl idle pay,
+// less what the hosts cost in electricity now. Without a power reading the hour is before electricity, and says so.
+function hourNow(a,now){
+ const cards=a.flatMap(h=>h.cards.map(c=>({h,c})))
  const out=cards.filter(x=>x.c.mode==='rented'),free=cards.filter(x=>x.c.mode!=='rented')
  let asked=0,open=0
  const rent=sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
  const pay=sum(free,({h,c})=>{const v=pearlCard(h,c)?.pay??idlePay(h,new Set(h.cards.map(x=>x.id)));if(N(v))return v;open++;return 0})
- // Without a power reading the hour is shown before electricity, and says so.
- const now=drawNow(a),cost=now?.hourly,hourly=rent+pay-(N(cost)?cost:0)
- const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('Pearl idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):price(pay)):'',N(cost)?T('power ','电费 ')+price(cost):T('before power (no power reading)','未扣电费（没有功耗读数）')].filter(Boolean)
- const days=series(7),today=days.at(-1),n=net(days),date=day(data.time)
- const ds=a.map(h=>powerDay(data.hosts.indexOf(h),date)).filter(Boolean),spent=ds.length?sum(ds,d=>d.cost):null
- const earned=today.rows.length?today.value:null,held=sum(today.rows.filter(r=>r.pending&&N(r.idle)),r=>r.idle)
- const gross=days.some(d=>d.rows.length)?sum(days.flatMap(d=>d.rows),amount):null
- const todo=a.flatMap(problems).length
- const sign=v=>(v<0?'−':'+')+price(Math.abs(v)),tone=v=>N(v)&&v<0?' class="orange"':''
- return `<section class="summary">
- <div class="panel tile lead"><span>${T('Right now · net per hour','现在 · 每小时净赚')}${tipFor('nowrate')}</span><strong${tone(hourly)} data-n>${sign(hourly)}<small>${T(' / h',' / 小时')}</small></strong>
-  <small>${parts.join(T(' · ',' · '))}</small></div>
- <div class="panel tile"><span>${T('Today so far · net','今天到目前 · 净收益')}</span><strong${tone(N(earned)&&N(spent)?earned-spent:null)} data-n>${N(earned)&&N(spent)?usd(earned-spent):usd(earned)}</strong>
-  <small>${T('income ','收入 ')}${usd(earned)}${N(spent)?T(' − power ',' − 电费 ')+usd(spent):''}${held>0?`<span class="orange">${T(' · ≈'+usd(held)+' idle pay settling',' · 约 '+usd(held)+' 补助结算中')}</span>`:today.pending?`<span>${T(' · idle pay settles later',' · 补助结算后计入')}</span>`:''}</small></div>
- <div class="panel tile"><span>${T('Last 7 days · net','近 7 天 · 净收益')}</span><strong${tone(n.left)} data-n>${N(n.left)?usd(n.left):usd(gross)}</strong>
-  <small>${T('income ','收入 ')}${usd(gross)}${N(n.spend)?T(' − power ',' − 电费 ')+usd(n.spend):''}</small></div>
- <div class="panel tile"><span>${T('GPUs rented','在租显卡')}</span><strong data-n>${out.length} <small>/ ${cards.length}</small></strong>
-  <small class="${todo?'orange':'green'}">${todo?T(todo+' to look at',todo+' 项需要处理'):T('All normal','一切正常')}</small></div>
- </section>`
+ const cost=now?.hourly,hourly=rent+pay-(N(cost)?cost:0)
+ const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('Pearl idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):price(pay)):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
+ return {hourly,parts}
 }
 // What a phone shows first on the overview, under anything that needs attention: today and the week,
 // and each host on one line that opens its page. Wider screens show the same things side by side further down, so it is hidden there.
@@ -1886,7 +2029,11 @@ document.addEventListener('mouseover',event=>{
 })
 document.addEventListener('focusin',event=>{const el=event.target.closest?.('[data-hint]');if(el)showNote(el)})
 document.addEventListener('focusout',event=>{if(event.target.closest?.('[data-hint]')&&!pinned)hideNote()})
-document.addEventListener('keydown',event=>{if(event.key==='Escape')hideNote()})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape')hideNote()
+ // A column heading opens its sheet from the keyboard too.
+ if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('th[data-act]')){event.preventDefault();event.target.click()}
+})
 addEventListener('scroll',()=>{
  if(performance.now()<quiet)return
  if(noted&&(performance.now()<tapped||noted===document.activeElement&&noted.matches(':focus-visible')))showNote(noted)
@@ -2003,11 +2150,11 @@ function render1(){
 function page(){
  // Skip the local-time aside for viewers already on New York time.
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
- let view=screen==='overview'?`${attention(visible().flatMap(problems))}${summary()}${glance()}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
+ let view=screen==='overview'?`${attention(visible().flatMap(problems))}${glance()}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2>${button('tune',T('Pricing details','查看调价'),I('tune',15)+T('Pricing details','查看调价'),'link')}</div>
  <div class="pair">${visible().map(hostCard).join('')}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
- screen==='earn'?ledger(days)+perCard(days):`<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。'):T('Live readings for each GPU, the idle clock lock and the rental handoff log.','每张显卡的实时读数、空闲锁频状态和租约切换记录。')}</p>
+ screen==='earn'?ledger(days)+perCard(days):`${screen==='pulse'?liveCards()+activityStrip():''}<p class="explain">${screen==='tune'?T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。'):T('Live readings for each GPU, the idle clock lock and the rental handoff log.','每张显卡的实时读数、空闲锁频状态和租约切换记录。')}</p>
  <div class="pair">${visible().map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
  view+=`<footer>${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute while open','只读读数 · 修复动作需确认 · 页面开启时每分钟自动更新'):T('Read only · Refreshes every minute while open','只读连接 · 页面开启时每分钟自动更新'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  return view
@@ -2093,6 +2240,28 @@ function glossary(){
   [labels().tune,['range','replay','market','yesterday','morning','available','share','coverage','wait','waits']]]
  return `<h3>${T('What the terms mean','名词解释')}</h3>`+groups.map(([name,keys])=>`<h4>${name}</h4><dl>${keys.map(k=>`<dt>${e(n[k][0])}</dt><dd>${e(n[k][1])}</dd>`).join('')}</dl>`).join('')
 }
+// The sort-and-filter sheet of one column: sort either way, search the values, tick the ones to keep.
+let filtering=null
+function openColumn(id,i){
+ const key=tableKeys[id],t=tableVals.get(key)
+ if(!t)return
+ const st=arranged.get(key),keep=st?.keep[i],col=t.values().map(v=>v[i]),numeric=figures(col)
+ const counts=new Map();for(const v of col)counts.set(v,(counts.get(v)||0)+1)
+ const items=ranked([...counts],x=>x[0],1,numeric)
+ filtering={key,i,items:items.map(x=>x[0])}
+ const on=d=>st?.by===i&&st.dir===d?' on':''
+ modal(T('Sort and filter · ','排序和筛选 · ')+e(t.names[i]),`<div class="tfilter">
+ <div class="row sorts">${button('tf-asc',T('Sort ascending','升序排列'),'↑ '+(numeric?T('Smallest first','从小到大'):T('A → Z','升序')),'doc'+on(1))}${button('tf-desc',T('Sort descending','降序排列'),'↓ '+(numeric?T('Largest first','从大到小'):T('Z → A','降序')),'doc'+on(-1))}</div>
+ <input type="search" id="tf-search" placeholder="${T('Search','搜索')}" autocomplete="off" spellcheck="false" aria-label="${T('Search the values','搜索这一列的值')}">
+ <label class="tf-all"><input type="checkbox" id="tf-all"${keep?'':' checked'}> ${T('Select all','全选')}</label>
+ <div class="tf-list">${items.map(([v,n],j)=>`<label data-q="${e(v.toLowerCase())}"><input type="checkbox" value="${j}"${!keep||keep.has(v)?' checked':''}><span>${e(v)}</span><small>${n}</small></label>`).join('')}</div>
+ <div class="row end">${button('tf-reset',T('Clear this column','清除这一列'),T('Clear','清除'),'link')}${button('tf-ok',T('Apply','确定'),T('Apply','确定'),'inspect')}</div></div>`)
+ $('#tf-search')?.focus()
+}
+function setArranged(key,st){
+ if(st.by<0&&!Object.keys(st.keep).length)arranged.delete(key)
+ else arranged.set(key,st)
+}
 function modal(title,content,wide=false){
  const el=$('#modal')
  el.className=wide?'wide':''
@@ -2127,6 +2296,8 @@ async function refresh(more=false){
   }
   // The energy part comes with the full answer only. A live answer in between keeps the last one.
   if(live&&!next.power&&data?.power)next.power=data.power
+  // So do the 48-hour timelines, which only the full answer carries.
+  if(data)next.hosts.forEach((h,i)=>{if(!h.timeline&&data.hosts[i]?.timeline)h.timeline=data.hosts[i].timeline})
   data=next
   fetched=Date.now()
   failed=false
@@ -2175,6 +2346,22 @@ document.addEventListener('click',event=>{
  const from=screen,segment=event.target.closest('.toggle')?.querySelector('.on')?.getBoundingClientRect()
  let lift=false
  if(k==='close')return $('#modal').close()
+ if(k.startsWith('tcol')){const [id,i]=k.slice(4).split('.').map(Number);return openColumn(id,i)}
+ if(k.startsWith('tclear')){arranged.delete(tableKeys[+k.slice(6)]);return answer(false)}
+ if(k.startsWith('tf-')&&filtering){
+  const {key,i,items}=filtering,st=arranged.get(key)||{by:-1,dir:1,keep:{}}
+  if(k==='tf-asc'||k==='tf-desc'){st.by=i;st.dir=k==='tf-asc'?1:-1}
+  else if(k==='tf-reset'){delete st.keep[i];if(st.by===i)st.by=-1}
+  else if(k==='tf-ok'){
+   // As in a spreadsheet: with a search typed, Apply keeps the ticked values among those it found.
+   const q=$('#tf-search')?.value.trim(),boxes=[...document.querySelectorAll('.tf-list input')]
+   const picked=boxes.filter(x=>x.checked&&(!q||!x.closest('label').hidden)).map(x=>items[+x.value])
+   if(picked.length===items.length)delete st.keep[i];else st.keep[i]=new Set(picked)
+  }
+  setArranged(key,{...st,keep:{...st.keep}})
+  $('#modal').close()
+  return answer(false)
+ }
  if(k==='run'){
   const order=pending
   pending=null
@@ -2265,12 +2452,18 @@ document.addEventListener('click',event=>{
 })
 // The bill's average follows its two figures as they are typed.
 document.addEventListener('input',e=>{
+ if(e.target.id==='tf-search'){
+  const q=e.target.value.trim().toLowerCase()
+  for(const l of document.querySelectorAll('.tf-list label'))l.hidden=!!q&&!l.dataset.q.includes(q)
+  return
+ }
  if(e.target.id!=='t-usd'&&e.target.id!=='t-kwh')return
  const n=id=>{const v=$('#'+id)?.value;return String(v??'').trim()===''?NaN:+v},out=$('#t-avg')
  if(out)out.innerHTML=avgText({usd:n('t-usd'),kwh:n('t-kwh')})
 })
 document.addEventListener('change',e=>{
  if(e.target.name==='t-mode'){mode=e.target.value;const f=$('#tariff');if(f){f.querySelector('.billform').hidden=mode!=='bill';f.querySelector('.tou').hidden=mode!=='tou'}return}
+ if(e.target.id==='tf-all'){for(const x of document.querySelectorAll('.tf-list label:not([hidden]) input'))x.checked=e.target.checked;return}
  if(e.target.name==='s-hide'){hideAfter=+e.target.value;showAll=false;try{localStorage.setItem('stelux-hide',String(hideAfter))}catch{};answer(false);return}
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
  if(e.target.id!=='filter')return
