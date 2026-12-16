@@ -88,6 +88,10 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .tip{display:none;white-space:nowrap;position:absolute;background:#28333b;border:1px solid #45515a;color:#fff;padding:5px 10px;border-radius:7px;font-size:13px;transform:translateY(-100%)}
 .tip.left{left:0}.tip.right{right:0}
 .tick:is(:hover,:focus-visible) .tip{display:block}
+/* A chart note only labels its tick. It takes no pointer, so one left showing by focus (after its sheet closes) never covers
+   the tick beside it, and pointing at another tick shows that tick's note alone. */
+.tick .tip{pointer-events:none}
+.plot:has(.tick:hover) .tick:not(:hover) .tip{display:none}
 .footnote,footer{font-size:13px;color:var(--muted);min-height:24px}
 .footnote button,footer button,.host-title .badge,.modes b{margin-left:auto}
 .footnote button,footer button{flex:none;white-space:nowrap}
