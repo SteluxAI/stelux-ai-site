@@ -491,8 +491,11 @@ function showStatus(){
  if(s)s.outerHTML=status()
  $('[data-act="refresh"]')?.classList.toggle('spin',busy)
 }
+// With all hosts shown, the two chips of one host are there hidden and empty: the title keeps its outline, so choosing a host
+// changes it in place (the heading glides, the chips come in from the left) instead of putting a new heading in.
 const heading=()=>screen==='manage'?`<h1>${hostName(data.hosts[host])}</h1>${button('home',T('Back to the overview of all hosts','返回全部主机的总览'),I('back',14)+labels().overview,'chip quiet')}`:
- `<h1>${labels()[screen]}</h1>${host>-1?button('all',T('Show all hosts','显示全部主机'),T('Only ','仅看 ')+hostName(data.hosts[host])+I('close',12),'chip')+button('manage'+host,T('Manage this host','管理这台主机'),I('wrench',13)+T('Manage','管理'),'chip quiet'):''}`
+ `<h1>${labels()[screen]}</h1>${host>-1?button('all',T('Show all hosts','显示全部主机'),T('Only ','仅看 ')+hostName(data.hosts[host])+I('close',12),'chip')+button('manage'+host,T('Manage this host','管理这台主机'),I('wrench',13)+T('Manage','管理'),'chip quiet'):
+ '<button type="button" class="chip" hidden></button><button type="button" class="chip quiet" hidden></button>'}`
 function notices(){
  // The overview and the host page list every problem with its fix, so the banner is for the other pages.
  const bad=screen==='overview'||screen==='manage'?[]:visible().filter(h=>flagged(h).length)
@@ -693,7 +696,7 @@ function plot(all,hours=false){
  const step=hours?[.005,.01,.02,.025,.05,.1,.2,.25,.5,1,2].find(v=>v>=(max-min)/4)||5:Math.ceil((max-min)/4*2)/2
  const low=Math.floor(min/step+1e-9)*step, high=Math.ceil(max/step-1e-9)*step,places=step<.01?3:step<.1?2:step<1?1:0
  const x=i=>days.length>1?4+92*i/(days.length-1):50,y=v=>93-(v-low)/(high-low)*87
- const pts=days.map((d,i)=>N(d.value)?[x(i)*7,y(d.value)*1.8]:null)
+ const pts=days.map((d,i)=>N(d.value)?[x(i)*7,y(d.value)*1.8]:null),now=days.findIndex(x=>x.today)
  const bend=([a,b],[c,d])=>{const m=(a+c)/2;return ` C ${m} ${b} ${m} ${d} ${c} ${d}`}
  const pen='fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke"'
  // Closed days form the solid line. A dashed orange stroke leads to a day whose rewards are still settling.
@@ -721,10 +724,10 @@ function plot(all,hours=false){
   let h=N(d.value)?y(d.value):y(0)
   let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value,3)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
    dateLabel(d.date)+' · '+(N(d.value)?usd(d.value)+(d.today?T(' · today so far',' · 今天未结束'):d.pending?T(' · rewards pending',' · 奖励待结算'):''):T('No entry','无账单'))
-  const mark=hours?d.today||new Date(d.date*1000).getHours()%3===0&&Math.abs(i-days.findIndex(x=>x.today))>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
+  const mark=hours?d.today||new Date(d.date*1000).getHours()%3===0&&Math.abs(i-now)>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
   return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%;--k:${i}">
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
-  ${mark?`<small>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
+  ${mark?`<small${hours&&now>=0&&Math.abs(i-now)===2?' class="near"':''}>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
  }).join('')}</div></div></div>`
 }
@@ -2149,6 +2152,15 @@ function glide(el,from,at=performance.now()){
  el.classList.add('glide')
  el.glided=at
 }
+const GLIDE=['--dx','--dy','--sx','--gd']
+// A glide that has ended takes its class and its values with it: the chosen tab is left as a tab chosen at rest is.
+document.addEventListener('animationend',e=>{
+ const el=e.target
+ if(e.animationName!=='glide'||!el.classList?.contains('glide'))return
+ el.classList.remove('glide')
+ for(const k of GLIDE)el.style.removeProperty(k)
+ if(!el.getAttribute('style'))el.removeAttribute('style')
+})
 // The view being left fades out over the new one. It is moved, as it is, into a closed box of its own, where the page's
 // code and its style rules for #app do not find it twice. A very long page leaves at once instead.
 let ghost=null,rise=0,rules,warming=false
@@ -2434,8 +2446,11 @@ function morph(old,next,moved=null){
  if(moved&&old.classList.contains('tl-bar')&&old.getAttribute('style')!==next.getAttribute('style'))moved.push([old])
  // Whether a section is open is the reader's choice, not the page's.
  const kept=old.localName==='details'?'open':''
+ // A marker on its way (glide()) keeps its class and its values: the page drawn after the press leaves it gliding.
+ const gliding=old.classList.contains('glide')?GLIDE.map(k=>[k,old.style.getPropertyValue(k)]):null
  for(const a of [...old.attributes])if(a.name!==kept&&!next.hasAttribute(a.name))old.removeAttribute(a.name)
  for(const a of next.attributes)if(a.name!==kept&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value)
+ if(gliding){old.classList.add('glide');for(const [k,v] of gliding)old.style.setProperty(k,v)}
  const kids=[...next.childNodes]
  ;[...old.childNodes].forEach((n,i)=>morph(n,kids[i],moved))
 }
@@ -2547,15 +2562,18 @@ function ease(moved){
 // flight: the motion under way. A press during it reads where everything is seen at that moment (boxes()), ends it (land())
 // and goes on from there. Whatever else draws ends it too.
 let flight=null
+// What moves was measured for the window as it was: a window made narrower or wider in the middle of the motion ends it at once
+// (a part held where it was would stand where the page no longer is, and could make the page wider than the window). A window
+// that only gets taller or shorter (a phone's address bar) leaves it alone.
+let flightWidth=innerWidth
+addEventListener('resize',()=>{if(innerWidth===flightWidth)return;flightWidth=innerWidth;if(flight)land()})
 const FX={duration:SWEEP.duration,easing:SWEEP.easing,fill:'both'},FXVARS=['--fxw','--fxr','--fxl','--fxc','--fxi','--fxs','--fxh','--fxf']
-// done: it ended by itself (what waited for that is done now: a refresh that came in meanwhile).
-function land(done){
+function land(){
  const f=flight
  if(!f)return
  flight=null
  for(const a of f.run)a.cancel()
  for(const u of f.undo)u()
- if(done)f.then?.()
 }
 // A view's entrance is the style sheet's, by a class the next drawing takes off again: a press in the middle of it would
 // show everything still coming in (a chart half drawn) whole at once. Scripted animations take the entrance over as it is,
@@ -2614,7 +2632,12 @@ function boxes(){
     // A part being uncovered or covered by its own foot: its box is off its place by as much as what it holds is moved back.
     const r=c.getBoundingClientRect(),f=c.fxIn,off=f?f.i0+(f.i1-f.i0)*(f.a?.effect.getComputedTiming().progress??1):0,top=r.top+off
     map.set(c,{x:r.left-pb.x,y:top-pb.y,w:r.width,h:Math.max(0,r.height-off)})
-    if(!whole(c))for(const g of c.children)if(!g.fxGhost){const q=g.getBoundingClientRect();map.set(g,{x:q.left-r.left,y:q.top-top,w:q.width,h:q.height})}
+    if(!whole(c))for(const g of c.children)if(!g.fxGhost){
+     const q=g.getBoundingClientRect()
+     map.set(g,{x:q.left-r.left,y:q.top-top,w:q.width,h:q.height})
+     // The page's heading and its chips, each against the heading.
+     if(g.classList.contains('heading'))for(const h of g.children)if(!h.fxGhost){const t=h.getBoundingClientRect();map.set(h,{x:t.left-q.left,y:t.top-q.top,w:t.width,h:t.height})}
+    }
    }
   }
   // A row of panels is seen where its panels are (each may be on its own way).
@@ -2678,7 +2701,12 @@ function fly(was,pairs,swapped){
   })
   list.forEach((k,i)=>{
    const {g,s,g0}=k
-   if(k.now&&k.then){if(far(k.x,k.y+by))move(g,k.x,k.y+by);return}
+   if(k.now&&k.then){
+    if(far(k.x,k.y+by))move(g,k.x,k.y+by)
+    // The heading's own row: its name glides, its chips come in or go (they are hidden and empty when not there).
+    if(g.classList.contains('heading'))row(g,s)
+    return
+   }
    if(k.now===k.then)return
    const prev=list.slice(0,i).findLast(v=>v.now&&v.then),next=list.slice(i+1).find(v=>v.now&&v.then)
    const ax=prev?prev.x:0,ay=prev?prev.y:0
@@ -2708,8 +2736,10 @@ function fly(was,pairs,swapped){
  }
  // Inside a part that stays. b: its box before, r: its box now, foot: how far under its place its foot was, against its top.
  // safe: nothing in it can reach past its foot meanwhile (whatever became taller is uncovered by a window of its own).
+ // The title is no window: it has no frame, and what grew in it (the heading's chips) comes in by its own edge from the left
+ // (row()) while its parts glide.
  function inside(el,b,r,foot){
-  const out=new Map()
+  const out=new Map(),open=el.classList.contains('title')
   out.safe=true
   const list=[...el.children].map(c=>{
    const q=c.getBoundingClientRect(),c0=before(c),now=q.width>0||q.height>0,then=there(c0)
@@ -2722,13 +2752,13 @@ function fly(was,pairs,swapped){
     // so what is new in it never lies over the part after it. What it holds is looked at only when it is itself still the
     // same thing: that glides in it. Otherwise all of it stands where it now is.
     const more=q.height-c0.h,same=!whole(c)&&was.has(c)
-    if(more>1&&solid(c)){
+    if(more>1&&solid(c)&&!open){
      if(same)row(c,q,more)
      out.set(c,{x:k.x,y0:k.y-more,y1:0,in:[more,0],rowed:same})
     }else{
      if(far(k.x,k.y))out.set(c,{x:k.x,y0:k.y,y1:0})
      if(same)row(c,q)
-     if(more>1)out.safe=false
+     if(more>1&&!open)out.safe=false
     }
     return
    }
@@ -2797,6 +2827,19 @@ function fly(was,pairs,swapped){
   })
   if(stands){
    tag(el,'fxs')
+   // In its place, with the lower piece never reaching up to the corners: the band with the corners is a box under the panel
+   // (.fx-cap), so the piece under its text is square (.fxc), and the text keeps its look.
+   if(!far(d0,d1)&&low+R<=Math.min(h0,h1)){
+    const cap=document.createElement('i')
+    cap.className='fx-cap'
+    cap.setAttribute('aria-hidden','true')
+    // Never past the window's right edge, also for the moment a window made narrower takes to end the motion.
+    cap.style.cssText=`left:${px(r.left+scrollX)};top:${px(r.top+scrollY)};width:min(${px(r.width)},calc(100% - ${px(r.left+scrollX)}));height:${px(R)}`
+    vars.forEach((v,i)=>cap.style.setProperty(FXVARS[i],v))
+    todo.push(()=>document.body.append(cap))
+    undo.push(()=>cap.remove())
+    tag(el,'fxc')
+   }
    move(el,0,e0,0,0,'::before',fx)
    return
   }
@@ -2870,14 +2913,15 @@ function fly(was,pairs,swapped){
  for(const f of todo)f()
  for(const f of go)f()
  if(!run.length){undo.forEach(u=>u());return}
- const f=flight={run,undo,ghosts,then:null}
- run[0].finished.then(()=>{if(flight===f)land(true)},()=>{})
+ const f=flight={run,undo,ghosts}
+ run[0].finished.then(()=>{if(flight===f)land()},()=>{})
 }
 const parts=html=>{const t=document.createElement('template');t.innerHTML=html;return [...t.content.childNodes]}
 // Sets what an element holds, in place when the new content has the same outline as the old.
-function fill(el,html){
+// moved: as in morph().
+function fill(el,html,moved=null){
  const next=parts(html),now=[...el.childNodes]
- if(next.length===now.length)now.forEach((n,i)=>morph(n,next[i]))
+ if(next.length===now.length)now.forEach((n,i)=>morph(n,next[i],moved))
  else el.replaceChildren(...next)
 }
 // A press is answered in two steps. At once: the chosen tab (or choice) is marked, its marker starts to glide, and that frame is
@@ -3000,6 +3044,7 @@ function page(){
  return view
 }
 function draw(){
+ owedDraw=null
  finish()
  settle()
  if(data){
@@ -3040,7 +3085,9 @@ function draw(){
  if(filter&&list&&filter.dataset.menu===menu()){
   const now=[],piecewise=kind&&drawn&&!document.hidden,title=list.previousElementSibling
   for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
-  fill($('.heading'),heading())
+  // What a choice puts in whole, new → old (morph()), the title's chips too.
+  const moved=choice?[]:null
+  fill($('.heading'),heading(),moved)
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
   // Another view replaces it: the old one fades out over the new one, which eases in.
@@ -3051,7 +3098,7 @@ function draw(){
    // A choice that leaves a part out or brings one in still does, part by part (match()).
    const pairs=kind==='swap'?null:next.length===now.length?now.map((n,i)=>[n,next[i]]):kind==='mix'?match(now,next):null
    if(pairs){
-    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent]),moved=choice?[]:null
+    const quiet=still(),figures=quiet?[]:[...app.querySelectorAll('[data-n]')].map(el=>[el,el.textContent])
     let at=list
     for(const [old,to] of pairs){
      if(!to){old.remove();continue}
@@ -3062,7 +3109,6 @@ function draw(){
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
     if(moved)ease(moved)
     flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...pairs]
-    swapped=new Map((moved||[]).filter(m=>m[1]))
    }else{
     was=null
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
@@ -3074,6 +3120,7 @@ function draw(){
     else list.after(...next)
    }
   }else flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...now.map(n=>[n,n])]
+  if(moved)swapped=new Map(moved.filter(m=>m[1]))
   filter.value=host
   filter.classList.toggle('on',host>-1)
   showStatus()
@@ -3192,12 +3239,21 @@ async function refresh(more=false){
   const picked=getSelection()
   if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
   // A choice's motion is not cut short by new readings: they are shown when it has ended (or by whatever draws before that).
-  else if(flight&&data&&!failed){flight.then=render;showStatus()}
+  else if(data&&!failed&&!still()&&astir()){owe(render);showStatus()}
   else render()
   if(failed&&!document.hidden)retry=setTimeout(refresh,[5,15,30][Math.min(tries,3)-1]*1000)
   else if(owing)setTimeout(refresh,0)
   owing=false
  }
+}
+// What a choice set moving: its parts (fly()), its chart's sweep and its rolling figures.
+const astir=()=>!!flight||rolling.length>0||!!$('#app .plot.sweep')
+// New readings that came while it moves are drawn once it has ended. Whatever draws before that draws them, and this is dropped.
+let owedDraw=null
+function owe(f){
+ owedDraw=f
+ const check=()=>{if(owedDraw!==f)return;if(astir()&&!still())return setTimeout(check,50);owedDraw=null;f()}
+ setTimeout(check,50)
 }
 // The owed redraw waits a moment after the selection clears, so the click that cleared it still lands.
 let owed=0,owing=false
@@ -3327,8 +3383,8 @@ document.addEventListener('click',event=>{
  else if(['area','bar'].includes(k))style=k
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
- // The marker of a row of choices starts to glide to the one just chosen at once. The page drawn after it takes the glide over
- // where it has got to.
+ // The marker of a row of choices starts to glide to the one just chosen at once. The page drawn after it leaves that choice
+ // gliding (morph()); a row of choices drawn anew takes the glide over where it has got to.
  const at=performance.now()
  if(segment&&hit.matches('.toggle button')&&!hit.classList.contains('on')){
   for(const b of hit.parentNode.children){b.classList.toggle('on',b===hit);if(b.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',b===hit)}
@@ -3336,7 +3392,7 @@ document.addEventListener('click',event=>{
  }
  answer(lift,()=>{
   const picked=document.activeElement
-  if(segment&&picked?.matches?.('.toggle .on'))glide(picked,segment,at)
+  if(segment&&picked?.matches?.('.toggle .on')&&!picked.classList.contains('glide'))glide(picked,segment,at)
  })
 })
 // The bill's average follows its two figures as they are typed.

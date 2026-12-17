@@ -85,6 +85,10 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .gridline span{transform:translateY(-52%);left:-45px}
 .tick{transform:translateX(-50%);border-radius:5px}
 .tick small{top:100%;left:50%;transform:translateX(-50%)}
+/* The 1-day chart names every third hour and "now". In a window as narrow as a phone's the chart is narrow too (under 360 px), and
+   an hour named two hours from now would touch "now": it is left out there. (By the window's width, not the chart's own: a
+   chart that measured itself would have the page laid out again in the middle of every choice.) */
+@media (max-width:460px){.tick small.near{display:none}}
 .tick i{position:absolute;left:50%;transform:translate(-50%,-50%);background:var(--mint);box-shadow:0 0 0 2px #14221f;width:7px;height:7px;border-radius:50%}
 .tick.open i{background:var(--panel);box-shadow:0 0 0 2px var(--orange)}
 .tick.open:hover i{box-shadow:0 0 0 2px var(--orange),0 0 0 6px #f2b97633}
@@ -419,8 +423,12 @@ button,.doc,.inspect,.chip{transition:background-color var(--t-fast),color var(-
 #ghost{position:fixed;bottom:0;z-index:2;overflow:hidden;pointer-events:none;contain:layout paint style;animation:depart var(--t-fast) var(--ease-in) forwards}
 #ghost.slow{animation-duration:var(--t-mid)}
 @keyframes depart{to{opacity:0}}
-/* The marker of the chosen tab is its own layer, so it can glide from the tab chosen before. */
-nav button,.toggle button{position:relative;isolation:isolate}
+/* The marker of the chosen tab is its own layer, so it can glide from the tab chosen before. In a row of choices the
+   markers lie under all the names (the row holds them, not each choice), so the marker gliding right never covers the name of
+   the choice it leaves. */
+nav button{position:relative;isolation:isolate}
+.toggle{isolation:isolate}
+.toggle button{position:relative}
 nav button::before,.toggle button::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;pointer-events:none;transform-origin:0 50%}
 nav .chosen{background:none;box-shadow:none}
 nav .chosen::before{opacity:1;background:#74face11;box-shadow:inset 0 0 0 1px #74face15;transition:opacity var(--t-mid) var(--ease-out)}
@@ -969,8 +977,12 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
    (.was, with .slip moving right and its .run back), and is gone when the edge has passed. Nothing fades, so the chart is
    never dim or blank. */
 :root{--t-sweep:460ms;--ease-sweep:cubic-bezier(.4,0,.2,1)}
-:is(.swap,.mix,.draw) .plot .wipe{animation:wipe var(--t-sweep) var(--ease-sweep) backwards,clipped var(--t-sweep) linear backwards}
-:is(.swap,.mix,.draw) .plot .run{animation:hold var(--t-sweep) var(--ease-sweep) backwards}
+/* A view that appears draws its chart in as quickly as it always has (--t-draw, fast at first); a choice that lays its view in
+   anew (.mix) sweeps it in on the choices' own length and curve. */
+:is(.swap,.mix,.draw) .plot .wipe{animation:wipe var(--t-draw) var(--ease-out) backwards,clipped var(--t-draw) linear backwards}
+:is(.swap,.mix,.draw) .plot .run{animation:hold var(--t-draw) var(--ease-out) backwards}
+.mix .plot :is(.wipe,.run){animation-duration:var(--t-sweep);animation-timing-function:var(--ease-sweep),linear}
+.mix .plot .run{animation-timing-function:var(--ease-sweep)}
 :is(.swap,.mix,.draw) .plot :is(.wipe,.run){animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms + var(--after,0ms) - var(--late,0ms))}
 :is(.swap,.mix,.draw) .plot :is(.wipe svg,.tick i,.tick b){animation:none}
 @keyframes hold{from{transform:translateX(calc(100% + var(--wl) + var(--wr)))}}
@@ -1004,6 +1016,14 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .fx::before,.fxs::before,.fxs::after{--fxw:inherit;--fxr:inherit;--fxl:inherit;--fxc:inherit;--fxi:inherit;--fxs:inherit;--fxh:inherit;--fxf:inherit;content:"";position:absolute;z-index:-1;left:calc(0px - var(--fxw));right:calc(0px - var(--fxw));box-sizing:border-box;border:var(--fxw) solid var(--fxl);
  background-color:var(--fxc);background-image:var(--fxi);background-size:100% var(--fxs);background-repeat:no-repeat;pointer-events:none}
 .fx::before,.fxs::after{top:calc(0px - var(--fxw));height:var(--fxh);border-bottom:0;border-radius:var(--fxr) var(--fxr) 0 0}
+/* .fxc: a panel that stands still and in its place (it is not moved). Text over a piece with corners and a border or a
+   picture is drawn grey by the browser while anything under it moves, and snaps back to its own sharper look when the
+   motion ends. So there the upper piece (::after) is square: it starts under the corners, holds the side lines and the
+   ground with its sheen, and the text over it keeps its look. The band with the corners and the upper border is drawn by
+   .fx-cap, a box under the panel (in the page, not in the panel, so nothing in the panel counts it as one of its parts). */
+.fxc::after{top:calc(var(--fxr) - var(--fxw));height:calc(var(--fxh) - var(--fxr));border-top:0;border-radius:0;background-position:0 calc(var(--fxw) - var(--fxr))}
+.fx-cap{position:absolute;z-index:-1;margin:0;box-sizing:border-box;border:var(--fxw) solid var(--fxl);border-bottom:0;border-radius:var(--fxr) var(--fxr) 0 0;
+ background-color:var(--fxc);background-image:var(--fxi);background-size:100% var(--fxs);background-repeat:no-repeat;pointer-events:none}
 .fxs::before{bottom:calc(0px - var(--fxw));height:var(--fxf);border-top:0;border-radius:0 0 var(--fxr) var(--fxr);background-position:0 100%}
 .fx-host{position:relative}
 .fx-in{overflow:hidden}
