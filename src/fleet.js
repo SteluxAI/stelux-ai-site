@@ -2858,8 +2858,12 @@ const guardWhy=k=>({
   T('Lium updated its executor; the guard is checking the new version, usually within minutes','Lium 更新了执行程序，锁频守护正在核对新版本，通常几分钟内自动恢复')],
  lease:[T('The guard is waiting for the platform\'s rental record. It locks the card once the record shows the card is not rented.','锁频守护在等平台的租约记录，确认这张卡没有出租后就会上锁。'),
   T('The guard is waiting for the rental record','锁频守护在等平台的租约记录')],
- cooldown:[T('The clocks were changed a moment ago, so the guard is in a short safety pause. It locks the card when the pause ends.','刚调整过频率，锁频守护处于安全暂停期，暂停结束后会自动上锁。'),
-  T('The guard is in a safety pause after a clock change','锁频守护在调整频率后的安全暂停期')],
+ // The guard's last line says "safety cooldown" both for a short pause (after a clock change or a fault) and for the first
+ // 10 minutes of a safety hold (after low Pearl output, rejected shares, missing telemetry or heat), which never ends by itself:
+ // the probe does not tell the two apart (it would need the hold file, /run/lium-pearl-<card>.hold), so the words promise
+ // nothing. Restarting the guard does not lift a hold, so no restart is offered.
+ cooldown:[T('The guard has stopped the clock lock for safety. A short safety pause ends by itself; a safety hold (after low Pearl output, rejected shares, missing telemetry or heat) resumes only after review (or a reboot).','锁频守护出于安全原因暂停了锁频。短暂的安全暂停会自行结束；若是安全保护停止（出力偏低、拒绝份额、遥测缺失或过热之后），需要确认后才会恢复（或重启后恢复）。'),
+  T('The guard has paused the clock lock for safety','锁频守护出于安全原因暂停了锁频')],
  docker:[T('The guard cannot read the container list, so it cannot tell what the card runs. Restarting the guard usually clears this.','锁频守护读不到容器列表，无法确认这张卡在跑什么。重启锁频服务通常可以恢复。'),
   T('The guard cannot read the container list yet','锁频守护暂时读不到容器列表'),true],
  allocation:[T('The guard cannot tell that the card is only mining Pearl, as the platform\'s allocation does not show it clearly, so it holds the lock off rather than risk a renter\'s job.','锁频守护无法确认这张卡只在挖 Pearl（平台的分配记录对不上），为了不影响租客，先不上锁。'),
@@ -4836,7 +4840,10 @@ async function refresh(more=false){
    if(known?.gpus)next.gpus=known.gpus
   }
   // The energy part comes with the full answer only. A live answer in between keeps the last one.
-  if(live&&!next.power&&known?.power)next.power=known.power
+  // Not after an outage that took the readings off the screen (C-3): the remembered figures can be hours old then. The energy
+  // waits for the full answer, which the next poll asks for. (fetched and failed are still the last good answer's time and the
+  // outage's state here.)
+  if(live&&!next.power&&known?.power){if(failed&&Date.now()-fetched>tooOld())cardsAt=0;else next.power=known.power}
   // So do the 48-hour timelines, which only the full answer carries.
   if(known)next.hosts.forEach((h,i)=>{if(!h.timeline&&known.hosts[i]?.timeline){h.timeline=known.hosts[i].timeline;if(known.hosts[i].tl_days)h.tl_days=known.hosts[i].tl_days}})
   data=next
@@ -4993,7 +5000,12 @@ document.addEventListener('click',event=>{
   if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>toast(T('Copied','已复制')),()=>toast(T('Could not copy. Select the command and copy it by hand.','没能复制，请手动选中命令再复制。'),'orange'))
   return
  }
- if(k==='refresh')return refresh()
+ // A press asks at once, but never before the service's Retry-After (C-2): askSoon() then arms the ask for that moment.
+ if(k==='refresh'){
+  const wait=Math.ceil((notBefore-Date.now())/1000)
+  if(wait>0&&!busy)toast(T('The service asked for a pause. The page asks again by itself in '+wait+' s.','服务要求稍候，页面会在 '+wait+' 秒后自动重试。'))
+  return askSoon(true)
+ }
  if(k.startsWith('shut '))return dismiss(k.slice(5))
  if(k==='unshut')return reveal()
  if(k==='logout'&&cloud){
