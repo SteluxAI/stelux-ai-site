@@ -530,6 +530,9 @@ function power(list=hosts()){
 const href=()=>`https://stelux.ai/ai-rental/${zh?'?lang=zh-CN':''}`
 const lang=()=>zh?'zh-CN':'en'
 const signin=()=>'/sign-in?lang='+lang()
+// The dashboard's home: the overview of all hosts, in the reader's language (the demo stays the demo, a local page local). The
+// logo links there, as a real link: a new tab or a copied address opens it; a plain click goes there in place (the click handler).
+const home=()=>{const q=new URLSearchParams();if(sample)q.set('demo','1');q.set('lang',lang());if(local)q.set('local','1');return location.pathname+'?'+q}
 const loginLink=()=>'<a class="doc green" href="https://fleet.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
 // The top bar is redrawn only when its content changed, so a tab marker still gliding is left alone and an unchanged bar costs nothing.
 let barred=''
@@ -537,7 +540,7 @@ function bar(){
  const l=zh?'zh-CN':'en',title=privateView?T('My GPU fleet · Stelux AI','我的 GPU 主机 · Stelux AI'):T('GPU Dashboard · AI Rentals | Stelux AI','GPU 看板 · AI 出租 | Stelux AI')
  if(document.documentElement.lang!==l)document.documentElement.lang=l
  if(document.title!==title)document.title=title
- const html=`<a class="brand" href="https://stelux.ai/"><span></span>Stelux AI</a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
+ const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Rental Dashboard','GPU 出租看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
  <div class="row tools">${button('language',zh?'English':'中文',I('globe')+(zh?'EN':'中文'))}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
  ${button('settings',T('Settings','设置'),I('gear',19),'square')}
@@ -545,7 +548,29 @@ function bar(){
  if(html===barred&&$('#bar nav'))return
  barred=html
  fill($('#bar'),html)
+ fitBrand()
 }
+// The product's name after the wordmark shows only where all of it fits in the bar's row beside the tabs and the tools, with room
+// to spare: measured in the bar itself (its own width, whatever the window, the language or the tools shown), never guessed from
+// the window. Else it is kept for screen readers only (.tight), so the link is read "Stelux AI GPU Rental Dashboard", once, and
+// nothing in the bar wraps or is cut. (Where the bar shows the mark alone, the style sheet keeps it so already.)
+function fitBrand(){
+ const name=$('#bar .brand small')
+ if(!name)return
+ const brand=name.parentElement,row=brand.parentElement
+ name.classList.remove('tight')
+ if(getComputedStyle(name).position==='absolute')return
+ const need=name.scrollWidth+(parseFloat(getComputedStyle(brand).columnGap)||0)
+ name.classList.add('tight')
+ const at=brand.getBoundingClientRect(),gap=parseFloat(getComputedStyle(row).columnGap)||0
+ const same=[...row.children].filter(n=>getComputedStyle(n).position!=='fixed').map(n=>n.getBoundingClientRect())
+  .filter(r=>r.width&&r.top<at.bottom&&r.bottom>at.top).sort((a,b)=>a.left-b.left)
+ let free=0
+ for(let i=1;i<same.length;i++)free+=same[i].left-same[i-1].right-gap
+ name.classList.toggle('tight',free<need+24)
+}
+addEventListener('resize',fitBrand)
+document.fonts?.ready?.then(fitBrand)
 // Where the data comes from and when the readings on screen were taken. Redrawn on its own while a refresh runs.
 function status(){
  const old=privateView&&!failed&&fetched&&Date.now()-fetched>tooOld()
@@ -5071,6 +5096,17 @@ document.addEventListener('click',event=>{
   const r=sheet.getBoundingClientRect()
   if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)sheet.close()
   return
+ }
+ // The logo: a plain click goes to the dashboard's home in place, without a reload: the overview of all hosts, from its top, in
+ // the same language. With a modifier key (a new tab or window) the link is left to the browser.
+ if(event.target.closest('#bar a.brand')){
+  if(event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
+  event.preventDefault()
+  const from=screen
+  screen='overview'
+  host=-1
+  history[from==='overview'?'replaceState':'pushState'](null,'',address())
+  return answer(true)
  }
  const hit=event.target.closest('[data-act]'),k=hit?.dataset.act
  // A table line only answers a tap on a phone. Wider screens show all its columns, and a click there may be selecting text.

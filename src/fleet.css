@@ -21,6 +21,11 @@ header{border-bottom:1px solid var(--line);background:#0b0f12d9}
 header .wrap{justify-content:space-between;min-height:72px}
 .brand{font-weight:650;font-size:20px;letter-spacing:-.045em;gap:10px}
 .brand span{width:32px;height:32px;background:url('/logo-mark.svg') center/contain no-repeat}
+/* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 出租看板).
+   fitBrand() shows it only where all of it fits in the bar's row; else (.tight) it is kept for screen readers only. */
+.brand small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;letter-spacing:0;color:var(--muted);white-space:nowrap}
+.brand small::before{content:"";flex:none;width:1px;height:18px;background:#ffffff2b}
+.brand small.tight{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 nav,.tools,.controls{color:var(--muted);font-weight:500;font-size:14px}
 nav button{padding:10px 16px;border-radius:9px}
 .chosen,.inspect{background:#74face11;color:var(--mint)}
@@ -690,6 +695,7 @@ tr[data-act]{outline:0}
  /* Only the brand mark shows here. Its name stays for screen readers but takes no room, so nothing is cut off. */
  .brand{min-width:44px;max-width:44px;gap:0;font-size:0;white-space:nowrap}
  .brand span{flex:none}
+ .brand small{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}
  .title{margin:14px 0 12px}
 }
 /* The narrowest of these: each tab stands its label under its icon, as the phone's bar does, so the row fits in English too. */
