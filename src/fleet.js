@@ -3755,10 +3755,12 @@ function fillChart(){
  root.setProperty('--inc-h',incH.toFixed(1)+'px')
  root.setProperty('--gpu-h',gpuH.toFixed(1)+'px')
 }
-// Only a new width lays the cards out anew. A window that only grows taller or shorter (a phone's address bar, a window made
-// taller) keeps the measures: measured again then, the chart's room would be taken from whatever view is shown by that time
-// (one host, say), and the chart would change its height after a choice.
-addEventListener('resize',()=>{if(innerWidth===filled)return;clearTimeout(fillLater);fillLater=setTimeout(function again(){if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
+// Only a new width lays the cards out anew, once it has settled. A window that only grows taller or shorter (a phone's address
+// bar, a window made taller) keeps the measures, and so does one that passes through another width on its way back to the
+// measured one (a window made taller can report a narrower width for a moment, while its scroll bar comes and goes): measured
+// again then, the chart's room would be taken from whatever view is shown by that time (one host, say), and the chart would
+// change its height after a choice.
+addEventListener('resize',()=>{clearTimeout(fillLater);if(innerWidth===filled)return;fillLater=setTimeout(function again(){if(innerWidth===filled)return;if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
 const weight=n=>n.nodeType===1?n.getElementsByTagName('*').length+1:0
 function cut(n,into,units){
  const w=weight(n)
