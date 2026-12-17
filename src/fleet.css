@@ -309,6 +309,8 @@ article .spread>div{min-width:0}
 .market .tiercols b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
 .tierkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
 .tiernote{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+/* The market heading keeps its width; the sample counts beside it go under it, whole, when the two do not fit one line. */
+.tierhead{flex-wrap:wrap;gap:4px 14px}.tierhead>h3{flex:none}
 form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
 /* Touch screens get taller targets. */
 @media(pointer:coarse){

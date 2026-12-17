@@ -1884,10 +1884,11 @@ function tierSay(v,alone){
  if(alone&&v.other.every(o=>(o.listed??o.count)===0))parts.push(T('No listing of this model in the other tiers either','其他档位也没有同型号的挂牌'))
  return parts.join(' · ')
 }
-// How many readings the chart has, by tier, and how auto pricing uses the tiers.
+// How many samples there are and how many of them had a price, by tier (samples in 次; 条 is kept for listings), and how
+// auto pricing uses the tiers.
 function tierCounts(h,values){
- const own=tierView(h)?.own,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
- return T(`${n} ${own??'same-tier'} reading${n===1?'':'s'}`,`${own?own+' ':'同档位'}有效报价 ${n} 条`)+(sec?T(` · ${sec} Secure`,` · Secure ${sec} 条`):'')+
+ const own=tierView(h)?.own,tries=h.market.length,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
+ return (tries?T(`${tries} sample${tries===1?'':'s'}: ${own??'same-tier'} price in ${n}`,`采样 ${tries} 次：${own?own+' ':'同档位'}有价 ${n} 次`)+(sec?T(` · Secure price in ${sec}`,` · Secure 有价 ${sec} 次`):''):T('No samples yet','还没有采样'))+
   hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
 }
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
@@ -1939,7 +1940,7 @@ function pricing(h){
  ${automation(h)}</div>
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div>
- <div class="spread"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(h,values)}</small></div>
+ <div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(h,values)}</small></div>
  ${marketChart(h,values)}
  <h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
