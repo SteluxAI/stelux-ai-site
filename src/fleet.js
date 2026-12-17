@@ -1527,10 +1527,12 @@ function todayHosts(d){
 function earnings(days){
  const hs=days.length===1?hourSeries():null
  const open=days.find(d=>d.open&&N(d.value))
- // The note's pieces, each kept whole on a narrow screen (with the separator after it): a line breaks only between pieces.
+ // The note's pieces, with the separator after each. In Chinese, where a line may break between any two characters, each piece is
+ // kept whole (a line breaks only between pieces, never inside 结算); English breaks between words anyway, and a long piece kept
+ // whole would not fit beside the button on a 330 px phone.
  const bits=[...!open?[]:open.today?[T('Today is still in progress','今天尚未结束')+(open.approx?T(',','，'):''),...open.approx?[T('partly estimated','部分为估算')]:[]]
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
-  note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b);return `<span class="nb">${b}${last||comma?'':' ·'}</span>${last?'':comma&&zh?'':' '}`}).join('')
+  note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (zh?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&zh?'':' ')}).join('')
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn} <small>USD</small></h2><div class="row">${periods()}<div class="toggle graph">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div></div></div>
  ${headline(days)}
