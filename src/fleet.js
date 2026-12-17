@@ -249,7 +249,7 @@ function periodName(s,band){
  return (b.rate>s.rates.default?T('Peak','高峰'):b.rate<s.rates.default?T('Off-peak','低谷'):T('Standard','平段'))+(months?' · '+months:'')
 }
 // The bill an average comes from, in one line: amounts, the price they give and the bill's dates when known.
-const billDate=d=>d?d.slice(5).replace('-','/'):''
+const billDate=d=>typeof d==='string'?d.slice(5).replace('-','/'):''
 const billLine=b=>T(`Electricity bill${b.from&&b.to?' '+billDate(b.from)+'–'+billDate(b.to):''}: ${usd(b.usd)} ÷ ${num(b.kwh,2,' kWh')} = <b>${perKwh(billRate(b))}/kWh</b>. Every hour is priced at this average, so the cost does not jump between hours.`,
  `电费账单${b.from&&b.to?' '+billDate(b.from)+'–'+billDate(b.to):''}：${usd(b.usd)} ÷ ${num(b.kwh,2,' kWh')} = <b>${perKwh(billRate(b))}/kWh</b>。每小时都按这个平均电价计价，电费不会随时段跳动。`)
 const bandHours=b=>b?dayKinds()[b.days]+' '+b.from+'–'+b.to:T('All other hours','其余时间')
@@ -723,6 +723,14 @@ const powerName=t=>t.basis==='metered'?T('Power (metered)','电费（实测）')
 // days its own ledger covers, so one that joined later does not pull the fleet's net below the sum of its cards.
 // Each day counts as hostSecs counts it: today so far, and a silent host's day up to its last report.
 const ledgerHours=dates=>new Map(hosts().map(h=>{const i=data.hosts.indexOf(h);return [h,sum((h.ledger||[]).filter(r=>dates.has(r.date)),r=>hostSecs(i,r.date)/3600)]}))
+// A host that reports no cards now: the energy of the cards its GPU history has on those dates, each card's metered average
+// over the host's hours, or null when none of them has an hour of readings.
+function pastCards(i,dates,hours){
+ const rows=(data.gpus?.days||[]).filter(r=>r.host===i&&dates.has(r.date)),ids=[...new Set(rows.map(r=>r.id))]
+ let kwh=0,any=false
+ for(const id of ids){const x=rows.filter(r=>r.id===id),secs=sum(x,r=>r.metered);if(secs>=3600){kwh+=sum(x,r=>r.wh)/secs*hours*3.6;any=true}}
+ return any?kwh:null
+}
 // Metered energy of every selected GPU over its host's ledger hours, or null when any card lacks enough readings.
 function metered(dates,span){
  const g=data.gpus,cards=hosts().flatMap(h=>h.cards.map(c=>({host:data.hosts.indexOf(h),id:c.id,hours:span.get(h)}))).filter(c=>c.hours)
@@ -739,14 +747,18 @@ function metered(dates,span){
 }
 // One host's electricity over those of the given dates its ledger has, each day by hostCost. The income head and the 1-day host
 // table both take it, so the table's rows add up to the head. own: the service never metered this host, so its GPUs' own
-// readings (or its present draw) over its ledger hours stand in, at the average metered price: GPUs only. spend null: no reading.
+// readings (or its present draw) over its ledger hours stand in, at the average metered price: GPUs only. A host that reports
+// no cards now (one that stopped reporting) is taken from its cards' rows in the GPU history. out: none of that either, so the
+// host is left out of the cost (spend 0) and the caller says so; it no longer blanks the fleet's cost and net. spend null: no
+// metered price to go by.
 function hostSpend(h,dates,price){
  const i=data.hosts.indexOf(h),list=(h.ledger||[]).filter(r=>dates.has(r.date)).map(r=>r.date)
- const out={spend:0,kwh:0,n:list.length,full:0,gpu:0,est:0,own:false}
+ const out={spend:0,kwh:0,n:list.length,full:0,gpu:0,est:0,own:false,out:false}
  if(!list.length)return out
  if(!average(i)){
-  const hours=sum(list,date=>hostSecs(i,date))/3600,m=metered(new Set(list),new Map([[h,hours]])),w=power([h]),k=m?m.kwh:N(w)?w/1000*hours:null
-  return N(k)&&N(price)?{...out,spend:k*price,kwh:k,own:true}:{...out,spend:null,own:true}
+  const hours=sum(list,date=>hostSecs(i,date))/3600,m=metered(new Set(list),new Map([[h,hours]])),w=power([h])
+  const k=m?m.kwh:N(w)?w/1000*hours:h.cards.length?null:pastCards(i,new Set(list),hours)
+  return !N(price)?{...out,spend:null,own:true}:N(k)?{...out,spend:k*price,kwh:k,own:true}:{...out,own:true,out:true}
  }
  for(const date of list){
   const c=hostCost(i,date)
@@ -768,12 +780,13 @@ function net(days){
  // days has its energy yet (the first minutes of a UTC day): day by day, as metered, filled in where it metered part or none.
  if([...span].some(([h,x])=>x>0&&average(data.hosts.indexOf(h)))){
   let spend=0,kwh=0,full=0,gpu=0,est=0,n=0,missing=false
-  const own=[]
+  const own=[],out=[]
   for(const h of span.keys()){
    const x=hostSpend(h,dates,price)
    if(!x.n)continue
    n+=x.n;full+=x.full
    if(!N(x.spend)){missing=true;continue}
+   if(x.out){out.push(h);continue}
    spend+=x.spend;kwh+=x.kwh;gpu+=x.gpu;est+=x.est
    if(x.own)own.push(h)
   }
@@ -787,6 +800,7 @@ function net(days){
   const names=own.map(hostText).join(T(', ','、'))
   const basis=!N(spend)?T('Needs a power reading from every host.','需要每台主机的耗电读数。'):T(`Metered in full on ${full} of ${n} host-days. A day metered only in part is filled to the whole day (for a host that stopped reporting, to its last report) at that day's average, and a day not metered at the host's metered average. Hours a host was switched off cannot be told from hours without readings, so they are filled in too. `,`${n} 个主机日中有 ${full} 个全天实测。只测到部分时段的日子按当天平均补足全天（停止上报的主机只补到最后一次上报），没有实测的日子按这台主机的实测日平均估算。主机关机的时段与缺读数的时段无法区分，也会被补足。`)+wallText
    +(own.length?T(` ${names}: no metered days, so its GPUs' own power readings × ${perKwh(price)}/kWh, GPUs only.`,`${names} 没有实测日，按显卡自身功耗读数 × ${perKwh(price)}/kWh 估算，只算显卡。`):'')
+   +(out.length?T(` ${out.map(hostText).join(', ')}: no power reading at all, so its electricity is left out.`,`${out.map(hostText).join('、')} 没有任何耗电读数，电费未计入。`):'')
   return {spend,left,name:T('Power cost (partly est.)','电费（部分估算）'),basis,waiting,held,daily:N(left)&&hours?left/hours*24:null}
  }
  const m=N(price)?metered(dates,span):null
@@ -1041,7 +1055,7 @@ function todayHosts(d){
  const list=hosts().filter(h=>!hidden(h)||(h.ledger||[]).some(r=>r.date===d.date)).map(h=>{
   const rows=(h.ledger||[]).filter(r=>r.date===d.date),got=rows.length?sum(rows,amount):null
   const pw=data.power&&rows.length?hostSpend(h,dates,price):null,wait=!rows.length||rows.some(r=>r.pending)
-  return {h,got,wait,cost:pw?.spend,filled:!!pw&&(pw.own||pw.full<pw.n),est:wait?sum(h.cards.map(c=>idleToday(c)).filter(N),x=>x):0}
+  return {h,got,wait,cost:pw?.out?null:pw?.spend,filled:!!pw&&(pw.own||pw.full<pw.n),est:wait?sum(h.cards.map(c=>idleToday(c)).filter(N),x=>x):0}
  })
  // Whole cents for one column, adding up to its total in cents. A column with a negative entry (an adjustment) is rounded entry by entry.
  const split=xs=>{const v=xs.map(x=>N(x)?x:0);return v.some(x=>x<0)?v.map(x=>Math.round(x*100)):apportion(v,Math.round(sum(v,x=>x)*100))}
@@ -1538,11 +1552,13 @@ function table(columns,rows,cls=[],name='',first=0){
  const lines=list?list.map(x=>x.r):body
  tableVals.set(key,{names,values,lines:()=>lines})
  const mark=i=>(st?.by===i?`<i class="arrow">${st.dir>0?'↑':'↓'}</i>`:'')+(st?.keep[i]?`<i class="kept">${I('funnel',11)}</i>`:'')
- const count=shown.length-(kept?0:totals.length)
+ // count: the table's rows as filtered, its data lines only (a day's subtotal line and the total are not rows of their own).
+ // drawnLines: every line it would draw, which is what makes it long.
+ const count=list?list.length:body.length,drawnLines=shown.length-(kept?0:totals.length)
  const note=st?`<div class="tstate">${kept?T(`Showing ${count} of ${body.length} rows`,`显示 ${count} / ${body.length} 行`):''}${kept&&st.by>=0?' · ':''}${st.by>=0?T('sorted by ','按 ')+e(names[st.by])+(st.dir>0?T(' ascending',' 升序'):T(' descending',' 降序')):''} ${button('tclear'+id,T('Clear sorting and filters','清除排序和筛选'),T('Clear','清除'),'link')}</div>`:''
  // A long table puts in its first lines and one line for the rest, which costs far less to lay out than every line at once.
  // Only where that leaves out a good part of it: a few lines more are simply shown.
- const cut=first>0&&!whole.has(key)&&count>first+5?first:0
+ const cut=first>0&&!whole.has(key)&&drawnLines>first+5?first:0
  const line=row=>`<tr${row.cls?` class="${row.cls}"`:''}${row.act?` data-act="${row.act}" tabindex="-1"`:''}>${row.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>`
  const lead=cut?shown.filter(r=>!totals.includes(r)).slice(0,cut):shown
  const rest=cut?`<tr class="tmore"><td colspan="${columns.length}">${button('tall'+id+'.'+cut,T(`Show all ${count} rows`,`显示全部 ${count} 行`),T(`Show all ${count} rows`,`显示全部 ${count} 行`),'link')}</td></tr>`+shown.filter(r=>totals.includes(r)).map(line).join(''):''
@@ -1662,7 +1678,7 @@ function perCard(days){
  // Where one card's income came from: a bar in the source colours (rent violet, Pearl idle pay mint, rented extra blue) and each with its share.
  const mix=(t,c)=>{
   const parts=[['rent',heads()[0],t.rent,rentNote()],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle,notes().pearlday[1]],['extra',heads()[2],t.extra,notes().extra[1]]]
-  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,v,text:usd(v),note,act:`cs${c.host}.${c.id}.${k}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
+  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,v,text:usd(v),note,act:`cs${c.host}.${k}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
   return bar||`<div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`
  }
  const tiles=cards.map((c,i)=>{
@@ -1733,6 +1749,8 @@ function cardsFile(days){
 }
 function reason(d){
  if(!d?.ok)return T('Check the pricing service','请检查调价服务')
+ // A reason that is not text is no reason the page knows: read as none, not a fault on the page.
+ if(d.reason!=null&&typeof d.reason!=='string')d={...d,reason:''}
  const r=d.reason||''
  // The daily value rule: at most one step a day, and never a cut when idle pay and mining are worth more.
  const daily={one_change_per_24_hours:['Price changed less than 24 hours ago','距上次改价不到 24 小时'],
@@ -2179,11 +2197,12 @@ function hostEnergy(h){
  const ids=[...parts.keys()].sort((a,b)=>slot(a)-slot(b)||(a<b?-1:1))
  const wall=sum(ds,wallWh),cost=sum(ds,d=>d.cost),hours=sum(ds,d=>Math.max(0,...d.parts.map(x=>x.seconds)))/3600
  const rest=sum(ds,d=>d.rest_wh),loss=sum(ds,d=>d.loss_wh),gpu=sum(ids,id=>parts.get(id).wh),est=gpu>0?sum(ids,id=>parts.get(id).est)/gpu:0
- // The parts' energy, cost and share are each rounded together (hundredths of a kWh, cents, tenths of a percent), so the parts
- // add up to the total line to its last digit. A cost in proportion to energy at the wall, as the service shares it.
+ // The parts' energy, cost and share are each rounded together (hundredths of a kWh, cents, whole percents as every share on the
+ // page), so the parts add up to the total line (100%) to its last digit. A cost in proportion to energy at the wall, as the
+ // service shares it.
  const whs=[...ids.map(id=>parts.get(id).wh),rest,loss],hundredths=Math.round(wall/10),cent=Math.round(cost*100)
- const kwhOf=apportion(whs,hundredths),centOf=apportion(whs,cent),tenthOf=apportion(whs,1000)
- const line=(k,name,wh,secs,mark='')=>[name,mark+num(kwhOf[k]/100,2,' kWh'),usd(centOf[k]/100),num(secs>0?wh/(secs/3600):null,0,' W'),num(tenthOf[k]/10,1,'%')]
+ const kwhOf=apportion(whs,hundredths),centOf=apportion(whs,cent),pctOf=apportion(whs,100)
+ const line=(k,name,wh,secs,mark='')=>[name,mark+num(kwhOf[k]/100,2,' kWh'),usd(centOf[k]/100),num(secs>0?wh/(secs/3600):null,0,' W'),num(pctOf[k],0,'%')]
  const rows=[...ids.map((id,k)=>{const m=parts.get(id);return line(k,partName(h,id),m.wh,m.seconds,m.est>m.wh*.05?'≈ ':'')}),
   line(ids.length,notes().rest[0]+tipFor('rest'),rest,hours*3600),line(ids.length+1,notes().loss[0]+tipFor('loss'),loss,hours*3600),
   Object.assign([`<b>${T('At the wall','整机合计')}</b>`,num(hundredths/100,2,' kWh'),usd(cent/100),num(hours?wall/hours:null,0,' W'),'100%'],{cls:'sumrow total'})]
@@ -2270,10 +2289,12 @@ function band(b,j,off){
  <div class="months" role="group" aria-label="${T('Months: none ticked means all year','月份：都不选表示全年')}">${Array.from({length:12},(_,m)=>`<label title="${monthName(m+1)}"><input type="checkbox" name="m" value="${m+1}"${b.months?.includes(m+1)?' checked':''}${off}>${m+1}</label>`).join('')}<small>${T('Months (none: all year)','月份（不选 = 全年）')}</small></div>
  ${off?'':button('banddel'+j,T('Remove period ','删除时段 ')+(j+1),I('close',13)+T('Remove','删除'),'link')}</fieldset>`
 }
+// refused: the form drawn again for a refusal (403) its message line explains, so the look-only line at the top is left out.
+let refused=false
 function tariffForm(){
  const v=draft,ro=readOnly(),off=ro?' disabled':'',other=!ZONES.includes(v.tz),saved=data.power.settings.saved
  return `<form class="tariff" id="tariff" novalidate>
- ${ro?`<p class="orange">${looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，这里只显示当前设置。')}</p>`:''}
+ ${ro&&!refused?`<p class="orange">${looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，这里只显示当前设置。')}</p>`:''}
  ${!privateView?`<p class="quiet">${T('Sample data: changes apply to this visit only and are not saved.','示例数据：修改只在本次浏览中生效，不会保存。')}</p>`:saved?'':`<p class="quiet">${T('The default settings are in use: nothing has been saved yet.','目前使用的是默认设置，还没有保存过。')}</p>`}
  ${N(offer)&&!ro?`<p class="offer"><span>${T('This browser had a price of ','这个浏览器以前保存过电价 ')}<b>${perKwh(offer)}/kWh</b>${T('.','。')}</span>${button('useold',T('Use it as the default price','把它用作默认电价'),T('Use as default price','用作默认电价'),'link')}</p>`:''}
  <h3>${T('How electricity is priced','电价计算方式')}</h3>
@@ -2385,7 +2406,9 @@ async function saveTariff(v){
  // takes the focus back for another try (Close, when this sign-in turned out to be look-only). With the form closed, a toast says it,
  // once no other sheet covers the page.
  if(!form)return toast(say,'orange')
- showTariff()
+ // One orange line: on a 403 the form turns look-only, and the message line says so (not the form's own line as well).
+ refused=r?.status===403
+ try{showTariff()}finally{refused=false}
  const line=$('#t-error')
  line.textContent=say
  line.hidden=false
@@ -3156,6 +3179,9 @@ function draw(){
   $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h1 tabindex="-1">${cloud?odd?T('The dashboard service\'s answer cannot be read','看板服务的回复无法读取'):T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h1>
   <p>${cloud?odd?T('The service answered, but this page could not read the answer. It retries by itself while this page is open.','服务有回复，但这个页面读不懂。页面开着时会自动重试。'):T('Unable to refresh. It retries by itself while this page is open.','暂时无法刷新。页面开着时会自动重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。')}</p>
   ${button('refresh',T('Retry','重试'),T('Retry now','立即重试'),'inspect')}</section>`:skeleton()
+  // The control in use (Retry, pressed from the keyboard) keeps the focus in the panel drawn again, or its heading takes it:
+  // never <body>, where Tab would start over from the top.
+  if(before.act||before.heading){const same=before.act?controls(before.act):[];(same[before.nth]||same[0])?.focus({preventScroll:true});if(document.activeElement===document.body)toHeading()}
   return
  }
  shown=data.time
@@ -3354,6 +3380,8 @@ function sound(next){
   p.leases=things(p.leases)
   // The watts each host draws besides its GPUs and CPU: without them the page says it does not know.
   if(!Array.isArray(p.settings.base))p.settings.base=[]
+  // A period's months that are no list name no months: the period holds all year, as when none are ticked.
+  for(const b of Array.isArray(p.settings.rates?.bands)?p.settings.rates.bands:[])if(thing(b)&&b.months!=null&&!Array.isArray(b.months))delete b.months
  }
  return true
 }
@@ -3565,7 +3593,8 @@ document.addEventListener('click',event=>{
  }else if(k==='csvcards'){
   return cardsFile(series())
  }else if(k.startsWith('src')){return openSource(k.slice(3))
- }else if(k.startsWith('cs')){const [i,id,f]=k.slice(2).split('.');return openCardSource(+i,id,f)
+ // cs<host>.<source>.<card id>: the id comes last and is taken whole, a '.' in it too.
+ }else if(k.startsWith('cs')){const s=k.slice(2),a=s.indexOf('.'),b=s.indexOf('.',a+1);return openCardSource(+s.slice(0,a),s.slice(b+1),s.slice(a+1,b))
  }else if(k.startsWith('tl')){const [i,id]=tlParts(k.slice(2));return openActivity(+i,id)
  }else if(/^hour\d+$/.test(k)){return openHour(+k.slice(4))
  }else if(k.startsWith('detail')){
