@@ -73,9 +73,14 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 .chip{height:30px;padding:0 11px;gap:6px;border-radius:20px;border:1px solid #80f4d04d;background:#80f4d012;color:var(--mint);font-size:13px;font-weight:500}
 .chip:hover{background:#80f4d024}
 select.on{border-color:#80f4d066;color:var(--mint)}
-.plot{position:relative;height:178px;margin:14px 0 35px 46px;isolation:isolate}
-.wipe,.plot svg,.tick{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
-.wipe{overflow:hidden}
+.plot{position:relative;height:178px;margin:14px 0 35px 46px;isolation:isolate;--wl:52px;--wr:10px}
+/* Everything the chart draws is one layer (.wipe), a little larger than the plot so the amounts left of it and the dates under it
+   are inside. The chart itself is laid out in the plot's own box (.run). Neither takes the pointer: the points do. */
+.wipe,.was{position:absolute;inset:-10px calc(0px - var(--wr)) -34px calc(0px - var(--wl));pointer-events:none}
+.wipe{will-change:transform}
+.run{position:absolute;inset:10px var(--wr) 34px var(--wl)}
+.plot svg,.tick{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.tick{pointer-events:auto}
 .gridline{position:absolute;left:0;right:0;border-top:1px dashed #ffffff16;pointer-events:none}
 .gridline span,.tick small{position:absolute;white-space:nowrap;font-size:12px;color:var(--muted)}
 .gridline span{transform:translateY(-52%);left:-45px}
@@ -979,8 +984,27 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
    that eased by itself laid the whole page out again on every frame, and on every refresh too. */
 .sbar .seg{transition:background-color var(--t-fast),color var(--t-fast),filter var(--t-fast)}
 .ring circle{transition:stroke-dasharray var(--t-draw) var(--ease-out),stroke-dashoffset var(--t-draw) var(--ease-out)}
-.plot>.was{position:absolute;inset:0;z-index:-1;pointer-events:none;animation:depart var(--t-mid) var(--ease-in) forwards}
-.plot>.was *{animation:none!important;transition:none!important}
+/* A chart comes in as one sweep from the left: a single edge crosses it, on one curve and in one length everywhere. Its layer
+   (.wipe) moves in from the left while the chart in it (.run) moves back exactly as far, so the chart stands still and only the
+   layer's edge travels: transforms alone, which the browser runs off the main thread. The layer clips only while it moves; at
+   rest a point's note may reach outside it. The points and bars no longer come in one by one.
+   When its view appears, the rules here do it. After a choice (the days, line or bars, the host) the script does, with the
+   same length and curve (sweep() in fleet.js): the chart being left stays whole, right of the same edge, in a layer of its own
+   (.was, with .slip moving right and its .run back), and is gone when the edge has passed. Nothing fades, so the chart is
+   never dim or blank. */
+:root{--t-sweep:460ms;--ease-sweep:cubic-bezier(.4,0,.2,1)}
+:is(.swap,.mix,.draw) .plot .wipe{animation:wipe var(--t-sweep) var(--ease-sweep) backwards,clipped var(--t-sweep) linear backwards}
+:is(.swap,.mix,.draw) .plot .run{animation:hold var(--t-sweep) var(--ease-sweep) backwards}
+:is(.swap,.mix,.draw) .plot :is(.wipe,.run){animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms + var(--after,0ms) - var(--late,0ms))}
+:is(.swap,.mix,.draw) .plot :is(.wipe svg,.tick i,.tick b){animation:none}
+@keyframes hold{from{transform:translateX(calc(100% + var(--wl) + var(--wr)))}}
+@keyframes clipped{from,to{clip-path:inset(0)}}
+.sweep .wipe,.was,.slip{overflow:hidden}
+.slip{position:absolute;inset:0}
+/* A panel pushed down by one that grew glides to its place from under it (the glide itself is the script's, a transform). */
+.beneath{position:relative;z-index:-1}
+/* The chart being left never replays an entrance of its own. A sweep of its own that is still running there goes on (it is the script's). */
+.was *{animation:none!important;transition:none!important}
 /* Detail sheets behind the bars, the chart's hours and the activity strips. */
 .dsum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:4px 0 6px}
 .dsum strong{font-size:30px;line-height:1.15;letter-spacing:-.01em}
