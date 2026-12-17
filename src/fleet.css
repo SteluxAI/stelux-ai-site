@@ -302,6 +302,15 @@ article .spread>div{min-width:0}
 .askkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed var(--violet)}
 .market .legend{margin-top:11px}
 .market .legend small{margin-left:4px}
+/* The Secure tier's median per reading: a dash across each reading's column, laid out as the columns are, so the series reads as
+   a dashed line beside the bars and grows in with them. Its key and the words on the tiers under the chart. */
+.market .tiercols{position:absolute;inset:0;display:flex;gap:inherit;pointer-events:none}
+.market .tiercols i{flex:1;max-width:42px;position:relative}
+.market .tiercols b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
+.tierkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
+.tiernote{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+/* The market heading keeps its width; the sample counts beside it go under it, whole, when the two do not fit one line. */
+.tierhead{flex-wrap:wrap;gap:4px 14px}.tierhead>h3{flex:none}
 form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
 /* Touch screens get taller targets. */
 @media(pointer:coarse){
