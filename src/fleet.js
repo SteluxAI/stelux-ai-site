@@ -715,7 +715,8 @@ function wall(t){
 // Seconds the viewer's clock is ahead of UTC at a moment (a half or three quarters of an hour too), and a moment's local date.
 const zoneOffset=t=>{const w=wall(t);return Date.UTC(w.y,w.m-1,w.d,w.h,w.mi,w.s)/1000-t}
 const localDate=t=>wall(t).date
-const nextDate=(date,k=1)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+k)).toISOString().slice(0,10)}
+// (Written as wall() writes a date: toISOString() writes a year past 9999 as +033658-…, which no later step could read.)
+const nextDate=(date,k=1)=>{const [y,m,d]=date.split('-').map(Number),t=new Date(Date.UTC(y,m-1,d+k));return String(t.getUTCFullYear()).padStart(4,'0')+'-'+pad(t.getUTCMonth()+1)+'-'+pad(t.getUTCDate())}
 // The first moment of a local date: its midnight, or the first moment of it where a change of the clocks skipped midnight. A day the
 // clocks go forward has 23 hours, one they go back 25.
 const dayStarts=new Map()
