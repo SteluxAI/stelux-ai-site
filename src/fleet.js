@@ -1403,7 +1403,9 @@ function tlMarks({from,to}){
   if(step<24?hr%step:hr||tlSpan>168&&Math.round(t/86400)%5)continue
   const f=(t-from)/w,gap=(to-t)/w
   if(f<.031||gap<.05)continue
-  const near=gap<.0833?'e4':gap<.125?'e6':gap<.1667?'e8':''
+  // A mark this close to the window's start would stick out of the row's left edge on a narrow row (it is centred on its hour):
+  // it is left out there (s7, as e4-e8 are near the end).
+  const near=[gap<.0833?'e4':gap<.125?'e6':gap<.1667?'e8':'',f<.07?'s7':''].filter(Boolean).join(' ')
   marks.push(`<span${near?` class="${near}"`:''} style="left:${(f*100).toFixed(2)}%">${hr?String(hr).padStart(2,'0')+':00':String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}</span>`)
  }
  return marks.join('')
