@@ -1410,8 +1410,10 @@ function plot(all,hours=false){
   let h=N(d.value)?y(d.value):y(0)
   let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
    dateLabel(d.date)+' · '+(N(d.value)?(d.approx?'≈ ':'')+usd(d.value)+(d.today?T(' · today so far',' · 今天未结束'):d.pending?T(' · not settled yet',' · 尚未结算'):''):T('No entry','无账单'))
-  const mark=hours?d.today||wall(d.date).h%3===0&&Math.abs(i-days.findIndex(x=>x.today))>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
-  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
+  // An hour's mark two or three hours from "now" would touch the "now" label on a phone's narrow chart: there it is left out (.near).
+  const gap=hours?Math.abs(i-days.findIndex(x=>x.today)):0
+  const mark=hours?d.today||wall(d.date).h%3===0&&gap>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
+  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}${mark&&!d.today&&gap<=3?' near':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
   ${mark?`<small>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
@@ -1525,17 +1527,20 @@ function todayHosts(d){
 function earnings(days){
  const hs=days.length===1?hourSeries():null
  const open=days.find(d=>d.open&&N(d.value))
- const state=!open?'':open.today?T('Today is still in progress','今天尚未结束')+(open.approx?T(', partly estimated','，部分为估算'):''):T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')
+ // The note's pieces, each kept whole on a narrow screen (with the separator after it): a line breaks only between pieces.
+ const bits=[...!open?[]:open.today?[T('Today is still in progress','今天尚未结束')+(open.approx?T(',','，'):''),...open.approx?[T('partly estimated','部分为估算')]:[]]
+   :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
+  note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b);return `<span class="nb">${b}${last||comma?'':' ·'}</span>${last?'':comma&&zh?'':' '}`}).join('')
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn} <small>USD</small></h2><div class="row">${periods()}<div class="toggle graph">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div></div></div>
  ${headline(days)}
  ${days.length===1?hs?plot(hs,true):'<div class="plot" hidden></div>':plot(days)}${days.length===1?todayHosts(days[0]):'<div class="todayhosts" hidden></div>'}
- <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span>${state?state+' · ':''}${hs?T('Hours: idle pay estimated · ','每小时的补助为估算 · '):''}${dayRule()}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
+ <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
  </section>`
 }
-// How the page counts a day, in a few words for a footnote: the viewer's own days, Lium's ledger by UTC day. Short, so it stays
-// on one line beside the state in a half-width panel (the time zone is named where it is shown: the hover title).
-const dayRule=()=>`<span title="${e(zoneName())}">${T('Days on your clock · Lium settles by UTC day','按本地时间计天 · Lium 按 UTC 日结算')}</span>`
+// How the page counts a day, in a few words for a footnote: the viewer's own days, Lium's ledger by UTC day. Short, so it fits
+// beside the state in a half-width panel (the time zone is named in the note's hover title).
+const dayRule=()=>[T('Days on your clock','按本地时间计天'),T('Lium settles by UTC day','Lium 按 UTC 日结算')]
 // The viewer's zone in a few characters: its offset from UTC now.
 const zoneName=()=>{const m=Math.round(zoneOffset(data?.time??Math.floor(Date.now()/1000))/60),a=Math.abs(m);return 'UTC'+(m<0?'−':'+')+Math.floor(a/60)+(a%60?':'+pad(a%60):'')}
 // The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today on the viewer's clock, so far.
@@ -3243,6 +3248,15 @@ function copyRules(){
  return rules
 }
 const idle=f=>(window.requestIdleCallback||setTimeout)(f)
+// The money of the other periods (P9: local days, each card day's money placed in their hours) is worked out ahead, once per
+// answer, each period in a long idle moment of its own (roomy()): worked out at the press, 30 days took about 40 ms on a 4x
+// slower processor, in the middle of the switch.
+let aheadOf=null
+function ahead(){
+ if(!data||aheadOf===data)return
+ const d=aheadOf=data
+ for(const n of [7,14,30])roomy(()=>{if(data===d)billLines(series(n))})
+}
 function warm(){
  letters()
  if(warming)return
@@ -3831,6 +3845,7 @@ function render(){
  queued=null
  if(q?.lift)toTop()
  render1()
+ ahead()
  changing()
  laid(()=>{for(const f of q?.after||[])f()})
 }
