@@ -91,10 +91,14 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .gridline span{transform:translateY(-52%);left:-45px}
 .tick{border-radius:5px}
 .tick small{top:100%;left:var(--cx,50%);transform:translateX(-50%)}
-/* The 1-day chart names every third hour and "now". In a window as narrow as a phone's the chart is narrow too (under 360 px), and
-   an hour named two hours from now would touch "now": it is left out there. (By the window's width, not the chart's own: a
-   chart that measured itself would have the page laid out again in the middle of every choice.) */
-@media (max-width:460px){.tick small.near{display:none}}
+/* The 1-day chart names every third hour and "now". In a window as narrow as a phone's the chart is narrow too, and an hour named
+   two or three hours from now would touch "now": it is left out there (.near: hours only, the days' labels never give way). By
+   the window's width, not the chart's own: a chart that measured itself would have the page laid out again in the middle of
+   every choice. */
+@media (max-width:600px){.tick small.near{display:none}}
+/* On the narrowest phones (up to 380 px) even every third hour would touch: the hours between the six-hour marks (03, 09, 15, 21)
+   are left out too (.minor), so the axis reads 00 · 06 · 12 · 18 and "now". */
+@media (max-width:380px){.tick small.minor{display:none}}
 .tick i{position:absolute;left:var(--cx,50%);transform:translate(-50%,-50%);background:var(--mint);box-shadow:0 0 0 2px #14221f;width:7px;height:7px;border-radius:50%}
 .tick.open i{background:var(--panel);box-shadow:0 0 0 2px var(--orange)}
 .tick.open:hover i{box-shadow:0 0 0 2px var(--orange),0 0 0 6px #f2b97633}
@@ -1124,6 +1128,9 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .sbarkey .keyitem:not(:disabled):hover,.sbarkey .keyitem:focus-visible{color:var(--text)}
 .sbarkey .keyitem:disabled{cursor:default}
 .sbarkey i{width:9px;height:9px;border-radius:50%}
+/* An estimated part (P3) is named in the key by its own dashed outline. */
+.sbarkey i.est{box-sizing:border-box;border:1.5px dashed currentColor;background:transparent}
+.sbarkey i.src-rent.est{color:var(--violet)}.sbarkey i.src-idle.est{color:var(--mint)}.sbarkey i.src-extra.est{color:#8fb8ff}
 .key.watts{font-size:12.5px;color:var(--muted)}.key.watts span{display:inline-flex;align-items:center;gap:6px}
 /* Tables run to the card's sides. The first and last columns keep the card's own side padding inside their cells, so their words
    line up with the rest of the card as before, while a row's band (a day's total, the total) and the lines between rows reach the
@@ -1152,3 +1159,115 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 /* The last point's label ends at its column's right edge rather than centred under it, so a longer word ("Today") stays inside
    the chart and clear of the card's side. */
 .plot .tick:last-of-type small{left:auto;right:var(--tr,0);transform:none}
+/* ---- Estimates (P3) and the per-GPU table by billing day (P12) ----
+   An estimated part of an income bar sits beside its source in a dashed outline of the source's colour, its figures in that colour. */
+.sbar .seg.est{border:1.5px dashed currentColor;background:#ffffff08}
+.sbar .seg.src-rent.est{color:var(--violet);background:#b7acff1c}
+.sbar .seg.src-idle.est{color:var(--mint);background:#80f4d018}
+.sbar .seg.src-extra.est{color:#8fb8ff;background:#8fb8ff18}
+.sbar .seg.est .in{padding:0 7px}
+.sum>.recsplit{flex:0 0 100%;order:3;margin-top:2px;font-size:13px;color:var(--muted)}
+.sum>.recsplit b{font-weight:600;color:#c5ced6}
+.sum>.recsplit[hidden]{display:none}
+/* Only a screen reader reads it: the word for a dash. */
+.dash{color:var(--gray)}
+.ap{margin-right:1px;color:var(--muted);font-weight:400}
+.esttag{display:inline-block;margin:0 7px 0 0;padding:0 5px;border:1px dashed #ffffff40;border-radius:5px;font-size:12px;line-height:16px;font-weight:500;color:var(--muted);letter-spacing:0;vertical-align:1px}
+.gcaption{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 20px;margin:18px 0 10px}
+.gcaption small{font-size:13px;color:var(--muted)}
+.gkey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted)}
+.gkey span{display:inline-flex;align-items:center;gap:6px}
+.gkey i{display:block;width:10px;height:10px;border-radius:3px}
+:is(.gkey,.dbar) i.r,.gtable .sw.r{background:var(--violet)}
+:is(.gkey,.dbar) i.l,.gtable .sw.l{background:var(--mint)}
+:is(.gkey,.dbar) i.todo{background:repeating-linear-gradient(135deg,#ffffff2e 0 1.5px,#ffffff08 1.5px 4px)}
+.gtable .rent,.gdaycard .rent{color:var(--violet)}
+.gtable .idle,.gdaycard .idle{color:var(--mint)}
+/* A day's 24 hours: rented and idle where they happened, the track where nothing is on record, the rest of today hatched. */
+.dbar{position:relative;width:260px;max-width:100%;height:6px;margin-top:9px;border-radius:3px;background:#ffffff0c;overflow:hidden}
+.dbar i{position:absolute;top:0;bottom:0;border-radius:1.5px}
+dialog .dbar{width:100%;margin:6px 0 10px}
+.percard .gdesk .gtable{table-layout:fixed;width:100%}
+.gtable col.c-rent{width:17%}.gtable col.c-extra{width:11%}.gtable col.c-idle{width:22%}.gtable col.c-adj{width:10%}.gtable col.c-cost{width:15%}.gtable col.c-net{width:13%}.gtable col.c-go{width:calc(var(--px) + 34px)}
+.gtable:has(col.c-extra) col.c-rent,.gtable:has(col.c-adj) col.c-rent{width:15%}
+.gtable:has(col.c-extra) col.c-idle,.gtable:has(col.c-adj) col.c-idle{width:20%}
+.percard .gdesk .gtable :is(td,th){display:table-cell;position:static;padding:13px 12px;text-align:right;vertical-align:top;white-space:nowrap;background:none}
+.percard .gdesk .gtable :is(td,th):first-child{padding-left:var(--px);text-align:left}
+.percard .gdesk .gtable :is(td,th):last-child{padding-left:0;padding-right:var(--px)}
+.percard .gdesk .gtable th{color:var(--muted);font-weight:400;font-size:13px;cursor:default}
+.percard .gdesk .gtable tr.grp th{padding-top:4px;padding-bottom:3px;color:var(--text);font-weight:500;font-size:13.5px}
+.percard .gdesk .gtable tr.grp th:first-child{color:var(--muted);font-weight:400;font-size:13px}
+.gtable tr.grp :is(.rent,.idle){font-weight:600}
+.gtable .sw{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:2.5px}
+.percard .gdesk .gtable tr.sub th{padding-top:2px;padding-bottom:9px;font-size:12px;color:var(--gray)}
+.gtable .axis{position:relative;width:260px;max-width:100%;height:16px;font-size:12px;color:var(--gray)}
+.gtable .axis span{position:absolute;top:0;transform:translateX(-50%)}
+.gtable .axis span:first-child{transform:none}
+.gtable .axis span.end{right:0;transform:none}
+.percard .gdesk .gtable td{border-top:1px solid var(--line);font-size:14px}
+.percard .gdesk .gtable td small{display:block;margin:3px 0 0;font-size:12px;color:var(--muted)}
+.gtable td .v{line-height:20px}
+.gtable td.net .v{font-weight:600;font-size:14.5px}
+.percard .gdesk .gtable tr.gband :is(td,th){padding-top:10px;padding-bottom:10px;background:#171c21;font-weight:600;border-top:1px solid #ffffff1f;vertical-align:middle}
+.percard .gdesk .gtable tr.gband.today :is(td,th){background:#1a1f25}
+.gtable tr.gband .dh,.gdaycard .dh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.gtable tr.gband .dh b{font-size:14px}
+.gtable tr.gband .dh small,.gdaycard .dh small{font-size:12px;font-weight:400;color:var(--muted)}
+.gtable .ok,.gdaycard .ok{color:var(--gray)}
+.gtable tr.card{cursor:pointer}
+.gtable tr.card td{transition:background-color var(--t-fast)}
+@media(hover:hover){.gtable tr.card:hover td{background:#ffffff05}.gtable tr.card:hover .chev{color:var(--mint)}}
+.gtable .nm{display:flex;align-items:baseline;gap:8px;min-width:0;line-height:20px}
+.gtable .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.gtable .nm small{flex:none;margin:0;font-size:12px;color:var(--gray)}
+.percard .gdesk .gtable td.go{vertical-align:middle}
+.gtable .chev{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin:-6px -6px -6px auto;border-radius:8px;color:var(--gray)}
+.gtable .chev:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+/* A finger's target: 44 px, the same place (the margins take back the difference). */
+@media(pointer:coarse){.gtable .chev{width:44px;height:44px;margin:-12px -12px -12px auto}}
+.gtable .note,.gday .note{display:inline-block;padding:0 6px;border-radius:5px;background:#b7acff14;color:#c9c1ff;font-size:12px;line-height:17px}
+.gmore{margin:8px 0 0}
+.gfoot{display:flex;gap:2px;align-items:baseline;flex-wrap:wrap;margin:14px 0 0;color:var(--muted);font-size:12.5px;line-height:1.65}
+.gfoot .esttag{flex:none}
+.gphone{display:none}
+/* Between a tablet and a wide desktop the columns are narrower: the notes under a figure and a long day or card name wrap, and the
+   estimate tag gives way to the ≈ alone (the note under the table says what it means). */
+@media(max-width:1100px){.percard .gdesk .gtable td small{white-space:normal}.gtable .axis,.dbar{width:100%}
+ .percard .gdesk .gtable :is(td,th){white-space:normal}.percard .gdesk .gtable td .v{white-space:nowrap}.gtable td .esttag{display:none}
+ .gtable .nm{flex-wrap:wrap;gap:0 8px}.gtable .nm b{overflow:visible;text-overflow:clip}}
+/* Phones and tablets: a card per day, each GPU a line that opens its day. */
+@media(max-width:960px){
+ .gdesk{display:none}
+ .gphone{display:grid;gap:12px}
+ .gcaption{margin:14px 0 10px;gap:6px 14px}
+ .gcaption small{font-size:12px}
+ .gkey{font-size:12px;gap:4px 14px}
+ .gdaycard{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#ffffff03}
+ .gdaycard header{padding:11px 13px;background:#171c21}
+ .gdaycard.today header{background:#1a1f25}
+ .gdaycard .dh{gap:4px 9px}
+ .gdaycard .dh b{font-size:14px}
+ .gdaycard .marks{display:block;margin-top:2px;font-size:12px;color:var(--gray)}
+ .dsums{display:flex;flex-wrap:wrap;gap:2px 16px;margin:7px 0 0;font-size:13px;color:var(--muted)}
+ .dsums span{white-space:nowrap}
+ .dsums b{margin-left:3px;font-size:14px}
+ .dsums span:last-child b{color:var(--text)}
+ .gday{display:block;width:100%;min-height:44px;padding:12px 13px 13px;border-top:1px solid var(--line);text-align:left}
+ .gday:active{background:#ffffff06}
+ .gday .nm{display:flex;align-items:baseline;gap:8px;font-size:14px}
+ .gday .nm b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+ .gday .nm small{flex:none;font-size:12px;color:var(--gray)}
+ .gday .nm .go{display:flex;margin-left:auto;align-self:center;color:var(--gray)}
+ .gday .dbar{width:100%;margin-top:8px}
+ .gday .line{display:flex;flex-wrap:wrap;gap:3px 16px;margin-top:8px;font-size:13px;color:var(--muted)}
+ .gday .line>span{white-space:nowrap}
+ .gday .line b{margin-left:2px;font-weight:600}
+ .gday .line>span:last-child b{color:var(--text)}
+ .gfoot{display:block;font-size:12px;margin-top:12px}
+ .gfoot .esttag{margin-right:5px}
+}
+.ledger td .muted,.gtable td .muted{color:var(--muted);font-weight:400}
+.ledger small.dstate{margin-left:6px;color:inherit;font-size:inherit}
+/* On a phone the daily table keeps its figures whole: an estimate there is marked by its ≈ alone (the dashed tag stays in the
+   day's sheet and in the income bar). */
+@media(max-width:760px){.ledger td .esttag{display:none}}
