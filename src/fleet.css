@@ -62,13 +62,18 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
 @media(min-width:921px){.duo>.income>.plot{height:var(--fill,178px)}}
 /* The overview's income card and the GPU status card keep one outline whatever the days (batch 2): each is as tall as the tallest
    of its four periods, which the page measures (fillChart: --inc-h, --gpu-h, on the overview only). What a period leaves free
-   stays above the income card's footnote, whose "Details" so never moves, and goes to the GPU card's ring (.distribution grows).
+   stays above the income card's footnote, whose "Details" so never moves. The GPU card keeps its own height at the top of the row (2a:
+   a taller income card leaves no room inside it), and its parts that change with the days keep their tallest period's room
+   (data-slot, --slot-…), so each of its blocks stands at the same height for every period.
    The income card is a column for that; two of its gaps, where block margins used to meet, keep their old size. */
 .duo>.income{display:flex;flex-direction:column;min-height:var(--inc-h,0)}
 .duo>.income>.footnote{margin-top:auto}
 .duo>.income>.sum{margin-bottom:0}
 .duo>.income>.plot+.todayhosts{margin-top:0}
-.duo>.fleet{min-height:var(--gpu-h,0)}
+.duo>.fleet{min-height:var(--gpu-h,0);align-self:start}
+.duo>.fleet [data-slot=none]{min-height:var(--slot-none,0)}.duo>.fleet [data-slot=note]{min-height:var(--slot-note,0)}
+.duo>.fleet [data-slot=cap0]{min-height:var(--slot-cap0,0)}.duo>.fleet [data-slot=cap1]{min-height:var(--slot-cap1,0)}
+.modes .spread.empty{visibility:hidden;padding:0;height:0;overflow:hidden}
 @media(min-width:601px) and (max-width:920px){.duo>.fleet{grid-template-rows:auto 1fr auto auto}}
 /* The 1-day view without hourly readings keeps the chart's place: an empty frame of its size with a short note. */
 .plot.nohours{display:flex;align-items:center;justify-content:center;margin-left:0;padding:0 18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px;text-align:center}
