@@ -1566,12 +1566,13 @@ function openCardSource(i,id,k){
  modal(e(m)+(b?' · '+e(b):'')+' · '+name,`<div class="dsum"><strong class="tone-${k}">${t['e'+k]?'≈ ':''}${usd(v)}</strong><span>${scopeName(days)}${v>0?' · '+T(pc+'% of this GPU\'s income','占这张卡收入 '+pc+'%'):''}</span></div>
  <p class="dnote">${k==='rent'?rentNote():k==='idle'?notes().pearlday[1]:notes().extra[1]}</p>${rowsBars(list,'src-'+k)}`)
 }
-// The 1-day view: each host's day so far on the viewer's clock, income less its electricity. Every figure is the sum of the host's
-// lines as the head above adds them (whole cents, each line rounded half up), so the rows add up to the head; every host the head
-// counts is listed, a hidden one too while it has money today. An income or cost with an estimate in it is marked ≈, and so is the
-// net that takes it; the recorded part is under the income.
-function todayHosts(d){
- const list=hosts().filter(h=>!hidden(h)||d.lines.some(l=>l.h===h)).map(h=>{const ls=d.lines.filter(l=>l.h===h);return {h,ls,t:tot(ls)}})
+// Each host's income less its electricity over the days shown, under the chart in every period (batch 2, the owner: the card keeps
+// one outline whatever the days, so neither it nor the GPU status card beside it grows or shrinks with them). Every figure is the
+// sum of the host's lines as the head above adds them (whole cents, each line rounded half up), so the rows add up to the head;
+// every host the head counts is listed, a hidden one too while it has money in those days. An income or cost with an estimate in
+// it is marked ≈, and so is the net that takes it; the recorded part is under the income.
+function periodHosts(days){
+ const list=hosts().filter(h=>!hidden(h)||days.some(d=>d.lines.some(l=>l.h===h))).map(h=>{const ls=days.flatMap(d=>d.lines.filter(l=>l.h===h));return {h,ls,t:tot(ls)}})
  const lines=list.map(({h,ls,t})=>{
   const has=ls.length>0,est=has&&(t.est!==0||ls.some(l=>l.how.norate)),filled=ls.some(l=>!l.costWhole||l.costOwn),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
   const left=known?t.net/100:null
@@ -1592,7 +1593,7 @@ function earnings(days){
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods()}</div></div>
  ${headline(days)}
- ${days.length===1?hs?plot(hs,true):'<div class="plot" hidden></div>':plot(days)}${days.length===1?todayHosts(days[0]):'<div class="todayhosts" hidden></div>'}
+ ${days.length===1?hs?plot(hs,true):`<div class="plot nohours"><p>${T('Today\'s hours show here once there are minute-by-minute readings for today','今天有分钟级读数后，这里会显示逐小时收入')}</p></div>`:plot(days)}${periodHosts(days)}
  <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
  </section>`
 }
@@ -3651,25 +3652,61 @@ function leave(nodes,lead,kind){
 // then: what waits until the control in use is back (its focus, the glide of a choice), run once.
 const FRAME=150
 let pieces=null
-// The overview's income chart fills the room its card has beside the taller GPU status card (UX-13). The room is measured
-// once for a window width, in a view of several days, and kept: a later choice (the days, a host) or a refresh never changes
-// the chart's height, so its sweep from one chart to the next is never upset by a chart that also changes size. (In the 1-day
-// view the hours chart keeps that height; the card beside, if shorter, then has the room.)
-let filled=0,fillLater=0
+// The overview's income card and the GPU status card beside it keep one outline whatever the days (batch 2, the owner): each is
+// as tall as the tallest it would be for 1, 7, 14 or 30 days, so a choice of days never makes either grow, shrink or move. The four
+// are measured with copies of the two cards for each, drawn out of sight at the same width with their bars fitted (fitBars()),
+// outside the page's main part (#app: nothing in it is touched, and nothing watching it sees them), and taken out again before
+// anything is shown: once for a window width, a language, a host, the hosts shown and the data. What a period leaves free stays
+// above the income card's footnote and goes to the GPU card's ring (fleet.css).
+// The chart fills the room its card has beside the taller GPU status card (UX-13), from those same heights: measured once for a
+// window width and kept, so a later choice (the days, a host) or a refresh never changes the chart's height, and its sweep from
+// one chart to the next is never upset by a chart that also changes size. (Every period has the chart's place: the 1-day view
+// without hourly readings keeps it as an empty frame.)
+let filled=0,fillLater=0,outlined='',outlinedData=null
 function fillChart(){
- if(pieces||filled===innerWidth||screen!=='overview'||period===1||!data)return
- const inc=$('#app .duo>.income'),other=inc?.nextElementSibling,plot=inc?.querySelector(':scope>.plot:not([hidden])')
- if(!plot||!other)return
- const root=document.documentElement.style,duo=inc.parentElement
- filled=innerWidth
- root.removeProperty('--fill')
- if(inc.offsetTop!==other.offsetTop)return
- duo.style.setProperty('align-items','start')
- const room=other.offsetHeight-inc.offsetHeight,base=plot.offsetHeight
- duo.style.removeProperty('align-items')
- if(room>1)root.setProperty('--fill',Math.min(330,base+room)+'px')
+ const root=document.documentElement.style
+ if(screen!=='overview'||!data){
+  if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h')}
+  return
+ }
+ const inc=$('#app .duo>.income'),other=inc?.nextElementSibling
+ if(pieces||!inc||!other)return
+ const key=[innerWidth,zh,host,rate,hideAfter,showAll].join('|')
+ if(outlined===key&&outlinedData===data&&filled===innerWidth)return
+ // Its width is the cards' laid-out width, which no motion's transform changes (a measure taken while the cards glide must not
+ // take a scaled box's width).
+ const duo=inc.parentElement,box=document.createElement('div'),keep=period
+ box.className='duo measure'
+ box.inert=true
+ box.setAttribute('aria-hidden','true')
+ box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial`
+ try{box.innerHTML=[1,7,14,30].map(p=>{period=p;return earnings(series(p))+fleet()}).join('')}finally{period=keep}
+ document.body.append(box)
+ fitBars(box)
+ const kids=[...box.children],tall=n=>n.getBoundingClientRect().height
+ const incs=kids.filter((n,i)=>i%2===0).map(n=>[tall(n),!!n.querySelector(':scope>.plot')]),gpu=Math.max(...kids.filter((n,i)=>i%2).map(tall))
+ const side=kids[0].offsetTop===kids[1].offsetTop,base=box.querySelector('.income>.plot')?.offsetHeight||0
+ box.remove()
+ let incH=Math.max(...incs.map(x=>x[0])),gpuH=gpu
+ if(side){
+  if(filled!==innerWidth){
+   filled=innerWidth
+   root.removeProperty('--fill')
+   const room=gpu-Math.max(...incs.map(([h,p])=>p?h:0))
+   if(base&&room>1)root.setProperty('--fill',Math.min(330,base+room)+'px')
+  }
+  const grow=base?Math.max(0,(parseFloat(root.getPropertyValue('--fill'))||base)-base):0
+  incH=gpuH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
+ }else filled=innerWidth
+ outlined=key
+ outlinedData=data
+ root.setProperty('--inc-h',incH.toFixed(1)+'px')
+ root.setProperty('--gpu-h',gpuH.toFixed(1)+'px')
 }
-addEventListener('resize',()=>{clearTimeout(fillLater);fillLater=setTimeout(function again(){if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
+// Only a new width lays the cards out anew. A window that only grows taller or shorter (a phone's address bar, a window made
+// taller) keeps the measures: measured again then, the chart's room would be taken from whatever view is shown by that time
+// (one host, say), and the chart would change its height after a choice.
+addEventListener('resize',()=>{if(innerWidth===filled)return;clearTimeout(fillLater);fillLater=setTimeout(function again(){if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
 const weight=n=>n.nodeType===1?n.getElementsByTagName('*').length+1:0
 function cut(n,into,units){
  const w=weight(n)
