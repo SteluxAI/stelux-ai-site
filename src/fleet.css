@@ -202,6 +202,7 @@ h1[tabindex]:focus{outline:none;animation:none}
  .legend{font-size:12px;gap:5px 14px}.legend b{display:block;margin:3px 0;font-size:13px}.value{font-size:34px}
  .net{font-size:12px;gap:5px 14px}.net b{display:block;margin:3px 0}
  .plot{height:145px;margin-left:36px}.gridline span{left:-36px}.tick small,.gridline span{font-size:11px}
+ .tick.near small{display:none}
  .distribution{gap:10px;padding:10px 0}.ring{width:43%}.ring strong{font-size:24px}.ring small{font-size:12px}
  .fleet{display:flex}.modes div{padding:6px 0}.power{flex-direction:row;border-top:1px solid var(--line);padding:12px 0}
  .power>div,.power>div+div{text-align:left}.power span{justify-content:flex-start}.power strong{font-size:20px}
