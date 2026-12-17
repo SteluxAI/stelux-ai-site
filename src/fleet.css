@@ -1073,14 +1073,15 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 :is(.panel,dialog) .scroll :is(td,th):last-child{padding-right:var(--px)}
 :is(.panel,dialog) .scroll tr.tmore .link{left:var(--px)}
 @media(max-width:1100px){
- /* The last column keeps clear of the card's content edge by 16 px, as before, for its heading's note button and a line's arrow. */
- :is(.panel,dialog) .scroll :is(td,th):last-child{padding-right:calc(var(--px) + 16px)}
+ /* The note button of a last heading now has the card's padding to sit in, inside the table, so the 16 px kept for it before
+    goes (a 360 px phone needs them for the monthly per-GPU table). The ledger keeps them: its lines end in an arrow there. */
+ .ledger .scroll :is(td,th):last-child{padding-right:calc(var(--px) + 16px)}
  .ledger .scroll tr[data-act] td:last-child::after{right:calc(var(--px) + 3px)}
  .panel.percard .scroll :is(td,th):nth-child(2){padding-left:var(--px)}
 }
 @media(max-width:600px){.panel:is(.percard,.ledger) .scroll :is(td,th):nth-child(2){padding-left:var(--px)}}
-/* The electricity table hides its last column (the share) here: the column before it is the last one shown and keeps the same room. */
-@media(max-width:1100px){:is(.energy,.rentals) .scroll :is(td,th):has(+ .opt:last-child){padding-right:calc(var(--px) + 16px)}}
+/* The electricity table hides its last column (the share) here: the column before it is the last one shown and keeps the card's padding. */
+@media(max-width:1100px){:is(.energy,.rentals) .scroll :is(td,th):has(+ .opt:last-child){padding-right:var(--px)}}
 /* A host's name with no break point in it (one long word) wraps anywhere instead of widening the page. A name with spaces wraps
    at its spaces as before. In a table the name stays on its line: the table scrolls sideways inside its card. */
 .title h1,.eyebrow,.host-title h2,.lease b,.what :is(b,small),.notice>span,.glance b,.attention small{overflow-wrap:anywhere}
