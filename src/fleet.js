@@ -3811,9 +3811,9 @@ function fillChart(){
    if(base&&room>1)root.setProperty('--fill',Math.min(330,base+room)+'px')
   }
   const grow=base?Math.max(0,(parseFloat(root.getPropertyValue('--fill'))||base)-base):0
-  // The income card is as tall as the GPU card beside it at least (its chart grows into that room, UX-13). The GPU card keeps its
-  // own height, at the top of the row: a taller income card leaves no room inside it that would part its blocks (2a).
-  incH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
+  // The two cards share one height, the tallest of their periods: the income card's chart grows into any room (UX-13), and the
+  // GPU card's blocks keep their places at its top, the room left over going above its footer, which so sits on its bottom (2a).
+  incH=gpuH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
  }else filled=innerWidth
  outlined=key
  outlinedData=data
