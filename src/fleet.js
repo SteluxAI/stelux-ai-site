@@ -1668,9 +1668,12 @@ function fleet(){
   const none=t.none>=60?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
   const pct=shares(parts.map(([,v])=>v/whole*100))
   parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${k==='none'?'gray':tones[k]})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
-  list=parts.map(([k,v],i)=>`<div class="spread"${k==='none'&&!v?' hidden':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''} <b>${pct[i]}%</b></div>`).join('')
-   +`<p class="now"${t.days<period?'':' hidden'}>${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
+  // (Batch 2, 2a: every part of the card stands at the same height whatever the days. The 无记录 row, the note on the days on
+  // record and both energy captions are slots: each keeps the room of its tallest period (fillChart(), data-slot), a row with
+  // nothing to say stays as an empty slot, and 现在 comes first so it never moves.)
+  list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''} <b>${pct[i]}%</b></div>`).join('')
    +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${modes()[k]} ${n}</span>`).join(' · ')}</p>`
+   +`<p class="now" data-slot="note">${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
  }else{
   for(const [k,n] of now)arc(tones[k],n/cards.length*100)
@@ -1739,8 +1742,8 @@ function powerPart(a,watts){
  const kw=x=>num(x/1000,x>=10000?0:1,' kWh'),w=x=>num(x,0,' W'),hour=hourNow(a,now),loss=hour.hourly<-.0005
  const basis=s?(s.bill?T('monthly avg. price','按月平均电价'):periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):'')):''
  return `<div class="power wall">
- <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small>${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
- <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small>${!ds.length?'':(period===1?T('Today on your clock · metered','本地今天 · 实测'):T('About ','日均 ')+usd(elapsed>0?spent/elapsed:null)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
+ <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small data-slot="cap0">${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
+ <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small data-slot="cap1">${!ds.length?'':(period===1?T('Today on your clock · metered','本地今天 · 实测'):T('About ','日均 ')+usd(elapsed>0?spent/elapsed:null)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
  ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts'):''}
  <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipWith('wall',[T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)])}</span><strong data-n>${w(now.wall)}</strong><small class="orange"${now.missing?'':' hidden'}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):''}</small></div>
  <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
@@ -3715,10 +3718,12 @@ let pieces=null
 // one chart to the next is never upset by a chart that also changes size. (Every period has the chart's place: the 1-day view
 // without hourly readings keeps it as an empty frame.)
 let filled=0,fillLater=0,outlined='',outlinedData=null
+// The GPU status card's slots (data-slot in fleet() and powerPart()): fleet.css gives each its --slot-… height.
+const SLOTS=['none','note','cap0','cap1']
 function fillChart(){
  const root=document.documentElement.style
  if(screen!=='overview'||!data){
-  if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h')}
+  if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h');for(const k of SLOTS)root.removeProperty('--slot-'+k)}
   return
  }
  const inc=$('#app .duo>.income'),other=inc?.nextElementSibling
@@ -3731,10 +3736,14 @@ function fillChart(){
  box.className='duo measure'
  box.inert=true
  box.setAttribute('aria-hidden','true')
- box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial`
+ box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
  try{box.innerHTML=[1,7,14,30].map(p=>{period=p;return earnings(series(p))+fleet()}).join('')}finally{period=keep}
  document.body.append(box)
  fitBars(box)
+ // Each slot of the GPU status card gets the room of its tallest period, in the copies as on the page, before the cards are measured.
+ const slot={}
+ for(const n of box.querySelectorAll('[data-slot]'))slot[n.dataset.slot]=Math.max(slot[n.dataset.slot]||0,n.getBoundingClientRect().height)
+ for(const n of box.querySelectorAll('[data-slot]'))n.style.minHeight=slot[n.dataset.slot]+'px'
  const kids=[...box.children],tall=n=>n.getBoundingClientRect().height
  const incs=kids.filter((n,i)=>i%2===0).map(n=>[tall(n),!!n.querySelector(':scope>.plot')]),gpu=Math.max(...kids.filter((n,i)=>i%2).map(tall))
  const side=kids[0].offsetTop===kids[1].offsetTop,base=box.querySelector('.income>.plot')?.offsetHeight||0
@@ -3748,12 +3757,15 @@ function fillChart(){
    if(base&&room>1)root.setProperty('--fill',Math.min(330,base+room)+'px')
   }
   const grow=base?Math.max(0,(parseFloat(root.getPropertyValue('--fill'))||base)-base):0
-  incH=gpuH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
+  // The income card is as tall as the GPU card beside it at least (its chart grows into that room, UX-13). The GPU card keeps its
+  // own height, at the top of the row: a taller income card leaves no room inside it that would part its blocks (2a).
+  incH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
  }else filled=innerWidth
  outlined=key
  outlinedData=data
  root.setProperty('--inc-h',incH.toFixed(1)+'px')
  root.setProperty('--gpu-h',gpuH.toFixed(1)+'px')
+ for(const k of SLOTS)root.setProperty('--slot-'+k,(slot[k]||0).toFixed(1)+'px')
 }
 // Only a new width lays the cards out anew, once it has settled. A window that only grows taller or shorter (a phone's address
 // bar, a window made taller) keeps the measures, and so does one that passes through another width on its way back to the
