@@ -1749,7 +1749,8 @@ function todayCard(h,c){
  const l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id)
  if(!l)return ''
  const est=l.c.est!==0||l.how.norate,fill=!l.costWhole||l.costOwn
- return `<small class="today">${T('Today ','今天收入 ')}${est?'≈ ':''}${usd(l.c.income/100)}${N(l.c.net)?` · ${T('after power ','扣电费后 ')}<span${l.c.net<0?' class="orange"':''}>${est||fill?'≈ ':''}${usd(l.c.net/100)}</span>`:''}</small>`
+ // Each of its two figures stays whole with its words (a narrow line breaks only between them, never after a ≈).
+ return `<small class="today"><span class="nb">${T('Today ','今天收入 ')}${est?'≈ ':''}${usd(l.c.income/100)}</span>${N(l.c.net)?` · <span class="nb">${T('after power ','扣电费后 ')}<span${l.c.net<0?' class="orange"':''}>${est||fill?'≈ ':''}${usd(l.c.net/100)}</span></span>`:''}</small>`
 }
 function liveRentals(){
  const fleet=visible()
@@ -1759,18 +1760,18 @@ function liveRentals(){
  const count=incomplete?T('Partial data','数据不完整'):T(rents.length+' of '+list.length+' rented',list.length+' 张中 '+rents.length+' 张在租')
  const rows=rents.map(({c,h})=>{
   const p=c.lease,elapsed=p?.running?Math.max(0,h.at-p.start):null
-  const duration=N(elapsed)?T(Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m',Math.floor(elapsed/3600)+' 小时 '+Math.floor(elapsed%3600/60)+' 分'):''
-  // One line a rental (UX-11): the card, then how long it has run (its start on hover), its rate and what this lease has earned
-  // so far (≈: elapsed time × the rate, at the latest reading). Its card's day so far is on the GPU monitor.
-  const since=p&&timed(p.start)?` title="${T('Since ','开始于 ')}${clock(p.start,true)}"`:''
-  const state=p?.running?`<span${since}>${T('Rented ','出租中 ')}${duration}</span>`:`<span class="orange">${T('Allocated, not running yet','已分配，尚未运行')}</span>`
-  const got=N(elapsed)&&N(p.rate)?' · '+T('this lease ≈ ','本次 ≈ ')+usd(elapsed*p.rate/3600):''
-  return `<div class="lease"><b>${hostName(h)} · ${cardName(c)}</b><span>${state}${N(p?.rate)?' · '+price(p.rate)+T(' / h',' / 小时'):''}${got}</span></div>`
+  const duration=N(elapsed)?T(Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m',Math.floor(elapsed/3600)+' 小时 '+Math.floor(elapsed%3600/60)+' 分'):'—'
+  // As before UX-11 (the owner's choice, batch 2): the card and its start, its state and how long, its rate and what this lease
+  // has earned so far, and the card's day so far on the viewer's clock (part B1's todayCard()).
+  return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${p?T('since ','开始于 ')+stamp(p.start,true):'—'}</small></div>
+  <div>${badge(p?.running?T('Running','运行中'):T('Allocated','已分配'),p?.running?'violet':'orange')}<small>${duration}</small></div>
+  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600):'—'}</small>${todayCard(h,c)}</div></div>`
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
  return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}</strong></div>
- ${rows}</section>`
+ ${rows}
+ ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate. A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
 }
 const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Workload','任务')}</span><span>${T('Memory','显存频率')}${tipFor('clock')}</span><span>${T('Temp','温度')}</span><span>${T('Power','功耗')}</span></div>`
 // What a host earns per card-hour while its cards run Lium's limited Pearl default job and wait for a renter: Lium's idle pay (a

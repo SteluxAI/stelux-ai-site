@@ -246,11 +246,13 @@ h1[tabindex]:focus{outline:none;animation:none}
 
 .leases{margin-bottom:18px}
 .leases .spread{padding-bottom:8px}
-/* One line a rental (UX-11): the card at the left, how long, its rate and this lease so far at the right; on a narrow screen
-   the second part goes under the first. */
-.lease{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;padding:11px 0;border-top:1px solid var(--line)}
-.lease>span{color:var(--muted);font-size:13px;text-align:right}
-@media(max-width:900px){.tools .guide{display:none}}
+/* Current rentals as before UX-11 (the owner's choice, batch 2): the card and its start, its state, its rate and the money. */
+.leases>small{display:block;margin-top:11px}
+.lease{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}
+.lease>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lease>div:last-child{justify-content:flex-end}
+@media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
+@media(max-width:520px){.lease{font-size:13px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:11px}.lease .badge{padding:3px 7px;font-size:12px}.lease>div:nth-child(2){align-items:center}}
 /* Below 700 px the header keeps to what is needed (UX-08): no breadcrumb, the tab's name kept for screen readers only (the tab
    bar shows it), and language and help left to the settings and the footer, so the top bar holds the settings and sign-in. */
 @media(max-width:699px){
@@ -258,7 +260,6 @@ h1[tabindex]:focus{outline:none;animation:none}
  h1.tabname{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .tools>button:is([data-act="language"],[data-act="help"]){display:none}
 }
-@media(max-width:520px){.lease>span{text-align:left}}
 @media(min-width:901px) and (max-width:1024px){.tools .guide{display:none}}
 
 .percard{margin-top:18px}
@@ -646,7 +647,7 @@ tr[data-act]{outline:0}
  .glance{display:block;margin-bottom:18px;padding-top:14px;padding-bottom:5px}
  .attention,.leases,.hostline{margin-bottom:14px}
  /* No text under 12 px. */
- .tick small,.gridline span,.device small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
+ .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
  .plot{margin-left:40px}.gridline span{left:-40px}
  /* The per-GPU controls take a row of their own, shared out so each choice is wide enough to press. */
  .percard>.spread>.row{width:100%;margin-left:0;flex-wrap:wrap;gap:8px}
@@ -897,6 +898,15 @@ tr[data-act]{outline:0}
 :root{--gutter:clamp(20px,4vw,52px)}
 .wrap{width:min(1280px,100% - 2*var(--gutter))}
 @media(max-width:370px){.panel{padding:14px}}
+/* Current rentals on a phone: the card's name on its own line, then its state on the left and the money on the right,
+   so no column is squeezed into a narrow strip. */
+@media(max-width:520px){
+ .lease{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);row-gap:8px}
+ .lease>div:first-child{grid-column:1/-1}
+ .lease>div:nth-child(2){align-items:flex-start}
+ .lease>div:last-child{text-align:right}
+ .lease small{font-size:12px}
+}
 /* The phone's tab bar keeps its labels further from the screen's sides where the labels still fit. */
 @media(min-width:360px) and (max-width:600px){nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
 /* GPU monitor: one tile per card, first. */
@@ -914,6 +924,8 @@ tr[data-act]{outline:0}
 .gputile .stats span{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
 .gputile .stats b{font-size:14px;white-space:nowrap}
 .gputile .stats small{display:block;font-size:12px;margin-top:3px;white-space:nowrap}
+/* Current rentals: the card's day so far under the lease estimate. */
+.lease small.today{flex-basis:100%;margin-top:-8px;text-align:right}
 .gputile small.today{display:block;margin-top:11px;font-size:12px;color:var(--muted)}
 .livecards>.spread small{color:var(--muted);font-size:12px}
 details.readings{margin-top:4px}
