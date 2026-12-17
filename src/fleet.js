@@ -2506,40 +2506,66 @@ function warm(){
  letters()
  if(warming)return
  warming=true
- // The pricing page's New York clock is made ready too: the first one costs a time zone's data to load.
- idle(()=>{copyRules();nextReview()})
+ // The pricing page's New York clock is made ready too: the first one costs a time zone's data to load. Each of the two in an idle
+ // moment of its own that is long enough (roomy()): together they took 76 ms on a 4x slower processor.
+ roomy(copyRules)
+ roomy(nextReview)
+}
+// Runs f in an idle moment of at least 40 ms: one with no frame due, so a longer piece of work holds up nothing. While the page
+// moves (figures counting, parts going in) its idle moments are short; after 4 s f runs in the next one there is.
+function roomy(f,since=performance.now()){
+ idle(d=>d?.timeRemaining&&d.timeRemaining()<40&&performance.now()-since<4000?roomy(f,since):f(d))
 }
 // The first time a page shows a weight of type or a character it has not used yet, the browser loads that font then, in the
 // middle of the switch. So once per language, when the page is idle, the characters of every other page are set out of sight in
 // each weight the page uses, one page per idle moment, and taken away at once. Nothing of it is kept.
 // Setting them all out at once took half a second on a mid phone, right after the page appeared, so a tap then waited for it.
-// They are set out in small pieces instead (one weight, LETTERS characters), as many as fit in each idle moment, at least one.
-const lettered=new Set(),LETTERS=40
+// So it is done in small steps, each in an idle moment and sized to fit it: drawing another view (to collect its characters)
+// waits for a long idle moment; then each weight's characters are set out in pieces. A weight starts with a piece of FIRST
+// characters (the first use of a weight can cost far more: the browser finds and loads that face), and each piece after it is
+// at most twice the one before and at most MOST, and as many as the time left holds at what a character cost last. A piece never
+// starts without the time for it. (Pieces of a fixed 40 ran 11 to 50 ms on a 4x slower processor, past the idle moment they
+// started in, while figures counted or a sheet slid open.) Without idle callbacks each timer gets 8 ms.
+const lettered=new Set(),FIRST=4,MOST=40
 function letters(){
  if(!data||lettered.has(zh))return
  lettered.add(zh)
  const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=zh,jobs=[]
- const step=deadline=>{
+ // each: ms a character took in the last piece (it may fall by half at most from one piece to the next); last: that piece's size.
+ let each=0,last=0
+ // roomed: called by roomy(), in a long idle moment or after its wait.
+ const step=(deadline,roomed=false)=>{
   if(!data||zh!==lang)return
-  const v=views.shift()
+  const left=()=>deadline?.timeRemaining?deadline.timeRemaining():8
+  const v=views[0]
   if(v){
+   // A view takes a while to draw (up to 70 ms on a 4x slower processor): it waits for a long idle moment (roomy()).
+   if(!roomed&&left()<40)return roomy(d=>step(d,true))
+   views.shift()
    // Drawing another view writes its tables' lines and values, which the CSV files and the column sheets of the view on screen
    // read: they are put back as they were.
    const keep=[screen,host],vals=new Map(tableVals)
    try{[screen,host]=v;for(const c of page().replace(/<[^>]*>|&[#\w]+;|\s/g,''))seen.add(c)}catch{}finally{[screen,host]=keep;tableVals.clear();for(const [a,b] of vals)tableVals.set(a,b)}
-   if(!views.length){const all=[...seen];for(const w of [400,500,600,700])for(let i=0;i<all.length;i+=LETTERS)jobs.push([w,all.slice(i,i+LETTERS).join('')])}
+   if(!views.length)for(const w of [400,500,600,700])jobs.push([w,[...seen]])
    return idle(step)
   }
-  if(!jobs.length)return
-  do{
-   const [w,text]=jobs.shift(),box=document.createElement('div')
+  const end=performance.now()+left()
+  while(jobs.length){
+   const [w,list]=jobs[0],room=end-performance.now()
+   const n=Math.min(MOST,last?2*last:FIRST,each&&last?Math.floor((room-1)/each):room>=12?FIRST:0,list.length)
+   if(n<1)break
+   const part=list.splice(0,n),box=document.createElement('div')
+   if(!list.length){jobs.shift();last=0}
    box.setAttribute('aria-hidden','true')
    box.style.cssText=`position:absolute;left:0;top:0;width:320px;visibility:hidden;pointer-events:none;contain:layout paint style;font-weight:${w}`
-   box.textContent=text
+   box.textContent=part.join('')
+   const t=performance.now()
    document.body.append(box)
    box.offsetHeight
    box.remove()
-  }while(jobs.length&&deadline?.timeRemaining?.()>8)
+   each=Math.max((performance.now()-t)/part.length,each/2,.005)
+   if(list.length)last=part.length
+  }
   if(jobs.length)idle(step)
  }
  idle(step)
