@@ -927,6 +927,8 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 @container (max-width:1000px){.tl-marks .e4{display:none}}
 @container (max-width:600px){.tl-marks .e6{display:none}}
 @container (max-width:400px){.tl-marks .e8{display:none}}
+/* From 560 px down a mark under 7 % of the way in (17 px at 250 px) would reach past the row's start: half a label is ~17 px. */
+@container (max-width:560px){.tl-marks .s7{display:none}}
 .tl-marks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .tl-marks span.end{right:0;transform:none;color:var(--text)}
 .tl-row{padding:14px 0;border-top:1px solid var(--line);align-items:start}
