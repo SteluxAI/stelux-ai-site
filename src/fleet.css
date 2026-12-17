@@ -807,7 +807,7 @@ tr[data-act]{outline:0}
 :is(i,.seg).gpu{background:#2866cf}:is(i,.seg).cpu{background:#b13683}:is(i,.seg).rest{background:#6b6458}:is(i,.seg).loss{background:#9e9c2e}
 .sbar .seg:is(.gpu,.cpu,.rest){color:#f4f7f9}
 /* White text on the darker parts, and dark text on the olive loss part (P7), at full strength: 4.5:1 or better. */
-.sbar .seg:is(.gpu,.cpu,.rest,.loss) .in :is(em,small){opacity:1}
+.sbar .seg:is(.gpu,.cpu,.rest,.loss) .in small{opacity:1}
 .hostpower{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:auto;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .hostpower span{display:inline-flex;align-items:center;gap:6px}
 .hostpower b{color:var(--text);font-weight:500;font-size:14px}
@@ -983,26 +983,24 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .tfilter input[type=checkbox]{accent-color:#5fd3ac;width:16px;height:16px;flex:none}
 .tfilter .row.end{justify-content:flex-end;gap:14px}
 
-/* A split bar: each part a button in its colour, carrying its share, amount and name inside, as many as fit. The items are laid
-   right to left in the order share, amount, name and wrap onto a hidden second line, so the name goes first, then the amount.
-   A part too thin for even its share shows nothing; pointing at it still tells all. */
+/* A split bar: each part a button in its colour, with only its share inside (batch 2); the legend under it names each part with
+   its amount. */
 .sbar{display:flex;gap:2px;height:26px;margin:16px 0 0}
 /* Every part keeps room for its share (30px), so no part is a bare sliver of colour; the text says the true figure. */
 .sbar .seg{flex:0 1 0;min-width:30px;height:100%;padding:0;border-radius:6px;container-type:inline-size;color:#0b1512;overflow:hidden;justify-content:flex-start}
 .sbar .seg:hover,.sbar .seg:focus-visible{filter:brightness(1.1)}
 .moving .sbar .seg:hover{filter:none}
-/* Each part shows what fits, always: its share first, then its amount, then its name, as the width allows. */
 .sbar .seg .in{color:inherit}
-.sbar .in{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-end;align-items:center;align-content:flex-start;column-gap:7px;width:100%;height:18px;padding:0 9px;line-height:18px;overflow:hidden;font-size:12.5px;white-space:nowrap}
-.sbar .in>*{flex:none;color:inherit;margin:0}
-.sbar .in b{font-weight:650}
-.sbar .in em{font-style:normal;font-weight:500;opacity:.75}
-.sbar .in small{font-size:12px;font-weight:500;opacity:.72}
+.sbar .in{display:flex;align-items:center;width:100%;height:18px;padding:0 8px;line-height:18px;overflow:hidden;white-space:nowrap}
+/* Only its share, in small even figures (batch 2). A part too narrow for it keeps the place but shows nothing: its legend entry
+   carries the share instead (fitBars()). */
+.sbar .in small{flex:none;margin:0;color:inherit;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.78}
+.sbar .seg.tight .in small{visibility:hidden}
 /* A narrow part: less padding, its share in the middle. */
-@container (max-width:64px){.sbar .in{padding:0 3px;justify-content:center;column-gap:5px}}
+@container (max-width:64px){.sbar .in{padding:0 3px;justify-content:center}}
 .sbar.slim{height:22px;margin-top:12px}
 .sbar.slim .seg{border-radius:5px}
-.sbar.slim .in{font-size:12px;height:16px;padding:0 7px;line-height:16px}
+.sbar.slim .in{height:16px;padding:0 7px;line-height:16px}
 @media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}.clocks .unlock{border:13px solid transparent;background-clip:padding-box;margin:-13px -13px -13px -7px}}
 .power.wall>.sbar{grid-column:1/-1;margin:2px 0 0}
 .sbar+.key.mixkey{margin-top:8px}
@@ -1121,17 +1119,24 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .hour.loss>span{color:var(--orange)}
 /* High contrast: the parts' colours are replaced, so each part gets an outline and its figures always show. */
 @media(forced-colors:active){.sbar .seg{border:1px solid CanvasText;forced-color-adjust:none}.key i,.tl-bar{forced-color-adjust:none}}
-/* The parts of a split bar named under it (UX-09): each a 44 px target that opens what its part opens. */
+/* The parts of a split bar named under it, each with its amount (UX-09, batch 2); a pointer's 44 px target that opens what its
+   part opens. An entry never breaks inside: a line breaks between entries. */
 .sbarkey{gap:0 18px;margin:6px 0 -10px}
-.sbarkey .keyitem{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:13px;color:var(--muted);border-radius:8px}
+/* Its entries wrap, so none reaches past its sides at rest. In a change, an entry that goes rides with the one before it (fly()),
+   which may move along a line or up a line: it is clipped at the legend's sides, so it never widens the page (batch 2). */
+.sbarkey{overflow-x:clip}
+.sbarkey .keyitem{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:13px;color:var(--muted);border-radius:8px;white-space:nowrap}
 .sbarkey .keyitem[hidden]{display:none}
-.sbarkey .keyitem:not(:disabled):hover,.sbarkey .keyitem:focus-visible{color:var(--text)}
-.sbarkey .keyitem:disabled{cursor:default}
+.sbarkey .keyitem[data-act]{cursor:pointer}
+.sbarkey .keyitem[data-act]:hover{color:var(--text)}
+/* A part too narrow for its share: the share in its legend entry, after the amount (batch 2). */
+.sbarkey .keyitem .pc{display:none;margin-left:-1px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.sbarkey .keyitem.pc .pc{display:inline}
 .sbarkey i{width:9px;height:9px;border-radius:50%}
 /* An estimated part (P3) is named in the key by its own dashed outline. */
 .sbarkey i.est{box-sizing:border-box;border:1.5px dashed currentColor;background:transparent}
 .sbarkey i.src-rent.est{color:var(--violet)}.sbarkey i.src-idle.est{color:var(--mint)}.sbarkey i.src-extra.est{color:#8fb8ff}
-.key.watts{font-size:12.5px;color:var(--muted)}.key.watts span{display:inline-flex;align-items:center;gap:6px}
+.sbarkey.watts i{border-radius:2px}
 /* Tables run to the card's sides. The first and last columns keep the card's own side padding inside their cells, so their words
    line up with the rest of the card as before, while a row's band (a day's total, the total) and the lines between rows reach the
    card's edges: no figure sits against the end of a band. --px: the card's side padding at each width. */
