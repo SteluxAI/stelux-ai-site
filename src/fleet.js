@@ -2699,10 +2699,35 @@ const settlingWord=(dates,i=null,cap=false)=>{const n=lateOn(dates,i);return n?o
 const pendingBadge=(dates,i=null)=>{const n=lateOn(dates,i);return n?`<span class="badge orange" title="${e(lateWhy(n))}">${point('orange')}${overdueWord(n)}</span>`:badge(T('Pending','待结算'),'orange')}
 // The UTC billing days a table's lines take money from, and their one host (null when they are of several).
 const lineDates=ls=>[...new Set(ls.flatMap(l=>l.units.map(u=>u.date)))],lineHost=ls=>new Set(ls.map(l=>l.i)).size===1?ls[0].i:null
-// The settled days of the last 7 on which one of a host's cards got low idle pay: under half of what its idle hours predicted by
-// the one rule (idleEstimate: its pay per idle hour on its other settled days, else its host's or the model's), or nothing (under
-// half a cent) after 6 idle hours or more. Newest day first: [date, [{r, want, rate, hours}]]. Worked out once
-// per answer and host: the notices ask for it many times a drawing.
+// Low idle pay is judged per host and UTC day, not per card: Lium pays a node, and the page only splits a host's idle pay over
+// its cards by its own estimate. A host's day adds up its cards: the idle pay, the idle card-hours and the pay those hours predict
+// (each card's by the one estimate, idleRateOf(), added up; none if a card with idle hours has nothing to go by). It is low with 6 idle card-hours or more and
+// idle pay under half the prediction (a prediction of $0.10 or more) or under half a cent. Under 6 idle card-hours a few
+// verification cycles decide the day, so it is never raised (the owner, 2026-12-17: a 1.7-hour day was a false alarm).
+// Lium pays idle time per verification cycle (about every 15 minutes), so idle that ends near the end of a UTC day is partly paid
+// on the next day. A low day is raised only once the next day has settled too, and only if the two days added together are low
+// as well. Lium's own signals (the node's idle pay state, offline) are raised apart from this, as they come.
+const LOW_HOURS=6,LOW_WANT=.1
+// One host's settled day of idle pay: {pay, hours, want}, or null while any of its cards (or the host's ledger line) is not settled.
+// Merge round (part B1 with the hotfix 7893001): a card's prediction is its idle hours that day (Lium's own, r.free, as the 6-hour
+// test counts them) × the rate the one estimate takes (idleRateOf, as idleEstimate and the open days' estimates do): the card's
+// pay per idle hour over its other settled days of the last 14, else its host's, else the same model's. (Part-b2's idleForecast,
+// the card's own days with 6 idle hours or more, is gone: one rule serves both.)
+function idleDay(i,date){
+ const h=data.hosts[i],rows=(cardHistory()?.days||[]).filter(r=>r.host===i&&r.date===date),ledger=h?.ledger
+ if(!h||!rows.length||rows.some(r=>r.pending||!N(r.idle)||!N(r.free)||r.free<0))return null
+ if(Array.isArray(ledger)&&ledger.some(r=>r?.date===date&&r.pending))return null
+ let want=0
+ for(const r of rows){
+  if(!(r.free>0))continue
+  const rate=idleRateOf(h,r.id,date)
+  want=rate&&N(want)?want+rate.pay*r.free/3600:null
+ }
+ return {pay:sum(rows,r=>r.idle),hours:sum(rows,r=>r.free)/3600,want}
+}
+const lowDay=d=>d.hours>=LOW_HOURS&&(d.pay<.005||N(d.want)&&d.want>=LOW_WANT&&d.pay<d.want/2)
+// The settled days of the last 7 on which a host got low idle pay, newest first: [date, {pay, hours, want, rate}]. Worked out
+// once per answer and host: the notices ask for it many times a drawing.
 const lowSeen=new WeakMap()
 function lowPay(i){
  const memo=lowSeen.get(data)||new Map()
@@ -2711,18 +2736,17 @@ function lowPay(i){
  return memo.get(i)
 }
 function lowDays(i){
- const from=day(data.time-7*86400),out=new Map()
- for(const u of book().units){
-  // A day is a UTC date as text (the Worker only stores such); anything else is left out, as a broken line is elsewhere (9c1b7e5).
-  if(u.i!==i||u.open||u.id===null||!N(u.idle)||typeof u.date!=='string'||u.date<from)continue
-  const hours=settledIdle(u)/3600
-  if(!(hours>=1))continue
-  const f=idleEstimate(i,u.id,u.date)
-  if(!(u.idle<.005&&hours>=6||f&&f.pay>=.01&&u.idle<f.pay/2))continue
-  if(!out.has(u.date))out.set(u.date,[])
-  out.get(u.date).push({r:u,want:f?.pay,rate:f?.how.rate?.pay,hours})
+ const from=day(data.time-7*86400),dates=new Set(),out=[]
+ // A day is a UTC date as text (the Worker only stores such); anything else is left out, as a broken line is elsewhere.
+ for(const r of cardHistory()?.days||[])if(r.host===i&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&N(Date.parse(r.date))&&r.date>=from)dates.add(r.date)
+ for(const date of dates){
+  const d=idleDay(i,date)
+  if(!d||!lowDay(d))continue
+  const next=idleDay(i,day(Date.parse(date+'T00:00:00Z')/1000+86400))
+  if(!next||!lowDay({pay:d.pay+next.pay,hours:d.hours+next.hours,want:N(d.want)&&N(next.want)?d.want+next.want:null}))continue
+  out.push([date,{...d,rate:N(d.want)?d.want/d.hours:null}])
  }
- return [...out].sort((a,b)=>a[0]<b[0]?1:-1)
+ return out.sort((a,b)=>a[0]<b[0]?1:-1)
 }
 // The repair actions are a fixed list: the host knows these names and nothing else. Each has a name and what it does.
 const repairCache={}
@@ -2831,11 +2855,13 @@ function conditions(h){
    T('It ended '+n+' hours ago. Lium usually settles a UTC day 26–34 hours after it ends and pays it at 17:00 UTC two days later; until then its idle pay and rented extra are estimated (≈) in the totals.','这天已结束 '+n+' 小时。Lium 通常在 UTC 日结束后 26–34 小时内结算，两天后的 UTC 17:00 发放；结算之前，这天的空闲奖励和出租奖励按估算（≈）计入合计。')+
    (pre.length?T(' Lium shows a preliminary '+usd(idle)+' of idle pay for it.',' Lium 已显示这天的空闲奖励初步金额 '+usd(idle)+'。'):'')+T(' If it is still open tomorrow, ask Lium support about this node.',' 明天仍未结算的话，请向 Lium 客服查询这个节点。'))
  }
- for(const [date,list] of lowPay(i)){
-  const name=r=>{const c=h.cards.find(c=>c.id===r.id);return c?cardName(c):e(r.name||'GPU')+' #'+e(r.id)}
+ // Low idle pay is told for the host as a whole (Lium pays the node), in its idle card-hours. Its words start with the host's
+ // name (named), so the list does not put the name before them again.
+ for(const [date,d] of lowPay(i)){
   add('low'+date.replaceAll('-',''),T('Idle pay low · UTC billing day '+e(dateLabel(date)),'补助偏低 · 账单日 '+e(dateLabel(date))+'（UTC）'),
-   list.map(({r,want,rate,hours})=>name(r)+T(': '+usd(r.idle)+' for '+num(hours,1)+' idle h','：'+usd(r.idle)+'，空闲 '+num(hours,1)+' 小时')+(N(want)?T(', expected ≈ '+usd(want)+' at its '+price(rate)+' / idle h','，按它的 '+price(rate)+' / 空闲小时应约 '+usd(want)):'')).join(T('; ','；'))+
-   T('. Lium pays idle hours only while the node is verified: a restart, a drop offline or a review lowers a day. Compare with the node\'s earnings on Lium.','。Lium 只为节点通过验证的空闲时间发空闲奖励：重启、掉线或平台核查都会让当天偏低。可到 Lium 后台对照这个节点的收益。'))
+   T(hostName(h)+' host: '+usd(d.pay)+' for '+num(d.hours,1)+' idle GPU·h',hostName(h)+' 主机：'+usd(d.pay)+'，空闲 '+num(d.hours,1)+' 卡·小时')+
+   (N(d.want)?T(', expected ≈ '+usd(d.want)+' at its usual '+price(d.rate)+' / idle h','，按平时 '+price(d.rate)+' / 空闲小时应约 '+usd(d.want)):'')+
+   T('. Lium pays idle hours only while the node is verified: a restart, a drop offline or a review lowers a day. Compare with the node\'s earnings on Lium.','。Lium 只为节点通过验证的空闲时间发空闲奖励：重启、掉线或平台核查都会让当天偏低。可到 Lium 后台对照这个节点的收益。'),null,{named:true})
  }
  // Timed and still inside its grace period: not raised. Timed and past it: raised, saying that it did not recover and for how long.
  for(const p of out){
@@ -2916,7 +2942,7 @@ function issueRow(p,own){
  const h=data.hosts[p.host],o=p.fix?lastOrder(p.host,p.fix):null,recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
  const k='p:'+p.host+':'+p.key
  return `<div class="issue${own?'':going(k)}"${own?'':` data-note="${k}"`}><span class="sign">${I('alert',18)}</span>
- <div class="what"><b>${p.title}</b><small>${own?'':hostName(h)+' · '}${p.since?T('last report ','最后上报 ')+stamp(p.since,true)+' · ':''}${p.detail}</small>${recent?progress(o):''}</div>
+ <div class="what"><b>${p.title}</b><small>${own||p.named?'':hostName(h)+' · '}${p.since?T('last report ','最后上报 ')+stamp(p.since,true)+' · ':''}${p.detail}</small>${recent?progress(o):''}</div>
  <div class="fix">${p.fix&&canFix()?shut(p.host)?`<small class="why">${shut(p.host)}</small>`:fixButton(p.host,p.fix):''}${own?'':button('manage'+p.host,T('Manage this host','管理这台主机'),T('Manage','管理')+I('next',15),'link')+shutButton(k)}</div></div>`
 }
 // The Repair log sheet's link, where orders were placed for the hosts in view.
