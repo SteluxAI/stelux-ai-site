@@ -429,6 +429,9 @@ let fetched=data?Date.now():0,asked=0,tries=0,retry=0,late=false,shown=0,quiet=0
 // way leaves what the page says as it was. signedOut: the reader pressed Sign out. The page is leaving, and nothing on it may ask,
 // draw or report any more (its parts are gone).
 let odd=false,signedOut=false
+// resting: the step that draws readings held back while the page was moving (afterMotion()). Any draw ends it (render()): it draws
+// the latest readings.
+let resting=0
 // ---- The page's pace (P5) ----
 // It asks every 60 s while the reader uses it (a press, key, wheel, touch or focus in the last 5 minutes), every 120 s while it
 // is only on screen, and nothing while it is hidden. Every wait is drawn ±10 % at random, so pages opened in the same second
@@ -3018,11 +3021,12 @@ document.addEventListener('keydown',event=>{
 })
 // A wheel moves the page under a still pointer: hover would lift cards and pop notes one after another.
 // Hold hover effects (never clicks) from the first wheel step until the page has rested for 200 ms. Touch and scripted scrolls do not start it.
-let moving=0
+let moving=0,scrolled=-1e9
 const rest=()=>{moving=0;document.documentElement.classList.remove('moving')}
 const move=()=>{if(moving)clearTimeout(moving);else document.documentElement.classList.add('moving');moving=setTimeout(rest,200)}
 addEventListener('wheel',move,{passive:true})
 addEventListener('scroll',()=>{
+ scrolled=performance.now()
  if(moving)move()
  if(performance.now()<quiet)return
  if(noted&&(performance.now()<tapped||noted===document.activeElement&&noted.matches(':focus-visible')))showNote(noted)
@@ -3380,6 +3384,7 @@ function answer(lift,after){
 }
 function render(){
  if(signedOut)return
+ if(resting){clearTimeout(resting);resting=0}
  const q=queued
  queued=null
  if(q?.lift)toTop()
@@ -3728,6 +3733,8 @@ async function refresh(more=false){
   // Redrawing drops a text selection. Let the reader finish, for one refresh at most.
   const picked=getSelection()
   if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
+  // New readings that come while the page is moving wait for it to come to rest (afterMotion()).
+  else if(data&&!failed&&$('.title')&&inMotion()){showStatus();afterMotion()}
   else render()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
@@ -3743,6 +3750,31 @@ async function refresh(more=false){
   else arm(jitter(pace()))
   owing=false
  }
+}
+// Motion the reader is watching where a redraw would land: a view still going in piece by piece, figures counting, the page
+// scrolled in the last 150 ms (by wheel, keys, touch or the scroll bar), or an animation with an end in the view (an entrance and
+// its delays, the chart's sweep, a fold, a bar sliding). Endless ones (a loading shimmer) do not count, nor transitions (a hover's
+// colour, under the pointer that just pressed Refresh), nor what a redraw leaves alone: a sheet, a message, the note.
+function inMotion(){
+ if(still())return false
+ if(pieces||rolling.length||performance.now()-scrolled<150)return true
+ const app=$('#app')
+ return (document.getAnimations?.()||[]).some(a=>a.playState==='running'&&!(window.CSSTransition&&a instanceof CSSTransition)&&app.contains(a.effect?.target)&&a.effect.getComputedTiming().endTime!==Infinity)
+}
+// Readings that came while the page was moving are drawn once it is at rest, looked at every 100 ms, and at most HOLD ms after they
+// came. Drawn in the middle of the motion, they cost its frames, and the redraw ends an entrance or a sweep where it is (its
+// element loses the class that runs it), so the motion jumps to its end. This happened most after a quiet minute: the press that
+// changes the view also asks for new readings (used()), and they came 350 ms later, while the view was still going in.
+// A choice the reader makes meanwhile draws them with the view it asks for, and ends this wait (render()).
+const HOLD=2000
+function afterMotion(since=performance.now()){
+ clearTimeout(resting)
+ resting=setTimeout(()=>{
+  resting=0
+  if(!data||signedOut||failed||late)return
+  if(inMotion()&&performance.now()-since<HOLD)return afterMotion(since)
+  render()
+ },100)
 }
 // The next poll, in ms. It asks nothing if the page is hidden by then.
 function arm(ms){
