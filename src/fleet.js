@@ -1356,24 +1356,43 @@ function estNote(days){
  return T('Days Lium has not settled yet are estimated: ','Lium 还没结算的日子先按估算计入：')+(by.length?by.join(T('; ','；')):T('nothing to add so far','目前没有要补的'))+T('. Once a day settles, Lium\'s own figures replace the estimate.','。结算后换成 Lium 的实际金额。')
   +(how('norate')?T(' A card with no settled idle pay to go by yet has its idle time left out.',' 还没有已结算补助可参照的显卡，空闲时间暂不计入。'):'')
 }
-// One bar for a total split into parts, each a button in its colour. Inside each part: its share, its amount and its name,
-// as many as fit (CSS drops the name first, then the amount). Pointing at a part tells all of it and what it means; a part
-// with an act opens a sheet with more on a click or a tap. Parts of zero or less are not drawn (the caller lists those), but keep
-// a hidden place of the same shape, so a change of days updates the bar where it is.
-// key: a row under the bar names every part drawn with its amount (UX-09), each a 44 px target that opens what its part opens,
-// so a part too narrow for its words is still named and reached.
-function splitBar(parts,label,cls='',key=false){
+// One bar for a total split into parts, each a button in its colour, with its legend under it (batch 2, the owner: concise,
+// nothing said twice). Inside a part: only its share, in small figures, when the part is wide enough for it (fitBars()). The
+// legend names every part drawn with its amount (≈ for an estimate, whose swatch is dashed like its part), and carries the share
+// of a part too narrow to show it: every figure is shown once. A screen reader reads each part once, by its button (name, amount,
+// share); the legend is for the eye and the pointer (a click on an entry opens what its part opens). Pointing at a part tells
+// all of it and what it means; a part with an act opens a sheet with more on a click or a tap. Parts of zero or less are not
+// drawn (the caller lists those), but keep a hidden place of the same shape, in the bar and in the legend, so a change of days
+// updates them where they are. p.key: the part's name in the legend, when shorter than its full name (an estimate's, beside ≈).
+function splitBar(parts,label,cls=''){
  const drawn=p=>N(p.v)&&p.v>0,shown=parts.filter(drawn),whole=sum(shown,p=>p.v)
  if(!(whole>0))return ''
  // The shares are rounded together, so the parts of one bar add up to 100%. The widths stay exact.
- const pcs=shares(shown.map(p=>p.v))
+ const pcs=shares(shown.map(p=>p.v)),share=p=>pcs[shown.indexOf(p)]+'%'
  return `<div class="sbar${cls?' '+cls:''}" role="group" aria-label="${e(label)}">${parts.map(p=>{
-  if(!drawn(p))return `<button type="button" class="seg ${p.cls}" hidden><span class="in"><small></small><b></b><em></em></span></button>`
-  const share=pcs[shown.indexOf(p)]+'%',say=p.text+' · '+share
-  // Its name for screen readers holds its words in the order they are shown (name, amount, share: P7, label in name).
-  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(zh?'。':'. ')+p.note:'')+(p.act?(zh?' 点击查看明细。':' Click for details.'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share)}"><span class="in"><small>${share}</small><b>${p.text}</b><em>${e(p.short||p.name)}</em></span></button>`
- }).join('')}</div>${key?`<div class="key sbarkey">${parts.map(p=>drawn(p)?`<button type="button" class="keyitem"${p.act?` data-act="${e(p.act)}"`:' disabled'}><i class="${p.cls}"></i>${e(p.name)} <b>${p.text}</b></button>`:'<button type="button" class="keyitem" hidden></button>').join('')}</div>`:''}`
+  if(!drawn(p))return `<button type="button" class="seg ${p.cls}" hidden><span class="in"><small></small></span></button>`
+  const say=p.text+' · '+share(p)
+  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(zh?'。':'. ')+p.note:'')+(p.act?(zh?' 点击查看明细。':' Click for details.'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share(p))}"><span class="in"><small>${share(p)}</small></span></button>`
+ }).join('')}</div><div class="key sbarkey${/\bwatts\b/.test(cls)?' watts':''}" aria-hidden="true">${parts.map(p=>drawn(p)?`<span class="keyitem"${p.act?` data-act="${e(p.act)}"`:''}><i class="${p.cls}"></i>${e(p.key||p.name)} <b>${p.text}</b><small class="pc">${share(p)}</small></span>`:'<span class="keyitem" hidden></span>').join('')}</div>`
 }
+// Whether each part's share fits inside it: a part too narrow shows its share in its legend entry instead (splitBar()). Read
+// once a view is laid out, before any motion reads where things are, and again when the window changes its width.
+function fitBars(root=$('#app')){
+ if(!root)return
+ // A view going in piece by piece may put a legend in after its bar: then it is fitted with that bar.
+ if(root.matches?.('.sbarkey'))root=root.previousElementSibling
+ if(!root?.matches)return
+ for(const bar of root.matches('.sbar')?[root]:root.querySelectorAll('.sbar')){
+  const key=bar.nextElementSibling?.classList.contains('sbarkey')?bar.nextElementSibling.children:[]
+  ;[...bar.children].forEach((seg,i)=>{
+   if(seg.hidden)return
+   const box=seg.firstElementChild,tight=!!box&&box.scrollWidth>box.clientWidth+.5
+   seg.classList.toggle('tight',tight)
+   key[i]?.classList.toggle('pc',tight)
+  })
+ }
+}
+addEventListener('resize',()=>fitBars())
 const rentNote=()=>T('What renters paid for the hours they used the GPUs.','租客按使用显卡的时长支付的租金。')
 // Under the head: only what it does not already say.
 function headline(days){
@@ -1383,8 +1402,8 @@ function headline(days){
  const settled={rent:t.rent-t.erent,idle:t.idle-t.eidle,extra:t.extra-t.eextra,adj:t.adj},guessed={rent:t.erent,idle:t.eidle,extra:t.eextra,adj:0}
  const named=k=>k==='idle'?T('Pearl idle pay','Pearl 空闲补助'):heads()[fields.indexOf(k)]
  const every=fields.flatMap(k=>[{k,cls:'src-'+k,name:named(k),v:has?settled[k]/100:null,act:'src'+k},
-  ...(k==='adj'?[]:[{k,cls:'src-'+k+' est',name:named(k)+T(' (est.)','（估算）'),short:T('est.','估算'),v:has?guessed[k]/100:null,act:'src'+k,est:true}])])
- const bar=splitBar(every.map(p=>({cls:p.cls,name:p.name,short:p.short,v:p.v,text:N(p.v)?(p.est?'≈ ':'')+usd(p.v):'',note:(p.k==='rent'?rentNote():notes()[p.k]?.[1])+(p.est?(zh?' ':' ')+T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'):''),act:p.act})),T('Where the income came from','收入来源'),'',true)
+  ...(k==='adj'?[]:[{k,cls:'src-'+k+' est',name:named(k)+T(' (est.)','（估算）'),key:named(k),v:has?guessed[k]/100:null,act:'src'+k,est:true}])])
+ const bar=splitBar(every.map(p=>({cls:p.cls,name:p.name,key:p.key,v:p.v,text:N(p.v)?(p.est?'≈ ':'')+usd(p.v):'',note:(p.k==='rent'?rentNote():notes()[p.k]?.[1])+(p.est?(zh?' ':' ')+T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'):''),act:p.act})),T('Where the income came from','收入来源'))
  const below=every.filter(p=>N(p.v)&&p.v<0)
  const key=`<div class="key mixkey"${below.length?'':' hidden'}>${below.map(p=>`<span><i class="${p.cls}"></i>${p.name} <b>${usd(p.v)}</b></span>`).join('')}</div>`
  const cut=top&&N(gross)&&gross>0?`<span>${T('Electricity takes','电费占收入')} <b${n.spend/gross>.5?' class="orange"':''}>${Math.round(n.spend/gross*100)}%</b></span>`:''
@@ -1696,7 +1715,7 @@ function powerPart(a,watts){
  return `<div class="power wall">
  <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small>${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
  <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small>${!ds.length?'':(period===1?T('Today on your clock · metered','本地今天 · 实测'):T('About ','日均 ')+usd(elapsed>0?spent/elapsed:null)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
- ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts')+`<div class="key watts">${whs.filter(([,,x])=>x>0).map(([k,n])=>`<span><i class="${k}"></i>${n}</span>`).join('')}</div>`:''}
+ ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts'):''}
  <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipWith('wall',[T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)])}</span><strong data-n>${w(now.wall)}</strong><small class="orange"${now.missing?'':' hidden'}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):''}</small></div>
  <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
  <div class="footnote">${T('GPU and CPU metered · the rest from settings','显卡和 CPU 实测 · 其余按设置估算')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(now.rate)+'/kWh '+I('edit',13),'link')}</div>`
@@ -2399,7 +2418,7 @@ function perCard(days){
   const index=c.h.cards.find(x=>x.id===c.id)?.index
   const parts=[['rent',heads()[0],t.rent-t.erent,rentNote()],['rent est',heads()[0]+T(' (est.)','（估算）'),t.erent],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle-t.eidle,notes().pearlday[1]],
    ['idle est',T('Pearl idle pay','Pearl 空闲补助')+T(' (est.)','（估算）'),t.eidle],['extra',heads()[2],t.extra-t.eextra,notes().extra[1]],['extra est',heads()[2]+T(' (est.)','（估算）'),t.eextra]]
-  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,v:v/100,text:(k.includes('est')?'≈ ':'')+usd(v/100),note:note||T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'),act:`cs${c.i}.${k.split(' ')[0]}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim',true)
+  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,key:k.includes('est')?parts.find(q=>q[0]===k.split(' ')[0])[1]:'',v:v/100,text:(k.includes('est')?'≈ ':'')+usd(v/100),note:note||T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'),act:`cs${c.i}.${k.split(' ')[0]}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
   return `<article class="gcard"><div class="spread"><div><b title="${e(plain(cardTitle(c)))}">${cardTitle(c)}</b><small>#${e(c.id)}${N(index)?' · GPU '+num(index):''}</small></div>${badge(shared(c)?T('Split','分摊'):T('Whole host','整机'),'gray')}</div>
   <div class="value" data-n>${approx?'≈ ':''}${usd(t.income/100)}</div>
   ${bar||`<div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`}
@@ -3674,6 +3693,7 @@ function lay(nodes,anchor,used,k,mix){
 }
 const back=k=>!k?.act||document.querySelectorAll(`[data-act="${CSS.escape(k.act)}"]`).length>Math.max(0,k.nth)
 function put(job,used=0,all=false,most=Infinity){
+ const placed=[]
  while(job.i<job.units.length&&most-->0){
   const u=job.units[job.i]
   // Small pieces (a heading, the footer) ride along with the frame before them.
@@ -3682,9 +3702,12 @@ function put(job,used=0,all=false,most=Infinity){
   if(late>4&&u.n.nodeType===1)u.n.style.setProperty('--late',late.toFixed(0)+'ms')
   if(u.into)u.into.append(u.n)
   else{job.at.after(u.n);job.at=u.n}
+  if(u.n.nodeType===1)placed.push(u.n)
   used+=u.w
   job.i++
  }
+ // The bars just put in learn where their shares go (fitBars()) before this frame is shown.
+ for(const n of placed)fitBars(n)
  const done=job.i>=job.units.length
  if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';changing();fillChart()}
  if(job.i&&job.then&&(done||back(job.k))){const t=job.then;job.then=null;t.forEach(f=>f())}
@@ -4700,6 +4723,8 @@ function draw(){
  // time is measured here, with the new view in place, before the reader's place is kept and before fly() reads where each
  // part went: a chart that changed its height after that would move under a motion already under way.
  fillChart()
+ // So are the bars' shares (inside a part, or in its legend entry): a legend entry that took a share would move the page.
+ fitBars()
  laid(()=>restore(before))
  // What the choice moved, made taller or shorter, brought in or took out goes there from where it was seen (fly()), in step
  // with the chart's sweep. A part on its way out when the choice came goes on going, before the part it was above.
