@@ -41,7 +41,9 @@ const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-w
 const N=Number.isFinite
 const num=(x,places=0,suffix='')=>N(x)?x.toFixed(places)+suffix:'—'
 const cents=x=>Math.round(x*100)/100
-const usd=(x,p=2)=>{if(!N(x))return '—';const v=Math.abs(x).toFixed(p);return (x<0&&+v?'−':'')+'$'+v}
+// Money reads in two decimals everywhere. An amount under half a cent that is not zero reads "< $0.01" (a loss that small "> −$0.01"),
+// never $0.00 as if it were nothing. Other places are for chart axes and for the per-hour prices, which keep their own rule (price()).
+const usd=(x,p=2)=>{if(!N(x))return '—';if(p===2&&x&&Math.abs(x)<.005)return x<0?'> −$0.01':'< $0.01';const v=Math.abs(x).toFixed(p);return (x<0&&+v?'−':'')+'$'+v}
 const pct=x=>N(x)?num(x*100,1,'%'):'—'
 const sum=(rows,fn)=>rows.reduce((a,r)=>a+(N(fn(r))?fn(r):0),0)
 const day=t=>new Date(t*1000).toISOString().slice(0,10)
@@ -912,7 +914,7 @@ function plot(all,hours=false){
  <svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>${style==='area'?paths:''}</svg>
  ${days.map((d,i)=>{
   let h=N(d.value)?y(d.value):y(0)
-  let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value,3)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
+  let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
    dateLabel(d.date)+' · '+(N(d.value)?usd(d.value)+(d.today?T(' · today so far',' · 今天未结束'):d.pending?T(' · rewards pending',' · 奖励待结算'):''):T('No entry','无账单'))
   const mark=hours?d.today||new Date(d.date*1000).getHours()%3===0&&Math.abs(i-days.findIndex(x=>x.today))>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
   return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
@@ -982,11 +984,11 @@ function openHour(k){
  const H=hourSeries()?.[k]
  if(!H||H.ahead)return
  const avg=` <small class="under">${T('host avg.','主机平均')}</small>`
- const rows=H.cards.map(x=>[`<b>${hostName(x.h)}${x.c?' · GPU '+num(x.c.index):''}</b>`,x.r?T('rented ','出租 ')+minutes(Math.round(x.r)):'—',x.f?T('idle ','空闲 ')+minutes(Math.round(x.f)):'—',usd(x.rent,3),
-  N(x.rate)?'≈ '+usd(x.idle,3)+(x.avg&&x.f?avg:''):x.f?T('no rate yet','暂无单价'):'—'])
+ const rows=H.cards.map(x=>[`<b>${hostName(x.h)}${x.c?' · GPU '+num(x.c.index):''}</b>`,x.r?T('rented ','出租 ')+minutes(Math.round(x.r)):'—',x.f?T('idle ','空闲 ')+minutes(Math.round(x.f)):'—',usd(x.rent),
+  N(x.rate)?'≈ '+usd(x.idle)+(x.avg&&x.f?avg:''):x.f?T('no rate yet','暂无单价'):'—'])
  const unrated=H.cards.some(x=>x.f&&!N(x.rate)),host=H.cards.some(x=>x.f&&x.avg),spread=H.cards.some(x=>x.spread)
  modal(hourName(H.date)+(H.today?T(' · this hour so far',' · 本小时进行中'):''),
-  `<div class="dsum"><strong>≈ ${usd(H.value,3)}</strong><span>${T('rent ','租金 ')+usd(H.rent,3)} · ${T('Pearl idle pay ≈ ','Pearl 补助 ≈ ')+usd(H.idle,3)}</span></div>
+  `<div class="dsum"><strong>≈ ${usd(H.value)}</strong><span>${T('rent ','租金 ')+usd(H.rent)} · ${T('Pearl idle pay ≈ ','Pearl 补助 ≈ ')+usd(H.idle)}</span></div>
   ${rows.length?plainTable([T('GPU','显卡'),T('Rented','出租'),T('Idle','空闲'),T('Rent','租金'),T('Idle pay','补助')],rows,['lt','lt','lt','',''])
   :`<p>${T('No readings in this hour.','这一小时没有读数。')}</p>`}
   <p class="dnote">${T('Lium records money by whole UTC days. An hour here is worked out from each card\'s minutes: today\'s recorded rent spread over the rented minutes, and Pearl idle pay estimated from the idle minutes at each card\'s average per idle hour. The day\'s settled ledger is what counts.','Lium 的账单按整个 UTC 日记录。这里每小时的数字由每张卡的分钟数推算：今天已记录的租金按出租分钟分摊，Pearl 补助按空闲分钟 × 这张卡每空闲小时的平均补助估算。以结算后的日账单为准。')}${spread?T(' Where the readings show no rented minute today, the host\'s rent is spread over the minutes they show, or evenly over the hours when there are none.','今天的读数里没有出租分钟时，这台主机的租金按有读数的分钟分摊；完全没有读数时按小时平均分摊。'):''}${host?T(' "Host avg.": this card has no settled idle hour of its own yet, so its host\'s average per idle hour is used.','「主机平均」：这张卡还没有自己已结算的空闲小时，按这台主机每空闲小时的平均补助计。'):''}${unrated?T(' "No rate yet": this host has no settled idle pay to average from, so this card\'s idle time is not counted.','「暂无单价」：这台主机还没有已结算的补助可以取平均，这张卡的空闲时间暂不计入。'):''}</p>`,true)
@@ -1492,7 +1494,7 @@ const tableKey=name=>screen+(screen==='manage'?host:'')+'|'+name
 const plain=html=>String(html??'').replace(/<small class="more">[\s\S]*$/,'').replace(/<small class="[^"]*\b(?:when|only6|under|mark)\b[^"]*">[\s\S]*?<\/small>/g,' ').replace(/<button[^>]*class="hint"[^>]*>[\s\S]*?<\/button>/g,'')
  .replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()
 // The number a cell starts with (money, hours, kWh, a share), or null. Dates and times are compared as text.
-const cellNumber=v=>{if(/^\d{2,4}-\d\d/.test(v))return null;const m=v.replace(/,/g,'').match(/^≈?\s*([−-])?\s*\$?\s*(\d+(?:\.\d+)?)/);return m?(m[1]?-1:1)*+m[2]:null}
+const cellNumber=v=>{if(/^\d{2,4}-\d\d/.test(v))return null;const m=v.replace(/,/g,'').match(/^≈?\s*[<>]?\s*([−-])?\s*\$?\s*(\d+(?:\.\d+)?)/);return m?(m[1]?-1:1)*+m[2]:null}
 const blank=v=>!v||v==='—'
 const figures=list=>{const f=list.filter(v=>!blank(v));return f.length>0&&f.filter(v=>cellNumber(v)!==null).length>=f.length/2}
 const order=(a,b,numeric)=>{
@@ -1588,8 +1590,8 @@ function ledger(days){
  const rows=days.flatMap(d=>d.rows),list=hosts(),adj=rows.some(r=>r.adj)
  const cols=[T('UTC day','账单日（UTC）'),T('Host','主机'),...heads().map((h,i)=>h+(i?tipFor(fields[i]):'')).filter((_,i)=>i<3||adj),notes().recorded[0]+tipFor('recorded')]
  // One line of money cells. A day whose rewards are all still settling shows that instead of an amount.
- // A day's own lines show three decimals, sums of several lines two.
- const cells=(set,value,p=3)=>{
+ // Every line in two decimals, a day's own lines as their sums (P2: one rule for money).
+ const cells=(set,value,p=2)=>{
   const open=set.every(r=>r.pending)
   // An amount nobody reported is a dash, not a zero.
   const amount=k=>set.some(r=>N(r[k]))?usd(total(set,k),p):'—'
@@ -1606,14 +1608,14 @@ function ledger(days){
   const act='detail'+days.indexOf(d)
   if(!group&&out[0])out[0].act=act
   // Several hosts on one day: the day's total leads as its bold line, and the date is printed once.
-  if(group)out.unshift(Object.assign([d.date,named(`<b>${T('All hosts','全部主机')}</b>`,d.date,d.rows.every(r=>r.pending)),...cells(d.rows,d.value,2)],{cls:'sumrow',act,day:d.date}))
+  if(group)out.unshift(Object.assign([d.date,named(`<b>${T('All hosts','全部主机')}</b>`,d.date,d.rows.every(r=>r.pending)),...cells(d.rows,d.value)],{cls:'sumrow',act,day:d.date}))
   return out
  })
  // Over more than a week the table opens on the latest 7 days, and one line shows the rest.
  const week=new Set(days.slice(-7).map(d=>d.date)),first=days.length>7?lines.filter(r=>week.has(r.day)).length:0
  // One day reads "Today so far", as the income above it says.
  const span=scopeName(days)
- if(rows.length)lines.push(Object.assign([T('Total','合计'),named(`<b>${span}</b>`,T('Total','合计')),...cells(rows,sum(rows,amount),2)],{cls:'sumrow total'}))
+ if(rows.length)lines.push(Object.assign([T('Total','合计'),named(`<b>${span}</b>`,T('Total','合计')),...cells(rows,sum(rows,amount))],{cls:'sumrow total'}))
  more(cols,lines,['','','','opt','opt'])
  const about=T('UTC billing days. Totals include node adjustments and exclude pending rewards. This is not a payout balance.','按 UTC 账单日统计，合计含节点调整项，不含待结算奖励。实际到账以平台付款记录为准。')
  return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${rows.length?csvButton('csvledger'):''}${periods()}</div></div>
@@ -1673,8 +1675,9 @@ function perCard(days){
   <div class="stats"><span>${powerName(t)}${i?'':tipFor('cardpower')}<b>${N(t.cost)?usd(-t.cost):'—'}</b></span><span>${T('Net after power','扣电费后净收益')}<b class="${N(t.net)&&t.net<0?'orange':''}">${usd(t.net)}</b></span></div></article>`
  }).join('')
  const lead=tiles?`<small class="cap">${T('Income (recorded)','收入（已记录）')} · ${scope}${sums.some(t=>t.pending)?T(' · rewards pending',' · 有奖励待结算'):''}</small>`:''
- // A day's line shows three decimals, a month's two. A day's net is the difference of its two figures as shown, not cents.
- const p=monthly?2:3
+ // Every line in two decimals, as all money on the page. A line's net is its two figures as shown (whole cents), recorded less
+ // power, so they read true.
+ const p=2
  const money=(r,t)=>[usd(r.rent,p),...(r.pending&&!monthly?[N(r.idle)?`<span class="orange">≈${usd(r.idle,p)}</span> <small class="orange">${T('settling','结算中')}</small>`:badge(T('Pending','待结算'),'orange'),'—']:[usd(r.idle,p)+(N(r.idle)&&t.free>=3600?`<small class="rate">${price(r.idle/(t.free/3600))}${T('/h idle','/空闲小时')}</small>`:''),usd(r.extra,p)]),...(adj?[usd(r.adj,p)]:[]),usd(t.recorded,p)]
  const line=r=>{
   const t=tally([r],monthly),seen=t.rented+t.free,even=r.basis==='even'||r.even
@@ -1682,7 +1685,7 @@ function perCard(days){
   const marks=[even?notes().even[0]+' '+num(r.even)+T('d',' 天')+tipFor('even'):'',r.pending?T(num(r.pending)+(r.pending>1?' days':' day')+' pending',num(r.pending)+' 天待结算'):''].filter(Boolean).join(' · ')
   return [when(r),title(r)+`<small>#${e(r.id)}</small><small class="when">${when(r)}</small>`+(monthly?marks&&`<small class="orange under">${marks}</small>`:(even?` <small class="orange mark">${notes().even[0]}</small>`+tipFor('even'):'')+(r.pending?`<small class="orange only6">${T('Pending','待结算')}</small>`:'')),
    ...(monthly?[num(r.days)]:[]),...money(r,t),
-   monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),costCell(t,p),netCell(t,p===3&&N(t.recorded)&&N(t.cost)?t.recorded-t.cost:t.net,p)]
+   monthly?(seen?pct(t.rented/seen):'—'):seen?hours(t.rented):'—',energy(t),costCell(t,p),netCell(t,t.net,p)]
  }
  const groups=[...new Set(rows.map(r=>monthly?r.month:r.date))].sort().reverse()
  const lines=groups.flatMap(k=>{
@@ -3567,7 +3570,7 @@ document.addEventListener('click',event=>{
  }else if(/^hour\d+$/.test(k)){return openHour(+k.slice(4))
  }else if(k.startsWith('detail')){
   const d=series()[+k.slice(6)]
-  return modal(d.date+T(' · UTC day',' · UTC 日')+(d.today?T(' · today so far',' · 今天未结束'):''),d.rows.length?heads().map((h,i)=>kv(h,(i===1||i===2)&&d.pending?(d.rows.every(r=>r.pending)?'':usd(total(d.rows,fields[i]),3)+' + ')+T('Pending','待结算'):usd(total(d.rows,fields[i]),3))).join('')+kv('',usd(d.value,3),'recorded'):`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
+  return modal(d.date+T(' · UTC day',' · UTC 日')+(d.today?T(' · today so far',' · 今天未结束'):''),d.rows.length?heads().map((h,i)=>kv(h,(i===1||i===2)&&d.pending?(d.rows.every(r=>r.pending)?'':usd(total(d.rows,fields[i]))+' + ')+T('Pending','待结算'):usd(total(d.rows,fields[i])))).join('')+kv('',usd(d.value),'recorded'):`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
  }else if(k==='records'){
   return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),`<div class="log">${repairLog()}</div>`,true,'records')
  }else if(/^fix\d+-[a-z]+$/.test(k)){
