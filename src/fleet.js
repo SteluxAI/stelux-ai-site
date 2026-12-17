@@ -144,7 +144,7 @@ const notes=()=>noteCache[zh]??=({
  handoff:[T('Rental handoff','租约切换'),T('A log of lock, release and platform-check events. Platform checks are included, so a release on its own does not confirm a rental.','设锁、解锁和平台检查的记录。其中也包含平台自检，所以单独一条解锁记录不能证明发生了出租。')],
  range:[T('New lease range','新租约区间'),T('The lowest and highest price auto pricing may set. Only new leases are affected.','自动调价可以设定的最低价和最高价。只影响新租约。')],
  replay:[T('Replay matched','重算一致'),T('The decision was recomputed from the saved inputs and came out the same.','用保存的数据把这次决定重新算了一遍，结果相同。')],
- market:[T('Market samples','市场采样'),T('Market prices recorded at regular intervals. Each bar is one reading, drawn between the lowest and highest price shown. The dashed line is this host\'s own asking price.','定时记录的市场报价。每根柱子是一次读数，高度按图中最低价到最高价之间的位置画。虚线是这台主机自己的挂牌价。')],
+ market:[T('Market samples','市场采样'),T('Market prices recorded at regular intervals. Each bar is one reading: the median ask of comparable listings of this model in this host\'s own tier, drawn between the lowest and highest price shown. The violet dashed line is this host\'s own asking price; the blue dashes, where a reading has them, are the median ask of its Secure listings.','定时记录的市场报价。每根柱子是一次读数：这台主机所在档位里同型号可比挂牌的报价中位数，高度按图中最低价到最高价之间的位置画。紫色虚线是这台主机自己的挂牌价；蓝色短虚线（有这项数据的读数才有）是同型号 Secure 挂牌的报价中位数。')],
  yesterday:[T('Prior day median','昨日中位数'),T('The median of market readings from the full day before the pricing reference. 6/6 means all 6 expected readings arrived.','调价基准的前一个完整日里，市场报价的中位数。「6/6」表示应有的 6 次读数都已取得。')],
  morning:[T('Morning median','今日调价前中位数'),T('The median of readings taken on the reference day before the 13:00 ET review. 4 are expected.','基准日当天、美东 13:00 评估之前的市场报价中位数，应有 4 次读数。')],
  available:[T('Available median at review','调价时可租中位数'),T('The median asking price of comparable hosts that were available to rent at review time, and how many there were.','评估时市场上可租的同类主机报价的中位数，以及这些主机的数量。')],
@@ -351,7 +351,9 @@ function demo(){
    return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:i?[]:['observer'],since:i?{'lock:0':time-140}:{observer:time-95},cpu:{watts:i?38:62,meter:i?412873.2:688102.5},
      ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
      peers:8,available:floor+.02,window:{coverage:.96,occupancy_lower_bound:i?.61:.73,median:34,completed_waits:6,longest_open_minutes:32,fresh:true},
-     market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017})),
+     market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017,...k>=10&&{secure:{median:+(floor+.04+Math.sin(k/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
+     // Fictional listings of the same model in the other tier, Secure: more of them, asking a few cents more.
+     tiers:{own:'spot',listed:i?2:6,cross:false,basis:'spot',other:{secure:{listed:i?8:23,count:i?5:11,available:i?4:7,median:floor+.04,cheapest:floor+.02,low:floor+.01,high:floor+(i?.06:.1),north:true}}},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
  // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
@@ -1849,20 +1851,68 @@ function runs(list,keys=['action','price','reason','ok']){
  return out
 }
 const again=n=>n>1?' · '+T(n+' in a row','连续 '+n+' 次'):''
-// Market readings on their own scale, with the host's asking price drawn across them.
+// Lium lists each machine in a tier. A newer host sends its latest review's view of the tiers (tiers) and, with each sample,
+// the Secure tier's median ask (secure). Either may be missing (an older host, an older sample); a value of another shape is
+// read as missing, never shown.
+const TIER_WORDS={spot:'Spot',secure:'Secure',flex:'Flex'}
+const tierWord=k=>typeof k==='string'&&Object.hasOwn(TIER_WORDS,k)?TIER_WORDS[k]:null
+const tierCount=x=>Number.isInteger(x)&&x>=0?x:null
+const tierAsk=x=>N(x)&&x>=0?x:null
+const secureMid=m=>thing(m.secure)?tierAsk(m.secure.median):null
+function tierView(h){
+ const t=h.tiers
+ if(!thing(t))return null
+ const other=thing(t.other)?Object.keys(TIER_WORDS).filter(k=>k!==t.own&&thing(t.other[k])).map(k=>{const o=t.other[k]
+  return {name:TIER_WORDS[k],listed:tierCount(o.listed),count:tierCount(o.count),median:tierAsk(o.median),low:tierAsk(o.low),high:tierAsk(o.high),north:o.north===true}}):[]
+ return {own:tierWord(t.own),listed:tierCount(t.listed),cross:t.cross===true,secure:t.basis==='secure',other}
+}
+// The tiers in words. alone: this host's own tier gave no reading to compare with, so say why first.
+function tierSay(v,alone){
+ const own=v.own,parts=[]
+ if(alone){
+  if(v.listed===0)parts.push(own?T(`You are the only ${own} listing of this model`,`同型号的 ${own} 挂牌只有你`):T('You are the only listing of this model in your tier','同型号在你的档位里只有你'))
+  else if(v.listed)parts.push(T(`${v.listed} other ${own??'same-tier'} listing${v.listed>1?'s':''} of this model, none meeting the comparison filters`,`同型号另有 ${v.listed} 条${own?' '+own+' ':'同档位'}挂牌，都不符合比较条件`))
+  else parts.push(T(`No comparable ${own??'same-tier'} listing of this model`,`同型号没有可比的${own?' '+own+' ':'同档位'}挂牌`))
+ }
+ for(const o of v.other){
+  const n=o.listed??o.count
+  if(!n)continue
+  const range=N(o.low)&&N(o.high)?o.low===o.high?price(o.low):price(o.low)+'–'+price(o.high):null,some=o.count>0&&range&&N(o.median)
+  const which=o.count>0&&o.count!==n?T(` (${o.count} comparable${o.north?' in North America':''})`,`（${o.north?'北美':''}可比 ${o.count} 条）`):some&&o.north?T(' (North America)','（北美）'):''
+  parts.push(T(`${n} ${o.name} listing${n>1?'s':''}`,`${o.name} 挂牌 ${n} 条`)+which+(some?T(`, ${range}, median ${price(o.median)}`,`，${range}，中位 ${price(o.median)}`):o.count===0?T(', none meeting the comparison filters','，都不符合比较条件'):''))
+ }
+ if(alone&&v.other.every(o=>(o.listed??o.count)===0))parts.push(T('No listing of this model in the other tiers either','其他档位也没有同型号的挂牌'))
+ return parts.join(' · ')
+}
+// How many readings the chart has, by tier, and how auto pricing uses the tiers.
+function tierCounts(h,values){
+ const own=tierView(h)?.own,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
+ return T(`${n} ${own??'same-tier'} reading${n===1?'':'s'}`,`${own?own+' ':'同档位'}有效报价 ${n} 条`)+(sec?T(` · ${sec} Secure`,` · Secure ${sec} 条`):'')+
+  hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
+}
+// Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
+// each reading's column (a dashed series beside the bars) where the sample carries it.
 function marketChart(h,values){
- // Sampled, but no listing of this model had a price (a model few others rent out): say that, not that nothing was sampled.
- const tries=h.market.length
- if(!values.length)return `<div class="empty slim">${tries?T(`Sampled ${tries} time${tries>1?'s':''}; no other listing of this model had a price`,`已采样 ${tries} 次，市场上没有同型号的其他挂牌`):T('No market readings yet','还没有市场报价')}</div>`
- const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=N(ask)?[...prices,ask]:prices
+ // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
+ // and what the other tiers hold, not that nothing was sampled or that the model has no other listing.
+ const tries=h.market.length,v=tierView(h),words=v?tierSay(v,!values.length):''
+ const rows=h.market.filter(m=>N(m.price)||N(secureMid(m))),marks=rows.map(secureMid),sec=marks.filter(N)
+ // With the cross-tier option on, auto pricing may compare with Secure listings: say so, and whether the latest review did.
+ const note=(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
+ const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
+ if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):T('No market readings yet','还没有市场报价')}</div>${note}`
+ const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=[...prices,...sec,...N(ask)?[ask]:[]]
  const lo=Math.min(...all),hi=Math.max(...all),room=Math.max((hi-lo)*.18,.002),base=lo-room,span=hi+room-base
  const pos=v=>(v-base)/span*100
  const sorted=[...prices].sort((a,b)=>a-b),mid=(sorted[(sorted.length-1)>>1]+sorted[sorted.length>>1])/2,last=values.at(-1)
- const say=T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)
- return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${values.map(m=>`<span style="height:${pos(m.price).toFixed(1)}%" title="${clock(m.at,true)} · ${price(m.price)}"></span>`).join('')}</div>
+ const latest=rows.findLast((m,i)=>N(marks[i])),sLo=Math.min(...sec),sHi=Math.max(...sec)
+ const secSay=!sec.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
+ const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
+ const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])?' · Secure '+price(marks[i]):''}`
+ return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>`<span style="height:${N(m.price)?pos(m.price).toFixed(1):0}%" title="${tip(m,i)}"></span>`).join('')}${sec.length?`<div class="tiercols" aria-hidden="true">${marks.map(x=>`<i>${N(x)?`<b style="bottom:${pos(x).toFixed(1)}%"></b>`:''}</i>`).join('')}</div>`:''}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
- <div class="legend"><span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span></div></div>`
+ <div class="legend">${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}${sec.length?`<span class="tierkey">${T('Secure median','Secure 中位')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span>`:''}</div></div>${note}`
 }
 // Whether pricing runs by itself on this host.
 // Nothing while pricing runs by itself (UX-04: a label only when the state is not normal). A fault is named in the words of its
@@ -1889,7 +1939,7 @@ function pricing(h){
  ${automation(h)}</div>
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div>
- <div class="spread"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${values.length} ${T('readings','条有效报价')}</small></div>
+ <div class="spread"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(h,values)}</small></div>
  ${marketChart(h,values)}
  <h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
