@@ -874,13 +874,16 @@ function periods(){
 }
 // The earnings chart. By default one point per UTC day. With hours (the 1-day view) one point per UTC hour of today:
 // the axis keeps the whole day, its steps follow the small amounts, and each point opens that hour's breakdown.
+const GRIDS=12
 function plot(all,hours=false){
  const first=all.findIndex(d=>N(d.value))
  if(first<0)return `<div class="empty">${hours?T('No readings for today yet','今天还没有读数'):T('No ledger entries in this period','这段时间没有账单')}</div>`
  // The axis starts at the first day with an entry, so an empty stretch before it takes no room.
  const days=hours?all:all.slice(first),values=days.map(d=>d.value).filter(N),every=Math.ceil(days.length/7)
  const max=Math.max(...values,hours?.01:1),min=Math.min(0,...values)
- const step=hours?[.005,.01,.02,.025,.05,.1,.2,.25,.5,1,2].find(v=>v>=(max-min)/4)||5:Math.ceil((max-min)/4*2)/2
+ // The hours' steps follow the small amounts of an hour; past them (and for days) a step is the range's quarter rounded up to a
+ // half. Never more than GRIDS lines, whatever the amounts (an absurd answer once asked for 2e11 of them).
+ const wide=Math.ceil((max-min)/4*2)/2,step=hours?[.005,.01,.02,.025,.05,.1,.2,.25,.5,1,2].find(v=>v>=(max-min)/4)||wide:wide
  const low=Math.floor(min/step+1e-9)*step, high=Math.ceil(max/step-1e-9)*step,places=step<.01?3:step<.1?2:step<1?1:0
  const x=i=>days.length>1?4+92*i/(days.length-1):50,y=v=>93-(v-low)/(high-low)*87
  const pts=days.map((d,i)=>N(d.value)?[x(i)*7,y(d.value)*1.8]:null)
@@ -902,7 +905,7 @@ function plot(all,hours=false){
  })
  flush()
  let grid=''
- for(let j=0;low+j*step<=high+1e-9;j++){const v=low+j*step;grid+=`<div class="gridline" style="top:${y(v)}%"><span>${usd(v,hours?places:v%1?1:0)}</span></div>`}
+ for(let j=0;j<=GRIDS&&low+j*step<=high+1e-9;j++){const v=+(low+j*step).toFixed(6);grid+=`<div class="gridline" style="top:${y(v)}%"><span>${usd(v,hours?places:v%1?1:0)}</span></div>`}
  // Everything drawn is one layer (.wipe, a little larger than the plot so the labels beside and under it are inside) around
  // the chart laid out in the plot's own box (.run): the pair that a sweep moves against each other.
  return `<div class="plot"><div class="wipe"><div class="run">${grid}
