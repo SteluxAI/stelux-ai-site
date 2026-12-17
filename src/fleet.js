@@ -2713,7 +2713,8 @@ function lowPay(i){
 function lowDays(i){
  const from=day(data.time-7*86400),out=new Map()
  for(const u of book().units){
-  if(u.i!==i||u.open||u.id===null||!N(u.idle)||u.date<from)continue
+  // A day is a UTC date as text (the Worker only stores such); anything else is left out, as a broken line is elsewhere (9c1b7e5).
+  if(u.i!==i||u.open||u.id===null||!N(u.idle)||typeof u.date!=='string'||u.date<from)continue
   const hours=settledIdle(u)/3600
   if(!(hours>=1))continue
   const f=idleEstimate(i,u.id,u.date)
@@ -2826,13 +2827,13 @@ function conditions(h){
   const n=typeof date==='string'&&!daySettled(i,date)?overdue(date):0
   if(!n)continue
   const pre=(h.ledger||[]).filter(r=>r.date===date&&N(r.idle)),idle=sum(pre,r=>r.idle)
-  add('late'+date.replaceAll('-',''),T('UTC billing day '+dateLabel(date)+' not settled · '+overdueWord(n),'账单日 '+dateLabel(date)+'（UTC）'+overdueWord(n)),
+  add('late'+date.replaceAll('-',''),T('UTC billing day '+e(dateLabel(date))+' not settled · '+overdueWord(n),'账单日 '+e(dateLabel(date))+'（UTC）'+overdueWord(n)),
    T('It ended '+n+' hours ago. Lium usually settles a UTC day 26–34 hours after it ends and pays it at 17:00 UTC two days later; until then its idle pay and rented extra are estimated (≈) in the totals.','这天已结束 '+n+' 小时。Lium 通常在 UTC 日结束后 26–34 小时内结算，两天后的 UTC 17:00 发放；结算之前，这天的空闲奖励和出租奖励按估算（≈）计入合计。')+
    (pre.length?T(' Lium shows a preliminary '+usd(idle)+' of idle pay for it.',' Lium 已显示这天的空闲奖励初步金额 '+usd(idle)+'。'):'')+T(' If it is still open tomorrow, ask Lium support about this node.',' 明天仍未结算的话，请向 Lium 客服查询这个节点。'))
  }
  for(const [date,list] of lowPay(i)){
   const name=r=>{const c=h.cards.find(c=>c.id===r.id);return c?cardName(c):e(r.name||'GPU')+' #'+e(r.id)}
-  add('low'+date.replaceAll('-',''),T('Idle pay low · UTC billing day '+dateLabel(date),'补助偏低 · 账单日 '+dateLabel(date)+'（UTC）'),
+  add('low'+date.replaceAll('-',''),T('Idle pay low · UTC billing day '+e(dateLabel(date)),'补助偏低 · 账单日 '+e(dateLabel(date))+'（UTC）'),
    list.map(({r,want,rate,hours})=>name(r)+T(': '+usd(r.idle)+' for '+num(hours,1)+' idle h','：'+usd(r.idle)+'，空闲 '+num(hours,1)+' 小时')+(N(want)?T(', expected ≈ '+usd(want)+' at its '+price(rate)+' / idle h','，按它的 '+price(rate)+' / 空闲小时应约 '+usd(want)):'')).join(T('; ','；'))+
    T('. Lium pays idle hours only while the node is verified: a restart, a drop offline or a review lowers a day. Compare with the node\'s earnings on Lium.','。Lium 只为节点通过验证的空闲时间发空闲奖励：重启、掉线或平台核查都会让当天偏低。可到 Lium 后台对照这个节点的收益。'))
  }
