@@ -71,7 +71,10 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 select.on{border-color:#80f4d066;color:var(--mint)}
 .plot{position:relative;height:178px;margin:14px 0 35px 46px;isolation:isolate;--wl:52px;--wr:10px}
 /* Everything the chart draws is one layer (.wipe), a little larger than the plot so the amounts left of it and the dates under it
-   are inside. The chart itself is laid out in the plot's own box (.run). Neither takes the pointer: the points do. */
+   are inside. The chart itself is laid out in the plot's own box (.run). Neither takes the pointer: the points do.
+   The layer is kept as one (will-change) also at rest: text in a layer that moves is drawn a little differently from text
+   that is part of the page, and the amounts and dates would change their look when a sweep starts and again when it ends.
+   It is one small layer for each chart on the page. */
 .wipe,.was{position:absolute;inset:-10px calc(0px - var(--wr)) -34px calc(0px - var(--wl));pointer-events:none}
 .wipe{will-change:transform}
 .run{position:absolute;inset:10px var(--wr) 34px var(--wl)}
@@ -953,7 +956,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 /* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. */
 :is(.swap,.mix,.draw) .sbar{animation:reveal var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 20ms + var(--after,0ms) - var(--late,0ms))}
 @keyframes reveal{from{clip-path:inset(0 100% 0 0 round 6px)}to{clip-path:inset(0 0 0 0 round 6px)}}
-/* A choice on the same page changes it where it is: bars and rings slide to their new size, and a chart that changed draws
+/* A choice on the same page changes it where it is: bars and rings slide to their new size. A chart is swept in (below); it never draws
    itself in over a copy of the old one, which fades (and never replays its own entrance). */
 .sbar .seg{transition:flex-grow var(--t-draw) var(--ease-out),background-color var(--t-fast),color var(--t-fast),filter var(--t-fast)}
 .ring circle{transition:stroke-dasharray var(--t-draw) var(--ease-out),stroke-dashoffset var(--t-draw) var(--ease-out)}
@@ -974,8 +977,38 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 @keyframes clipped{from,to{clip-path:inset(0)}}
 .sweep .wipe,.was,.slip{overflow:hidden}
 .slip{position:absolute;inset:0}
-/* A panel pushed down by one that grew glides to its place from under it (the glide itself is the script's, a transform). */
-.beneath{position:relative;z-index:-1}
+/* A choice that makes a part taller or shorter, brings one in or takes one out (fly() in fleet.js): its foot travels, and what
+   it holds stands still. The layout already has the part as it will be, so for that while the script's `translate`s show it
+   as it was and take it there, and a panel's frame is drawn by pseudo-elements instead of the panel itself.
+   --fx…: the frame as it was computed (its border, corners and colours, how tall the background's picture is), and how tall
+   the pieces are. All of it is gone when the motion ends.
+   .fxs: a panel that stands still. Its frame is two pieces: the upper one (::after, on top) as tall as the panel is at its
+   shortest, less the corners; the lower one (::before) with the corners and the lower border, which the script moves.
+   .fx: a panel that is itself the moving window (it is clipped to its box). ::before, which the script holds still, draws
+   the frame, and the panel's own lower border is the travelling foot.
+   .fx-in: a part of a panel being uncovered or covered the same way. .fx-host: the part a leaving one is still shown in.
+   .fx-ghost: what has left, shown until it is covered: it answers to nothing and plays no entrance. */
+/* The frame's values are the panel's own: not handed down (its two pieces ask for them), so that setting them restyles the
+   panel and not all it holds. */
+@property --fxw{syntax:"*";inherits:false}
+@property --fxr{syntax:"*";inherits:false}
+@property --fxl{syntax:"*";inherits:false}
+@property --fxc{syntax:"*";inherits:false}
+@property --fxi{syntax:"*";inherits:false}
+@property --fxs{syntax:"*";inherits:false}
+@property --fxh{syntax:"*";inherits:false}
+@property --fxf{syntax:"*";inherits:false}
+.fx,.fxs{position:relative;isolation:isolate;background:none!important;box-shadow:none!important}
+.fx{border-color:transparent transparent var(--fxl)!important}
+.fxs{border-color:transparent!important}
+.fx::before,.fxs::before,.fxs::after{--fxw:inherit;--fxr:inherit;--fxl:inherit;--fxc:inherit;--fxi:inherit;--fxs:inherit;--fxh:inherit;--fxf:inherit;content:"";position:absolute;z-index:-1;left:calc(0px - var(--fxw));right:calc(0px - var(--fxw));box-sizing:border-box;border:var(--fxw) solid var(--fxl);
+ background-color:var(--fxc);background-image:var(--fxi);background-size:100% var(--fxs);background-repeat:no-repeat;pointer-events:none}
+.fx::before,.fxs::after{top:calc(0px - var(--fxw));height:var(--fxh);border-bottom:0;border-radius:var(--fxr) var(--fxr) 0 0}
+.fxs::before{bottom:calc(0px - var(--fxw));height:var(--fxf);border-top:0;border-radius:0 0 var(--fxr) var(--fxr);background-position:0 100%}
+.fx-host{position:relative}
+.fx-in{overflow:hidden}
+.fx-ghost{pointer-events:none}
+.fx-ghost,.fx-ghost *{animation:none!important;transition:none!important}
 /* The chart being left never replays an entrance of its own. A sweep of its own that is still running there goes on (it is the script's). */
 .was *{animation:none!important;transition:none!important}
 /* Detail sheets behind the bars, the chart's hours and the activity strips. */

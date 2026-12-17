@@ -2411,8 +2411,8 @@ function restore(k){
 // Brings a part of the page up to date in place. What did not change is not touched, so an opened section, a table
 // scrolled sideways, the pointer's hover and a text selection elsewhere stay as they are, and the browser lays out
 // only what is new. A part whose shape changed (a row more, another element) is replaced whole.
-// moved: during a choice the reader made, what was put in anew ([new, old]) and the activity strips repainted ([strip]), for ease().
-// A chart that changed is put in whole there, so the new one can sweep in over the old one.
+// moved: during a choice the reader made, what was put in anew ([new, old]) and the activity strips repainted ([strip]), for
+// ease() and fly(). A chart that changed is put in whole there, so the new one can sweep in over the old one.
 function morph(old,next,moved=null){
  if(old.nodeType===3&&next.nodeType===3){if(old.data!==next.data)old.data=next.data;return}
  if(old.isEqualNode(next))return
@@ -2448,22 +2448,24 @@ function morph(old,next,moved=null){
 // was: the chart being left, already out of the page. Pressed again mid-sweep, it goes into the leaving layer as it is, its own
 // sweep still running (a scripted animation keeps its place when its element moves), so a second edge follows the first.
 const SWEEP={duration:460,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'},ACROSS='calc(100% + var(--wl) + var(--wr))'
-// Where the chart is in its panel (null without one), read before and after a choice.
-const chartTop=()=>{const el=$('.plot:not([hidden])'),box=el?.closest('.panel');return box?el.getBoundingClientRect().top-box.getBoundingClientRect().top:null}
-// What a choice can move on the page: each part under the notices, and in a row of panels each panel (on a phone they are
-// one under the other).
-const blocks=parts=>parts.flatMap(n=>n.nodeType!==1?[]:n.matches('.duo,.pair')?[...n.children]:[n])
+// A copy kept on the page only to be looked at answers to nothing: no names, no presses, no notes, no place in the tab order.
+const disarm=el=>el.querySelectorAll('[id],[data-act],[data-hint],[tabindex]').forEach(x=>['id','data-act','data-hint','tabindex'].forEach(a=>x.removeAttribute(a)))
 // The parts of a view against the ones on the page, when a choice left one out or brought one in (a host with nothing rented
 // has no rentals panel): each part that stays is paired with its new self, so the page still changes where it is. null when
 // too little stays for that (the view is laid in anew then).
-const partKey=n=>n.nodeType===1?n.localName+'.'+[...n.classList].filter(c=>!/^(swap|mix|fade|draw)$/.test(c)).slice(0,2).join('.'):'#'+n.nodeType
+// A part's own self has every class it has. Failing that, it is the next part of its kind (its tag and first two classes: a
+// panel that is calm now and was not) that no later part of the view is the own self of.
+const partKey=(n,most=9)=>n.nodeType===1?n.localName+'.'+[...n.classList].filter(c=>!/^(swap|mix|fade|draw|fx)$/.test(c)).slice(0,most).join('.'):'#'+n.nodeType
 function match(now,next){
- const pairs=[]
+ const pairs=[],left=new Map()
+ for(const n of next)left.set(partKey(n),(left.get(partKey(n))||0)+1)
  let i=0,kept=0
  for(const n of next){
-  const k=partKey(n)
+  const k=partKey(n),kind=partKey(n,2)
+  left.set(k,left.get(k)-1)
   let j=i
   while(j<now.length&&partKey(now[j])!==k)j++
+  if(j===now.length)for(j=i;j<now.length&&(partKey(now[j],2)!==kind||left.get(partKey(now[j]))>0);)j++
   if(j===now.length){pairs.push([null,n]);continue}
   for(;i<j;i++)pairs.push([now[i],null])
   pairs.push([now[i++],n])
@@ -2472,9 +2474,6 @@ function match(now,next){
  for(;i<now.length;i++)pairs.push([now[i],null])
  return kept*2>=next.filter(n=>n.nodeType===1).length?pairs:null
 }
-// The glides of parts that a choice moved, still running: the next choice reads where they are and takes over from there.
-let glides=[]
-const GLIDE={duration:SWEEP.duration,easing:SWEEP.easing}
 function sweep(el,was){
  const layer=el.querySelector(':scope>.wipe'),chart=layer?.firstElementChild
  // No chart to draw (no entries yet): what was there simply goes.
@@ -2491,7 +2490,7 @@ function sweep(el,was){
   out.inert=true
   out.setAttribute('aria-hidden','true')
   box.append(...was.childNodes)
-  box.querySelectorAll('[id],[data-act],[data-hint],[tabindex]').forEach(x=>['id','data-act','data-hint','tabindex'].forEach(a=>x.removeAttribute(a)))
+  disarm(box)
   slip.append(box)
   out.append(slip)
   el.prepend(out)
@@ -2514,8 +2513,8 @@ function sweep(el,was){
 }
 // After a choice brought the page up to date in place, like an app: what kept its outline was changed where it is (its figures
 // roll, its bars and rings slide to their new size by their style rules), a chart that changed is swept in from the left over the
-// one before, an activity strip repaints from the left, and a part that was not shown before fades in. A part whose outline
-// changed is simply there: dimming it first would read as a blink. Nothing else moves.
+// one before (also inside a part that was put in whole), and an activity strip repaints from the left. Nothing is dimmed and
+// nothing fades in late: where the parts are and how tall they are is fly()'s, on the same clock.
 const EASE='cubic-bezier(.22,1,.36,1)'
 function ease(moved){
  for(const [el,was] of moved){
@@ -2523,11 +2522,356 @@ function ease(moved){
   if(el.classList.contains('plot'))sweep(el,was)
   else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
   else{
-   el.querySelectorAll('.plot').forEach(p=>sweep(p))
-   // A part that was not there comes in a moment later, once what was in its place has moved on.
-   if(!was||was.nodeType===1&&was.hidden&&!el.hidden)el.animate([{opacity:0},{opacity:0,offset:.3},{opacity:1}],{duration:GLIDE.duration})
+   const old=was?.nodeType===1?was.querySelectorAll('.plot'):[]
+   el.querySelectorAll('.plot').forEach((p,i)=>sweep(p,old[i]))
   }
  }
+}
+// ---- What a choice moves on the page ----
+// A choice can make a part taller or shorter (the day's hosts table under the chart), bring one in or take one out (a host
+// with nothing rented has no rentals panel), and so move everything under it. The page is laid out once, as it will be. Then
+// every part goes from where it was seen to where it now is, on the sweep's clock and curve, by `translate` alone (off the
+// main thread; `transform` stays free for the style sheet's own rules), so at every frame the page is a whole page: nothing
+// lies over anything, nothing is cut off, nothing waits to appear.
+//  · A part that only moved glides to its place.
+//  · A part that became taller or shorter, came in or went has a foot that travels.
+//    A panel that stays, with nothing in it that could reach past its foot meanwhile, stands still itself: for the while its
+//    frame is drawn in two pieces (.fxs in the style sheet), the lower one moving. What stands still in it is not touched at
+//    all, so its text is drawn exactly as at rest (text in a layer that moves is drawn a little thinner).
+//    Any other such part is itself the window (a clip-path that is fixed in it): it starts off its place by as much as its
+//    foot was, and all it holds moves back as far, so what it holds stands still while the foot uncovers or covers it. A
+//    panel's frame would move with the window, so for the while ::before draws it standing still (.fx), and the panel's own
+//    lower border is the foot.
+//  · In a panel that stays, what moved glides too (the note under the chart, the ring beside it), and what came in or went
+//    (the hosts table, a figure in the line under the bar) is uncovered or covered by its neighbour's edge as that moves.
+// flight: the motion under way. A press during it reads where everything is seen at that moment (boxes()), ends it (land())
+// and goes on from there. Whatever else draws ends it too.
+let flight=null
+const FX={duration:SWEEP.duration,easing:SWEEP.easing,fill:'both'},FXVARS=['--fxw','--fxr','--fxl','--fxc','--fxi','--fxs','--fxh','--fxf']
+// done: it ended by itself (what waited for that is done now: a refresh that came in meanwhile).
+function land(done){
+ const f=flight
+ if(!f)return
+ flight=null
+ for(const a of f.run)a.cancel()
+ for(const u of f.undo)u()
+ if(done)f.then?.()
+}
+// A view's entrance is the style sheet's, by a class the next drawing takes off again: a press in the middle of it would
+// show everything still coming in (a chart half drawn) whole at once. Scripted animations take the entrance over as it is,
+// before anything is changed, and end with it. They stay with a chart where sweep() keeps the one being left, so that chart
+// goes on drawing itself in, right of the new chart's edge.
+function carry(){
+ for(const a of $('#app').getAnimations({subtree:true})){
+  const e=a.effect,el=e?.target,t=e?.getTiming()
+  if(!a.animationName||!el||a.currentTime===null||a.playState==='finished'||t.iterations!==1||!el.closest('.swap,.mix,.fade,.draw'))continue
+  el.animate(e.getKeyframes(),{duration:t.duration,delay:t.delay,easing:t.easing,fill:'backwards',pseudoElement:e.pseudoElement||undefined}).currentTime=a.currentTime
+ }
+}
+// The bar above the page moves when the page is scrolled to keep the pressed control in place. On a phone the tabs in it are
+// fixed to the window's foot, and a bar that is moved would take them along: there its name and its tools move, each alone.
+function barParts(){
+ const head=$('header'),nav=head?.querySelector('nav')
+ return !head||!$('#notices')?[]:nav&&getComputedStyle(nav).position==='fixed'?[...head.querySelectorAll('.brand,.tools')]:[head]
+}
+// The page's parts from the top: that bar, its title, its notices, then the view's.
+function tops(){
+ const list=$('#notices'),out=barParts()
+ for(let n=list?.previousElementSibling||list;n;n=n.nextElementSibling)if(!n.fxGhost)out.push(n)
+ return out
+}
+// Where a part is seen now: its box, or what its window shows of it while its foot travels.
+function seenBox(el){
+ const r=el.getBoundingClientRect(),f=el.fx
+ if(!f)return {x:r.left,y:r.top,w:r.width,h:r.height}
+ const p=f.a?.effect.getComputedTiming().progress??1,e=f.e0+(f.e1-f.e0)*p
+ return {x:r.left,y:f.stay?r.top:r.top-e,w:r.width,h:Math.max(0,r.height+e)}
+}
+// What is not looked into: a chart and a split bar move by themselves, a table or a list is one thing.
+const whole=c=>c.children.length>12||c.matches('.plot,.sbar,.scroll,.todayhosts,.empty,table,details,ul,ol')
+// A panel's frame as the style sheet draws it: its border's width, its corners, its border's colour, its ground. A panel in
+// the middle of a motion is drawn by the pieces of .fx / .fxs, and has it in its --fx… values.
+function chrome(el){
+ if(el.fx)return FXVARS.slice(0,5).map(k=>el.style.getPropertyValue(k))
+ const s=getComputedStyle(el)
+ return [s.borderTopWidth,s.borderBottomLeftRadius,s.borderTopColor,s.backgroundColor,s.backgroundImage]
+}
+// Every part's box as it is seen now and, for the title and the panels near the screen (deep), where each thing in them is
+// against its part, and each thing in those against its own. A part on its way out (a ghost) is one of them.
+function boxes(){
+ const map=new Map(),H=innerHeight
+ for(const n of tops()){
+  const b=seenBox(n)
+  map.set(n,b)
+  for(const p of n.matches('.duo,.pair')?n.children:[n]){
+   const pb=p===n?b:seenBox(p)
+   map.set(p,pb)
+   if(p.matches('.panel'))pb.look=chrome(p)
+   if(!p.matches('.panel,.title')||pb.y>2*H||pb.y+pb.h<-H)continue
+   pb.deep=true
+   for(const c of p.children){
+    if(c.fxGhost)continue
+    // A part being uncovered or covered by its own foot: its box is off its place by as much as what it holds is moved back.
+    const r=c.getBoundingClientRect(),f=c.fxIn,off=f?f.i0+(f.i1-f.i0)*(f.a?.effect.getComputedTiming().progress??1):0,top=r.top+off
+    map.set(c,{x:r.left-pb.x,y:top-pb.y,w:r.width,h:Math.max(0,r.height-off)})
+    if(!whole(c))for(const g of c.children)if(!g.fxGhost){const q=g.getBoundingClientRect();map.set(g,{x:q.left-r.left,y:q.top-top,w:q.width,h:q.height})}
+   }
+  }
+  // A row of panels is seen where its panels are (each may be on its own way).
+  if(!n.fx&&n.matches('.duo,.pair')){
+   const kids=[...n.children].map(p=>map.get(p)).filter(k=>k.w>0||k.h>0)
+   if(kids.length){
+    b.y=Math.min(...kids.map(k=>k.y))
+    b.h=Math.max(...kids.map(k=>k.y+k.h))-b.y
+   }
+  }
+ }
+ for(const g of flight?.ghosts||[])if(g.el.isConnected){const b=seenBox(g.el);if(g.el.matches('.panel'))b.look=chrome(g.el);map.set(g.el,b)}
+ return map
+}
+// was: boxes() before the choice. pairs: the page's parts from the top, [the one there before or null, its new self or null].
+// swapped: what was put in whole, new → old.
+// The page is read first, all of it, and only then written to: a class or a style set in between would make the next
+// reading lay the page out again, once for every part. Then the classes and styles (todo), then the animations (go; first
+// those of the frames' pieces, which need the styles worked out to find the piece: once for all of them, not once each).
+function fly(was,pairs,swapped){
+ const H=innerHeight,run=[],undo=[],ghosts=[],todo=[],go=[],app=$('#app'),ground=app.getBoundingClientRect()
+ const before=el=>was.get(el)||was.get(swapped.get(el))
+ const there=b=>!!b&&(b.w>0||b.h>0),far=(a,b)=>Math.abs(a)>1||Math.abs(b)>1,px=v=>v.toFixed(2)+'px'
+ const solid=el=>!!el.firstElementChild&&[...el.childNodes].every(n=>n.nodeType!==3||!n.data.trim())
+ // into: what is told the animation (a part's fx: where its foot is on the way is read from it).
+ const move=(el,x0,y0,x1=0,y1=0,pseudo,into)=>go[pseudo?'unshift':'push'](()=>{
+  const a=el.animate({translate:[px(x0)+' '+px(y0),px(x1)+' '+px(y1)]},pseudo?{...FX,pseudoElement:pseudo}:FX)
+  run.push(a)
+  if(into)into.a=a
+ })
+ const clip=(el,from,to)=>go.push(()=>run.push(el.animate({clipPath:[from,to]},FX)))
+ const tag=(el,name)=>{todo.push(()=>el.classList.add(name));undo.push(()=>{el.classList.remove(name);if(!el.classList.length)el.removeAttribute('class')})}
+ // What went is shown for the while where it was by the hidden part that took its place: out of the layout, holding what
+ // the old one held. c0: where it was against host, the part it is in.
+ const hold=(c,old,c0,host)=>{
+  const css=`position:absolute;left:${px(c0.x-host.clientLeft)};top:${px(c0.y-host.clientTop)};width:${px(c0.w)};height:${px(c0.h)};margin:0;box-sizing:border-box`
+  todo.push(()=>{
+   c.hidden=false
+   c.inert=true
+   c.setAttribute('aria-hidden','true')
+   c.style.cssText=css
+   c.append(...old.childNodes)
+   disarm(c)
+   c.fxGhost=true
+  })
+  tag(c,'fx-ghost')
+  tag(host,'fx-host')
+  undo.push(()=>{c.replaceChildren();c.hidden=true;c.inert=false;c.fxGhost=false;c.removeAttribute('aria-hidden');c.removeAttribute('style')})
+ }
+ const holds=(g,old)=>!!old&&old.nodeType===1&&g.hidden&&!g.firstChild
+ // What a part of a panel holds, side by side or one under another (the figures of a line): what stays glides to its place.
+ // A figure that came in or went rides with the one before it and is uncovered or covered by the near edge of the next one
+ // that stays, keeping its distance to it. With none after it, an edge crosses it from the left, as it does the chart.
+ // (A clip-path here: these are a few words.)
+ // by: the part itself is being uncovered from its top (it became taller), so all it holds starts that much lower in it,
+ // which is where it stands.
+ function row(c,q,by=0){
+  const list=[...c.children].map(g=>{
+   const s=g.getBoundingClientRect(),g0=before(g),now=s.width>0||s.height>0,then=there(g0)
+   return {g,s,g0,now,then,x:now&&then?g0.x-(s.left-q.left):0,y:now&&then?g0.y-(s.top-q.top):0}
+  })
+  list.forEach((k,i)=>{
+   const {g,s,g0}=k
+   if(k.now&&k.then){if(far(k.x,k.y+by))move(g,k.x,k.y+by);return}
+   if(k.now===k.then)return
+   const prev=list.slice(0,i).findLast(v=>v.now&&v.then),next=list.slice(i+1).find(v=>v.now&&v.then)
+   const ax=prev?prev.x:0,ay=prev?prev.y:0
+   if(k.now){
+    if(next){
+     const near=list.slice(i+1).find(v=>v.now),gx=Math.max(0,next.s.left-near.s.left),gy=Math.max(0,next.s.top-near.s.top)
+     const cx=ax-next.x-gx,cy=ay-next.y-gy
+     if(cx>1||cy>1)clip(g,`inset(-9px ${cx>1?px(cx):'-9px'} ${cy>1?px(cy):'-9px'} -9px)`,`inset(-9px ${cx>1?px(-gx):'-9px'} ${cy>1?px(-gy):'-9px'} -9px)`)
+    }else if(!by)clip(g,'inset(-9px 100% -9px -9px)','inset(-9px -9px -9px -9px)')
+    if(far(ax,ay+by))move(g,ax,ay+by)
+   }else{
+    const old=swapped.get(g)
+    if(!holds(g,old))return
+    if(next){
+     const near=list.slice(i+1).find(v=>v.then),gx=Math.max(0,next.g0.x-near.g0.x),gy=Math.max(0,next.g0.y-near.g0.y)
+     const cx=next.x-ax-gx,cy=next.y-ay-gy
+     if(!(cx>1||cy>1))return
+     hold(g,old,g0,c)
+     clip(g,`inset(-9px ${cx>1?px(-gx):'-9px'} ${cy>1?px(-gy):'-9px'} -9px)`,`inset(-9px ${cx>1?px(cx):'-9px'} ${cy>1?px(cy):'-9px'} -9px)`)
+    }else{
+     hold(g,old,g0,c)
+     clip(g,'inset(-9px -9px -9px -9px)','inset(-9px -9px -9px 100%)')
+    }
+    if(far(ax,ay))move(g,0,0,-ax,-ay)
+   }
+  })
+ }
+ // Inside a part that stays. b: its box before, r: its box now, foot: how far under its place its foot was, against its top.
+ // safe: nothing in it can reach past its foot meanwhile (whatever became taller is uncovered by a window of its own).
+ function inside(el,b,r,foot){
+  const out=new Map()
+  out.safe=true
+  const list=[...el.children].map(c=>{
+   const q=c.getBoundingClientRect(),c0=before(c),now=q.width>0||q.height>0,then=there(c0)
+   return {c,q,c0,now,then,x:now&&then?c0.x-(q.left-r.left):0,y:now&&then?c0.y-(q.top-r.top):0}
+  })
+  list.forEach((k,i)=>{
+   const {c,q,c0}=k
+   if(k.now&&k.then){
+    // It became taller (or was still being uncovered when the choice came): its own foot uncovers it, from where that was,
+    // so what is new in it never lies over the part after it. What it holds is looked at only when it is itself still the
+    // same thing: that glides in it. Otherwise all of it stands where it now is.
+    const more=q.height-c0.h,same=!whole(c)&&was.has(c)
+    if(more>1&&solid(c)){
+     if(same)row(c,q,more)
+     out.set(c,{x:k.x,y0:k.y-more,y1:0,in:[more,0],rowed:same})
+    }else{
+     if(far(k.x,k.y))out.set(c,{x:k.x,y0:k.y,y1:0})
+     if(same)row(c,q)
+     if(more>1)out.safe=false
+    }
+    return
+   }
+   if(k.now===k.then)return
+   // It came in or went: it rides with the part before it, and the part after it (or the panel's foot) uncovers or covers it.
+   const prev=list.slice(0,i).findLast(v=>v.now&&v.then),next=list.slice(i+1).find(v=>v.now&&v.then),a=prev?prev.y:0,z=next?next.y:foot
+   if(k.now){
+    if(a-z>1&&solid(c))out.set(c,{x:0,y0:z,y1:0,in:[a-z,0]})
+    else{
+     if(far(0,a))out.set(c,{x:0,y0:a,y1:0})
+     if(q.height>1)out.safe=false
+    }
+   }else{
+    const old=swapped.get(c)
+    if(!(z-a>1)||!holds(c,old)||!solid(old))return
+    hold(c,old,c0,el)
+    out.set(c,{x:0,y0:0,y1:-z,in:[0,z-a]})
+   }
+  })
+  return out
+ }
+ // One thing in a part. k: where it starts and ends against the part (none: it stands still). e0, e1: the window's own way,
+ // taken back. in: what it holds moves against it in turn, so its own foot travels.
+ const child=(c,k,e0,e1)=>{
+  const x=k?k.x:0,y0=(k?k.y0:0)-e0,y1=(k?k.y1:0)-e1,f=k?.in?{a:null,i0:k.in[0],i1:k.in[1]}:null
+  if(far(x,0)||far(y0,y1))move(c,x,y0,0,y1,'',f)
+  if(f){
+   tag(c,'fx-in')
+   todo.push(()=>{c.fxIn=f})
+   undo.push(()=>{c.fxIn=null})
+   // (Asked when the page is written to: what stands in for a part that went is given what that held only then.)
+   if(!k.rowed)todo.push(()=>{for(const g of c.children)move(g,0,f.i0,0,f.i1)})
+  }
+ }
+ // One part. r: where the layout has it. (y0, h0): where and how tall it was seen. (y1, h1): where it ends.
+ // b: its box before, when it is the same part as then: what is in it is moved too. look: a panel's frame as it was read
+ // before the choice (a panel that left is no longer on the page to be read).
+ function part(el,r,y0,h0,y1,h1,b,look){
+  // Only what is on the screen, before or after, and not from further than two screens away.
+  if(Math.max(y0+h0,y1+h1)<=0||Math.min(y0,y1)>=H||Math.abs(y1-y0)>2*H)return
+  const panel=el.matches('.panel'),d0=y0-r.top,d1=y1-r.top
+  // The foot travels: a panel's always; another part's when it gets taller (what it holds would lie over what is under it), comes or goes.
+  const windowed=Math.abs(h1-h0)>1&&(panel||h1>h0||!h1||!h0)&&solid(el)
+  if(!windowed&&!(h0&&h1))return
+  const kids=b?.deep?inside(el,b,r,h0-h1):null
+  const e0=h0-r.height,e1=h1-r.height,up=Math.max(0,e0,e1)
+  const frame=!windowed||!panel?null:look||chrome(el),w=frame?parseFloat(frame[0])||0:0,round=frame?.[1],R=frame?parseFloat(round)||0:0
+  // The lower piece of the frame: as tall as the foot's way and the corners, its top always behind the upper piece.
+  const low=Math.abs(e0)+R+8,stands=windowed&&kids?.safe&&!e1&&(!panel||low<=Math.min(h0,h1)&&getComputedStyle(el,'::after').content==='none')
+  if(!windowed||stands){
+   if(far(d0,d1))move(el,0,d0,0,d1)
+   kids?.forEach((k,c)=>child(c,k,0,0))
+   if(!stands||!panel)return
+  }
+  const fx={a:null,e0,e1,stay:!!stands},vars=panel?[...frame,px(r.height-2*w),px(stands?Math.min(h0,h1)-R:Math.max(h0,h1,r.height)),px(low)]:[]
+  todo.push(()=>{
+   vars.forEach((v,i)=>el.style.setProperty(FXVARS[i],v))
+   if(!stands)el.style.clipPath=panel?`inset(${px(-up)} 0 0 0 round 0 0 ${round} ${round})`:`inset(${px(-up-40)} -40px 0 -40px)`
+   el.fx=fx
+  })
+  undo.push(()=>{
+   for(const k of FXVARS)el.style.removeProperty(k)
+   el.style.clipPath=''
+   if(!el.getAttribute('style'))el.removeAttribute('style')
+   el.fx=null
+  })
+  if(stands){
+   tag(el,'fxs')
+   move(el,0,e0,0,0,'::before',fx)
+   return
+  }
+  if(panel){
+   tag(el,'fx')
+   move(el,0,-e0,0,-e1,'::before')
+  }
+  move(el,0,d0+e0,0,d1+e1,'',fx)
+  for(const c of el.children)child(c,kids?.get(c),e0,e1)
+ }
+ // The parts from the top: where each was seen (y0, h0) and where it is (y1, h1). One that came in starts under the part
+ // above it, as tall as the part under it leaves room for (as a rule not at all), and one that went ends so.
+ const rows=[]
+ for(const [old,to] of pairs){
+  const el=!to?old:old?.isConnected?old:to
+  if(el?.nodeType!==1)continue
+  const b=before(el),r=to?el.getBoundingClientRect():null
+  if(r?!(r.width>0||r.height>0):!there(b)||b.h<=1||!solid(el))continue
+  const v={el,r,b:there(b)?b:null,same:!!to&&was.has(el)}
+  if(v.b){v.y0=v.b.y;v.h0=v.b.h}
+  if(r){v.y1=r.top;v.h1=r.height}
+  rows.push(v)
+ }
+ rows.forEach((v,i)=>{
+  if(v.b&&v.r)return
+  const above=rows[i-1],under=rows.slice(i+1).find(u=>u.b&&u.r)
+  if(v.r){
+   const lo=above?above.y0+above.h0+(above.b||above.h0?v.y1-above.y1-above.h1:0):null,hi=under?under.y0-(under.y1-v.y1-v.h1):null
+   v.y0=lo??hi??v.y1
+   v.h0=lo!==null&&hi!==null?Math.min(v.h1,Math.max(0,hi-lo)):0
+  }else{
+   const lo=above?above.y1+above.h1+(above.r||above.h1?v.y0-above.y0-above.h0:0):null,hi=under?under.y1-(under.y0-v.y0-v.h0):null
+   v.y1=lo??hi??v.y0
+   v.h1=lo!==null&&hi!==null?Math.min(v.h0,Math.max(0,hi-lo)):0
+  }
+ })
+ rows.forEach((v,i)=>{
+  const {el,r}=v
+  if(!r){
+   // A part that went is put back over the page where it was seen, out of the layout, and its foot comes up to its top.
+   if(v.y0+v.h0<=0||v.y0>=H)return
+   const css=`position:absolute;left:${px(v.b.x-ground.left-app.clientLeft)};top:${px(v.y0-ground.top-app.clientTop)};width:${px(v.b.w)};height:${px(v.h0)};margin:0;box-sizing:border-box`
+   todo.push(()=>{
+    el.classList.remove('swap','mix','fade')
+    disarm(el)
+    el.inert=true
+    el.setAttribute('aria-hidden','true')
+    el.classList.add('fx-ghost')
+    el.fxGhost=true
+    el.style.cssText=css
+    app.append(el)
+   })
+   tag(app,'fx-host')
+   undo.push(()=>el.remove())
+   ghosts.push({el,next:rows.slice(i+1).find(u=>u.r)?.el||null})
+   part(el,{top:v.y0,height:v.h0},v.y0,v.h0,v.y1,v.h1,null,v.b.look)
+  }else if(v.b&&el.matches('.duo,.pair')){
+   // A row of panels: each panel's own foot travels. One that is new in the row (or all of them, when the row was put in
+   // whole) starts as tall as the row was, where the panels in it stood side by side then and do now: each was as tall
+   // as the row. Otherwise (one under another, on a phone) the row is one part.
+   const kids=[...el.children].map(c=>({c,q:c.getBoundingClientRect(),b:before(c)}))
+   const olds=(v.same?kids.map(k=>k.b):[...swapped.get(el)?.children||[]].map(c=>was.get(c))).filter(there)
+   const line=olds.length>0&&olds.every(b=>Math.abs(b.y-v.y0)<2&&Math.abs(b.h-v.h0)<2)&&kids.every(k=>Math.abs(k.q.top-r.top)<2)
+   if(!v.same&&!line)part(el,r,v.y0,v.h0,v.y1,v.h1,null)
+   else for(const {c,q,b} of kids){
+    if(there(b))part(c,q,b.y,b.h,q.top,q.height,was.has(c)?b:null,b.look)
+    else if(line&&(q.width>0||q.height>0))part(c,q,v.y0,v.h0,q.top,q.height,null)
+   }
+  }else part(el,r,v.y0,v.h0,v.y1,v.h1,v.same?v.b:null,v.b?.look)
+ })
+ for(const f of todo)f()
+ for(const f of go)f()
+ if(!run.length){undo.forEach(u=>u());return}
+ const f=flight={run,undo,ghosts,then:null}
+ run[0].finished.then(()=>{if(flight===f)land(true)},()=>{})
 }
 const parts=html=>{const t=document.createElement('template');t.innerHTML=html;return [...t.content.childNodes]}
 // Sets what an element holds, in place when the new content has the same outline as the old.
@@ -2672,6 +3016,7 @@ function draw(){
  const chosen=$('nav .chosen')
  if(tab&&chosen&&chosen!==tab)glide(chosen,from)
  if(!data){
+  land()
   drawn=painted=styled=''
   rise=0
   $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h2>${cloud?T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h2>
@@ -2684,15 +3029,17 @@ function draw(){
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
  // What changed: nothing but the readings (''), the page ('swap'), or a choice on the same page ('mix').
  const kind=before.key===drawn?'':drawn&&drawn.split(',')[0]===screen?'mix':'swap'
- let fresh=[],ghosted=false,chartWas=null,partsWas=null,entered=false
+ // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
+ // as it is across it). Where everything is seen is read now, before anything is changed: the title and the notices are part
+ // of what may move the rest. So it is when the page is brought up to date while a choice's motion is still under way: that
+ // goes on from where everything is. A motion under way ends here, and a view still coming in keeps coming in (carry()).
+ const choice=kind!=='swap'&&(kind||styled&&styled!==style)&&!still(),lost=flight?.ghosts||[]
+ let fresh=[],ghosted=false,was=choice||flight&&!kind&&!still()?boxes():null,flown=null,swapped=null
+ if(choice)carry()
+ land()
  if(filter&&list&&filter.dataset.menu===menu()){
-  const now=[],piecewise=kind&&drawn&&!document.hidden
+  const now=[],piecewise=kind&&drawn&&!document.hidden,title=list.previousElementSibling
   for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
-  // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
-  // as it is across it). Where every panel and the chart are on the screen is read now, before anything is changed: the
-  // title and the notices above them are part of what may move them.
-  const choice=kind!=='swap'&&(kind||styled&&styled!==style)&&!still()
-  if(choice){chartWas=chartTop();partsWas=blocks(now).map(n=>[n,n.getBoundingClientRect().top])}
   fill($('.heading'),heading())
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
@@ -2708,14 +3055,16 @@ function draw(){
     let at=list
     for(const [old,to] of pairs){
      if(!to){old.remove();continue}
-     if(!old){at.after(to);at=to;moved?.push([to,null]);entered=true;continue}
+     if(!old){at.after(to);at=to;continue}
      morph(old,to,moved)
      at=old.isConnected?old:to
     }
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
     if(moved)ease(moved)
+    flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...pairs]
+    swapped=new Map((moved||[]).filter(m=>m[1]))
    }else{
-    partsWas=chartWas=null
+    was=null
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
     if(piecewise)app.style.minHeight=app.offsetHeight+'px'
     if(kind&&drawn){fresh=next;ghosted=leave(now,lead,kind)}
@@ -2724,11 +3073,12 @@ function draw(){
     if(piecewise)lay(next,list,ghosted||0,before,kind==='mix')
     else list.after(...next)
    }
-  }
+  }else flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...now.map(n=>[n,n])]
   filter.value=host
   filter.classList.toggle('on',host>-1)
   showStatus()
  }else{
+  was=null
   app.innerHTML=top()+view
   if(kind)for(let n=$('#notices').nextSibling;n;n=n.nextSibling)fresh.push(n)
  }
@@ -2737,32 +3087,15 @@ function draw(){
  painted=view
  styled=style
  laid(()=>restore(before))
- // A choice that moved panels (one above them came, went or changed height) or the chart in its panel (a line more or less
- // of figures above it on a phone): each glides to its new place from where it was on the screen, in step with the chart's
- // sweep, by a transform alone. Nothing jumps, and the layout is not touched again. A panel put in anew is simply in its place.
- if(partsWas){
-  // Glides still running were part of where things were. They end here, before the new places are read.
-  glides.forEach(a=>a.cancel())
-  glides=[]
-  const H=innerHeight,plot=chartWas===null?null:$('.plot:not([hidden])'),lift=plot?chartWas-chartTop():0
-  const go=partsWas.map(([el,top])=>{
-   if(!el.isConnected)return null
-   const r=el.getBoundingClientRect(),by=top-r.top
-   // Only what is on the screen, before or after.
-   return Math.abs(by)>1&&Math.abs(by)<=2*H&&Math.max(r.bottom,r.bottom+by)>0&&Math.min(r.top,r.top+by)<H?[el,by]:null
-  }).filter(Boolean)
-  for(const [el,by] of go){
-   const a=el.animate({transform:[`translateY(${by.toFixed(1)}px)`,'none']},GLIDE)
-   glides.push(a)
-   // Pushed down by a panel that grew, it comes out from under that panel, never across it (.beneath; a new panel coming
-   // in above is not there yet, so nothing is put under it).
-   if(by<0&&!entered){
-    const off=()=>el.classList.remove('beneath')
-    el.classList.add('beneath')
-    a.finished.then(off,off)
-   }
+ // What the choice moved, made taller or shorter, brought in or took out goes there from where it was seen (fly()), in step
+ // with the chart's sweep. A part on its way out when the choice came goes on going, before the part it was above.
+ if(was&&flown){
+  for(const g of lost){
+   if(!was.has(g.el))continue
+   const i=flown.findIndex(p=>g.next&&(p[0]===g.next||p[1]===g.next))
+   flown.splice(i<0?flown.length:i,0,[g.el,null])
   }
-  if(plot&&Math.abs(lift)>1&&Math.abs(lift)<=120)glides.push(plot.animate({transform:[`translateY(${lift.toFixed(1)}px)`,'none']},GLIDE))
+  fly(was,flown,swapped||new Map())
  }
  // The entrance starts once the page is back in place, so its offset is never measured as a shift.
  // A new page eases in panel after panel. A choice on the same page only dissolves.
@@ -2858,6 +3191,8 @@ async function refresh(more=false){
   // Redrawing drops a text selection. Let the reader finish, for one refresh at most.
   const picked=getSelection()
   if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
+  // A choice's motion is not cut short by new readings: they are shown when it has ended (or by whatever draws before that).
+  else if(flight&&data&&!failed){flight.then=render;showStatus()}
   else render()
   if(failed&&!document.hidden)retry=setTimeout(refresh,[5,15,30][Math.min(tries,3)-1]*1000)
   else if(owing)setTimeout(refresh,0)
