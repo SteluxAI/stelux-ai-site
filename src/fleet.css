@@ -26,6 +26,9 @@ header .wrap{justify-content:space-between;min-height:72px}
 .brand small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;letter-spacing:0;color:var(--muted);white-space:nowrap}
 .brand small::before{content:"";flex:none;width:1px;height:18px;background:#ffffff2b}
 .brand small.tight{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+/* Shown or not, it never makes the bar wider than the window: fitBrand() measures it at each resize, but a window narrowed
+   since then (before the resize is told) still has it; there it gives way first, cut at its side, and the mark never shrinks. */
+.brand{min-width:0}.brand span{flex:none}.brand small{min-width:0;overflow-x:clip}
 nav,.tools,.controls{color:var(--muted);font-weight:500;font-size:14px}
 nav button{padding:10px 16px;border-radius:9px}
 .chosen,.inspect{background:#74face11;color:var(--mint)}
