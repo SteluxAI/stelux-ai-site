@@ -1413,7 +1413,7 @@ function plot(all,hours=false){
   // An hour's mark two or three hours from "now" would touch the "now" label on a phone's narrow chart: there it is left out (.near).
   const gap=hours?Math.abs(i-days.findIndex(x=>x.today)):0
   const mark=hours?d.today||wall(d.date).h%3===0&&gap>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
-  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}${mark&&!d.today&&gap<=3?' near':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
+  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}${hours&&mark&&!d.today&&gap<=3?' near':''}" style="left:${x(i)}%;width:${Math.min(8,92/days.length)}%">
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
   ${mark?`<small>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
