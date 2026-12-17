@@ -1737,10 +1737,10 @@ const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c){
  const warning=c.locked&&c.mode!=='pearl',m=c.mode in tones?c.mode:'unknown',locked=T('Idle clock lock on','空闲锁频生效中')
  // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
- const open=c.mode==='pearl'&&c.locked===false,passing=open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
+ const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
  return `<div class="device"><div><strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small></div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
- <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
+ <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
 }
 // One card's day so far on the viewer's clock (its line of the 1-day view): its income, estimates included (≈), and that less its
@@ -2849,7 +2849,8 @@ function conditions(h){
  for(const c of h.cards){
   if(c.mode==='pearl'&&c.locked===false){
    // The guard says why. A restart helps only where it cannot read the containers or gives no reason.
-   const why=guardWhy(c.guard_note)
+   const why=guardWhy(c.guard_note),held=holdSay(c)
+   if(held){add('open'+c.index,cardName(c)+T(': ','：')+held.title,held.detail,null,held.calm?{calm:true,mending:true,age:lasting(h,'lock:'+c.index),soon:held.soon}:{});continue}
    add('open'+c.index,cardName(c)+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),why?why[0]:T('It draws more power than it needs to.','功耗会比需要的高。'),why&&!why[2]?null:'relock',
     {wait:'lock:'+c.index,soon:why?why[1]:T('A card that just went idle is usually locked a little later','卡刚空闲下来时，锁频通常稍后自动加上')})
   }else if(c.locked&&c.mode!=='pearl')add('held'+c.index,cardName(c)+T(' has the clock lock on but is not mining Pearl',' 锁频开着，但没有在挖 Pearl'),c.mode==='rented'?T('A rented card should run unlocked. The recovery check puts the locks back in step.','出租中的卡不应该上锁。恢复检查会把锁频状态重新对齐。'):T('The lock is meant for Pearl mining only. The recovery check puts things back in step.','锁频只用于挖 Pearl。恢复检查会把状态重新对齐。'),'recover')
@@ -2916,6 +2917,31 @@ const guardWhy=k=>({
  allocation:[T('The guard cannot tell that the card is only mining Pearl, as the platform\'s allocation does not show it clearly, so it holds the lock off rather than risk a renter\'s job.','锁频守护无法确认这张卡只在挖 Pearl（平台的分配记录对不上），为了不影响租客，先不上锁。'),
   T('The guard cannot yet tell the card is only mining Pearl','锁频守护还不能确认这张卡只在挖 Pearl')],
  verifying:[T('The guard is checking this card before it locks it.','锁频守护正在核对这张卡，核对完会上锁。'),T('The guard is checking the card','锁频守护正在核对这张卡')]})[k]||null
+// A card its guard holds unlocked after a fault, as a new probe reports it (hold: state, left, kind, reason, faults), in
+// words: null without a hold the page knows (an older probe sends none, and then guardWhy's words stand, promising nothing).
+// recovering: the guard lifts the hold by itself after `left` more seconds of healthy Pearl output, so it is told calmly
+// (with the conditions putting themselves right) and never raised. review (the guard gave up, its recovery is off, or the
+// card's settings were refused) and manual (a hold only a person lifts): a real problem, raised at once. Restarting the
+// guard does not lift a hold, so neither offers it.
+function holdSay(c){
+ const x=c.hold,state=x&&typeof x==='object'?x.state:null
+ if(!['recovering','review','manual'].includes(state))return null
+ const what={output:T('low Pearl output or rejected shares','出力偏低或拒绝份额'),thermal:T('high heat','过热'),telemetry:T('missing telemetry','遥测缺失')}[x.kind]||T('a fault','故障')
+ if(state==='recovering'){
+  const n=N(x.left)?Math.max(1,Math.ceil(x.left/60)):null
+  return {calm:true,chip:T('Safety hold','安全保持中'),
+   title:n?T('Clock lock on a safety hold; resumes by itself in about '+n+' min','锁频安全保持中，约 '+n+' 分钟后自动恢复'):T('Clock lock on a safety hold; resumes by itself','锁频安全保持中，会自动恢复'),
+   detail:T('After '+what+' the guard holds the lock off for safety, and lifts the hold by itself once Pearl output has stayed healthy for a while. Nothing to do.','出现'+what+'之后，锁频守护出于安全原因暂不上锁；Pearl 出力持续正常一段时间后会自行解除。不需要操作。'),
+   soon:T('Nothing to do: the guard lifts the hold by itself','不需要操作，锁频守护会自行解除')}
+ }
+ const faults=N(x.faults)&&x.faults>1?T(' ('+x.faults+' times)','（共 '+x.faults+' 次）'):''
+ const why=state==='manual'?T('This card has a hold that only a person lifts (set by hand, or by an older guard).','这张卡有一个只能人工解除的安全保持（手动设置，或由旧版锁频守护设置）。'):
+  x.reason==='off'?T('After '+what+' the guard held the lock off, and its automatic recovery is turned off.','出现'+what+'之后，锁频守护停止了锁频；它的自动恢复已关闭。'):
+  x.reason==='settings'?T('After '+what+' the guard held the lock off, and cannot lift the hold by itself: this card\'s guard settings were refused.','出现'+what+'之后，锁频守护停止了锁频；这张卡的锁频设置未被接受，无法自动解除。'):
+  T('After '+what+faults+' the guard gave up restoring the lock by itself.','出现'+what+faults+'之后，锁频守护已放弃自动恢复。')
+ return {calm:false,chip:T('Needs review','需确认'),title:T('Clock lock stopped; resumes after review (or a reboot)','锁频已停止，需要确认后恢复（或重启后恢复）'),
+  detail:why+T(' Check the card (fans, temperature, Pearl output), then lift the hold on the host, or reboot it. Restarting the guard does not lift it.',' 请检查这张卡（风扇、温度、Pearl 出力），然后在主机上解除保持，或重启主机。重启锁频服务不能解除。')}
+}
 // What needs attention on a host: every condition except those still inside their grace period.
 function problems(h){return conditions(h).filter(p=>!p.mending)}
 // Those inside it: not raised and not counted, but told quietly so they are not invisible.
@@ -2933,7 +2959,7 @@ function mendList(h){
  ${list.map(p=>{
   // A repair ordered for it all the same shows how far it got.
   const o=p.fix?lastOrder(p.host,p.fix):null,recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
-  return `<div class="mend"><span class="sign">${I('refresh',17)}</span><div class="what"><b>${p.title}</b><small>${p.age<60?T('just started','刚出现'):T('for ','已 ')+lasts(p.age)} · ${p.soon}${T('; raised after ','；超过 ')+lasts(p.limit)+T('','会提醒你')}</small>${recent?progress(o):''}</div></div>`}).join('')}`:''}</section>`
+  return `<div class="mend"><span class="sign">${I('refresh',17)}</span><div class="what"><b>${p.title}</b><small>${p.age==null?'':(p.age<60?T('just started','刚出现'):T('for ','已 ')+lasts(p.age))+' · '}${p.soon}${p.calm?'':T('; raised after ','；超过 ')+lasts(p.limit)+T('','会提醒你')}</small>${recent?progress(o):''}</div></div>`}).join('')}`:''}</section>`
 }
 // An order's state in words, its colour, and how far along it is (0 submitted, 1 sent, 2 ended).
 function orderState(o){
