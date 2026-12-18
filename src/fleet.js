@@ -2938,7 +2938,9 @@ function modeSay(h){
 }
 // The mode as a label after the GPU name (owner, 2026-12-18): Spot or Secure at a glance; unconfirmed, out of date or at odds
 // says so in the label itself. Pressed, it opens the mode panel.
-const modeChip=h=>{const m=modeOf(h);return button('tier'+data.hosts.indexOf(h),e(T('Rental mode: ','租赁模式：')+m.short),e(m.tag),'tierchip'+(m.tone?' '+m.tone:''))}
+// Styled as Lium labels its tiers: each tier in its own colour; a solid outline only when Lium's own reading confirms it now,
+// a dashed one when it is unconfirmed, out of date, pending or at odds (its words say which).
+const modeChip=h=>{const m=modeOf(h),tier=m.k==='pending'?m.set:m.tier;return button('tier'+data.hosts.indexOf(h),e(T('Rental mode: ','租赁模式：')+m.short),e(m.tag),'tierchip '+(tier||'none')+' m-'+m.k)}
 // The mode under a host's name in the per-host income table, with the day it began where the host reports it.
 function modeUnder(h){
  const m=modeOf(h)
@@ -3322,7 +3324,15 @@ function conditions(h){
  if(has('allocation'))add('lease',issueName('allocation'),T('The lease watcher may be stuck. A restart makes it check again.','租约监视可能卡住了，重启后会重新核对。'),'leasewatch',{wait:'allocation',soon:T('The two lists usually agree again within minutes','通常几分钟内会重新对上')})
  if(has('sync'))add('sync',issueName('sync'),T('This usually clears by itself within minutes. If it stays, restart the lease watcher.','一般几分钟内自行结束。一直不消失时，重启租约监视。'),'leasewatch',{wait:'sync',soon:T('It usually ends by itself within minutes','通常几分钟内自行结束')})
  if(has('sensor'))add('sensor',issueName('sensor'),T('The once-a-minute GPU readings did not arrive.','每分钟一次的显卡读数没有取到。'),'telemetry',{wait:'sensor',soon:T('The next reading usually arrives','通常下一分钟的读数就会补上')})
- if(has('observer')||h.observer==='off')add('observer',h.observer==='off'?T('Handoff recorder is not running','租约切换记录没有运行'):issueName('observer'),T('Rentals still work. Only the timing log of lock releases is missing.','不影响出租，只是缺少解锁耗时的记录。'),'observer',{wait:'observer',soon:T('The recorder usually comes back by itself','记录程序通常会自己恢复')})
+ // An archived recorder has finished its study and no longer runs: restarting it cannot mend a log the host fails to read
+ // (2026-12-18: the 4500's restart ran and the fault stayed), so no restart is offered and the page says what would help.
+ if(has('observer')||h.observer==='off'){
+  const done=h.observer==='archived'
+  add('observer',h.observer==='off'?T('Handoff recorder is not running','租约切换记录没有运行'):issueName('observer'),
+   done?T('Rentals and the clock lock still work; only the recent lock and release log is missing. The recorder finished its study and is archived, so restarting it does not help: the host\'s reading program needs an update.','不影响出租和锁频，只是看不到最近的锁定和解锁记录。记录程序已完成并归档，重启它不起作用，需要更新主机上的读取程序。')
+    :T('Rentals still work. Only the timing log of lock releases is missing.','不影响出租，只是缺少解锁耗时的记录。'),
+   done?null:'observer',{wait:'observer',...(done?{}:{soon:T('The recorder usually comes back by itself','记录程序通常会自己恢复')})})
+ }
  // Auto-pricing switched off on purpose (a fixed price) is no fault: only a timer that should run and does not is.
  if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
  else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
