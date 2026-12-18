@@ -2487,7 +2487,9 @@ function cardRows(days){
  // A card no host reports any more is listed only when chosen (withGone, owner 2026-12-18; before, a swapped-out card stayed
  // while it had money in these days). The cards of a hidden host are left out as before.
  const off=r=>hideAfter>=0&&host===-1&&!showAll&&hidden(data.hosts[r.host]||{issues:['stale']})
- const old=r=>!present.has(key(r))
+ // Only a host that lists its cards can have left one out: a host that has stopped reporting lists none, and its cards are not
+ // offline GPUs (they are the hidden host's, above, or shown as before while it is not hidden).
+ const old=r=>!!data.hosts[r.host]?.cards?.length&&!present.has(key(r))
  const gone=r=>off(r)||old(r)&&!withGone
  const past=new Set(all.filter(r=>old(r)&&!off(r)).map(key)).size
  return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r)}
