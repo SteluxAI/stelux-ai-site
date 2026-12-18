@@ -2075,16 +2075,56 @@ function powerPart(a,watts){
  <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
  <div class="footnote">${T('GPU and CPU metered · the rest from settings','显卡和 CPU 实测 · 其余按设置估算')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(now.rate)+'/kWh '+I('edit',13),'link')}</div>`
 }
-function chip(){
- const fans=[25,51].map(cx=>`<g transform="translate(${cx} 20)"><circle r="12" fill="#0c1116" stroke="#556168"/>${Array.from({length:9},(_,i)=>`<path transform="rotate(${i*40})" d="M-1-3 Q-5-8 1-11 L5-9 Q-1-7 2-3Z" fill="#87949d"/>`).join('')}<circle r="2.7" fill="#48565e"/></g>`).join('')
- return `<svg class="gpu" viewBox="0 0 74 42" aria-hidden="true"><path fill="#b9cad4" d="M2 3h6v36H5V6H2z"/><path fill="#d3a559" d="M18 33h36v4H18z"/><path fill="#3b4851" stroke="#70818b" d="M9 6h54l6 6v16l-6 6H9z"/><path d="M19 3h39" stroke="currentColor" stroke-width="2"/>${fans}</svg>`
+// The card beside a host's name (the owner's set, 2026-12-18 "Use the whole set", maker colours): its outline says the class
+// (gaming: open fans; pro: one blower at the end and a vented bracket; data centre: passive fins; a compact low-profile card; an
+// SXM/OAM module; unknown), the line on top the maker (NVIDIA green, AMD red, Intel blue, grey when not known). No maker's logo.
+const MAKER={nvidia:'#86c84d',amd:'#ef6461',intel:'#4f9dff',other:'#85919d'}
+function gpuKind(name){
+ const s=String(name||'').toLowerCase()
+ const maker=/radeon|instinct|\bamd\b|\bmi\d{2,3}/.test(s)?'amd':/\barc\b|intel|gaudi|data center gpu/.test(s)?'intel'
+  :/nvidia|geforce|rtx|gtx|quadro|tesla|titan|\b[abhltv]\d{1,4}[sg]?\b|\bgb\d{3}\b/.test(s)?'nvidia':'other'
+ const kind=/sxm|\boam\b|hgx|\bmi3\d\d|\bgb\d{3}\b/.test(s)?'module'
+  :maker==='nvidia'&&/\b(l4|t4|a2|a16|t400|t600|t1000|a400|a1000)\b/.test(s)?'compact'
+  :maker==='nvidia'&&/tesla|\b(a10g?|a30|a40|a100|a800|h100|h200|h800|l20|l40s?|b100|b200|v100|p100|p40|k80)\b/.test(s)?'dc'
+  :maker==='amd'&&/instinct|\bmi\d/.test(s)||maker==='intel'&&/data center|gaudi/.test(s)?'dc'
+  :/rtx pro|quadro|\brtx a\d|\ba\d{4}\b|\d{4} ada|radeon pro|\bw\d{4}\b|arc pro/.test(s)?'pro'
+  :maker==='other'?'unknown':'gaming'
+ return {maker,kind}
+}
+const gpuDrawn=new Map()
+function gpuDraw(maker,kind){
+ const key=maker+kind
+ if(gpuDrawn.has(key))return gpuDrawn.get(key)
+ const c=MAKER[maker],br='<path fill="#b9cad4" d="M2 3h6v36H5V6H2z"/>',vents='<path fill="#5d6a73" d="M5.4 9h1.6v5H5.4zM5.4 16.5h1.6v5H5.4zM5.4 24h1.6v5H5.4z"/>'
+ const gold='<path fill="#d3a559" d="M18 33h36v4H18z"/>',top=(a,b,y=3)=>`<path d="M${a} ${y}H${b}" stroke="${c}" stroke-width="2"/>`
+ const fan=(x,y,r)=>`<g transform="translate(${x} ${y})"><g class="fan"><circle r="${r}" fill="#0c1116" stroke="#556168"/><g transform="scale(${+(r/12).toFixed(3)})">${Array.from({length:9},(_,i)=>`<path transform="rotate(${i*40})" d="M-1-3 Q-5-8 1-11 L5-9 Q-1-7 2-3Z" fill="#87949d"/>`).join('')}</g><circle r="${+(r*.225).toFixed(2)}" fill="#48565e"/></g></g>`
+ const blower=(x,y,r)=>`<g transform="translate(${x} ${y})"><g class="fan blower"><circle r="${r}" fill="#0c1116" stroke="#556168"/><path d="${Array.from({length:18},(_,i)=>{const a=i*Math.PI/9,p=k=>`${+(Math.sin(a)*r*k).toFixed(2)} ${+(-Math.cos(a)*r*k).toFixed(2)}`;return `M${p(.42)}L${p(.9)}`}).join('')}" stroke="#87949d" stroke-width="1.1"/><circle r="${+(r*.36).toFixed(1)}" fill="#48565e"/></g></g>`
+ const fins=(x,n,a,b)=>`<path d="${Array.from({length:n},(_,i)=>`M${+(x+i*2.6).toFixed(1)} ${a}V${b}`).join('')}" stroke="#5c6870" stroke-width=".9"/>`
+ const body=kind==='gaming'?maker==='amd'?br+gold+'<rect x="9" y="6" width="60" height="28" rx="5" fill="#2f363c" stroke="#6b757c"/>'+top(16,62)+`<path d="M30 12v16M48 12v16" stroke="${c}" stroke-width="1.2"/>`+fan(21,20,8)+fan(39,20,8)+fan(57,20,8)
+   :maker==='intel'?br+gold+'<rect x="9" y="6" width="60" height="28" rx="3" fill="#252c32" stroke="#5f6a72"/>'+top(19,58)+`<path d="M13 9h52" stroke="${c}" stroke-width="1.1" opacity=".85"/>`+fan(26,21.5,10.5)+fan(52,21.5,10.5)
+   :br+gold+'<path fill="#3b4851" stroke="#70818b" d="M9 6h54l6 6v16l-6 6H9z"/>'+top(19,58)+fan(25,20,12)+fan(51,20,12)
+  :kind==='pro'?br+vents+gold+'<path fill="#1c2329" stroke="#66727a" d="M9 6h58a2 2 0 0 1 2 2v24a2 2 0 0 1-2 2H9z"/><path d="M12 13h31M12 18.5h31M12 24h31" stroke="#313c44" stroke-width="1.3"/><path d="M12 30.5h33" stroke="#a9b6bf" stroke-width=".9"/>'+top(19,58)+blower(57,20,10.5)
+  :kind==='dc'?br+vents+gold+'<rect x="9" y="6" width="60" height="28" rx="2" fill="#7f8b94" stroke="#a6b2ba"/><path d="M9.5 6.5h59v4h-59z" fill="#a3afb7"/>'+fins(13,21,12,31)+'<path fill="#4a565e" d="M61 3.6h6v2.4h-6z"/>'+top(19,55)
+  :kind==='compact'?'<path fill="#b9cad4" d="M2 17h6v22H5V20H2z"/><path fill="#5d6a73" d="M5.4 22h1.6v4H5.4zM5.4 29h1.6v4H5.4z"/><path fill="#d3a559" d="M14 33h22v4H14z"/><rect x="9" y="19" width="33" height="15" rx="1.5" fill="#7f8b94" stroke="#a6b2ba"/><path d="M9.5 19.5h32v2.6h-32z" fill="#a3afb7"/>'+fins(12.5,11,23,31)+top(13,37,16.5)
+  :kind==='module'?'<rect x="13" y="3" width="48" height="36" rx="2.5" fill="#1d2a26" stroke="#4f6a60"/>'+[16.5,57.5].flatMap(x=>[6.5,35.5].map(y=>`<circle cx="${x}" cy="${y}" r="1.3" fill="#0c1116"/>`)).join('')
+   +[20.5,48.5].flatMap(x=>[11,18.4,25.8].map(y=>`<rect x="${x}" y="${y}" width="5" height="5.2" rx=".6" fill="#6c7a83"/>`)).join('')+'<rect x="27" y="11" width="20" height="20" rx="2" fill="#b9c3ca" stroke="#e1e7eb" stroke-width=".6"/><path fill="#d3a559" d="M19 35.3h13v2.4H19zM42 35.3h13v2.4H42z"/>'+top(24,50,1.3)
+  :br+gold+'<rect x="9" y="6" width="60" height="28" rx="3" fill="#2a3238" stroke="#59646c"/><circle cx="39" cy="20" r="10" fill="#0c1116" stroke="#59646c"/><circle cx="39" cy="20" r="3" fill="#48565e"/>'+top(19,58)
+ gpuDrawn.set(key,body)
+ return body
+}
+// The fans turn while a card of the host is rented (running), and stand still while it is idle or offline (the owner, 2026-12-18).
+// A redraw starts the spin at the phase the clock gives, so a refresh never makes the fans jump.
+function chip(h){
+ const {maker,kind}=gpuKind(h?.model),run=!!h&&h.online!==false&&h.cards.some(c=>c.mode==='rented')
+ const t=performance.now()/1000,phase=run?` style="--fan:-${(t%1.6).toFixed(2)}s;--blow:-${(t%.8).toFixed(2)}s"`:''
+ return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
 }
 // On a host with every card rented no idle pay is the normal state, told without colour.
 const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲奖励'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 function hostTitle(h){
- return `<div class="host-title row">${chip()}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
+ return `<div class="host-title row">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
  ${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
