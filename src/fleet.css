@@ -1342,3 +1342,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* A narrow part keeps its share on the bar ("1%", "10%"): at the end of the sheet, so the dashed estimate's and the slim bar's own
    padding (both set later than the narrow rule above) no longer take the room and hide it. */
 @container (max-width:64px){.sbar .seg .in,.sbar .seg.est .in,.sbar.slim .seg .in{padding:0 2px;justify-content:center}}
+/* Settled and settling, metered and estimated power under the head; the fee; a card swapped out (owner, 2026-12-18). */
+.sum>.recsplit .gap{display:inline-block;width:18px}
+.nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
+.gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
