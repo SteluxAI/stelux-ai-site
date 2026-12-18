@@ -1346,3 +1346,33 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .sum>.recsplit .gap{display:inline-block;width:18px}
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+/* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
+.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-size:12.5px;line-height:20px;white-space:nowrap;cursor:pointer;vertical-align:baseline}
+.tierchip:hover{border-color:var(--muted)}
+.tierchip.orange{color:var(--orange);border-color:#ffc97855}.tierchip.gray{color:var(--muted)}
+.tierchip:focus-visible,.auto-item:focus-visible,.gpuopen:focus-visible,.tierlink:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.autos{display:grid;gap:0;margin:-6px 0 8px}
+.auto-item{display:grid;grid-template-columns:minmax(5.5em,auto) 1fr;align-items:baseline;gap:12px;width:100%;min-height:32px;padding:5px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;box-sizing:content-box}
+.auto-item:hover{background:#ffffff08}
+.auto-item span{font-size:13px;color:var(--muted)}
+.auto-item b{min-width:0;font-size:13.5px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.auto-item b.orange{color:var(--orange)}.auto-item b.gray{color:var(--muted)}
+.gpuopen{all:unset;cursor:pointer;border-radius:6px}
+.gpuopen:hover strong{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.mark.gray{color:var(--muted)}.mark.orange{color:var(--orange)}
+.tierpanel .tiernow{margin:0 0 10px}
+.tierpanel .dnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px}.tierpanel .tiernow small{line-height:1.6}
+.tiertable{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 4px}
+.tiertable th,.tiertable td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
+.tiertable thead th{color:var(--muted);font-size:12.5px}.tiertable tbody th{font-weight:600;white-space:nowrap}
+.tiertable tr.now th,.tiertable tr.now td{background:#78ffd20a}
+.tierrules,.tiersteps{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.7}
+.tieracts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:650;font-size:14px;text-decoration:none}
+.tiercheckbtn{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.tiercheck{min-height:1.5em;font-size:13.5px;line-height:1.6}
+.clockcard{padding:12px 0 6px;border-top:1px solid var(--line)}
+.clockcard .kvs{margin-top:6px}
+@media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
+.tiertable th,.tiertable td{white-space:normal}
+@media(max-width:600px){.tiertable{table-layout:fixed}.tiertable th,.tiertable td{padding:6px 4px;font-size:12.5px;overflow-wrap:anywhere}.tiertable th:first-child{width:4.8em}}

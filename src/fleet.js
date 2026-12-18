@@ -461,6 +461,7 @@ function demo(){
      market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017,...k>=10&&{secure:{median:+(floor+.04+Math.sin(k/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
      // Fictional listings of the same model in the other tier, Secure: more of them, asking a few cents more.
      tiers:{own:'spot',listed:i?2:6,cross:false,basis:'spot',other:{secure:{listed:i?8:23,count:i?5:11,available:i?4:7,median:floor+.04,cheapest:floor+.02,low:floor+.01,high:floor+(i?.06:.1),north:true}}},
+     platform:{tier:'spot',effective:'spot',at:time-40},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
  // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
@@ -910,16 +911,19 @@ function idleHours(r,ask){
 // Pearl idle pay per idle hour over the settled days (the last 14) of the given cards of a host. null: under an hour to go by.
 // guess: some of those hours were counted by idleHours' rule.
 // skip: a UTC day left out (P4 compares a settled day with what the other days predict for it).
-function idleStats(h,ids,skip=null){
- const i=data.hosts.indexOf(h),from=day(data.time-14*86400),today=day(data.time)
+function idleStats(h,ids,skip=null,any=false){
+ const i=data.hosts.indexOf(h),from=day(data.time-14*86400),today=day(data.time),first=any?null:tierFrom(h)
  let pay=0,hours=0,guess=false
  for(const r of cardHistory()?.days||[]){
-  if(r.host!==i||!ids.has(r.id)||r.pending||r.date===today||r.date===skip||!N(r.idle)||r.idle<0||r.date<from)continue
+  if(r.host!==i||!ids.has(r.id)||r.pending||r.date===today||r.date===skip||!N(r.idle)||r.idle<0||r.date<from||first&&r.date<first)continue
   const x=idleHours(r,h.price)
   if(!(x.h>0))continue
   pay+=r.idle;hours+=x.h;guess||=x.guess
  }
- return hours<1?null:{pay:pay/hours,guess}
+ // A host that changed mode is paid by other rules from then on (Spot's idle pay is at most 80% of Secure's): its idle pay is
+ // estimated from its whole days in the present mode only. Until one has settled, from its earlier days, and marked estimated.
+ if(hours<1)return first?idleStats(h,ids,skip,true):null
+ return {pay:pay/hours,guess:guess||any&&!!tierFrom(h),older:any&&!!tierFrom(h)}
 }
 // The rate a card's idle minutes are estimated at: its own; else its host's; else the average of cards of the same model on the
 // other hosts. how: 'own', 'host' or 'model'. null: nothing settled to go by yet.
@@ -932,11 +936,12 @@ function idleRateOf(h,id,skip=null){
  return like.length?{pay:sum(like,x=>x.pay)/like.length,guess:like.some(x=>x.guess),how:'model'}:null
 }
 // A card's rented extra per rented hour over its settled days (the last 14). 0 without any.
-function extraRateOf(i,id){
- const from=day(data.time-14*86400),today=day(data.time)
+function extraRateOf(i,id,any=false){
+ const from=day(data.time-14*86400),today=day(data.time),first=any?null:tierFrom(data.hosts[i])
  let x=0,hours=0
- for(const r of cardHistory()?.days||[])if(r.host===i&&(id===null||r.id===id)&&!r.pending&&r.date!==today&&r.date>=from&&N(r.extra)&&N(r.rented)&&r.rented>0){x+=r.extra;hours+=r.rented/3600}
- return hours>=1?x/hours:0
+ for(const r of cardHistory()?.days||[])if(r.host===i&&(id===null||r.id===id)&&!r.pending&&r.date!==today&&r.date>=from&&!(first&&r.date<first)&&N(r.extra)&&N(r.rented)&&r.rented>0){x+=r.extra;hours+=r.rented/3600}
+ // Rented extra is a Secure and FLEX reward: a host that changed mode counts its rentals in the present mode only, as idle pay.
+ return hours>=1?x/hours:first?extraRateOf(i,id,true):0
 }
 // Every card day of the answer, built once per answer and zone.
 const books=new WeakMap()
@@ -1530,6 +1535,7 @@ function estNote(days){
   t.eextra?T(`rented extra ≈ ${usd(t.eextra/100)}`,`出租奖励 ≈ ${usd(t.eextra/100)}`):''].filter(Boolean)
  return T('Days Lium has not settled yet are estimated: ','Lium 还没结算的日子先按估算计入：')+(by.length?by.join(T('; ','；')):T('nothing to add so far','目前没有要补的'))+T('. Once a day settles, Lium\'s own figures replace the estimate.','。结算后换成 Lium 的实际金额。')
   +(how('norate')?T(' A card with no settled idle pay to go by yet has its idle time left out.',' 还没有已结算补助可参照的显卡，空闲时间暂不计入。'):'')
+  +(data.hosts.some(h=>tierFrom(h)&&tierFrom(h)>day(data.time-14*86400))?T(' A host that changed its rental mode has its idle pay estimated from its settled days in the new mode; until one has settled, from the days before, so the figure is only a guide.',' 切换过租赁模式的主机，空闲补助只按新模式下已结算的日子估算；新模式还没有结算日时先按切换前的日子估算，仅供参考。'):'')
 }
 // One bar for a total split into parts, each a button in its colour, with its legend under it (batch 2, the owner: concise,
 // nothing said twice). Inside a part: only its share, in small figures, when the part is wide enough for it (fitBars()). The
@@ -1757,7 +1763,7 @@ function periodHosts(days){
  const list=hosts().filter(h=>!hidden(h)||days.some(d=>d.lines.some(l=>l.h===h))).flatMap(h=>{
   const i=data.hosts.indexOf(h),all=days.flatMap(d=>d.lines.filter(l=>l.h===h)),old=[...new Set(all.filter(l=>pastCard(i,l.id)).map(l=>l.id))]
   const now=all.filter(l=>!pastCard(i,l.id))
-  return [{name:`<b>${hostName(h)}</b>`,ls:now},...old.map(id=>{const ls=all.filter(l=>l.id===id),c=ls[0];return {name:`<b>${e(c.name||h.model)}</b><small class="under">${T('swapped out · ','已换下 · ')}${T('to ','至 ')}${e((eraDate(i)||'').slice(5))}</small>`,ls}})]
+  return [{name:`<b>${hostName(h)}</b>${modeUnder(h)}`,ls:now},...old.map(id=>{const ls=all.filter(l=>l.id===id),c=ls[0];return {name:`<b>${e(c.name||h.model)}</b><small class="under">${T('swapped out · ','已换下 · ')}${T('to ','至 ')}${e((eraDate(i)||'').slice(5))}</small>`,ls}})]
  })
  const lines=list.map(({name,ls})=>{
   const t=tot(ls),has=ls.length>0,est=has&&(t.est!==0||ls.some(l=>l.how.norate)),filled=ls.some(l=>estOf.cost(l)),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
@@ -1940,18 +1946,19 @@ function chip(){
 const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲奖励'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
-function hostTitle(h){
- return `<div class="host-title row">${chip()}<div><h2>${hostName(h)}</h2><span>${gpuCount(h.cards.length)} · Lium Spot${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
+function hostTitle(h,bare){
+ return `<div class="host-title row">${chip()}<div><h2>${hostName(h)}</h2><span>${gpuCount(h.cards.length)}${bare?'':' · '+modeChip(h)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
  ${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
-function cardLine(c){
- const warning=c.locked&&c.mode!=='pearl',m=c.mode in tones?c.mode:'unknown',locked=T('Idle clock lock on','空闲锁频生效中')
+function cardLine(c,h){
+ const warning=c.locked&&c.mode!=='pearl',m=c.mode in tones?c.mode:'unknown',st=h?clockState(h,c):null,eco=!st||st.k==='eco',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
  // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
  const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
- return `<div class="device"><div><strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small></div>
+ const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
+ return `<div class="device"><div>${h?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${num(c.index)}" aria-label="${e(T('GPU ','GPU ')+c.index+(zh?' · 自动调频详情':' · clock lock details'))}">${name}</button>`:name}</div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
- <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
+ <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
 }
 // One card's day so far on the viewer's clock (its line of the 1-day view): its income, estimates included (≈), and that less its
@@ -2204,9 +2211,10 @@ function pearlLine(h){
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
- return `<section class="panel host">${hostTitle(h)}
+ return `<section class="panel host">${hostTitle(h,true)}
+ ${autoStrip(h)}
  ${deviceHead()}
- ${h.cards.map(cardLine).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}
+ ${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}
  ${hostPower(idx,h)}
  <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  ${pearlLine(h)}
@@ -2857,7 +2865,7 @@ const again=n=>n>1?' · '+T(n+' in a row','连续 '+n+' 次'):''
 // Lium lists each machine in a tier. A newer host sends its latest review's view of the tiers (tiers) and, with each sample,
 // the Secure tier's median ask (secure). Either may be missing (an older host, an older sample); a value of another shape is
 // read as missing, never shown.
-const TIER_WORDS={spot:'Spot',secure:'Secure',flex:'Flex'}
+const TIER_WORDS={spot:'Spot',secure:'Secure',flex:'FLEX'}
 const tierWord=k=>typeof k==='string'&&Object.hasOwn(TIER_WORDS,k)?TIER_WORDS[k]:null
 const tierCount=x=>Number.isInteger(x)&&x>=0?x:null
 const tierAsk=x=>N(x)&&x>=0?x:null
@@ -2893,6 +2901,176 @@ function tierCounts(h,values){
  const own=tierView(h)?.own,tries=h.market.length,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
  return (tries?T(`${tries} sample${tries===1?'':'s'}: ${own??'same-tier'} price in ${n}`,`采样 ${tries} 次：${own?own+' ':'同档位'}有价 ${n} 次`)+(sec?T(` · Secure price in ${sec}`,` · Secure 有价 ${sec} 次`):''):T('No samples yet','还没有采样'))+
   hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
+}
+// ---- A host's Lium rental mode (owner, 2026-12-18) ----
+// What the page knows of a host's mode, strongest first. platform: Lium's own reading of the node, as a newer host reports it
+// (tier: the tier set; effective: the tier it is paid at now; at: when the host read them from Lium; since: when the host's
+// pricing took the present tier on). tiers.own: the host's pricing settings, which say what its pricing program assumes, not
+// what Lium has. Nothing is inferred from the model or from the host's place in the list. A reading older than 15 minutes, or
+// from a host that is offline, is out of date.
+const TIER_FRESH=900
+const tierKey=x=>typeof x==='string'&&/^[a-z][a-z_]{1,19}$/.test(x)?x:null
+const tierText=k=>k?Object.hasOwn(TIER_WORDS,k)?TIER_WORDS[k]:T('unknown tier "'+k+'"','未知档位“'+k+'”'):'—'
+function modeOf(h){
+ const p=thing(h.platform)?h.platform:null,cfg=tierKey(h.tiers?.own),set=tierKey(p?.tier),eff=tierKey(p?.effective)
+ const at=N(p?.at)?p.at:null,since=N(p?.since)?p.since:null,cur=eff||set,base={cfg,at,since,set,eff}
+ if(cur){
+  const fresh=h.online!==false&&at!==null&&data.time-at<=TIER_FRESH&&at-data.time<=120
+  if(!fresh)return {...base,k:'stale',tier:cur,tone:'gray',short:'Lium '+tierText(cur)+T(' · reading out of date',' · 平台读数已过期')}
+  if(set&&eff&&set!==eff)return {...base,k:'pending',tier:eff,tone:'orange',short:T(`Set to ${tierText(set)} · paid as ${tierText(eff)} now`,`已设置 ${tierText(set)} / 当前按 ${tierText(eff)} 计`)}
+  if(cfg&&cfg!==cur)return {...base,k:'conflict',tier:cur,tone:'orange',short:T(`Lium ${tierText(cur)} · settings disagree`,`Lium ${tierText(cur)} · 配置不一致`)}
+  return {...base,k:'ok',tier:cur,tone:'',short:'Lium '+tierText(cur)}
+ }
+ if(cfg)return {...base,k:'config',tier:cfg,tone:'gray',short:T(`Pricing set to ${tierText(cfg)} · platform to confirm`,`定价配置 ${tierText(cfg)} · 平台待核实`)}
+ return {...base,k:'none',tier:null,tone:'gray',short:T('Rental mode unknown','租赁模式未知')}
+}
+// The mode in a sentence: where the page has it from, and when.
+function modeSay(h){
+ const m=modeOf(h),at=m.at?stamp(m.at,true):'',since=m.since?T(` The host's pricing took it on at ${stamp(m.since,true)}.`,`矿机确认切换于 ${stamp(m.since,true)}。`):''
+ return ({
+  ok:T(`Lium reads this node as set to ${tierText(m.set||m.tier)} and paid as ${tierText(m.tier)}; read at ${at}.`,`Lium 平台读数：设置为 ${tierText(m.set||m.tier)}，按 ${tierText(m.tier)} 计费；读取于 ${at}。`),
+  pending:T(`Lium has this node set to ${tierText(m.set)} but pays it as ${tierText(m.eff)} for now (a change to Spot waits for the running rental to end). Read at ${at}.`,`Lium 已设置为 ${tierText(m.set)}，目前仍按 ${tierText(m.eff)} 计费（改回 Spot 要等当前租约结束）。读取于 ${at}。`),
+  conflict:T(`Lium reads ${tierText(m.tier)}, but the host's pricing is set to ${tierText(m.cfg)}. Auto pricing holds the price while they differ.`,`Lium 平台为 ${tierText(m.tier)}，但矿机定价配置是 ${tierText(m.cfg)}。两者不一致时自动调价保持价格，需要核实。`),
+  stale:T(`The last reading from Lium was at ${at}, too long ago to go by. The mode is to be confirmed.`,`最近一次 Lium 平台读数在 ${at}，已过期，当前模式待核实。`),
+  config:T(`The host reports only its pricing settings (${tierText(m.cfg)}), not Lium's own reading, so whether Lium has the node in that tier is not confirmed.`,`这台主机只上报了定价配置（${tierText(m.cfg)}），没有上报 Lium 平台的档位读数，平台是否已切换待核实。`),
+  none:T('This host does not report its rental mode yet.','这台主机还没有上报租赁模式。')
+ })[m.k]+(['ok','pending','config'].includes(m.k)?since:'')
+}
+const modeChip=h=>{const m=modeOf(h);return button('tier'+data.hosts.indexOf(h),e(T('Rental mode: ','租赁模式：')+m.short),e(m.short),'tierchip'+(m.tone?' '+m.tone:''))}
+// The mode under a host's name in the per-host income table, with the day it began where the host reports it.
+function modeUnder(h){
+ const m=modeOf(h)
+ if(m.k==='none')return ''
+ const what=m.k==='config'?T('pricing set to ','定价配置 ')+tierText(m.cfg):tierText(m.tier)+(m.k==='ok'?'':T(' · to confirm',' · 待核实'))
+ return `<small class="under">${what}${m.since?T(' · since ',' · 自 ')+e(day(m.since).slice(5)):''}</small>`
+}
+// A sample's tier: its own word where the host sends one; else, where the host reports when its present tier began, the present
+// tier after then and 'before' until then; else, on a host priced in Spot, Spot (the sampler's own rule for a sample from before
+// tiers were recorded), and on any other, 'untagged'. A sample is never given today's tier only because it lacks one.
+function sampleTier(h,m){
+ const own=tierKey(h.tiers?.own),t=tierKey(m.tier),since=N(h.platform?.since)?h.platform.since:null
+ if(t)return t
+ if(since!==null)return N(m.at)&&m.at>=since?own:'before'
+ return own==='spot'?own:'untagged'
+}
+// The first whole UTC day of a host's present tier, where it reports when that began; null where it does not.
+const tierFrom=h=>N(h?.platform?.since)?day(h.platform.since+86399):null
+// ---- Each card's clock lock (owner, 2026-12-18) ----
+// The lock runs per card: a rental lifts its own card's lock and no other. "Pearl power-save lock" only with all the evidence:
+// the card mines Pearl, its guard runs, it reports the lock, and the readings are current. A clock of 810 MHz alone proves
+// nothing, and a rented card at a low clock is no fault. Nothing here offers to force a lock.
+function clockState(h,c){
+ const held=holdSay(c),busy=['verifying','allocation','docker','executor'].includes(c.guard_note)
+ if(h.online!==true)return {k:'stale',tone:'gray',text:T('Readings out of date','数据已过期')}
+ if(c.mode==='rented')return c.locked===true?{k:'conflict',tone:'orange',text:T('Rented, yet marked locked · check','出租中仍有锁定标记 · 需要核实')}:
+  c.locked===false?{k:'free',tone:'violet',text:T('Rented · protective lock released','出租中 · 保护锁已释放')}:{k:'unknown',tone:'gray',text:T('Rented · lock state unknown','出租中 · 锁状态未知')}
+ if(held){const kind={output:T('Output guard','输出保护'),thermal:T('Heat guard','温度保护'),telemetry:T('Readings guard','读数保护')}[c.hold.kind]
+  return {k:'hold',tone:held.calm?'gray':'orange',text:(kind?kind+' · ':'')+held.chip}}
+ if(c.guard===false)return {k:'guard',tone:'orange',text:T('Guard stopped','守护已停止')}
+ if(c.mode==='pearl'){
+  if(c.locked===true&&c.guard===true)return {k:'eco',tone:'green',text:T('Pearl power-save lock','Pearl 节能锁定')}
+  if(c.locked===true)return {k:'unknown',tone:'gray',text:T('Locked · guard state unknown','有锁 · 守护状态未知')}
+  if(c.locked===false)return busy?{k:'switch',tone:'gray',text:T('Changing over · being checked','切换中 · 核对中')}:{k:'open',tone:'orange',text:T('Mining Pearl without the lock','Pearl 未锁定')}
+ }
+ if(c.mode==='standby')return c.locked===true?{k:'odd',tone:'orange',text:T('Locked, but not mining Pearl','有锁，但不在跑 Pearl')}:{k:'idle',tone:'gray',text:T('Standby','待机')}
+ if(!c.mode||c.mode==='unknown'||!N(c.mem))return {k:'gap',tone:'gray',text:T('Readings incomplete','数据不全')}
+ return {k:'unknown',tone:'gray',text:T('Unknown','未知')}
+}
+// The clock lock of a host's cards in a line: how many are power-save locked, how many rented with the lock released, and the
+// rest one by one.
+function clockSum(h){
+ if(!h.cards.length)return {tone:'gray',text:T('No GPU readings','没有显卡数据')}
+ if(h.online!==true)return {tone:'gray',text:T('Readings out of date','数据已过期')}
+ const s=h.cards.map(c=>({c,x:clockState(h,c)})),n=k=>s.filter(v=>v.x.k===k).length,eco=n('eco'),free=n('free'),parts=[]
+ if(eco)parts.push(T(`${eco} power-save locked`,`${eco} 张节能锁定`))
+ if(free)parts.push(T(`${free} rented · lock released`,`${free} 张出租 · 已解锁`))
+ for(const v of s)if(v.x.k!=='eco'&&v.x.k!=='free')parts.push(`GPU ${num(v.c.index)} ${v.x.text}`)
+ return {tone:s.some(v=>v.x.tone==='orange')?'orange':'',text:parts.join(' · ')}
+}
+// Auto pricing in a line: the asking price and the latest decision with its reason.
+function priceSum(h){
+ const plain=x=>String(x??'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
+ if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))}
+ if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
+ const d=h.last,r=d?.ok?plain(reason(d)):''
+ return {tone:automation(h)?'orange':'',text:d?.action?plain(verdict(d))+(r?T(': ','：')+r:''):plain(price(h.price))}
+}
+// A host's three automations, each on a line of its own, each opening its detail.
+function autoStrip(h){
+ const i=data.hosts.indexOf(h),m=modeOf(h),p=priceSum(h),c=clockSum(h)
+ const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(zh?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
+ return `<div class="autos">${item('tier'+i,T('Rental mode','租赁模式'),m.short,m.tone)}${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
+}
+// One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
+// events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
+function cardSheet(h,c){
+ const s=clockState(h,c),evs=(h.events||[]).filter(x=>x&&x.id&&x.id===c.id&&N(x.at))
+ const lastOf=k=>evs.filter(x=>x.event===k).sort((a,b)=>b.at-a.at)[0]
+ const lock=lastOf('lock'),free=lastOf('reset')
+ const check={read:T('810 MHz read back','已读回 810 MHz'),short:T('released before readback','读回前已解锁'),unknown:T('not verified','未核实')}
+ const why=holdSay(c)?.title||guardWhy(c.guard_note)?.[0]||(s.k==='open'?T('The lock service has not locked this card yet.','锁频服务还没有锁上这张卡。'):'')
+ return `<article class="clockcard"><div class="spread"><b>${cardName(c)}</b>${badge(e(s.text),s.tone||'gray')}</div>
+ <div class="kvs">${kv(T('Workload','任务'),modes()[c.mode]||modes().unknown)}
+ ${kv(T('Memory / core','显存 / 核心'),unit(c.mem,'MHz')+' / '+unit(c.core,'MHz'))}
+ ${kv(T('Draw','功耗'),unit(c.watts,'W'))}
+ ${kv(T('Temperature','温度'),num(c.temp,0,'°C'))}
+ ${kv(T('Guard','守护'),c.guard===true?T('Running','运行中'):c.guard===false?T('Stopped','已停止'):T('Unknown','未知'))}
+ ${kv(T('Last lock','最近锁定'),lock?stamp(lock.at,true)+(check[lock.check]?' · '+check[lock.check]:''):T('No record','没有记录'))}
+ ${kv(T('Last release','最近解锁'),free?stamp(free.at,true):T('No record','没有记录'))}
+ ${kv(T('Waiting for','等待原因'),why?e(why):'—')}
+ ${kv(T('Sampled','采样时间'),stamp(h.at,true))}</div>
+ ${s.k==='conflict'?`<p class="orange">${T('A rental and the lock mark show together. Check the host first; this page offers no way to force a lock.','租约和锁定标记同时出现，请先核实主机状态。本页不提供强制锁频。')}</p>`:''}</article>`
+}
+function openClocks(i,idx=null){
+ const h=data.hosts[i]
+ if(!h)return
+ const list=idx===null?h.cards:h.cards.filter(c=>c.index===idx)
+ if(!list.length)return
+ modal(`${hostName(h)} · ${T('Auto clock lock','自动调频')}`,`<p class="dnote">${T('The lock runs per card: a rental lifts the lock of its own card only, and the other card keeps its own state. "Pearl power-save lock" shows only when the card mines Pearl, its guard runs, it reports the lock and the readings are current. A clock of 810 MHz alone is no proof, and a rented card at a low clock is no fault.','自动调频按卡独立运行：一张卡出租只解除这张卡的锁，另一张卡保持自己的状态。只有在跑 Pearl、守护正常、有锁定记录且数据新鲜时才显示“Pearl 节能锁定”。频率 810 MHz 本身不能证明已锁定，出租中的卡低频运行也不是故障。')}</p>${list.map(c=>cardSheet(h,c)).join('')}`,true,'clocks')
+}
+// ---- Changing the rental mode: the rules, where to do it, and a check of the result (owner, 2026-12-18) ----
+// The page cannot change a mode (the service holds read and price access only), so it explains, sends the owner to Lium's own
+// node list, and confirms a change only from a fresh reading of Lium's own tier and effective tier that arrived after the check
+// was pressed. Rules as Lium documents them (docs.lium.io, read 2026-12-18).
+let tierWatch=null
+const LIUM_NODES='https://provider.lium.io/nodes'
+function tierResult(h){
+ const w=tierWatch,p=thing(h?.platform)?h.platform:null,m=modeOf(h)
+ if(!p||!tierKey(p.tier)&&!tierKey(p.effective))return T('This host does not report Lium\'s reading of its tier yet, so a change cannot be confirmed here. It stays to be confirmed.','这台主机还没有上报 Lium 平台的档位读数，这里无法核对，保持待核实。')
+ if(!(N(p.at)&&p.at>w.at))return T(`No new reading from Lium yet (latest ${stamp(p.at,true)}). The host reports once a minute: check again in a minute or two.`,`还没有新的 Lium 平台读数（最近一次 ${stamp(p.at,true)}）。矿机每分钟上报一次，请一两分钟后再核对。`)
+ if(m.k==='ok')return T(`Confirmed: Lium reads ${tierText(m.tier)} and pays as ${tierText(m.tier)} (read at ${stamp(p.at,true)}).`,`已核对：Lium 平台设置为 ${tierText(m.tier)}，并按 ${tierText(m.tier)} 计费（读取于 ${stamp(p.at,true)}）。`)
+ return modeSay(h)
+}
+function tierRedraw(){
+ const el=$('#modal'),box=el?.open?el.querySelector('.tierpanel .tiercheck'):null
+ if(tierWatch&&box&&data?.hosts[tierWatch.i])box.innerHTML=tierResult(data.hosts[tierWatch.i])
+}
+function openTier(i){
+ const h=data.hosts[i]
+ if(!h)return
+ if(tierWatch?.i!==i)tierWatch=null
+ const m=modeOf(h),rented=h.cards.filter(c=>c.mode==='rented').length
+ const rows=[['Secure',T('Yes','有'),T('Yes','有'),T('Yes: 24 hours of the rental\'s price','有：扣 24 小时租金')],
+  ['FLEX',T('About midway between Spot and Secure','约在 Spot 与 Secure 之间'),T('75% of Secure\'s','Secure 的 75%'),T('As Secure','同 Secure')],
+  ['Spot',T('Only while Lium\'s default job runs, at most 80% of the Secure rate','仅在运行 Lium 默认任务时发放，最多为 Secure 的 80%'),T('None','无'),T('None','无')]]
+ const doc=(href,name)=>`<a href="${href}" target="_blank" rel="noopener noreferrer">${name}</a>`
+ modal(`${hostName(h)} · ${T('Rental mode','租赁模式')}`,`<div class="tierpanel">
+ <p class="tiernow"><b>${e(m.short)}</b><br><small>${modeSay(h)}</small></p>
+ <table class="tiertable"><thead><tr><th scope="col">${T('Mode','模式')}</th><th scope="col">${T('Idle pay','空闲补贴')}</th><th scope="col">${T('Rented extra','出租额外奖励')}</th><th scope="col">${T('Interruption penalty','中断处罚')}</th></tr></thead>
+ <tbody>${rows.map(r=>`<tr${tierKey(r[0].toLowerCase())===m.tier?' class="now"':''}><th scope="row">${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
+ <ul class="tierrules">
+ <li>${T('A node changes tier at most once every 24 hours, either way.','每 24 小时最多切换一次，方向不限。')}</li>
+ <li>${T('With a rental running: Spot to Secure is allowed (the running rental keeps Spot terms to its end); Secure or FLEX to Spot waits for the rental to end; Secure and FLEX switch at once, and the whole node is paid at the new tier from then on. A node in a multi-node cluster job cannot change until the job ends.','有租约时：Spot 改 Secure 可以切换（正在运行的租约仍按 Spot 条件到结束）；Secure 或 FLEX 改 Spot 要等租约结束；Secure 与 FLEX 互换立即生效，整台主机从那一刻起按新档位计费。多节点集群任务期间不能切换。')}</li>
+ <li>${T('A Secure (or FLEX) rental that ends while the node is down for over 45 minutes, or is closed by the provider, costs 24 hours of its price: withheld from that rental\'s fees, the rest owed from later rent. Idle pay is never touched, and notice given 24 hours ahead waives it. Spot rentals are never charged.','Secure（或 FLEX）租约在节点掉线超过 45 分钟时结束、或被提供方关闭，会被扣 24 小时租金：先从这笔租约的收入里扣，不足部分记为欠款，从以后的租金里扣，不动空闲补贴；提前 24 小时设置下线通知可免除。Spot 租约不处罚。')}</li></ul>
+ <p class="dnote">${T('Lium\'s own words: ','官方说明：')}${doc('https://docs.lium.io/providers/portal/node-tier',T('Node tier','节点档位'))} · ${doc('https://docs.lium.io/providers/rewards/penalties',T('Penalties','中断处罚'))}</p>
+ ${rented?`<p class="orange">${T(`${rented} GPU${rented>1?'s are':' is'} rented on this host now. Make sure a change cannot interrupt the rental: an interrupted Secure rental is penalised.`,`这台主机现在有 ${rented} 张卡在出租。切换前请确认不会中断租约：Secure 租约中断会被处罚。`)}</p>`:''}
+ <p class="dnote">${T('This page does not change the mode itself.','本页不直接切换模式。')}${m.tier==='flex'?T(' FLEX is shown here as Lium reports it.',' FLEX 档位这里只做显示。'):''}</p>
+ ${privateView?`<h3>${T('Change it at Lium','去 Lium 切换')}</h3>
+ <ol class="tiersteps"><li>${T(`Open Lium's node list and choose this host (${e(h.model||'')}).`,`打开 Lium 节点列表，选择这台主机（${e(h.model||'')}）。`)}</li>
+ <li>${T('Press Change Tier, choose the mode and confirm. The dialog shows when the next change is allowed (UTC).','点 Change Tier，选择目标模式并确认。对话框会显示下一次允许切换的时间（UTC）。')}</li>
+ <li>${T('Come back and press Check again. The change counts as done only when a new reading from Lium shows the tier set and the tier paid both in the new mode.','回到这里点「刷新核对」。只有 Lium 平台的新读数显示设置档位和计费档位都已是新模式时，才算切换成功。')}</li></ol>
+ <div class="tieracts"><a class="tierlink" href="${LIUM_NODES}" target="_blank" rel="noopener noreferrer">${T('Go to Lium','去 Lium 切换')} <span aria-hidden="true">↗</span></a>${button('tiercheck'+i,T('Check again','刷新核对'),T('Check again','刷新核对'),'tiercheckbtn')}</div>
+ <p class="tiercheck" aria-live="polite">${tierWatch?tierResult(h):''}</p>`:''}</div>`,true,'tier')
 }
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
 // each reading's column (a dashed series beside the bars) where the sample carries it.
@@ -2945,15 +3123,19 @@ function automation(h){
 // A row of label and value. Pass a notes() key to put its explanation beside the label.
 const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b>${b}</b></div>`
 function pricing(h){
- const w=h.window||{},r=h.reference||{},d=h.last,next=nextReview()
- const values=h.market.filter(m=>N(m.price))
+ const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview()
+ // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
+ const own=tierKey(h.tiers?.own),hm=own?{...h,market:h.market.map(m=>sampleTier(h,m)===own?m:{...m,price:null})}:h,values=hm.market.filter(m=>N(m.price))
+ const off=own?h.market.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0,basis=tierKey(h.tiers?.basis)
  return `<section class="panel full">${hostTitle(h)}
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div>
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
+ ${own?kv(T('Pricing tier','定价档位'),tierText(own)+(basis&&basis!==own?T(' · compared with ',' · 比较 ')+tierText(basis):'')+` <small>${T('the host\'s pricing settings, not proof that Lium has switched','矿机定价配置，不代表平台已切换')}</small>`):''}
  <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div>
- <div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(h,values)}</small></div>
- ${marketChart(h,values)}
+ <div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+ ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
+ ${marketChart(hm,values)}
  <h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
  ${kv('',pct(w.coverage),'coverage')}
@@ -3457,12 +3639,12 @@ function manage(h){
  const i=data.hosts.indexOf(h),list=problems(h),gone=silent(h),days=series(7),n=net(days),top=N(n.left)
  const L=days.flatMap(d=>d.lines),gross=L.length?tot(L).income/100:null,today=days.at(-1),d=h.last
  const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
- <small>${gone?'':gpuCount(h.cards.length)+' · '}Lium Spot${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
+ <small>${gone?'':gpuCount(h.cards.length)+' · '}${modeChip(h)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d))}</div>`}
  <div class="row links">${button('earn',T('Daily ledger and per-GPU earnings of this host','这台主机的每日账单和每卡收益'),labels().earn+I('next',15),'link')}${button('pulse',T('Live GPU readings of this host','这台主机的显卡实时读数'),labels().pulse+I('next',15),'link')}${button('tune',T('Pricing details of this host','这台主机的调价详情'),labels().tune+I('next',15),'link')}</div></section>`
  const cards=`<section class="panel cards"><div class="spread"><h2>${T('GPUs','显卡')} <small>${h.cards.length}</small></h2></div>
- ${deviceHead()}${h.cards.map(cardLine).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}</section>`
+ ${deviceHead()}${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}</section>`
  const earn=`<section class="panel hostearn"><div class="spread"><h2>${labels().earn}</h2>${button('earn',T('Daily ledger and per-GPU earnings of this host','这台主机的每日账单和每卡收益'),T('View ledger','查看明细')+I('next',15),'link')}</div>
  ${income(n,gross,days,' stack')}
  <div class="net"><span>${T('Today so far','今天到目前')} <b>${today.approx?'≈ ':''}${usd(today.value)}</b></span>${top?`<span>${T('Net per day','日均净收益')} <b>${days.some(d=>d.approx)?'≈ ':''}${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`}
@@ -5337,6 +5519,8 @@ async function refresh(more=false){
   // astir(): its parts' flight, the chart's sweep, rolling figures) and any other motion with an end (perf-b1's inMotion()).
   else if(data&&!failed&&$('.title')&&inMotion()){showStatus();afterMotion()}
   else render()
+  // A mode check under way: its line in the open panel follows the new readings.
+  if(data&&!failed)tierRedraw()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
@@ -5499,6 +5683,15 @@ document.addEventListener('click',event=>{
   if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>toast(T('Copied','已复制')),()=>toast(T('Could not copy. Select the command and copy it by hand.','没能复制，请手动选中命令再复制。'),'orange'))
   return
  }
+ if(/^tier\d+$/.test(k))return openTier(+k.slice(4))
+ if(/^tiercheck\d+$/.test(k)&&privateView){
+  tierWatch={i:+k.slice(9),at:data.time}
+  const box=$('#modal .tierpanel .tiercheck')
+  if(box)box.innerHTML=tierResult(data.hosts[tierWatch.i])
+  return askSoon(true)
+ }
+ if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
+ if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
  // A press asks at once, but never before the service's Retry-After (C-2): askSoon() then arms the ask for that moment.
  if(k==='refresh'){
   const wait=Math.ceil((notBefore-Date.now())/1000)
@@ -5585,6 +5778,7 @@ document.addEventListener('click',event=>{
   return
  }else if(k==='home'){screen='overview';host=-1;lift=true}
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
+ else if(/^pricing\d+$/.test(k)){host=+k.slice(7);screen='tune';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
  else if(k.startsWith('days'))period=+k.slice(4)
  else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4)))tlSpan=+k.slice(4)
