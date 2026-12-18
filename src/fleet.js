@@ -179,13 +179,13 @@ const notes=()=>noteCache[lng]??=({
  tou:[T('Time-of-use price','分时电价'),T('Each hour is priced at the period in force at its start, on the tariff\'s own clock. Hours outside every period use the default price.','每个小时按它开始时（按电价时区的钟点）所在的时段计价，不在任何时段内的小时按默认电价。')],
  power:[T('Power cost (metered)','电费（实测）'),T('Each host\'s energy at the wall, hour by hour, each hour at its own price. The service adds it up by UTC day, as Lium\'s ledger; on this page each UTC day goes into your own days by the hours it covers. Where a counter reading is missing, that part is estimated from the power reading.','每台主机每小时的整机耗电，各按那一小时的电价计价。服务按 UTC 日相加，与 Lium 账单一致；本页再把每个 UTC 日按它覆盖的时段计入你的本地日子。计数器读数缺失的部分，按功耗读数估算。')],
  cardpower:[T('Per-GPU electricity','每卡电费分摊'),T('Each card carries its own GPU energy plus 1/N of the host\'s CPU, rest and power-supply loss (N: the host\'s cards). The host\'s cost for the day, priced hour by hour, is shared in that proportion, so the cards add up to the host.','每张卡计入自己的显卡耗电，加上主机 CPU、其他部分和电源损耗的 1/N（N 为这台主机的显卡数）。主机当天逐小时计价的电费按这个比例分给各卡，所以各卡相加等于主机电费。')],
- leasepower:[T('Electricity of a rental','每单电费'),T('From the start of a rental to its latest reading: the card\'s own energy, 1/N of the CPU\'s and of the rest of the host, and the power-supply loss, each hour at its own price. Rent is the lease rate × the time: a guide, not the ledger.','从租约开始到最近一次读数：这张卡自己的耗电、CPU 和主机其他部分的 1/N，再加电源损耗，每小时按当时电价计价。租金 = 租约单价 × 时长，仅供参考，不是账单。')],
- est:[T('Earned so far (est.)','本次已赚（估算）'),T('Rent on this lease up to the latest reading: elapsed time × the lease rate. It is a guide only and is never added to the ledger totals, so nothing is counted twice.','这笔租约到最近一次读数为止的租金：已运行时长 × 租约单价。只作参考，不加进账单合计，所以不会重复计算。')],
+ leasepower:[T('Electricity of a rental','每单电费'),T('From the start of a rental to its latest reading: the card\'s own energy, 1/N of the CPU\'s and of the rest of the host, and the power-supply loss, each hour at its own price. Rent is the lease rate × the time × 95% (Lium keeps 5% of rent): a guide, not the ledger.','从租约开始到最近一次读数：这张卡自己的耗电、CPU 和主机其他部分的 1/N，再加电源损耗，每小时按当时电价计价。租金 = 租约单价 × 时长 × 95%（Lium 收取租金的 5%），仅供参考，不是账单。')],
+ est:[T('Earned so far (est.)','本次已赚（估算）'),T('Your share of this lease\'s rent up to the latest reading: elapsed time × the lease rate × 95% (Lium keeps 5% of rent). It is a guide only and is never added to the ledger totals, so nothing is counted twice.','这笔租约到最近一次读数为止你分到的租金：已运行时长 × 租约单价 × 95%（Lium 收取租金的 5%）。只作参考，不加进账单合计，所以不会重复计算。')],
  pearl:[T('Pearl mining','Pearl 挖矿'),T('With no renter, the GPU runs Lium\'s official Pearl mining job.','没有租客时，显卡运行 Lium 官方的 Pearl 挖矿任务。')],
  standby:[T('Standby','待机'),T('Neither rented nor mining Pearl.','既没有出租，也没有在挖 Pearl。')],
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
- nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at its lease rate, each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价，其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
+ nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at 95% of its lease rate (Lium keeps 5% of rent), each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价的 95%（Lium 收取租金的 5%），其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
  pearlday:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy for the card\'s idle hours, while it ran the limited Pearl default job. Under it: that day\'s amount per idle hour. A multi-GPU host\'s subsidy is shared out by each card\'s idle hours. "Net after fee and power" is the card\'s income less Lium\'s 5% payout fee and its electricity.','显卡空闲、跑限频的 Pearl 默认任务时，Lium 给的平台补助。下方小字是当天每个空闲小时的金额。多卡主机的补助按每张卡的空闲小时分摊。「扣手续费和电费后净收益」是这张卡的收入减去 Lium 的 5% 付款手续费和它的电费。')],
  pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 3 settled days. "After fee and power" takes off Lium\'s 5% payout fee and this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate. A card with no settled idle hour of its own yet shows its host\'s average (or, where the host has none, the same model\'s on your other hosts), marked ≈, as is a rate from days whose idle time was not all on record.','这张卡最近 3 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣费后」再减去 Lium 的 5% 付款手续费和这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。还没有自己已结算空闲小时的显卡显示这台主机的平均值（主机也没有时，用你其他主机上同型号显卡的平均），前面标「≈」；按不完整的空闲时间算出的单价也标「≈」。')],
  pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. A host\'s card shows it as a rate: what one of its GPUs actually received per idle hour on the host\'s last 3 settled days. A new host shows "Settling" until its first day settles; a GPU without settled idle hours of its own is counted at its host\'s average.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。主机卡片上显示为单价：这台主机最近 3 个已结算日里，每张显卡每个空闲小时实际拿到的补助。新主机在第一天结算前显示「待结算」；还没有自己已结算空闲小时的显卡，按这台主机的平均值计。')],
@@ -346,6 +346,9 @@ const wallWh=d=>insideWh(d)+d.loss_wh
 // Lium pays out in USDT less a 5% conversion fee (its payout rules; the owner's received amounts match it to the cent). Every net
 // on this page is after it: income − fee − electricity. The fee is taken from what is paid out, so an amount below zero has none.
 const FEE=.05,feeOf=c=>c>0?Math.round(c*FEE):0,afterFee=v=>v*(1-FEE)
+// Lium keeps 5% of each rental payment (docs.lium.io/providers/rewards/rental-fees): its rent figures are already the provider's
+// 95%, so a lease's rate (what the renter pays) is worth SHARE of it to the owner wherever rent is worked out from a lease.
+const SHARE=.95
 // A card its host no longer has (swapped out or taken out): it has day rows, while the host reports other cards now.
 const pastCard=(i,id)=>{const h=data.hosts[i];return !!id&&!!h?.cards?.length&&!h.cards.some(c=>c.id===id)}
 const pastOn=(i,date)=>(data.gpus?.days||[]).filter(r=>r.host===i&&r.date===date&&pastCard(i,r.id))
@@ -1028,7 +1031,8 @@ function leasesOf(i,id){
 function idleHours(r,ask){
  const span=N(r.span)&&r.span>0?r.span:86400,free=Math.max(0,N(r.free)?r.free:0),rented=Math.max(0,N(r.rented)?r.rented:0)
  if(free+rented>=span*.9)return {h:free/3600,guess:false}
- const out=Math.max(rented/3600,N(ask)&&ask>0&&N(r.rent)&&r.rent>0?r.rent/ask:0)
+ // Lium's rent is the owner's 95% of the price: its rented hours are rent ÷ (asking price × 95%).
+ const out=Math.max(rented/3600,N(ask)&&ask>0&&N(r.rent)&&r.rent>0?r.rent/(ask*SHARE):0)
  return {h:Math.max(free/3600,span/3600-out),guess:true}
 }
 // Lium's announcement of 17 December 2026 (its Discord): through a calculation error, incentives paid from 9 to 15 December 2026
@@ -1169,7 +1173,9 @@ function placeDay(u){
 // The estimates of a card day that is not settled: what is still to come in, beyond what the ledger has recorded.
 function guess(u){
  const {h,i,id,start,end}=u,ask=N(h.price)?h.price:null,est={rent:0,idle:0,extra:0},how={}
- // Rent: at least the leases' rate × their time in the day so far.
+ // Rent: Lium books it as a rental runs, at the owner's 95%, and only idle pay settles later (idle_settling). So a past day
+ // Lium has booked rent on keeps Lium's figure; today, and a day with none booked yet, add what the leases say is still to
+ // come: 95% of their rate × their time in the day so far.
  let byLease=0,asked=false,leased=0
  for(const l of u.leases){
   const o=Math.min(l.end,end)-Math.max(l.start,start)
@@ -1178,12 +1184,12 @@ function guess(u){
   const rate=N(l.rate)?l.rate:ask
   if(!N(rate))continue
   if(!N(l.rate))asked=true
-  byLease+=o/3600*rate
+  byLease+=o/3600*rate*SHARE
  }
  // A day with no minute-by-minute record takes its rented time from the leases where the samples have none.
  if(!u.recorded&&!(u.rentedSecs>0))u.rentedSecs=Math.min(leased,end-start)
  const rent=N(u.rent)?u.rent:0
- if(byLease>rent+.0005){est.rent=byLease-rent;how.lease=true;how.asked=asked}
+ if((u.today||!(rent>0))&&byLease>rent+.0005){est.rent=byLease-rent;how.lease=true;how.asked=asked}
  // Idle pay: Lium's preliminary figure (a zero for a card that idled is Lium not having worked it out yet), else the idle time ×
  // the card's rate.
  const idleSecs=u.recorded?u.idleSecs:u.r&&N(u.r.free)?u.idleSecs:Math.max(0,end-start-u.rentedSecs)
@@ -2114,13 +2120,13 @@ function liveRentals(){
   // has earned so far, and the card's day so far on the viewer's clock (part B1's todayCard()).
   return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${p?T('since ','开始于 ')+stamp(p.start,true):'—'}</small></div>
   <div>${badge(p?.running?T('Running','运行中'):T('Allocated','已分配'),p?.running?'violet':'orange')}<small>${duration}</small></div>
-  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate/3600):'—'}</small>${todayCard(h,c)}</div></div>`
+  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate*SHARE/3600):'—'}</small>${todayCard(h,c)}</div></div>`
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
  return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}</strong></div>
  ${rows}
- ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate. A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
+ ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate × 95% (Lium keeps 5% of rent). A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价 × 95%（Lium 收取租金的 5%）估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
 }
 const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Workload','任务')}</span><span>${T('Memory','显存频率')}${tipFor('clock')}</span><span>${T('Temp','温度')}</span><span>${T('Power','功耗')}</span></div>`
 // What a host earns per card-hour while its cards run Lium's limited Pearl default job and wait for a renter: Lium's idle pay (a
@@ -2318,7 +2324,7 @@ function liveCards(){
  if(!list.length)return ''
  const tiles=list.map(({h,c})=>{
   const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),idle=m==='pearl'?idleRate(h,c):null
-  const earn=m==='rented'?c.lease?.rate:idle?idle.pay:null,net=N(earn)&&N(cost)?afterFee(earn)-cost:null
+  const earn=m==='rented'?c.lease?.rate:idle?idle.pay:null,net=N(earn)&&N(cost)?afterFee(m==='rented'?earn*SHARE:earn)-cost:null
   // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
   const what=m==='rented'?T('Rent','租金'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助')+avgName(idle):T('Earnings','收益')
   const value=N(earn)?`${idle?.approx?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
@@ -2510,9 +2516,16 @@ function idleEstimate(i,id,date){
 }
 // Money in a table cell: whole cents, ≈ (and with tag, a dashed "estimate" tag) where part of it is estimated. A dash reads "none".
 const none=()=>`<span class="dash" role="img" aria-label="${T('none','无')}">—</span>`
-const estTag=()=>`<span class="esttag">${T('est.','估算')}</span>`
+// The tag of an amount that is not final (the owner, 2026-12-18): 待结算 where Lium has not settled it, 逾期 once the day is past
+// Lium's usual time (as the day's badge says), 估算 ('est') for electricity that was not metered in full. tag: true, 'est', or
+// {dates, i}: the UTC days and host of the amount, to tell an overdue one.
+const estTag=(tag=true)=>{
+ if(tag==='est')return `<span class="esttag est">${T('est.','估算')}</span>`
+ const n=tag&&tag.dates!==undefined?lateOn(tag.dates,tag.i??null):0
+ return n?`<span class="esttag" title="${e(lateWhy(n))}">${T('Overdue','逾期')}</span>`:`<span class="esttag">${T('Pending','待结算')}</span>`
+}
 // raw: the amount before rounding to the cent, so one under half a cent that is not zero still reads "< $0.01" (it counts 0 in the sums).
-const money=(c,est=false,tag=false,raw)=>N(c)?`${est&&tag?estTag():''}${est?'<span class="ap">≈</span>':''}${usd(c===0&&N(raw)&&raw&&Math.abs(raw)<.005?raw:c/100)}`:none()
+const money=(c,est=false,tag=false,raw)=>N(c)?`${est&&tag?estTag(tag):''}${est?'<span class="ap">≈</span>':''}${usd(c===0&&N(raw)&&raw&&Math.abs(raw)<.005?raw:c/100)}`:none()
 const hrs=s=>T(num(s/3600,1)+' h',num(s/3600,1)+' 小时')
 // The moment a UTC day starts, as the viewer's clock reads it.
 const utcMidnight=()=>hhmm(Date.parse(day(data.time)+'T00:00:00Z')/1000)
@@ -2541,7 +2554,7 @@ function ledger(days){
  const cells=(ls,rs)=>{
   const t=tot(ls),est=k=>t['e'+k]!==0
   const cell=k=>t[k]===0&&!est(k)&&k==='idle'&&ls.some(l=>l.open&&l.how.norate)?`<span class="muted">${settlingWord(lineDates(ls),lineHost(ls),true)}</span>`
-   :t[k]===0&&!est(k)&&rs.length&&rs.every(r=>!N(r[k]))?none():money(t[k],est(k),true,sum(ls,l=>l[k]))
+   :t[k]===0&&!est(k)&&rs.length&&rs.every(r=>!N(r[k]))?none():money(t[k],est(k),{dates:lineDates(ls),i:lineHost(ls)},sum(ls,l=>l[k]))
   return [cell('rent'),cell('idle'),cell('extra'),...(adj?[money(t.adj,false,false,sum(ls,l=>l.adj))]:[]),usd(t.rec/100)]
  }
  // A day Lium has not settled (today too) keeps its badge beside the name, as the idle pay cell shows an estimate now (P3). A phone
@@ -2576,7 +2589,7 @@ function ledger(days){
 const sources=(t,ls,est,word)=>heads().map((h,i)=>{
  const k=fields[i],open=i===2&&ls.some(l=>l.open)
  if(i>=2&&t[k]===0&&!(i<3&&est(k)))return open?kv(h,word):''
- return kv(h,money(t[k],i<3&&est(k),true,sum(ls,l=>l[k])))
+ return kv(h,money(t[k],i<3&&est(k),{dates:lineDates(ls),i:lineHost(ls)},sum(ls,l=>l[k])))
 }).join('')
 // The sheet behind a billing day of the ledger: its figures by source, each in full (≈ where estimated), and what Lium has booked.
 function openBillDay(date){
@@ -2700,17 +2713,17 @@ function gpuLedger(days,gone){
  const rentCell=l=>{
   if(noRent(l))return none()
   const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
-  return `<div class="v rent">${money(l.c.rent,estOf.rent(l),true,l.rent)}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}</small>`
+  return `<div class="v rent">${money(l.c.rent,estOf.rent(l),{dates:l.date,i:l.i},l.rent)}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}</small>`
  }
- const extraCell=l=>l.c.extra||l.extra?`<div class="v rent">${money(l.c.extra,estOf.extra(l),true,l.extra)}</div>`:none()
+ const extraCell=l=>l.c.extra||l.extra?`<div class="v rent">${money(l.c.extra,estOf.extra(l),{dates:l.date,i:l.i},l.extra)}</div>`:none()
  const idleCell=l=>{
   if(noIdle(l))return none()
   const t=idleTime(l),r=idleRateShown(l)
   // No settled pay anywhere to estimate from: it is settling, with no figure (never "≈$0.00").
-  const v=!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),true,l.idle)
+  const v=!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),{dates:l.date,i:l.i},l.idle)
   return `<div class="v idle">${v}</div><small>${t.guess?'≈ ':''}${hrs(t.s)}${N(r)?' · '+price(r)+T('/idle h','/空闲小时'):l.open&&l.how.norate?' · '+T('no rate yet','暂无单价'):''}</small>`
  }
- const costCell=l=>N(l.c.cost)&&!l.noCost?`<div class="v">${money(-l.c.cost,estOf.cost(l),true)}</div><small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}${l.c.costEst>0&&l.c.costEst<l.c.cost?' · '+T('est. ','估算 ')+usd(l.c.costEst/100):''}</small>`:none()
+ const costCell=l=>N(l.c.cost)&&!l.noCost?`<div class="v">${money(-l.c.cost,estOf.cost(l),'est')}</div><small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}${l.c.costEst>0&&l.c.costEst<l.c.cost?' · '+T('est. ','估算 ')+usd(l.c.costEst/100):''}</small>`:none()
  const netCell=l=>N(l.c.net)&&!l.noCost?`<div class="v">${money(l.c.net,estOf.net(l))}</div>`:none()
  // The card's whole income that day, before electricity: rental + idle (+ the rented extra and adjustments where there are any).
  const incCell=l=>noRent(l)&&noIdle(l)&&!l.c.extra&&!l.c.adj?none():`<div class="v">${money(l.c.income,estOf.inc(l))}</div>${l.c.fee?`<small>${T('fee ','手续费 ')}${usd(-l.c.fee/100)}</small>`:''}`
@@ -2755,7 +2768,7 @@ function gpuLedger(days,gone){
  const rates=[...new Map(ls.filter(l=>l.open&&l.how.rate&&!l.how.prelim&&l.c.eidle).map(l=>[l.name,l.how.rate.pay])).entries()]
  const costDays=[...new Set(ls.filter(estOf.cost).map(l=>l.date.slice(5)))]
  const foot=[ls.some(estOf.idle)?T(`Idle pay on days not settled yet = idle hours × the card's pay per idle hour on its settled days${rates.length?' ('+rates.map(([n,v])=>e(n)+' '+price(v)).join(', ')+')':''}, or Lium's preliminary figure where it has one.`,`未结算日的空闲补助 = 空闲小时 × 这张卡已结算日的每空闲小时平均${rates.length?'（'+rates.map(([n,v])=>e(n)+' '+price(v)).join('，')+'）':''}，有 Lium 预估数时用预估数。`):'',
-  ls.some(estOf.rent)?T('Rent the ledger has not booked yet = the leases\' rate × their time.','账单还没记上的租金 = 租约单价 × 时长。'):'',
+  ls.some(estOf.rent)?T('Rent Lium has not booked yet = the leases\' rate × their time × 95% (Lium keeps 5% of rent).','Lium 还没记账的租金 = 租约单价 × 时长 × 95%（Lium 收取租金的 5%）。'):'',
   costDays.length?T(`Electricity on ${costDays.join(', ')} was not metered in full and is estimated.`,`${costDays.join('、')} 的电费没有全部实测，为估算。`):'',
   ls.some(l=>l.c.est)?T('Lium\'s own figures replace the estimates once a day settles.','结算后换成 Lium 的实际金额。'):''].filter(Boolean).join(cjk()?'':' ')
  const keys=`<div class="key gkey"><span><i class="r"></i>${T('Rented','出租')}</span><span><i class="l"></i>${T('Idle (Pearl)','空闲（Pearl）')}</span>${list.some(d=>d.w.today)?`<span><i class="todo"></i>${T('Rest of today','今天还没过去')}</span>`:''}</div>`
@@ -2771,18 +2784,18 @@ function openGpuDay(k){
  const t=idleTime(l),why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null,s=dayState(date,[l.h]),r=l.how.rate
  const whose=r?.how==='own'?T('this card\'s','这张卡'):r?.how==='host'?T('its host\'s','这台主机'):T('the same model\'s','同型号显卡')
  const said=[why?why.long:'',
-  l.c.erent?T(`Rent: the ledger has booked ${usd(l.c.rrent/100)} so far; the leases' rate × their time on this day comes to ${usd(l.c.rent/100)}${l.how.asked?' (a lease whose rate is not known yet counted at the asking price)':''}.`,`租金：账单目前记了 ${usd(l.c.rrent/100)}；按租约单价 × 当天时长是 ${usd(l.c.rent/100)}${l.how.asked?'（有租约单价未知，按挂牌价计）':''}。`):'',
+  l.c.erent?T(`Rent: the ledger has booked ${usd(l.c.rrent/100)} so far; the leases' rate × their time on this day × 95% (Lium keeps 5% of rent) comes to ${usd(l.c.rent/100)}${l.how.asked?' (a lease whose rate is not known yet counted at the asking price)':''}.`,`租金：账单目前记了 ${usd(l.c.rrent/100)}；按租约单价 × 当天时长 × 95%（Lium 收取租金的 5%）是 ${usd(l.c.rent/100)}${l.how.asked?'（有租约单价未知，按挂牌价计）':''}。`):'',
   l.c.eidle?l.how.prelim?T(`Idle pay: Lium's preliminary figure, ${usd(l.c.idle/100)}.`,`空闲补助：Lium 的预估数 ${usd(l.c.idle/100)}。`)
    :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`):'',
   l.open&&l.how.norate?T('No settled idle pay to go by yet, so its idle time is not counted.','还没有已结算的补助可参照，空闲时间暂不计入。'):'',
   !why&&!l.units.some(x=>x.recorded)?T('This day has no hour-by-hour record of the card, so its rented and idle hours are from the lease samples.','这一天没有这张卡的逐时记录，出租和空闲时长来自租约采样。'):'',
   l.c.est?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):'',
   overpaid(date)?T('Lium announced that the incentives it paid from 9 to 15 December 2026 were about 20% too high (a calculation error); this day is left out of the idle pay estimates.','Lium 公告：2026-12-09 到 12-15 因计算错误，激励奖励多发了约 20%；这一天不用来估算空闲奖励。'):''].filter(Boolean)
- const rows=[kv(T('Rent','租金'),money(l.c.rent,estOf.rent(l),true,l.rent)),kv(T('Rented time','出租时长'),rentSecs(l)>=60?hrs(rentSecs(l)):why?why.short:none()),
-  ...(l.c.extra||l.extra?[kv(heads()[2],money(l.c.extra,estOf.extra(l),true,l.extra))]:[]),
-  kv(T('Pearl idle pay','Pearl 空闲补助'),noIdle(l)?none():money(l.c.idle,estOf.idle(l),true,l.idle)),kv(T('Idle time','空闲时长'),t.s>=60?(t.guess?'≈ ':'')+hrs(t.s):none()),
+ const rows=[kv(T('Rent','租金'),money(l.c.rent,estOf.rent(l),{dates:l.date,i:l.i},l.rent)),kv(T('Rented time','出租时长'),rentSecs(l)>=60?hrs(rentSecs(l)):why?why.short:none()),
+  ...(l.c.extra||l.extra?[kv(heads()[2],money(l.c.extra,estOf.extra(l),{dates:l.date,i:l.i},l.extra))]:[]),
+  kv(T('Pearl idle pay','Pearl 空闲补助'),noIdle(l)?none():money(l.c.idle,estOf.idle(l),{dates:l.date,i:l.i},l.idle)),kv(T('Idle time','空闲时长'),t.s>=60?(t.guess?'≈ ':'')+hrs(t.s):none()),
   ...(l.c.adj||l.adj?[kv(notes().adj[0],money(l.c.adj,false,false,l.adj))]:[]),
-  kv(T('Electricity','电费'),N(l.c.cost)&&!l.noCost?money(-l.c.cost,estOf.cost(l),true)+` <small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}</small>`:none()),
+  kv(T('Electricity','电费'),N(l.c.cost)&&!l.noCost?money(-l.c.cost,estOf.cost(l),'est')+` <small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}</small>`:none()),
   kv('',usd(l.c.rec/100),'recorded'),kv(T('Status','状态'),s==='today'?T('Today (UTC), not settled','今天（UTC），未结算'):s==='pending'?pendingWord(date,l.i):T('Settled','已结算'))]
  modal(cardTitle(l)+' · '+date+T(' (UTC)','（UTC）'),`<div class="dsum"><strong>${N(l.c.net)&&!l.noCost?money(l.c.net,estOf.net(l)):'—'}</strong><span>${T('Net after fee and power','扣手续费和电费后净收益')}${l.id?' · #'+e(l.id):''}</span></div>
  ${dayBar(l,w)}${rows.join('')}${said.length?`<p class="dnote">${said.join(' ')}</p>`:''}`)
@@ -3924,7 +3937,7 @@ function hourNow(a,now){
  const cards=a.flatMap(h=>h.cards.map(c=>({h,c})))
  const out=cards.filter(x=>x.c.mode==='rented'),free=cards.filter(x=>x.c.mode!=='rented')
  let asked=0,open=0,avg=0
- const rent=sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
+ const rent=SHARE*sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
  const pay=sum(free,({h,c})=>{const v=idleRate(h,c);if(v){if(v.approx)avg++;return v.pay}open++;return 0})
  const cost=now?.hourly,hourly=afterFee(rent+pay)-(N(cost)?cost:0)
  const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',rent+pay>0?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
@@ -4018,7 +4031,8 @@ const LEASES=60
 function rentals(h){
  const i=data.hosts.indexOf(h)
  if(!data.power)return ''
- const list=data.power.leases.filter(l=>l.tag===TAGS[i])
+ // The service's earned is the lease rate × the time: the owner's rent is SHARE of it.
+ const list=data.power.leases.filter(l=>l.tag===TAGS[i]).map(l=>({...l,earned:N(l.earned)?l.earned*SHARE:l.earned}))
  const head=`<div class="spread"><h2>${T('Each rental','每单出租')}${tipFor('leasepower')} <small>${T('30 days','30 天')}</small></h2></div>`
  if(!list.length)return `<section class="panel full rentals">${head}<div class="empty slim">${T('No rentals in the last 30 days','最近 30 天没有出租')}</div></section>`
  const length=x=>{const m=Math.round(x/60);return m<60?T(m+' min',m+' 分钟'):T(Math.floor(m/60)+' h '+m%60+' min',Math.floor(m/60)+' 小时 '+m%60+' 分')}
@@ -4038,7 +4052,7 @@ function rentals(h){
  return `<section class="panel full rentals">${head}
  ${table(cols,rows,cls,'rentals')}
  <p class="hidden-note"${capped?'':' hidden'}>${capped?T(`Showing this host's newest ${LEASES} rentals; older ones are not listed.`,`只列出这台主机最新的 ${LEASES} 单，更早的没有列出。`):''}</p>
- <p>${T('Electricity from the start of each rental to its latest reading, each hour at its own price. Rent is the lease rate × the time: a guide; the ledger is the record.','每单从开始到最近一次读数的电费，逐小时按当时电价计价。租金 = 单价 × 时长，仅供参考，以账单为准。')}</p></section>`
+ <p>${T('Electricity from the start of each rental to its latest reading, each hour at its own price. Rent is the lease rate × the time × 95% (Lium keeps 5% of rent): a guide; the ledger is the record.','每单从开始到最近一次读数的电费，逐小时按当时电价计价。租金 = 单价 × 时长 × 95%（Lium 收取租金的 5%），仅供参考，以账单为准。')}</p></section>`
 }
 // Asks before a repair is ordered: what runs, on which host, and what it leaves alone.
 function ask(i,action){
