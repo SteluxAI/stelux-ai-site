@@ -597,6 +597,10 @@ const hosts=()=>data.hosts.filter((_,i)=>host===-1||i===host)
 const HIDE=[-1,0,1,24,168]
 let hideAfter=(()=>{try{const s=localStorage.getItem('stelux-hide'),v=s===null?24:+s;return HIDE.includes(v)?v:24}catch{return 24}})()
 let showAll=false
+// Whether the per-GPU earnings list the cards no host reports any more (a swapped-out card): off unless chosen (owner,
+// 2026-12-18), kept in this browser. Off, their days are left out of the cards, the table and its file, and a line says how many
+// and what they earned; the host totals always keep their money.
+let withGone=(()=>{try{return localStorage.getItem('stelux-past')==='1'}catch{return false}})()
 const hidden=h=>hideAfter>=0&&host===-1&&!showAll&&silent(h)&&N(h.at)&&h.at>0&&data.time-h.at>=hideAfter*3600
 const visible=()=>hosts().filter(h=>!hidden(h))
 // A line where hosts were left out, with a button to show them for this visit.
@@ -2480,11 +2484,18 @@ function cardRows(days){
  const all=monthly?g.months.filter(mine):g.days.filter(r=>mine(r)&&r.date>=from&&r.date<=to)
  const present=new Set(data.hosts.flatMap((h,i)=>h.cards.map(c=>i+'/'+c.id))),seen=new Map(),cut=day(data.time-Math.max(hideAfter,0)*3600)
  for(const r of g.days)if(r.date>(seen.get(key(r))||''))seen.set(key(r),r.date)
- // A card its host swapped out stays listed while it has money in these days (owner, 2026-12-18): its days are in the totals.
- const paid=new Set(all.filter(r=>MONEY.some(k=>N(r[k])&&r[k]!==0)).map(key))
- const gone=r=>hideAfter>=0&&host===-1&&!showAll&&(hidden(data.hosts[r.host]||{issues:['stale']})||!present.has(key(r))&&!(pastCard(r.host,r.id)&&paid.has(key(r)))&&(hideAfter===0||(seen.get(key(r))||'')<cut))
- return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(gone).map(key)).size,gone}
+ // A card no host reports any more is listed only when chosen (withGone, owner 2026-12-18; before, a swapped-out card stayed
+ // while it had money in these days). The cards of a hidden host are left out as before.
+ const off=r=>hideAfter>=0&&host===-1&&!showAll&&hidden(data.hosts[r.host]||{issues:['stale']})
+ const old=r=>!present.has(key(r))
+ const gone=r=>off(r)||old(r)&&!withGone
+ const past=new Set(all.filter(r=>old(r)&&!off(r)).map(key)).size
+ return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r)}
 }
+// The choice to list the cards no host reports any more, shown only while the chosen days have one.
+const pastPick=n=>n?`<div class="toggle" role="group" aria-label="${e(T('Offline GPUs','已下线显卡'))}">${[[false,T('Current GPUs','当前显卡')],[true,T('Incl. offline','含已下线')]].map(([on,s])=>button(on?'paston':'pastoff',s,s,withGone===on?'on':'',pressed(withGone===on))).join('')}</div>`:''
+// Says what was left out while they are not listed: how many, and (daily view) what they earned in these days.
+const pastNote=(n,money)=>n&&!withGone?`<p class="hidden-note">${T(n+(n>1?' offline GPUs (no longer in a host) are not listed':' offline GPU (no longer in a host) is not listed'),'未列出 '+n+' 张已下线的显卡（已不在主机里）')}${money?T(`: ${n>1?'they':'it'} earned ${money} in these days`,`，这段时间收入 ${money}`):''}${T(`. The host totals still count ${n>1?'them':'it'}.`,'，主机合计里仍然计入。')}</p>`:''
 // A card's name for the tables: its model and board.
 const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);return e(m)+(b?' · '+e(b):'')}
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
@@ -2598,11 +2609,11 @@ function gpuLedger(days,gone){
  // about 1,370 elements where one makes about 600 (speed). A window that crosses 960 px draws the page again (tableWide).
  const wide=tableWide.matches
  const desk=!wide?'':`<div class="scroll"><table class="gtable"><colgroup><col class="c-gpu"><col class="c-rent">${extra?'<col class="c-extra">':''}<col class="c-idle">${adj?'<col class="c-adj">':''}<col class="c-inc"><col class="c-cost"><col class="c-net"><col class="c-go"></colgroup>
- <thead><tr class="grp"><th scope="col" class="l">${T('GPU','显卡')}</th><th scope="colgroup"${extra?' colspan="2"':''}><span class="sw r"></span><span class="rent">${T('Rental income','出租收入')}</span>${hint(T('Rental income','出租收入'),tipRent)}</th><th scope="col"><span class="sw l"></span><span class="idle">${T('Idle income','空闲收入')}</span>${hint(T('Idle income','空闲收入'),tipIdle)}</th>${adj?`<th scope="col">${notes().adj[0]}${hint(notes().adj[0],notes().adj[1])}</th>`:''}<th scope="col">${T('Total income','总收入')}${hint(T('Total income','总收入'),tipInc)}</th><th scope="col">${T('Cost','成本')}${hint(T('Cost','成本'),tipCost)}</th><th scope="col">${T('Net','净收益')}${hint(T('Net','净收益'),tipNet)}</th><th scope="col" aria-label="${T('Details','明细')}"></th></tr>
- <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th>${extra?`<th scope="col">${heads()[2]}</th>`:''}<th scope="col">${T('Pearl idle pay · hours','Pearl 补助 · 空闲时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col">${T('Before power','扣电费前')}</th><th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After fee and power','扣手续费和电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
+ <thead><tr class="grp"><th scope="col" class="l">${T('GPU','显卡')}</th><th scope="colgroup"${extra?' colspan="2"':''}><span class="sw r"></span><span class="rent">${T('Rental income','出租收入')}</span>${hint(T('Rental income','出租收入'),tipRent)}</th><th scope="col"><span class="sw l"></span><span class="idle">${T('Idle income','空闲收入')}</span>${hint(T('Idle income','空闲收入'),tipIdle)}</th>${adj?`<th scope="col">${notes().adj[0]}${hint(notes().adj[0],notes().adj[1])}</th>`:''}<th scope="col" class="inc">${T('Total income','总收入')}${hint(T('Total income','总收入'),tipInc)}</th><th scope="col">${T('Cost','成本')}${hint(T('Cost','成本'),tipCost)}</th><th scope="col">${T('Net','净收益')}${hint(T('Net','净收益'),tipNet)}</th><th scope="col" aria-label="${T('Details','明细')}"></th></tr>
+ <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th>${extra?`<th scope="col">${heads()[2]}</th>`:''}<th scope="col">${T('Pearl idle pay · hours','Pearl 补助 · 空闲时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col" class="inc">${T('Before power','扣电费前')}</th><th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After fee and power','扣手续费和电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
  const phone=wide?'':list.map(d=>{
   const s=sums(d),t=s.t,marks=[s.idle?T('idle estimated','空闲为估算'):'',s.cost?T('power estimated','电费为估算'):''].filter(Boolean).join(' · ')
-  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(t.rent+t.extra,s.rent||s.extra)}</b></span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span>${T('Income','总收入')} <b>${money(t.income,s.inc)}</b></span>${t.fee?`<span>${T('Fee','手续费')} <b>${usd(-t.fee/100)}</b></span>`:''}<span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
+  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(t.rent+t.extra,s.rent||s.extra)}</b></span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span class="inc">${T('Income','总收入')} <b>${money(t.income,s.inc)}</b></span>${t.fee?`<span>${T('Fee','手续费')} <b>${usd(-t.fee/100)}</b></span>`:''}<span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
   const cards=d.ls.map(l=>{
    const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
    const rent=noRent(l)?`${T('Rental','出租')} ${none()}`:`${T('Rental','出租')} <b class="rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||estOf.extra(l))}</b> · ${why?why.short:hrs(rentSecs(l))}`
@@ -2655,8 +2666,8 @@ function perCard(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  if(!g||monthly)return monthCards(days)
  const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
- const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${csvButton('csvcards')}${periods()}${g.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,k==='day'?'on':'',pressed(k==='day'))).join('')}</div>`:''}</div></div>`
- const {left,gone}=cardRows(days)
+ const {left,gone,past,old}=cardRows(days)
+ const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${csvButton('csvcards')}${pastPick(past)}${periods()}${g.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,k==='day'?'on':'',pressed(k==='day'))).join('')}</div>`:''}</div></div>`
  // The tiles: each card's lines over the chosen days, as the head adds them.
  const L=days.flatMap(d=>d.lines).filter(l=>l.id!==null&&!gone({host:l.i,id:l.id}))
  const cards=[...new Map(L.map(l=>[l.key,l])).values()].sort(cardOrder)
@@ -2677,7 +2688,9 @@ function perCard(days){
  }).join('')
  const lead=tiles?`<small class="cap">${T('Income','收入')} · ${scopeName(days)}${days.length===1?T(' (your time)','（本地时间）'):''}${L.some(l=>l.c.est)?T(' · partly estimated (≈)',' · 部分为估算（≈）'):''}</small>`:''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
+ const G=withGone?[]:days.flatMap(d=>d.lines).filter(l=>l.id!==null&&old({host:l.i,id:l.id})),gt=tot(G)
  return `<section class="panel full percard">${head}${lead}
+ ${pastNote(past,G.length&&gt.income?usd(gt.income/100):null)}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
@@ -2705,9 +2718,10 @@ function dayCardsFile(days){
 function monthCards(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
- const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${g?csvButton('csvcards'):''}${g?.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''}</div></div>`
+ const cr=g?cardRows(days):null
+ const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${g?csvButton('csvcards'):''}${pastPick(cr?.past)}${g?.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''}</div></div>`
  if(!g)return `<section class="panel full percard">${head}<p>${T('Figures appear here once each host reports its GPUs. History builds up from that day on.','主机开始上报每张显卡后，这里会显示每卡收益。历史从那一天起累积。')}</p></section>`
- const month=day(data.time).slice(0,7),{rows,left}=cardRows(days)
+ const month=day(data.time).slice(0,7),{rows,left,past}=cr
  const slot=r=>{const i=data.hosts[r.host]?.cards.findIndex(c=>c.id===r.id);return i<0||i===undefined?99:i}
  const order=(a,b)=>a.host-b.host||slot(a)-slot(b)||a.id.localeCompare(b.id)
  const key=r=>r.host+'/'+r.id
@@ -2772,6 +2786,7 @@ function monthCards(days){
   ts.some(t=>t.gpuOnly)?T(`≈ Estimated${monthly?' for months before the day-by-day records':''}: each GPU's own energy × ${perKwh(pastRate())}/kWh, ${data.power?.days?.length?'the average metered price':'the price now'}. GPUs only.`,`≈ 估算${monthly?'（早于逐日记录的月份）':''}：显卡自身耗电 × ${data.power?.days?.length?'实测平均电价':'当前电价'} ${perKwh(pastRate())}/kWh，只算显卡。`):''].filter(Boolean).join(' ')
  const behind=lagging(g)&&!away('n:behind')
  return `<section class="panel full percard">${head}${lead}
+ ${pastNote(past)}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
@@ -3078,7 +3093,7 @@ function openTier(i){
 }
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
 // each reading's column (a dashed series beside the bars) where the sample carries it.
-function marketChart(h,values){
+function marketChart(h,values,at=data.hosts.indexOf(h)){
  // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
  // and what the other tiers hold, not that nothing was sampled or that the model has no other listing.
  const tries=h.market.length,v=tierView(h),words=v?tierSay(v,!values.length):''
@@ -3095,19 +3110,43 @@ function marketChart(h,values){
  const secSay=!sec.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
  const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
  const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])?' · Secure '+price(marks[i]):''}`
+ // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet.
+ const bar=(m,i,h2,cls='')=>{const say=tip(m,i),what=[N(m.price)?T('Median ask ','中位价 ')+price(m.price):'',N(marks[i])?'Secure '+price(marks[i]):''].filter(Boolean).join(' · ')||T('No listing with a price','没有带价格的挂牌')
+  return `<button type="button" class="mk" data-act="sample${at}.${h.market.indexOf(m)}" data-name="${e(clock(m.at,true))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(say)}"><span${cls?` class="${cls}"`:''} style="height:${h2}%"></span></button>`}
  // Its own tier has no price at all (the only listing of its model there): the Secure medians are drawn as the bars, in their own
  // blue, with their lowest, median, highest and latest under them.
  if(!values.length){
   const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,srows=rows.filter((m,i)=>N(marks[i]))
-  return `${words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${srows.map(m=>`<span class="sec" style="height:${pos(secureMid(m)).toFixed(1)}%" title="${clock(m.at,true)} · Secure ${price(secureMid(m))}"></span>`).join('')}</div>
+  return `${words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
  <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span><span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${note}`
  }
- return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>`<span style="height:${N(m.price)?pos(m.price).toFixed(1):0}%" title="${tip(m,i)}"></span>`).join('')}${sec.length?`<div class="tiercols" aria-hidden="true">${marks.map(x=>`<i>${N(x)?`<b style="bottom:${pos(x).toFixed(1)}%"></b>`:''}</i>`).join('')}</div>`:''}</div>
+ return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}${sec.length?`<div class="tiercols" aria-hidden="true">${marks.map(x=>`<i>${N(x)?`<b style="bottom:${pos(x).toFixed(1)}%"></b>`:''}</i>`).join('')}</div>`:''}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
  <div class="legend">${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}${sec.length?`<span class="tierkey">${T('Secure median','Secure 中位')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span>`:''}</div></div>${note}`
+}
+// One market reading in full: when, the median ask of its tier, against the ask now, the Secure median, which tier it was taken
+// in and whether it counts in this tier's figures, and where it stands among the readings shown.
+function openSample(i,j){
+ const h=data.hosts[i],m=h?.market?.[j]
+ if(!m)return
+ const own=tierKey(h.tiers?.own),t=sampleTier(h,m),counted=!own||t===own,sm=secureMid(m),ask=N(h.price)?h.price:null
+ const vals=h.market.filter(x=>N(x.price)&&(!own||sampleTier(h,x)===own)).map(x=>x.price).sort((a,b)=>a-b)
+ const diff=N(m.price)&&N(ask)&&counted?m.price-ask:null,lower=N(m.price)&&counted&&vals.length>1?vals.filter(v=>v<m.price).length:null,higher=lower===null?null:vals.filter(v=>v>m.price).length
+ const tie=lower===null?0:vals.filter(v=>v===m.price).length-1
+ const where=lower===null?'—':higher===0&&lower===0?T('All the same price','都是同一价格'):higher===0?(tie?T('Tied for the highest','并列最高'):T('The highest','最高')):lower===0?(tie?T('Tied for the lowest','并列最低'):T('The lowest','最低')):T(`Above ${lower} and below ${higher} of ${vals.length}`,`${vals.length} 次中高于 ${lower} 次、低于 ${higher} 次`)
+ const tierName=t==='before'?T('Before the tier change','切换前'):t==='untagged'?T('No tier recorded','未标档位'):tierText(t)
+ const rows=[kv(T('Taken at','采样时间'),stamp(m.at,true)),
+  kv(T('Median ask in its tier','同档位挂牌中位价'),N(m.price)?price(m.price):T('No listing with a price','没有带价格的挂牌')),
+  kv(T('Against your ask now','和你现在的挂牌比'),diff===null?'—':Math.abs(diff)<.0005?T('The same','持平'):(diff>0?T('Higher by ','高 '):T('Lower by ','低 '))+price(Math.abs(diff))),
+  ...(N(sm)?[kv(T('Secure median','Secure 中位'),price(sm))]:[]),
+  kv(T('Tier of this reading','采样档位'),tierName),
+  kv(T('Counted in this tier\'s figures','计入当前档位报价'),counted?T('Yes','是'):T('No: another tier, or taken before the change','否：属于其他档位或切换前')),
+  kv(T('Among the readings shown','在这些采样中'),where)]
+ modal(T('Market reading','挂牌采样')+' · '+hostName(h),`<div class="dsum"><strong>${N(m.price)?price(m.price):N(sm)?'Secure '+price(sm):'—'}</strong><span>${N(m.price)?T('median ask of comparable listings','可比挂牌的中位价'):T('Secure median','Secure 中位')} · ${stamp(m.at,true)}</span></div>
+ <div class="kvs">${rows.join('')}</div><p class="dnote">${notes().market[1]}</p>`)
 }
 // Whether pricing runs by itself on this host.
 // Nothing while pricing runs by itself (UX-04: a label only when the state is not normal). A fault is named in the words of its
@@ -3131,25 +3170,26 @@ function pricing(h){
  // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
  const own=tierKey(h.tiers?.own),hm=own?{...h,market:h.market.map(m=>sampleTier(h,m)===own?m:{...m,price:null})}:h,values=hm.market.filter(m=>N(m.price))
  const off=own?h.market.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0,basis=tierKey(h.tiers?.basis)
- return `<section class="panel full">${hostTitle(h)}
+ return `<section class="panel full tunecard"><div class="slot">${hostTitle(h)}
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
- ${automation(h)}</div>
+ ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${own?kv(T('Pricing tier','定价档位'),tierText(own)+(basis&&basis!==own?T(' · compared with ',' · 比较 ')+tierText(basis):'')+` <small>${T('the host\'s pricing settings, not proof that Lium has switched','矿机定价配置，不代表平台已切换')}</small>`):''}
- <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div>
- <div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+ <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
+ <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
- ${marketChart(hm,values)}
- <h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
+ ${marketChart(hm,values,data.hosts.indexOf(h))}</div>
+ <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
  ${kv('',pct(w.coverage),'coverage')}
  ${kv('',num(w.median,1,T(' min',' 分钟')),'wait')}
- ${kv('',num(w.completed_waits),'waits')}
+ ${kv('',num(w.completed_waits),'waits')}</div>
+ <div class="slot">
  <details><summary>${T('Decision history','调价历史')}</summary>${runs(h.history).map(({v,n,a,b})=>`<p>${n>1?stamp(a,true)+' → ':''}${stamp(b,true)} · ${decision(v)} ${price(v.price)}${again(n)}${why(h,v)}</p>`).join('')||`<p>${T('No decisions yet','还没有调价记录')}</p>`}</details>
  <details><summary>${T('Reference medians','调价基准')}</summary>
  ${kv('',num(r.yesterday_samples)+'/6 · '+price(r.yesterday_median),'yesterday')}
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}
- ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></section>`
+ ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></div></section>`
 }
 // An event names its card by id where the host sends one, so two cards of one maker stay apart.
 const eventCard=(h,x)=>{const c=x.id?h.cards.find(c=>c.id===x.id):null;return c?cardName(c):e(x.label)}
@@ -5704,6 +5744,7 @@ document.addEventListener('click',event=>{
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
+ if(/^sample\d+\.\d+$/.test(k)){const [a,b]=k.slice(6).split('.').map(Number);return openSample(a,b)}
  // A press asks at once, but never before the service's Retry-After (C-2): askSoon() then arms the ask for that moment.
  if(k==='refresh'){
   const wait=Math.ceil((notBefore-Date.now())/1000)
@@ -5729,6 +5770,7 @@ document.addEventListener('click',event=>{
   if($('#modal').open&&$('#modal .settings')){openSettings();$('#modal [data-act="language"]')?.focus()}
  }
  else if(k==='showhidden')showAll=!showAll
+ else if(k==='paston'||k==='pastoff'){withGone=k==='paston';try{localStorage.setItem('stelux-past',withGone?'1':'0')}catch{}}
  else if(k==='reopen'){for(const x of [...closed])letGo(x);keep();$('#modal').close()}
  else if(k==='settings')return openSettings()
  else if(k==='help'){
