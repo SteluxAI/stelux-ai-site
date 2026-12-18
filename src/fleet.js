@@ -3209,7 +3209,8 @@ const liumActs=()=>liumCache[lng]??=({
 })
 const acts=()=>({...repairs(),...liumActs()})
 const isLium=a=>Object.hasOwn(liumActs(),a)
-const utcAt=t=>`<span class="utc">${new Date(t*1000).toISOString().slice(5,16).replace('T',' ')} UTC</span>`
+const isoAt=t=>new Date(t*1000).toISOString().slice(5,16).replace('T',' ')
+const utcAt=(t,u)=>`<span class="utc">${isoAt(t)}${N(u)?' – '+isoAt(u):''} UTC</span>`
 // The host's switches as Lium last read them: paused (pending while a rental runs), and a maintenance window that is on now
 // or still ahead. null: the host does not report them (a host program from before 2026-12-18).
 function liumState(h){
@@ -3234,10 +3235,11 @@ function liumPart(h){
  const now=!s?T('This host\'s program is older and cannot do this yet.','这台主机的程序是旧版，暂时不能在这里操作。')
   :s.pending?T('Pause asked; it applies when the running rental ends','已申请暂停，当前租约结束后生效')
   :s.paused?T('Paused since ','已暂停，自 ')+stamp(s.since,true):T('Taking new rentals','正在接新租约')
- // Each local time is followed by the same moment in UTC, the zone Lium's form uses.
- const both=t=>stamp(t,true)+' · '+utcAt(t)
- const w=s?.window,win=!s?'—':w?(s.live?T('In maintenance until ','维护中，至 ')+(s.end?both(s.end):'—'):T('Scheduled ','已安排 ')+both(w.start)+(s.end?' – '+stamp(s.end,true):''))
-  +(w.late?' · '+T('Late Notice','临时通知'):''):s.removal?T('Removal set for ','已设永久下架：')+both(s.removal.start):T('None scheduled','没有安排')
+ // Local times first, then the same times in UTC on a line of their own: the zone Lium's form uses.
+ const w=s?.window,late=w?.late?' · '+T('Late Notice','临时通知'):''
+ const win=!s?'—':w?(s.live?T('In maintenance until ','维护中，至 ')+(s.end?stamp(s.end,true)+late+'<br>'+utcAt(s.end):'—'+late)
+   :T('Scheduled ','已安排 ')+stamp(w.start,true)+(s.end?' – '+stamp(s.end,true):'')+late+'<br>'+utcAt(w.start,s.end))
+  :s.removal?T('Removal set for ','已设永久下架：')+stamp(s.removal.start,true)+'<br>'+utcAt(s.removal.start):T('None scheduled','没有安排')
  const guide=`<details class="liumguide"><summary>${T('How to schedule maintenance on Lium','在 Lium 安排维护的步骤')}</summary>
  <p>${T('Lium sets maintenance windows only from a signed-in account, not with the host\'s API key, so this page cannot set one for you. The earliest starts by Lium\'s rules, from now:','维护时间只能在登录后的 Lium 账户里设置，主机上的 API 密钥设置不了，所以看板没法代你设置。按 Lium 的规则，从现在算最早可以开始：')}</p>
  <ul><li>${T('Up to 60 minutes: ','60 分钟以内：')}<b>${stamp(soon,true)}</b> <small>${utcAt(soon)}</small> ${spot?T('(30 minutes\' notice on Spot)','（Spot 提前 30 分钟即可）'):T('(24 hours\' notice)','（需提前 24 小时）')}</li>
