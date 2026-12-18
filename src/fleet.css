@@ -1347,15 +1347,19 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
-.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-size:12.5px;line-height:20px;white-space:nowrap;cursor:pointer;vertical-align:baseline}
-.tierchip:hover{border-color:var(--muted)}
-.tierchip.orange{color:var(--orange);border-color:#ffc97855}.tierchip.gray{color:var(--muted);border-style:dashed}
-/* The mode as a label after the GPU name: Secure and Spot each in a colour of their own, unconfirmed in a dashed outline. */
-.host-title h2 .tierchip{margin-left:8px;vertical-align:2px;font-weight:550;letter-spacing:.01em}
-.tierchip.secure{color:var(--mint);border-color:#78ffd266;background:#78ffd20f}
-.tierchip.spot{color:#a9cbff;border-color:#a9cbff66;background:#a9cbff0f}
-.tierchip.flex{color:var(--text);border-color:#ffffff55}
-.hostline small .tierchip{margin-right:4px}
+.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
+
+/* The mode as a label after the GPU name, in Lium's own colours for its tiers: Secure cyan, Spot amber, FLEX violet. A solid
+   outline with a faint glow only when Lium's own reading confirms the tier now; dashed and without the glow when unconfirmed,
+   out of date, pending or at odds (the label's words say which). */
+.tierchip.secure{--tc:#3ccbe8}.tierchip.spot{--tc:#f2bd3c}.tierchip.flex{--tc:#b3a2ff}
+.tierchip:is(.secure,.spot,.flex){color:var(--tc);border-color:color-mix(in srgb,var(--tc) 70%,transparent);background:color-mix(in srgb,var(--tc) 7%,#0c1116)}
+.tierchip.m-ok:is(.secure,.spot,.flex){box-shadow:0 0 0 1px color-mix(in srgb,var(--tc) 14%,transparent),0 0 10px -2px color-mix(in srgb,var(--tc) 45%,transparent)}
+.tierchip:is(.m-config,.m-stale,.m-pending,.m-conflict,.m-none){border-style:dashed}
+.tierchip:is(.m-config,.m-stale){opacity:.82}
+.tierchip:hover{border-color:var(--tc,var(--muted))}
+.host-title h2 .tierchip{margin-left:10px;vertical-align:2px}
+.hostline small .tierchip{margin-right:6px}
 .tierchip:focus-visible,.auto-item:focus-visible,.gpuopen:focus-visible,.tierlink:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .autos{display:grid;gap:0;margin:-6px 0 8px}
 .auto-item{display:grid;grid-template-columns:minmax(5.5em,auto) 1fr;align-items:baseline;gap:12px;width:100%;min-height:32px;padding:5px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;box-sizing:content-box}
