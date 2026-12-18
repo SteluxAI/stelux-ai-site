@@ -1444,6 +1444,11 @@ function headline(days){
 }
 // A place in a line of parts that keeps its spot when empty (hidden), so the line updates where it is.
 const slot=html=>html||'<span hidden></span>'
+// The chart's style, line or bars, beside the days (batch 2a: back on the owner's word after 7114601 took it off). Icons only,
+// each named for screen readers and its tip; the choice is kept in the address (?chart=bar), as before.
+function graphs(){
+ return `<div class="toggle graph" role="group" aria-label="${T('Chart style','图表样式')}">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div>`
+}
 function periods(){
  return `<div class="toggle">${[1,7,14,30].map(p=>button('days'+p,p+T(p>1?' days':' day',' 天'),p+T('D',' 天'),period===p?'on':'',pressed(period===p))).join('')}</div>`
 }
@@ -1622,7 +1627,7 @@ function earnings(days){
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
   note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (zh?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&zh?'':' ')}).join('')
  return `<section class="panel income">
- <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods()}</div></div>
+ <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods()}${graphs()}</div></div>
  ${headline(days)}
  ${days.length===1?hs?plot(hs,true):`<div class="plot nohours"><p>${T('Today\'s hours show here once there are minute-by-minute readings for today','今天有分钟级读数后，这里会显示逐小时收入')}</p></div>`:plot(days)}${periodHosts(days)}
  <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
@@ -4082,6 +4087,7 @@ function sweep(el,was){
  const layer=el.querySelector(':scope>.wipe'),chart=layer?.firstElementChild
  // No chart to draw (no entries yet): what was there simply goes.
  if(!chart)return
+ if(was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild&&!!was.querySelector('.tick b')!==!!chart.querySelector('.tick b'))return restyle(el,was,chart)
  let out=null
  const run=[]
  if(was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild){
@@ -4114,6 +4120,43 @@ function sweep(el,was){
  // It ends when its animations do (cut short too). The timer is only a net under that.
  run.at(-1).finished.then(end,end)
  setTimeout(end,SWEEP.duration*3)
+}
+// A change of the chart's style (line ↔ bars, batch 2a): the grid, the labels and the plot's box stay as they are; the old marks
+// fade out (120 ms) while the new ones come: bars grow from the baseline one after another, the line and its points fade and
+// scale in. Transforms and opacity alone. A press mid-change ends the one before (el.sweep), like a sweep.
+function restyle(el,was,chart){
+ el.sweep?.()
+ const out=document.createElement('div'),box=document.createElement('div'),run=[]
+ out.className='was'
+ box.className='run'
+ out.inert=true
+ out.setAttribute('aria-hidden','true')
+ box.append(...was.childNodes)
+ box.querySelectorAll('.gridline,.tick small,.tick .tip').forEach(n=>n.remove())
+ disarm(box)
+ const slip=document.createElement('div')
+ slip.className='slip'
+ slip.append(box)
+ out.append(slip)
+ el.prepend(out)
+ // (.sweep: the page's motion while it runs, as a sweep's, so new readings wait for it: astir().)
+ el.classList.add('sweep')
+ run.push(out.animate({opacity:[1,0]},{duration:120,easing:'linear',fill:'both'}))
+ const bars=[...chart.querySelectorAll('.tick b')],dots=[...chart.querySelectorAll('.tick i')],svg=chart.querySelector('svg')
+ const step=Math.min(24,260/Math.max(1,bars.length||dots.length))
+ bars.forEach((b,i)=>run.push(b.animate({transform:['scaleY(0)','none']},{duration:420,delay:60+i*step,easing:EASE,fill:'backwards'})))
+ if(svg)run.push(svg.animate({opacity:[0,1]},{duration:360,delay:60,easing:'ease-out',fill:'backwards'}))
+ dots.forEach((d,i)=>run.push(d.animate({opacity:[0,1],transform:['translate(-50%,-50%) scale(.2)','translate(-50%,-50%)']},{duration:260,delay:120+i*step,easing:EASE,fill:'backwards'})))
+ const end=()=>{
+  if(el.sweep!==end)return
+  el.sweep=null
+  out.remove()
+  el.classList.remove('sweep')
+  run.forEach(a=>a.cancel())
+ }
+ el.sweep=end
+ Promise.all(run.map(a=>a.finished)).then(end,end)
+ setTimeout(end,1500)
 }
 // After a choice brought the page up to date in place, like an app: what kept its outline was changed where it is (its figures
 // roll, its bars slide to their new size by slide() and its rings by their style rules), a chart that changed is swept in from

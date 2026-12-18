@@ -84,6 +84,12 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 .toggle{border:1px solid var(--line);background:#0c1014;padding:3px;display:flex;border-radius:9px;gap:1px}
 .toggle button{height:28px;min-width:36px;padding:0 9px;border-radius:6px;font-size:13px;color:var(--muted)}
 .toggle button:hover,.toggle .on{color:var(--text);background:#293139}
+/* The chart's style (batch 2a, back as at 6bac417): icons only; the one chosen in mint. */
+.graph .on{color:var(--mint)}.graph button{min-width:34px;padding:0 8px}
+/* The income card's head: its name never breaks; where the days and the style do not fit beside it (a phone), they go onto
+ a line of their own, the days at the left and the style at the right. */
+.duo>.income>.spread{flex-wrap:wrap;gap:10px 12px}.duo>.income>.spread>h2{flex:none;white-space:nowrap}.duo>.income>.spread>.row{gap:8px;margin-left:auto}
+@media(max-width:600px){.duo>.income>.spread>.row{flex:1 1 100%;justify-content:space-between;margin-left:0}}
 .value{font-size:40px;margin:10px 0 9px}
 .legend{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 .legend b{font-weight:500;color:var(--text);margin-left:3px}
