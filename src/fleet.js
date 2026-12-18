@@ -515,7 +515,7 @@ function demo(){
      market:Array.from({length:22},(_,k)=>({at:time-(22-k)*14400,price:floor+Math.sin(k/2)*.017,...k>=10&&{secure:{median:+(floor+.04+Math.sin(k/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
      // Fictional listings of the same model in the other tier, Secure: more of them, asking a few cents more.
      tiers:{own:'spot',listed:i?2:6,cross:false,basis:'spot',other:{secure:{listed:i?8:23,count:i?5:11,available:i?4:7,median:floor+.04,cheapest:floor+.02,low:floor+.01,high:floor+(i?.06:.1),north:true}}},
-     platform:{tier:'spot',effective:'spot',at:time-40},
+     platform:{tier:'spot',effective:'spot',at:time-40},switch:i?{pricer:true,key:true,at:time-200,spot:{ok:true,why:[]},secure:{ok:true,why:[]}}:{pricer:false,key:false},
      lium:{at:time-40,pause:null,notice:i?{start:time+2*86400+5*3600,end:time+2*86400+6*3600,late:false,removal:false,finished:false}:null},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
@@ -3207,7 +3207,16 @@ const liumActs=()=>liumCache[lng]??=({
  resume:[T('Resume new rentals','恢复新租约'),T('Lifts the pause, and the host is listed again. No idle pay until Lium\'s first check after the resume.','取消暂停，主机重新上架。恢复后到 Lium 第一次验证之前没有空闲奖励。')],
  recheck:[T('Ask Lium to recheck now','请 Lium 立即复检'),T('After a fix, Lium\'s validator checks the host within a few minutes instead of at its next cycle. Once per host every 15 minutes.','修好之后，让 Lium 的验证器几分钟内检查这台主机，不用等下一轮。每台每 15 分钟最多一次。')]
 })
-const acts=()=>({...repairs(),...liumActs()})
+// Spot or Secure from this page (owner, 2026-12-18: "Build as recommended"). The host changes the tier on Lium with a key of
+// its own that only the owner puts on it, then its pricing settings, and only while no card is rented. Lium allows one change
+// per node in any 24 hours (docs.lium.io, node tier, read 2026-12-18). The price band is not touched.
+const tierCache={}
+const tierActs=()=>tierCache[lng]??=({
+ tosecure:[T('Switch to Secure','切换到 Secure'),T('From now on Lium lists the host as Secure: idle pay at the Secure rate and extra pay while rented, but an interrupted Secure rental costs 24 hours of its price. Lium shows a Secure host only while it meets every idle-pay requirement, the price at or under Lium\'s soft limit included; otherwise it hides it from Secure, with no penalty. The pricing settings follow; the price band stays. No other change for 24 hours.','Lium 从现在起把主机挂在 Secure：空闲奖励按 Secure 费率，出租时有额外奖励；但 Secure 租约中断要扣 24 小时租金。主机要满足全部空闲奖励条件（包括价格不超过 Lium 的软上限）才会出现在 Secure 列表，否则会被隐藏，不处罚。调价设置随之切换，价格区间不变。24 小时内不能再切换。')],
+ tospot:[T('Switch to Spot','切换到 Spot'),T('From now on Lium lists the host as Spot: idle pay only while Lium\'s default job runs, at most 80% of the Secure rate, no extra pay while rented and no interruption penalty. The pricing settings follow; the price band stays. No other change for 24 hours.','Lium 从现在起把主机挂在 Spot：只有运行 Lium 默认任务时才有空闲奖励，最多为 Secure 的 80%；出租时没有额外奖励，也没有中断处罚。调价设置随之切换，价格区间不变。24 小时内不能再切换。')]
+})
+const isTier=a=>Object.hasOwn(tierActs(),a)
+const acts=()=>({...repairs(),...liumActs(),...tierActs()})
 const isLium=a=>Object.hasOwn(liumActs(),a)
 const isoAt=t=>new Date(t*1000).toISOString().slice(5,16).replace('T',' ')
 const utcAt=(t,u)=>`<span class="utc">${isoAt(t)}${N(u)?' – '+isoAt(u):''} UTC</span>`
@@ -3258,6 +3267,35 @@ function liumPart(h){
  <div class="job"><div><b>${T('Maintenance window','维护时间')}</b><small>${T('Set on Lium only: it needs a signed-in account.','只能在 Lium 设置：需要登录账户。')}</small></div><div class="last"><small>${win}</small></div><div class="fix">${out(LIUM_NODES,T('Open Lium','打开 Lium'))}</div></div>
  ${guide}</div>`
 }
+// The switch in the mode panel: the button for the other mode, or why there is none, with Lium's own answer as the host last
+// had it (every ten minutes). The host checks everything again when the order arrives.
+const tierWhy=c=>({rented:T('a rental is running','有租约在运行'),recent_tier_change:T('it changed in the last 24 hours','24 小时内切换过'),
+ cluster_member:T('it is in a multi-node cluster job','在多节点集群任务中'),flex_pinned:T('it is held in FLEX after a GPU swap','换卡后被固定在 FLEX')})[c]||T('another reason','其他原因')
+// Lium has the node in one mode and the host's pricing settings still say the other (changed on Lium's page, or a switch that
+// stopped half-way): the order for the mode Lium already has then changes the settings only, and the price is free again.
+const tierBehind=h=>{const on=h.platform?.tier,own=h.tiers?.own;return ['spot','secure'].includes(on)&&['spot','secure'].includes(own)&&on!==own}
+const tierCatchUp=()=>T('Lium already has this mode. This only brings the host\'s pricing settings in line with it; nothing changes on Lium.','Lium 上已经是这个模式。这一步只把主机的调价设置改成一致，不会改动 Lium。')
+function tierSwitch(h,i){
+ const sw=thing(h.switch)?h.switch:null,m=modeOf(h),cur=tierKey(h.platform?.tier),behind=tierBehind(h),target=behind?cur:cur==='secure'?'spot':cur==='spot'?'secure':null
+ const last=[lastOrder(i,'tosecure'),lastOrder(i,'tospot')].filter(Boolean).sort((a,b)=>b.created-a.created)[0]
+ const head=`<h3>${T('Switch the mode','切换模式')}</h3>`,tail=last?`<div class="tierlast"><small>${acts()[last.action][0]}</small>${progress(last)}</div>`:''
+ const say=t=>head+`<p class="dnote">${t}</p>`+tail
+ if(!sw)return say(T('This host\'s program is older and cannot switch from here. Use Lium\'s page, as below.','这台主机的程序是旧版，不能在这里切换，请按下面的步骤在 Lium 网页上切换。'))
+ if(!sw.pricer)return say(T('The pricing program on this host prices one mode only, so the mode is not switched from here. Switched on Lium, auto pricing would hold the price.','这台主机的调价程序只支持一种模式，所以不在这里切换。如果在 Lium 上切换，自动调价会保持价格不动。'))
+ if(!sw.key)return say(T('One step left: make a Lium API key with only the tier and read scopes (Lium → Settings → API tokens) and put it on the host as /etc/stelux-fleet/lium-tier-token, readable by root only. The pricing key is not used for this.','还差一步：在 Lium → Settings → API tokens 新建一个只勾 tier 和 read 的 API 密钥，放到主机上的 /etc/stelux-fleet/lium-tier-token（只有 root 可读）。切换不用调价密钥。'))
+ if(sw.refused)return say(T('Lium refused the tier key on the host: it lacks the tier scope, or it was deleted. Make a new one with tier and read and put it in its place.','Lium 不接受主机上的切换密钥：缺少 tier 权限，或已被删除。请新建一个勾选 tier 和 read 的密钥替换它。'))
+ if(!target)return say(m.tier==='flex'?T('FLEX is not switched from here.','FLEX 不在这里切换。'):T('Lium\'s reading of the tier is not in yet.','还没有 Lium 的档位读数。'))
+ const action='to'+target,may=!behind&&thing(sw[target])?sw[target]:null,o=lastOrder(i,action)
+ const why=renting(h)?T('A card is rented. The host switches only while no card is rented, so no renter is affected.','有显卡在租。主机只在没有显卡在租时切换，保证不影响租客。')
+  :may&&!may.ok?T('Lium does not allow it now: ','Lium 现在不允许：')+(Array.isArray(may.why)&&may.why.length?may.why.map(tierWhy).join(/^(zh|ja)/.test(lng)?'、':', '):T('no reason given','没有给出原因'))+(/^(zh|ja)/.test(lng)?'。':'.')
+   +(may.why?.includes('recent_tier_change')&&m.since&&m.since+86400>data.time?T(' Next change from ','最早可在 ')+stamp(m.since+86400,true)+(zh?' 再切换。':/^(zh|ja)/.test(lng)?'。':'.'):''):''
+ const off=why||!canFix()||shut(i)||underway(o)||posting===i+'-'+action
+ const said=N(sw.at)?T('Lium\'s answer, read ','Lium 的答复，读取于 ')+stamp(sw.at,true)+T('. The host asks again before it switches.','。主机切换前会再问一次。'):T('No answer from Lium yet. The host asks it before it switches.','还没有 Lium 的答复，主机切换前会先问。')
+ return head+`<div class="tierswitch">${behind?'':`<p>${T(`Now ${tierText(cur)}. Switch to ${tierText(target)}:`,`现在是 ${tierText(cur)}。切换到 ${tierText(target)}：`)}</p>`}
+ <p class="dnote">${behind?tierCatchUp():tierActs()[action][1]}</p>
+ ${why?`<p class="orange">${why}</p>`:''}<p class="dnote">${behind?'':said}${canFix()&&shut(i)?' '+shut(i):''}</p>
+ <div class="tieracts">${button('fix'+i+'-'+action,tierActs()[action][0],tierActs()[action][0],'inspect primary',off?' disabled':'')}</div></div>`+tail
+}
 function tierResult(h){
  const w=tierWatch,p=thing(h?.platform)?h.platform:null,m=modeOf(h)
  if(!p||!tierKey(p.tier)&&!tierKey(p.effective))return T('This host does not report Lium\'s reading of its tier yet, so a change cannot be confirmed here. It stays to be confirmed.','这台主机还没有上报 Lium 平台的档位读数，这里无法核对，保持待核实。')
@@ -3280,6 +3318,7 @@ function openTier(i){
  const doc=(href,name)=>`<a href="${href}" target="_blank" rel="noopener noreferrer">${name}</a>`
  modal(`${hostName(h)} · ${T('Rental mode','租赁模式')}`,`<div class="tierpanel">
  <p class="tiernow"><b>${e(m.short)}</b><br><small>${modeSay(h)}</small></p>
+ ${privateView?tierSwitch(h,i):''}
  <table class="tiertable"><thead><tr><th scope="col">${T('Mode','模式')}</th><th scope="col">${T('Idle pay','空闲补贴')}</th><th scope="col">${T('Rented extra','出租额外奖励')}</th><th scope="col">${T('Interruption penalty','中断处罚')}</th></tr></thead>
  <tbody>${rows.map(r=>`<tr${tierKey(r[0].toLowerCase())===m.tier?' class="now"':''}><th scope="row">${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
  <ul class="tierrules">
@@ -3289,8 +3328,8 @@ function openTier(i){
  <li>${swapRule()}</li></ul>
  <p class="dnote">${T('Lium\'s own words: ','官方说明：')}${doc('https://docs.lium.io/providers/portal/node-tier',T('Node tier','节点档位'))} · ${doc('https://docs.lium.io/providers/rewards/penalties',T('Penalties','中断处罚'))} · ${doc('https://docs.lium.io/providers/rewards/idle-pay',T('Idle pay','空闲奖励'))} · ${doc('https://provider.lium.io/rewards-calculator',T('Rewards calculator (today\'s rates)','奖励计算器（当日费率）'))}</p>
  ${rented?`<p class="orange">${T(`${rented} GPU${rented>1?'s are':' is'} rented on this host now. Make sure a change cannot interrupt the rental: an interrupted Secure rental is penalised.`,`这台主机现在有 ${rented} 张卡在出租。切换前请确认不会中断租约：Secure 租约中断会被处罚。`)}</p>`:''}
- <p class="dnote">${T('This page does not change the mode itself.','本页不直接切换模式。')}${m.tier==='flex'?T(' FLEX is shown here as Lium reports it.',' FLEX 档位这里只做显示。'):''}</p>
- ${privateView?`<h3>${T('Change it at Lium','去 Lium 切换')}</h3>
+ ${privateView?'':`<p class="dnote">${T('This page does not change the mode itself.','本页不直接切换模式。')}${m.tier==='flex'?T(' FLEX is shown here as Lium reports it.',' FLEX 档位这里只做显示。'):''}</p>`}
+ ${privateView?`<h3>${thing(h.switch)&&h.switch.pricer&&h.switch.key?T('Or change it on Lium\'s page','也可以在 Lium 网页上切换'):T('Change it at Lium','去 Lium 切换')}</h3>
  <ol class="tiersteps"><li>${T(`Open Lium's node list and choose this host (${e(h.model||'')}).`,`打开 Lium 节点列表，选择这台主机（${e(h.model||'')}）。`)}</li>
  <li>${T('Press Change Tier, choose the mode and confirm. The dialog shows when the next change is allowed (UTC).','点 Change Tier，选择目标模式并确认。对话框会显示下一次允许切换的时间（UTC）。')}</li>
  <li>${T('Come back and press Check again. The change counts as done only when a new reading from Lium shows the tier set and the tier paid both in the new mode.','回到这里点「刷新核对」。只有 Lium 平台的新读数显示设置档位和计费档位都已是新模式时，才算切换成功。')}</li></ol>
@@ -3713,7 +3752,7 @@ function orderState(o){
  if(o.state==='sent')return [T('Sent to the host','已下发'),'violet',1]
  if(o.state==='done')return [T('Done','已完成'),'green',2]
  if(o.state==='expired')return [T('Expired','已过期'),'orange',2]
- return [o.note==='rented'?T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?T('Failed: it reached the host too late','失败：送达主机时已超时'):isLium(o.action)?T('Failed: Lium did not accept it','失败：Lium 没有接受'):T('Failed','失败'),'orange',2]
+ return [o.note==='rented'?T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?T('Failed: it reached the host too late','失败：送达主机时已超时'):isTier(o.action)?T('Failed: not switched, or switched on Lium only','失败：没有切换，或只在 Lium 上切换了'):isLium(o.action)?T('Failed: Lium did not accept it','失败：Lium 没有接受'):T('Failed','失败'),'orange',2]
 }
 // Submitted → sent → how it ended, with the step reached so far marked.
 function progress(o){
@@ -4003,8 +4042,13 @@ function rentals(h){
 }
 // Asks before a repair is ordered: what runs, on which host, and what it leaves alone.
 function ask(i,action){
- const [name,what]=acts()[action],lium=isLium(action)
+ const [name,what]=acts()[action],lium=isLium(action),tier=isTier(action),catchUp=tier&&tierBehind(data.hosts[i])&&action==='to'+data.hosts[i].platform.tier
  pending={host:i,action}
+ if(tier)return modal(T('Confirm the mode change','确认切换模式'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(data.hosts[i])}</b>${T(':',' 上运行一次：')}</p>
+ <div class="reason"><strong>${name}</strong>${catchUp?tierCatchUp():what}</div>
+ <p>${catchUp?'':T('The host picks the order up with its next report, usually within a minute. It checks again that no card is rented, asks Lium whether the change is allowed now, changes the tier on Lium with its tier key, and then its pricing settings. Pricing then counts afresh from the change: nothing from before it is used.','主机在下一次上报时领取指令（通常一分钟内）。它会再次确认没有显卡在租，先问 Lium 现在能不能切换，再用切换密钥在 Lium 上切换，然后改调价设置。之后调价从切换时起重新统计，不再用切换前的数据。')}</p>
+ ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
+ <div class="row">${button('run',T('Confirm and switch','确认切换'),T('Confirm and switch','确认切换'),'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
  modal(lium?T('Confirm the change on Lium','确认 Lium 设置'):T('Confirm repair','确认修复操作'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(data.hosts[i])}</b>${T(':',' 上运行一次：')}</p>
  <div class="reason"><strong>${name}</strong>${what}</div>
  <p>${lium?T('The host picks the order up with its next report, usually within a minute, and sends this one request to Lium itself, with its own Lium API key. Running rentals and prices are not touched.','主机在下一次上报时领取指令（通常一分钟内），用它自己的 Lium API 密钥向 Lium 发出这一个请求。不影响正在运行的租约，也不改价格。'):T('Running rentals and prices are not touched. The host picks the order up with its next report, usually within a minute, and carries it out itself.','不会影响正在运行的租约，也不会改价格。主机在下一次上报时领取指令并自己执行，通常在一分钟内。')}</p>

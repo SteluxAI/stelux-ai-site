@@ -1394,6 +1394,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:650;font-size:14px;text-decoration:none}
 .tiercheckbtn{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
 .tiercheck{min-height:1.5em;font-size:13.5px;line-height:1.6}
+.tierswitch{padding:2px 0}.tierswitch p{margin:6px 0;font-size:13.5px;line-height:1.6}.tierswitch .orange{color:var(--orange)}
+.tierlast{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:6px 0 10px}.tierlast>small{color:var(--muted);font-size:12.5px}
 .clockcard{padding:12px 0 6px;border-top:1px solid var(--line)}
 .clockcard .kvs{margin-top:6px}
 @media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
