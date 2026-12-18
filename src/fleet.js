@@ -187,8 +187,8 @@ const notes=()=>noteCache[lng]??=({
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
  nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at its lease rate, each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价，其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
  pearlday:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy for the card\'s idle hours, while it ran the limited Pearl default job. Under it: that day\'s amount per idle hour. A multi-GPU host\'s subsidy is shared out by each card\'s idle hours. "Net after fee and power" is the card\'s income less Lium\'s 5% payout fee and its electricity.','显卡空闲、跑限频的 Pearl 默认任务时，Lium 给的平台补助。下方小字是当天每个空闲小时的金额。多卡主机的补助按每张卡的空闲小时分摊。「扣手续费和电费后净收益」是这张卡的收入减去 Lium 的 5% 付款手续费和它的电费。')],
- pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 14 settled days. "After fee and power" takes off Lium\'s 5% payout fee and this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate. A card with no settled idle hour of its own yet shows its host\'s average (or, where the host has none, the same model\'s on your other hosts), marked ≈, as is a rate from days whose idle time was not all on record.','这张卡最近 14 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣费后」再减去 Lium 的 5% 付款手续费和这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。还没有自己已结算空闲小时的显卡显示这台主机的平均值（主机也没有时，用你其他主机上同型号显卡的平均），前面标「≈」；按不完整的空闲时间算出的单价也标「≈」。')],
- pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. A host\'s card shows it as a rate: what one of its GPUs actually received per idle hour on the host\'s last 14 settled days. A new host shows "Settling" until its first day settles; a GPU without settled idle hours of its own is counted at its host\'s average.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。主机卡片上显示为单价：这台主机最近 14 个已结算日里，每张显卡每个空闲小时实际拿到的补助。新主机在第一天结算前显示「待结算」；还没有自己已结算空闲小时的显卡，按这台主机的平均值计。')],
+ pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 3 settled days. "After fee and power" takes off Lium\'s 5% payout fee and this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate. A card with no settled idle hour of its own yet shows its host\'s average (or, where the host has none, the same model\'s on your other hosts), marked ≈, as is a rate from days whose idle time was not all on record.','这张卡最近 3 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣费后」再减去 Lium 的 5% 付款手续费和这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。还没有自己已结算空闲小时的显卡显示这台主机的平均值（主机也没有时，用你其他主机上同型号显卡的平均），前面标「≈」；按不完整的空闲时间算出的单价也标「≈」。')],
+ pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. A host\'s card shows it as a rate: what one of its GPUs actually received per idle hour on the host\'s last 3 settled days. A new host shows "Settling" until its first day settles; a GPU without settled idle hours of its own is counted at its host\'s average.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。主机卡片上显示为单价：这台主机最近 3 个已结算日里，每张显卡每个空闲小时实际拿到的补助。新主机在第一天结算前显示「待结算」；还没有自己已结算空闲小时的显卡，按这台主机的平均值计。')],
  ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
  eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲奖励的条件。显卡全部出租时赚的是租金，这时不计空闲奖励属于正常。')],
  guard:[T('Guard service','锁频服务'),T('The program on the host that sets and releases the clock locks.','主机上负责设锁和解锁的程序。')],
@@ -1030,18 +1030,29 @@ function idleHours(r,ask){
  const out=Math.max(rented/3600,N(ask)&&ask>0&&N(r.rent)&&r.rent>0?r.rent/ask:0)
  return {h:Math.max(free/3600,span/3600-out),guess:true}
 }
-// Pearl idle pay per idle hour over the settled days (the last 14) of the given cards of a host. null: under an hour to go by.
-// guess: some of those hours were counted by idleHours' rule.
+// Lium's announcement of 17 December 2026 (its Discord): through a calculation error, incentives paid from 9 to 15 December 2026
+// were about 20% too high, and from then some models' idle pay is lower. Those days are marked where a day's figures show, and
+// left out of the estimates while other settled days remain.
+const OVERPAID={from:'2026-12-09',to:'2026-12-15'}
+const overpaid=date=>typeof date==='string'&&date>=OVERPAID.from&&date<=OVERPAID.to
+const overpaidTag=()=>badge(T('Overpaid ~20%','多发约 20%'),'gray')+hint(T('Lium overpaid ~20%','Lium 多发约 20%'),T('Lium announced on 17 December 2026 that, through a calculation error, the incentives it paid from 9 to 15 December were about 20% too high (it did not say it would take them back), and that it lowered some models\' idle pay. These days are left out of the idle pay estimates.','Lium 在 2026-12-17 的公告里说：12-09 到 12-15 因计算错误，激励奖励多发了约 20%（没有说要追回），并下调了部分型号的空闲奖励。这几天不用来估算空闲奖励。'))
+// The settled days an idle pay estimate goes by: the newest RECENT (owner, 2026-12-18: Lium changes its rates, and an average
+// of two weeks would lag behind them for two weeks).
+const RECENT=3
+// Pearl idle pay per idle hour over the newest RECENT settled days (of the last 14) of the given cards of a host, the days Lium
+// overpaid left out while others remain. null: under an hour to go by. guess: some of those hours were counted by idleHours' rule.
 // skip: a UTC day left out (P4 compares a settled day with what the other days predict for it).
 function idleStats(h,ids,skip=null,any=false){
- const i=data.hosts.indexOf(h),from=day(data.time-14*86400),today=day(data.time),first=any?null:tierFrom(h)
- let pay=0,hours=0,guess=false
+ const i=data.hosts.indexOf(h),from=day(data.time-14*86400),today=day(data.time),first=any?null:tierFrom(h),rows=[]
  for(const r of cardHistory()?.days||[]){
   if(r.host!==i||!ids.has(r.id)||r.pending||r.date===today||r.date===skip||!N(r.idle)||r.idle<0||r.date<from||first&&r.date<first)continue
   const x=idleHours(r,h.price)
-  if(!(x.h>0))continue
-  pay+=r.idle;hours+=x.h;guess||=x.guess
+  if(x.h>0)rows.push({date:r.date,pay:r.idle,h:x.h,guess:x.guess})
  }
+ const newest=list=>{const dates=[...new Set(list.map(r=>r.date))].sort().slice(-RECENT);return list.filter(r=>dates.includes(r.date))}
+ let use=newest(rows.filter(r=>!overpaid(r.date)))
+ if(sum(use,r=>r.h)<1)use=newest(rows)
+ const pay=sum(use,r=>r.pay),hours=sum(use,r=>r.h),guess=use.some(r=>r.guess)
  // A host that changed mode is paid by other rules from then on (Spot's idle pay is at most 80% of Secure's): its idle pay is
  // estimated from its whole days in the present mode only. Until one has settled, from its earlier days, and marked estimated.
  if(hours<1)return first?idleStats(h,ids,skip,true):null
@@ -2705,7 +2716,7 @@ function gpuLedger(days,gone){
  const head=d=>{
   const s=dayState(d.w.date)
   return s==='today'?`<b>${T('Today (UTC, not settled)','今天（UTC，未结算）')}</b><small>${d.w.date} · ${T(hrs(data.time-d.w.from)+' so far','已过 '+hrs(data.time-d.w.from))}</small>`
-   :`<b>${d.w.date}</b>${s==='pending'?pendingBadge(d.w.date):`<small class="ok">${T('Settled','已结算')}</small>`}`
+   :`<b>${d.w.date}</b>${s==='pending'?pendingBadge(d.w.date):`<small class="ok">${T('Settled','已结算')}</small>`}${overpaid(d.w.date)?overpaidTag():''}`
  }
  const act=l=>`grow${l.date}.${l.i}.${l.id??''}`
  const label=(l,w)=>T(`${plain(cardTitle(l))}, ${w.date}: details`,`${plain(cardTitle(l))}，${w.date}：明细`)
@@ -2764,7 +2775,8 @@ function openGpuDay(k){
    :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`):'',
   l.open&&l.how.norate?T('No settled idle pay to go by yet, so its idle time is not counted.','还没有已结算的补助可参照，空闲时间暂不计入。'):'',
   !why&&!l.units.some(x=>x.recorded)?T('This day has no hour-by-hour record of the card, so its rented and idle hours are from the lease samples.','这一天没有这张卡的逐时记录，出租和空闲时长来自租约采样。'):'',
-  l.c.est?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):''].filter(Boolean)
+  l.c.est?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):'',
+  overpaid(date)?T('Lium announced that the incentives it paid from 9 to 15 December 2026 were about 20% too high (a calculation error); this day is left out of the idle pay estimates.','Lium 公告：2026-12-09 到 12-15 因计算错误，激励奖励多发了约 20%；这一天不用来估算空闲奖励。'):''].filter(Boolean)
  const rows=[kv(T('Rent','租金'),money(l.c.rent,estOf.rent(l),true,l.rent)),kv(T('Rented time','出租时长'),rentSecs(l)>=60?hrs(rentSecs(l)):why?why.short:none()),
   ...(l.c.extra||l.extra?[kv(heads()[2],money(l.c.extra,estOf.extra(l),true,l.extra))]:[]),
   kv(T('Pearl idle pay','Pearl 空闲补助'),noIdle(l)?none():money(l.c.idle,estOf.idle(l),true,l.idle)),kv(T('Idle time','空闲时长'),t.s>=60?(t.guess?'≈ ':'')+hrs(t.s):none()),
@@ -3170,6 +3182,20 @@ function openClocks(i,idx=null){
 // was pressed. Rules as Lium documents them (docs.lium.io, read 2026-12-18).
 let tierWatch=null
 const LIUM_NODES='https://provider.lium.io/nodes'
+// Lium's GPU-swap rule for Secure (docs.lium.io, penalties and node tier, read 2026-12-18; owner, 2026-12-18): for Secure rentals
+// from 17 December 2026 14:00 UTC, replacing a node's whole GPU set with another of the same model and count costs each rental
+// on it 24 hours of its price (a notice or a quick restart does not waive it) and the node switches to FLEX; replaced while
+// idle, no penalty, but FLEX all the same, back to Secure after 24 hours once no Secure rental pins it.
+const swapRule=()=>T('Since 17 December 2026 (Secure rentals from 14:00 UTC): replacing the node\'s whole GPU set with another of the same model and count during a Secure rental costs 24 hours of that rental\'s price, even with a notice or a quick restart, and the node switches to FLEX. Replaced while idle: no penalty, but it still switches to FLEX and can go back to Secure after 24 hours, once no Secure rental pins it. Clock locks and unlocks are not a swap.','2026-12-17 起（UTC 14:00 之后开始的 Secure 租约）：Secure 出租期间把整组显卡换成同型号、同数量的另一组，罚该租约 24 小时租金，提前发维护通知或马上恢复都不能免，节点还会转成 FLEX。没人租时换卡不罚，但同样转成 FLEX，24 小时后且没有 Secure 租约时才能改回 Secure。锁频和解锁不算换卡。')
+// On a Secure host's page, above its maintenance: with a rental running, what a swap would cost now (each rented card's lease
+// rate, else the asking price, × 24 h); idle, that a swap moves it to FLEX.
+function swapNote(h){
+ if(modeOf(h).tier!=='secure')return ''
+ const out=h.cards.filter(c=>c.mode==='rented'),fine=sum(out,c=>(N(c.lease?.rate)?c.lease.rate:N(h.price)?h.price:0)*24)
+ const rule=` <a href="https://docs.lium.io/providers/rewards/penalties" target="_blank" rel="noopener noreferrer">${T('Lium\'s rule','Lium 规则')} <span aria-hidden="true">↗</span></a>`
+ return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按现价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
+  :`<p class="dnote swapnote">${T('Swapping GPUs: on a Secure node, replacing the whole GPU set switches it to FLEX even while idle (no penalty then); it can go back to Secure after 24 hours.','换卡提示：Secure 主机换整组显卡，即使没人租也会转成 FLEX（空闲时不罚款），24 小时后才能改回 Secure。')}${rule}</p>`
+}
 function tierResult(h){
  const w=tierWatch,p=thing(h?.platform)?h.platform:null,m=modeOf(h)
  if(!p||!tierKey(p.tier)&&!tierKey(p.effective))return T('This host does not report Lium\'s reading of its tier yet, so a change cannot be confirmed here. It stays to be confirmed.','这台主机还没有上报 Lium 平台的档位读数，这里无法核对，保持待核实。')
@@ -3197,8 +3223,9 @@ function openTier(i){
  <ul class="tierrules">
  <li>${T('A node changes tier at most once every 24 hours, either way.','每 24 小时最多切换一次，方向不限。')}</li>
  <li>${T('With a rental running: Spot to Secure is allowed (the running rental keeps Spot terms to its end); Secure or FLEX to Spot waits for the rental to end; Secure and FLEX switch at once, and the whole node is paid at the new tier from then on. A node in a multi-node cluster job cannot change until the job ends.','有租约时：Spot 改 Secure 可以切换（正在运行的租约仍按 Spot 条件到结束）；Secure 或 FLEX 改 Spot 要等租约结束；Secure 与 FLEX 互换立即生效，整台主机从那一刻起按新档位计费。多节点集群任务期间不能切换。')}</li>
- <li>${T('A Secure (or FLEX) rental that ends while the node is down for over 45 minutes, or is closed by the provider, costs 24 hours of its price: withheld from that rental\'s fees, the rest owed from later rent. Idle pay is never touched, and notice given 24 hours ahead waives it. Spot rentals are never charged.','Secure（或 FLEX）租约在节点掉线超过 45 分钟时结束、或被提供方关闭，会被扣 24 小时租金：先从这笔租约的收入里扣，不足部分记为欠款，从以后的租金里扣，不动空闲补贴；提前 24 小时设置下线通知可免除。Spot 租约不处罚。')}</li></ul>
- <p class="dnote">${T('Lium\'s own words: ','官方说明：')}${doc('https://docs.lium.io/providers/portal/node-tier',T('Node tier','节点档位'))} · ${doc('https://docs.lium.io/providers/rewards/penalties',T('Penalties','中断处罚'))}</p>
+ <li>${T('A Secure (or FLEX) rental that ends while the node is down for over 45 minutes, or is closed by the provider, costs 24 hours of its price: withheld from that rental\'s fees, the rest owed from later rent. Idle pay is never touched, and notice given 24 hours ahead waives it. Spot rentals are never charged.','Secure（或 FLEX）租约在节点掉线超过 45 分钟时结束、或被提供方关闭，会被扣 24 小时租金：先从这笔租约的收入里扣，不足部分记为欠款，从以后的租金里扣，不动空闲补贴；提前 24 小时设置下线通知可免除。Spot 租约不处罚。')}</li>
+ <li>${swapRule()}</li></ul>
+ <p class="dnote">${T('Lium\'s own words: ','官方说明：')}${doc('https://docs.lium.io/providers/portal/node-tier',T('Node tier','节点档位'))} · ${doc('https://docs.lium.io/providers/rewards/penalties',T('Penalties','中断处罚'))} · ${doc('https://docs.lium.io/providers/rewards/idle-pay',T('Idle pay','空闲奖励'))} · ${doc('https://provider.lium.io/rewards-calculator',T('Rewards calculator (today\'s rates)','奖励计算器（当日费率）'))}</p>
  ${rented?`<p class="orange">${T(`${rented} GPU${rented>1?'s are':' is'} rented on this host now. Make sure a change cannot interrupt the rental: an interrupted Secure rental is penalised.`,`这台主机现在有 ${rented} 张卡在出租。切换前请确认不会中断租约：Secure 租约中断会被处罚。`)}</p>`:''}
  <p class="dnote">${T('This page does not change the mode itself.','本页不直接切换模式。')}${m.tier==='flex'?T(' FLEX is shown here as Lium reports it.',' FLEX 档位这里只做显示。'):''}</p>
  ${privateView?`<h3>${T('Change it at Lium','去 Lium 切换')}</h3>
@@ -3216,7 +3243,11 @@ function marketChart(h,values,at=data.hosts.indexOf(h)){
  const tries=h.market.length,v=tierView(h),words=v?tierSay(v,!values.length):''
  const rows=h.market.filter(m=>N(m.price)||N(secureMid(m))),marks=rows.map(secureMid),sec=marks.filter(N)
  // With the cross-tier option on, auto pricing may compare with Secure listings: say so, and whether the latest review did.
- const note=(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
+ // Lium sets no minimum price for Spot (docs.lium.io, read 2026-12-18; owner, 2026-12-18): a latest reading under the host's
+ // floor is said, so a held price is read as the market's doing, not the host's.
+ const lowAt=values.length?values.at(-1).price:null,ownW=v?.own,spot=tierKey(h.tiers?.own)==='spot'
+ const under=N(lowAt)&&N(h.floor)&&lowAt<h.floor-.0005?`<p class="tiernote under">${ownW?T(`The latest ${ownW} median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新 ${ownW} 中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`):T(`The latest same-tier median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新同档位中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`)}${spot?(cjk()?'':' ')+T('Lium sets no minimum price for Spot, so very low listings can pull the market down.','Lium 的 Spot 挂牌没有最低价，很低的挂牌会把行情拉低。'):''}</p>`:''
+ const note=under+(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
  if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):T('No market readings yet','还没有市场报价')}</div>${note}`
  const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=[...prices,...values.length?[]:sec,...N(ask)?[ask]:[]]
@@ -3493,6 +3524,10 @@ function conditions(h){
  if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
  else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
  if(h.sampling===false)add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
+ // Lium moves a node to FLEX by itself when its whole GPU set is replaced by another of the same model and count (docs.lium.io,
+ // node tier, read 2026-12-18). Told at once, from a reading that is not out of date, unless the host is meant to be FLEX.
+ const md=modeOf(h)
+ if(md.k!=='stale'&&(md.set==='flex'||md.eff==='flex')&&md.cfg!=='flex')add('flex',T('Lium moved this host to FLEX','Lium 把这台主机转成了 FLEX'),T('Lium does this when a node\'s whole GPU set is replaced by another of the same model and count. FLEX idle pay is about midway between Spot and Secure, and its rented extra is 75% of Secure\'s. It can go back to Secure at Lium after 24 hours, once no Secure rental pins it. Auto pricing holds the price while its settings say otherwise.','整组显卡被换成同型号、同数量的另一组时，Lium 会自动这样做。FLEX 的空闲奖励约在 Spot 和 Secure 之间，出租奖励是 Secure 的 75%。24 小时后、并且没有 Secure 租约时，才能在 Lium 改回 Secure。定价配置和平台不一致时，自动调价保持价格。'))
  const before=out.length
  for(const c of h.cards){
   if(c.mode==='pearl'&&c.locked===false){
@@ -3810,6 +3845,7 @@ function manage(h){
  ${today.lines.length&&today.open&&today.approx?`<span class="orange">${T('Today is partly estimated','今天部分为估算')}</span>`:''}</div></section>`
  const mine=canFix()?data.orders.filter(o=>o.host===i):[],off=canFix()?shut(i):''
  const upkeep=`<section class="panel full upkeep"><div class="spread"><h2>${T('Maintenance','维护')}</h2><small>${canFix()&&!off?T('Each action asks you to confirm · Rentals and prices are not touched','每个操作都会先请你确认 · 不影响在租订单和价格'):''}</small></div>
+ ${gone?'':swapNote(h)}
  ${!canFix()?`<p>${T('Repairs cannot be ordered from this view. The problems above say what to check, and the commands below can be run on the host itself.','这个视图不能下发修复操作。上面的问题说明了该检查什么，下面的命令可以直接在主机上执行。')}</p>`:
   off?`<p class="orange">${off}</p>`:Object.entries(repairs()).map(([a,[name,what]])=>{
    const o=lastOrder(i,a)

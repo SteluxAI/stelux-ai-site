@@ -1384,7 +1384,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .gpuopen:hover strong{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .mark.gray{color:var(--muted)}.mark.orange{color:var(--orange)}
 .tierpanel .tiernow{margin:0 0 10px}
-.tierpanel .dnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px}.tierpanel .tiernow small{line-height:1.6}
+.tierpanel .dnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px}.swapnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.tierpanel .tiernow small{line-height:1.6}
 .tiertable{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 4px}
 .tiertable th,.tiertable td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
 .tiertable thead th{color:var(--muted);font-size:12.5px}.tiertable tbody th{font-weight:600;white-space:nowrap}
