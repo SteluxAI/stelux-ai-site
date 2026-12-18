@@ -1414,3 +1414,35 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .market .cols .mk>span{flex:1;max-width:none;transition:opacity var(--t-fast),filter var(--t-fast)}
 .market .cols .mk:hover>span,.market .cols .mk:focus-visible>span{opacity:1;filter:brightness(1.18)}
 .market .cols .mk:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+
+/* The income head has one layout for every choice of days (owner, 2026-12-18): the income alone on its row, the costs and the net
+   under it, then the caption and the split. Before, a short figure (1 day) took the costs up beside it and the page below moved up
+   when the days changed. On a phone the costs were already a list under the caption. */
+.sum>.side{flex:0 0 100%}
+.duo>.income [data-slot=inckey]{min-height:var(--slot-inckey,0);align-content:flex-start;align-items:flex-start}
+/* ---- Languages (owner, 2026-12-18): the home page's menu, in the dashboard's colours. The button names the language in short
+   (globe, "简中", "EN"); the menu lists all seventeen in two columns, each in its own script with its English name under it, the
+   chosen one ticked. Below 700 px the button gives way to the settings sheet, which holds the same list. ---- */
+/* The menu hangs from the header, where the bar shows the button (700 px up); on a phone the header stays as it was. */
+@media(min-width:700px){header{position:relative;z-index:30}}
+.tools .langbtn{height:36px;padding:0 10px;gap:6px;border-radius:999px;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}
+.tools .langbtn:hover,.tools .langbtn[aria-expanded="true"]{background:#ffffff0b;color:var(--text)}
+.langbtn .caret{opacity:.6;transition:transform .2s}
+.langbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
+#langs{position:absolute;z-index:60;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:8px;
+ border-radius:18px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ box-shadow:0 30px 80px -20px #000000d9,0 0 0 1px #00000066;animation:langin .16s ease-out}
+@keyframes langin{from{opacity:0;transform:translateY(-4px)}}
+.langgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+.langgrid button{position:relative;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:50px;min-width:0;
+ padding-block:8px;padding-inline:12px 34px;border-radius:12px;text-align:start;font-size:15px;font-weight:600;color:#ffffffe6}
+.langgrid button small{font-size:12px;font-weight:500;color:#ffffff73}
+.langgrid button:hover,.langgrid button:focus-visible{background:#80f4d01a;color:#bff9e7;outline:none}
+.langgrid button[aria-checked="true"]{background:#80f4d029;color:var(--mint)}
+.langgrid button[aria-checked="true"]::after{content:"";position:absolute;inset-inline-end:13px;top:50%;width:12px;height:6px;margin-top:-5px;
+ border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
+.settings .langgrid{margin:0 -8px 4px}
+@media(prefers-reduced-motion:reduce){#langs{animation:none}.langbtn .caret{transition:none}}
+/* Arabic reads right to left; the charts, the split bars and the tables keep their left-to-right order (time runs left to
+   right, amounts line up as they do everywhere else), and the text inside them is still written right to left. */
+[dir=rtl] :is(.plot,.scroll,.sbar,.sbarkey){direction:ltr}

@@ -12,8 +12,62 @@ if(local){
  }catch{}
 }
 if(location.hash)history.replaceState(null,'',location.pathname+location.search)
-let zh=(new URLSearchParams(location.search).get('lang')??(privateView?navigator.language:'')).startsWith('zh')
-const T=(en,cn)=>zh?cn:en
+// Languages (owner, 2026-12-18): the seventeen of the stelux.ai home page, with the same menu, and one choice for both: the
+// cookie stelux_lang on .stelux.ai and localStorage "stelux-lang", which the home page writes and reads too. ?lang= picks the
+// language for one visit. English and Simplified Chinese are written in the code, T(en, zh). Every other language is a file
+// fetched only when chosen (/i18n/fleet/<code>.json), keyed by the English: "t" holds whole texts, "p" the texts the code builds
+// from parts, as patterns ("{0} GPUs"), matched when the page runs. Whatever a file lacks is shown in English.
+const LANGS=[['en','English','English','EN'],['zh-CN','简体中文','Chinese (Simplified)','简中'],['zh-TW','繁體中文','Chinese (Traditional)','繁中'],
+ ['ja','日本語','Japanese','日本語'],['ko','한국어','Korean','한국어'],['es','Español','Spanish','ES'],['pt-BR','Português (Brasil)','Portuguese','PT'],
+ ['fr','Français','French','FR'],['de','Deutsch','German','DE'],['it','Italiano','Italian','IT'],['ru','Русский','Russian','RU'],['tr','Türkçe','Turkish','TR'],
+ ['id','Bahasa Indonesia','Indonesian','ID'],['vi','Tiếng Việt','Vietnamese','VI'],['th','ไทย','Thai','ไทย'],['hi','हिन्दी','Hindi','हिन्दी'],['ar','العربية','Arabic','عربي']]
+function normLang(v){
+ v=String(v||'').trim().toLowerCase().replace('_','-')
+ if(!v)return ''
+ if(['zh','zh-cn','zh-hans','zh-sg'].includes(v)||v.startsWith('zh-hans'))return 'zh-CN'
+ if(['zh-tw','zh-hk','zh-mo','zh-hant'].includes(v)||v.startsWith('zh-hant'))return 'zh-TW'
+ if(v==='pt'||v.startsWith('pt-'))return 'pt-BR'
+ if(v==='in')return 'id'
+ return LANGS.find(l=>l[0].toLowerCase()===v)?.[0]||LANGS.find(l=>l[0].toLowerCase()===v.split('-')[0])?.[0]||''
+}
+const langAsked=()=>{
+ const q=new URLSearchParams(location.search).get('lang')
+ if(q!==null)return normLang(q)||'en'
+ let saved=''
+ try{saved=normLang(decodeURIComponent((document.cookie.match(/(?:^|;\s*)stelux_lang=([^;]*)/)||[])[1]||''))||normLang(localStorage.getItem('stelux-lang'))}catch{}
+ return saved||(privateView?normLang(navigator.language):'')||'en'
+}
+let lng=langAsked(),zh=lng==='zh-CN',phrases=null,patterns=[]
+const spoken=new Map()
+const T=(en,cn)=>lng==='en'?en:zh?cn:say(en)
+function say(en){
+ if(!phrases)return en
+ let v=phrases.get(en)
+ if(v!==undefined)return v
+ v=spoken.get(en)
+ if(v!==undefined)return v
+ v=en
+ for(const [re,out] of patterns){const m=re.exec(en);if(m){v=out.replace(/\{(\d+)\}/g,(_,k)=>m[+k+1]??'');break}}
+ if(spoken.size>3000)spoken.clear()
+ spoken.set(en,v)
+ return v
+}
+// A pattern's parts in order: its words exactly, each {n} any text. "{{" and "}}" are a brace of the text itself.
+const pattern=key=>new RegExp('^'+key.split(/(\{\d+\}|\{\{|\}\})/).map(x=>/^\{\d+\}$/.test(x)?'([\\s\\S]*?)':(x==='{{'?'{':x==='}}'?'}':x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('')+'$')
+// Full-width punctuation where the language writes it so.
+const cjk=()=>/^(zh|ja)/.test(lng)
+async function useLang(code){
+ if(code==='en'||code==='zh-CN'){phrases=null;patterns=[]}
+ else{
+  const r=await fetch('/i18n/fleet/'+code+'.json',{signal:within(15000)})
+  if(!r.ok)throw Error('language '+r.status)
+  const j=await r.json()
+  phrases=new Map(Object.entries(j.t||{}))
+  // The most specific pattern first: "{0} offline hosts hidden" before "{0} hidden".
+  patterns=Object.entries(j.p||{}).map(([k,v])=>[pattern(k),v,k.replace(/\{\d+\}/g,'').length]).sort((a,b)=>b[2]-a[2])
+ }
+ spoken.clear();lng=code;zh=code==='zh-CN'
+}
 const $=s=>document.querySelector(s)
 const icons={
  overview:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
@@ -107,9 +161,9 @@ const settleDelay=()=>[' Lium usually settles a UTC day 26–34 hours after it e
 const heads=()=>[T('Rental fees','租金'),T('Idle pay','空闲奖励'),T('Rented extra','出租奖励'),T('Adjustments','调整项')]
 // Plain-language notes: shown beside each term and listed in the help dialog.
 const noteCache={}
-const notes=()=>noteCache[zh]??=({
- idle:[T('Idle pay','空闲奖励'),T('Lium\'s reward for GPUs that are online without a renter. Until a day settles it is estimated (≈): Lium\'s preliminary figure, or the idle time × the card\'s pay per idle hour on settled days. Lium\'s own figure replaces the estimate once the day settles.'+settleDelay()[0],'Lium 给在线但没有租客的显卡结算的奖励。当天结算前先按估算计入（≈）：用 Lium 的预估数，或空闲时长 × 这张卡已结算日的每空闲小时平均。结算后换成 Lium 的实际金额。'+settleDelay()[1])],
- extra:[T('Rented extra','出租奖励'),T('A reward settled on top of rental fees for rented time. Until a day settles it is estimated (≈) from the card\'s settled days.'+settleDelay()[0],'显卡出租期间，在租金之外结算的奖励。结算前按这张卡已结算日的数字估算（≈）。'+settleDelay()[1])],
+const notes=()=>noteCache[lng]??=({
+ idle:[T('Idle pay','空闲奖励'),T('Lium\'s reward for GPUs that are online without a renter. Until a day settles it is estimated (≈): Lium\'s preliminary figure, or the idle time × the card\'s pay per idle hour on settled days. Lium\'s own figure replaces the estimate once the day settles.'+T(...settleDelay()),'Lium 给在线但没有租客的显卡结算的奖励。当天结算前先按估算计入（≈）：用 Lium 的预估数，或空闲时长 × 这张卡已结算日的每空闲小时平均。结算后换成 Lium 的实际金额。'+settleDelay()[1])],
+ extra:[T('Rented extra','出租奖励'),T('A reward settled on top of rental fees for rented time. Until a day settles it is estimated (≈) from the card\'s settled days.'+T(...settleDelay()),'显卡出租期间，在租金之外结算的奖励。结算前按这张卡已结算日的数字估算（≈）。'+settleDelay()[1])],
  adj:[T('Adjustments','调整项'),T('Additions or deductions the platform applies to the node ledger.','平台对节点账单做的加减修正。')],
  income:[T('Income','收入'),T('Rental fees, idle pay, rented extra and adjustments over the days you chose, on your own clock. What Lium has booked counts as it is; what it has not settled yet (today, and the days it is still settling) is estimated from the leases and the idle time and marked ≈, and Lium\'s own figure replaces the estimate once the day settles.','所选日子（按你的本地时间）里的租金、空闲补助、出租奖励和调整项。Lium 已记账的部分按账单计；尚未结算的部分（今天，以及 Lium 还在结算的日子）按租约和空闲时长估算，标 ≈，结算后换成 Lium 的实际金额。')],
  recorded:[T('Booked by Lium','Lium 已记账'),T('What Lium\'s ledger has booked so far: rental fees, settled rewards and adjustments. Estimates for what is not settled yet are not in it. This is the ledger, not a payout balance.','Lium 账单目前已记下的金额：租金、已结算的奖励和调整项，不含尚未结算部分的估算。这是账单记录，不等于已到账金额。')],
@@ -154,7 +208,7 @@ const notes=()=>noteCache[zh]??=({
  wait:[T('Median rebooking wait','再出租等待中位数'),T('The typical gap between one rental ending and the next one starting.','一笔租约结束到下一笔开始，中间等待时间的中位数。')],
  alltime:[T('Lium all-time settled','Lium 累计已结算'),T('Lium\'s own running total of rental fees and idle pay for the whole account. It only counts days Lium has finished settling, so it is usually a day or two behind the day-by-day figures on this page. Payouts do not reduce it, and it is not a balance.','Lium 自己统计的整个账户的租金和空闲奖励累计。只包含 Lium 已经结算完的日子，所以通常比本页按天的数字晚一两天。它不会因为提现而减少，也不是账户余额。')],
  waits:[T('Completed waits','再出租次数'),T('How many times the host was rented again after a rental ended, within the window.','这段时间内，退租后再次租出的次数。')]})
-const hint=(name,text)=>`<button type="button" class="hint" data-hint="${e(text)}" data-name="${e(name)}" aria-label="${e(name+(zh?'：':': ')+text)}">${I('info',14)}</button>`
+const hint=(name,text)=>`<button type="button" class="hint" data-hint="${e(text)}" data-name="${e(name)}" aria-label="${e(name+(cjk()?'：':': ')+text)}">${I('info',14)}</button>`
 const tipFor=k=>hint(...notes()[k])
 // A term's note with today's figures on its first lines (the tip keeps line breaks): what a card would otherwise say in small print.
 const tipWith=(k,lines)=>{const [name,text]=notes()[k],top=lines.filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1));return hint(name,(top.length?top.join('\n')+'\n\n':'')+text)}
@@ -231,7 +285,7 @@ function tariff(s){
  tariffs.set(s,f)
  return f
 }
-const monthName=m=>zh?m+' 月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]
+const monthName=m=>zh?m+' 月':lng==='en'?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]:new Intl.DateTimeFormat(lng,{month:'short',timeZone:'UTC'}).format(Date.UTC(2026,m-1,15))
 // Months as runs, one over the new year included: 6–9 月, 10 月–5 月. Every month, or none named, says nothing.
 function monthsText(list){
  if(!list?.length||list.length>=12)return ''
@@ -617,7 +671,7 @@ function openSettings(){
  // In the order they are wanted (UX-20): language, electricity, offline hosts (one row), closed notices, help.
  modal(T('Settings','设置'),`<div class="settings">
  <h3>${T('Language','语言')}</h3>
- <div class="row">${button('language',zh?'Switch to English':'切换到中文',I('globe',15)+(zh?'English':'中文'),'doc')}</div>
+ ${langGrid('langgrid')}
  ${data?`<h3>${T('Electricity','电价')}</h3>
  <div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>`:''}
  <h3>${T('Offline hosts and GPUs','不在线的主机和显卡')}</h3>
@@ -643,8 +697,10 @@ function power(list=hosts()){
  const cards=list.flatMap(h=>h.cards)
  return cards.length&&list.every(h=>h.cards.length)&&cards.every(g=>N(g.watts))?sum(cards,c=>c.watts):null
 }
-const href=()=>`https://stelux.ai/ai-rental/${zh?'?lang=zh-CN':''}`
-const lang=()=>zh?'zh-CN':'en'
+const href=()=>`https://stelux.ai/ai-rental/${lng==='en'?'':'?lang='+lng}`
+const lang=()=>lng
+// The languages, each in its own name and in English, the one in use ticked; a menu under the top bar's button, a grid in Settings.
+const langGrid=cls=>`<div class="${cls}" role="menu" aria-label="${T('Language','语言')}">${LANGS.map(([c,name,en])=>`<button type="button" role="menuitemradio" aria-checked="${c===lng}" tabindex="${c===lng?0:-1}" lang="${c}" data-act="lang=${c}">${name}<small lang="en" dir="ltr">${en}</small></button>`).join('')}</div>`
 const signin=()=>'/sign-in?lang='+lang()
 // The dashboard's home: the overview of all hosts, in the reader's language (the demo stays the demo, a local page local). The
 // logo links there, as a real link: a new tab or a copied address opens it; a plain click goes there in place (the click handler).
@@ -653,11 +709,13 @@ const loginLink=()=>'<a class="doc green" href="https://fleet.stelux.ai/?lang='+
 // The top bar is redrawn only when its content changed, so a tab marker still gliding is left alone and an unchanged bar costs nothing.
 let barred=''
 function bar(){
- const l=zh?'zh-CN':'en',title=privateView?T('My GPU fleet · Stelux AI','我的 GPU 主机 · Stelux AI'):T('GPU Dashboard · AI Rentals | Stelux AI','GPU 看板 · AI 出租 | Stelux AI')
+ const l=lng,title=privateView?T('My GPU fleet · Stelux AI','我的 GPU 主机 · Stelux AI'):T('GPU Dashboard · AI Rentals | Stelux AI','GPU 看板 · AI 出租 | Stelux AI')
  if(document.documentElement.lang!==l)document.documentElement.lang=l
+ const dir=lng==='ar'?'rtl':'ltr'
+ if(document.documentElement.dir!==dir)document.documentElement.dir=dir
  if(document.title!==title)document.title=title
  const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Rental Dashboard','GPU 出租看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
- <div class="row tools">${button('language',zh?'English':'中文',I('globe')+(zh?'EN':'中文'))}
+ <div class="row tools">${button('language',T('Language','语言')+': '+(LANGS.find(x=>x[0]===lng)||LANGS[0])[1],I('globe')+`<span class="short">${(LANGS.find(x=>x[0]===lng)||LANGS[0])[3]}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'langbtn',` aria-haspopup="menu" aria-expanded="${!!langsOpen()}"`)}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
  ${button('settings',T('Settings','设置'),I('gear',19),'square')}
  ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}</div>`
@@ -666,6 +724,66 @@ function bar(){
  fill($('#bar'),html)
  fitBrand()
 }
+// The language menu lives in the header beside the bar, so a redrawn bar leaves it alone.
+const langsOpen=()=>{const m=$('#langs');return m&&!m.hidden?m:null}
+function openLangs(focus){
+ const b=$('#bar [data-act="language"]'),head=$('header')
+ if(!b||!head)return
+ let m=$('#langs')
+ if(!m){m=head.appendChild(Object.assign(document.createElement('div'),{id:'langs',hidden:true}))}
+ m.innerHTML=langGrid('langgrid')
+ const r=b.getBoundingClientRect(),h=head.getBoundingClientRect()
+ m.style.top=(r.bottom-h.top+10)+'px'
+ if(lng==='ar'){m.style.left=Math.max(16,r.left-h.left)+'px';m.style.right=''}else{m.style.right=Math.max(16,h.right-r.right)+'px';m.style.left=''}
+ m.hidden=false
+ b.setAttribute('aria-expanded','true')
+ if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button'))?.focus()
+}
+function closeLangs(refocus){
+ const m=langsOpen()
+ if(!m)return
+ m.hidden=true
+ const b=$('#bar [data-act="language"]')
+ b?.setAttribute('aria-expanded','false')
+ if(refocus)b?.focus()
+}
+// A language picked: kept for this site and the home page, its words fetched, the page drawn again in it. When the file cannot be
+// fetched the page stays in the language it was in.
+async function pickLang(code){
+ const c=normLang(code)
+ const inSheet=!!$('#modal')?.open&&!!$('#modal .settings')
+ closeLangs(!inSheet)
+ if(!c)return
+ try{localStorage.setItem('stelux-lang',c);localStorage.setItem('cb-lang-choice',c)}catch{}
+ const host=location.hostname,domain=host==='stelux.ai'||host.endsWith('.stelux.ai')?'; Domain=stelux.ai':'',secure=location.protocol==='https:'?'; Secure':''
+ try{document.cookie=`stelux_lang=${encodeURIComponent(c)}${domain}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`}catch{}
+ if(c===lng)return
+ try{await useLang(c)}catch{return}
+ history.replaceState(null,'',address())
+ // Picked in the Settings sheet: the sheet is drawn again in the new language, with the focus on the same language.
+ if(inSheet){openSettings();$(`#modal [data-act="lang=${c}"]`)?.focus()}
+ answer(false)
+}
+// Arrow keys move through the grid as in the home page's menu (right is left in Arabic); Escape and Tab close the menu.
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&langsOpen()){event.preventDefault();event.stopPropagation();closeLangs(true);return}
+ const grid=event.target.closest?.('.langgrid')
+ if(!grid)return
+ const items=[...grid.querySelectorAll('button')],i=items.indexOf(event.target),cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length||1,inMenu=grid.parentNode.id==='langs'
+ let j=-1
+ if(event.key==='ArrowDown')j=i+cols
+ else if(event.key==='ArrowUp')j=i-cols
+ else if(event.key==='ArrowRight')j=i+(lng==='ar'?-1:1)
+ else if(event.key==='ArrowLeft')j=i+(lng==='ar'?1:-1)
+ else if(event.key==='Home')j=0
+ else if(event.key==='End')j=items.length-1
+ else if(event.key==='Tab'&&inMenu){closeLangs(false);return}
+ else return
+ event.preventDefault()
+ items[Math.max(0,Math.min(items.length-1,j))].focus()
+},true)
+document.addEventListener('pointerdown',event=>{if(langsOpen()&&!event.target.closest('#langs,[data-act="language"]'))closeLangs(false)})
+addEventListener('resize',()=>closeLangs(false))
 // The product's name after the wordmark shows only where all of it fits in the bar's row beside the tabs and the tools, with room
 // to spare: measured in the bar itself (its own width, whatever the window, the language or the tools shown), never guessed from
 // the window. Else it is kept for screen readers only (.tight), so the link is read "Stelux AI GPU Rental Dashboard", once, and
@@ -739,7 +857,7 @@ function forget(){
  if(changed)keep()
 }
 // The host menu is drawn once for a host list and a language. A refresh leaves it alone, so it cannot close while open.
-const menu=()=>zh+'|'+data.hosts.map(hostText).join('|')
+const menu=()=>lng+'|'+data.hosts.map(hostText).join('|')
 function top(){
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> ${T('AI RENTALS','AI 出租')}</div>
  <div class="row heading">${heading()}</div></div><div class="row controls">
@@ -1488,15 +1606,6 @@ function net(days){
  const basis=N(spend)?T(`Each host's GPU readings (their power over the time on record, or their present draw) × its hours on the ledger, ${num(kwh,1)} kWh × ${perKwh(price)}/kWh. GPUs only: read it as a guide, not a meter reading.`,`按每台主机的显卡读数（有记录时的平均功耗，或当前功耗）× 它有账单的小时数估算，共 ${num(kwh,1)} kWh × ${perKwh(price)}/kWh。只算显卡，仅供参考，不等于电表读数。`):T('Needs a current power reading from every GPU.','需要每张显卡的当前功耗读数。')
  return {spend,left,kwh,name,basis,waiting,daily}
 }
-// How many days a set of figures covers, and since when, where the records are shorter than the period asked for.
-function span(days){
- const have=days.filter(d=>d.lines.length),n=days.length
- // The part after the span is always there (hidden when not needed), so a change of days updates the caption where it is.
- const part=n>1&&have.length&&have.length<n?' <span class="nb">· '+T(`${have.length} ${have.length>1?'days':'day'} of data (since ${have[0].date.slice(5)})`,`有 ${have.length} 天数据（自 ${have[0].date.slice(5)}）`)+'</span>':' <span class="nb" hidden></span>'
- // Each part keeps its separator in front of it and stays on one line: a phone breaks the caption between the parts, so a
- // line never ends on "·" or inside "Last 7 days". Days are the viewer's own (P9).
- return ' <span class="nb">· '+(n===1?T('Today so far (your time)','今天（本地时间）'):T('Last '+n+' days','近 '+n+' 天'))+'</span>'+part
-}
 // Opens the electricity rate. It shows the rate in use, so the estimate beside it explains itself.
 const rateButton=()=>button('rate',T('Electricity price settings','电价设置'),(N(rate)?perKwh(rate)+'/kWh ':'')+I('edit',12),'mini')
 // The head of an earnings panel. The large figure is the income: what Lium recorded (rent, settled rewards, adjustments),
@@ -1508,9 +1617,10 @@ const rateButton=()=>button('rate',T('Electricity price settings','电价设置'
 // says the totals may be partial, and which host. The place is always there (hidden when not needed), so the caption updates where it is.
 // On a narrow screen the note wraps only before its separator or between two hosts, never inside a host's name: each piece is
 // kept whole (the first with the separator and the lead, the last with the tail), and the line may break between pieces.
+const quietHosts=()=>hosts().filter(h=>silent(h)&&N(h.at)&&h.at>0&&data.time-h.at<30*86400)
 function partialNote(){
- const quiet=hosts().filter(h=>silent(h)&&N(h.at)&&h.at>0&&data.time-h.at<30*86400),names=quiet.map(hostName),last=names.length-1
- const pieces=names.map((n,k)=>(k?'':'· '+T('may be partial: ','可能不完整：'))+n+(k<last?T(',','、'):T(' not reporting',' 未上报')))
+ const quiet=quietHosts(),names=quiet.map(hostName),last=names.length-1
+ const pieces=names.map((n,k)=>(k?'':T('Totals may be partial: ','合计可能不完整：'))+n+(k<last?T(',','、'):T(' not reporting',' 未上报')))
  return `<span class="orange"${quiet.length?'':' hidden'}>${pieces.map((p,k)=>(k?T(' ',''):' ')+'<span class="nb">'+p+'</span>').join('')}</span>`
 }
 // The income is what Lium recorded plus, for what it has not settled yet, the estimate (P3): marked ≈, with the two parts on a line
@@ -1522,10 +1632,10 @@ function income(n,gross,days,stack=''){
  const open=t.pend,cest=N(t.costEst)&&N(n.left)?t.costEst:0
  const split=[open?`${t.settled?`${T('Settled ','已结算 ')}<b>${usd(t.settled/100)}</b> · `:''}${T('settling ','待结算 ')}<b>${approx?'≈ ':''}${usd(open/100)}</b>${hint(T('Settling','待结算'),estNote(days))}`:'',
   cest?`${T('Power: metered ','电费：实测 ')}<b>${usd((t.cost-cest)/100)}</b> · ${T('estimated ','估算 ')}<b>≈ ${usd(cest/100)}</b>${hint(T('Estimated power','估算电费'),costNote())}`:''].filter(Boolean).join('<span class="gap"></span>')
-  +(late?`${open||cest?' · ':''}<span class="orange">${overdueWord(late)}</span>${hint(overdueWord(late),lateWhy(late)+settleDelay()[zh?1:0])}`:'')
+  +(late?`${open||cest?' · ':''}<span class="orange">${overdueWord(late)}</span>${hint(overdueWord(late),lateWhy(late)+T(...settleDelay()))}`:'')
  const fee=N(n.left)&&t.fee?`<span class="fee">${T('Lium fee 5%','手续费 5%')} <b>${usd(-t.fee/100)}</b>${hint(T('Lium fee 5%','手续费 5%'),feeNote())}</span>`:''
  return `<div class="sum${stack}"><strong data-n>${approx?'≈ ':''}${usd(gross)}</strong>${N(n.left)?`<div class="side"><span class="cost">${n.name} <b>${usd(-n.spend)}</b>${hint(n.name,n.basis)}${rateButton()}</span>${fee}<span class="left">${n.label||notes().net[0]} <b data-n${n.left<0?' class="orange"':''}>${approx||cest?'≈ ':''}${usd(n.left)}</b>${tipFor('net')}</span></div>`:''}
- <small class="cap">${T('Income','收入')}${tipFor('income')}${span(days)}${partialNote()}</small><small class="recsplit"${split?'':' hidden'}>${split}</small></div>`
+ <small class="cap"${quietHosts().length?'':' hidden'}>${partialNote()}</small><small class="recsplit"${split?'':' hidden'}>${split}</small></div>`
 }
 // The fee, in words, for its ⓘ.
 const feeNote=()=>T('Lium pays out in USDT less a 5% conversion fee (its payout rules). Every net here is after it: income − fee − electricity.','Lium 以 USDT 付款时收取 5% 转换手续费（Lium 付款规则）。这里的净收益都已扣除：收入 − 手续费 − 电费。')
@@ -1549,7 +1659,7 @@ function estNote(days){
 // all of it and what it means; a part with an act opens a sheet with more on a click or a tap. Parts of zero or less are not
 // drawn (the caller lists those), but keep a hidden place of the same shape, in the bar and in the legend, so a change of days
 // updates them where they are. p.key: the part's name in the legend, when shorter than its full name (an estimate's, beside ≈).
-function splitBar(parts,label,cls=''){
+function splitBar(parts,label,cls='',slot=''){
  const drawn=p=>N(p.v)&&p.v>0,shown=parts.filter(drawn),whole=sum(shown,p=>p.v)
  if(!(whole>0))return ''
  // The shares are rounded together, so the parts of one bar add up to 100%. The widths stay exact.
@@ -1557,8 +1667,8 @@ function splitBar(parts,label,cls=''){
  return `<div class="sbar${cls?' '+cls:''}" role="group" aria-label="${e(label)}">${parts.map(p=>{
   if(!drawn(p))return `<button type="button" class="seg ${p.cls}" hidden><span class="in"><small></small></span></button>`
   const say=p.text+' · '+share(p)
-  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(zh?'。':'. ')+p.note:'')+(p.act?(zh?' 点击查看明细。':' Click for details.'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share(p))}"><span class="in"><small>${share(p)}</small></span></button>`
- }).join('')}</div><div class="key sbarkey${/\bwatts\b/.test(cls)?' watts':''}" aria-hidden="true">${parts.map(p=>drawn(p)?`<span class="keyitem"${p.act?` data-act="${e(p.act)}"`:''}><i class="${p.cls}"></i>${e(p.key||p.name)} <b>${p.text}</b><small class="pc">${share(p)}</small></span>`:'<span class="keyitem" hidden></span>').join('')}</div>`
+  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(cjk()?'。':'. ')+p.note:'')+(p.act?T(' Click for details.',' 点击查看明细。'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share(p))}"><span class="in"><small>${share(p)}</small></span></button>`
+ }).join('')}</div><div class="key sbarkey${/\bwatts\b/.test(cls)?' watts':''}"${slot?` data-slot="${slot}"`:''} aria-hidden="true">${parts.map(p=>drawn(p)?`<span class="keyitem"${p.act?` data-act="${e(p.act)}"`:''}><i class="${p.cls}"></i>${e(p.key||p.name)} <b>${p.text}</b><small class="pc">${share(p)}</small></span>`:'<span class="keyitem" hidden></span>').join('')}</div>`
 }
 // Whether each part's share fits inside it: a part too narrow shows its share in its legend entry instead (splitBar()). Read
 // once a view is laid out, before any motion reads where things are, and again when the window changes its width.
@@ -1588,13 +1698,18 @@ function headline(days){
  const named=k=>k==='idle'?T('Pearl idle pay','Pearl 空闲补助'):heads()[fields.indexOf(k)]
  const every=fields.flatMap(k=>[{k,cls:'src-'+k,name:named(k),v:has?settled[k]/100:null,act:'src'+k},
   ...(k==='adj'?[]:[{k,cls:'src-'+k+' est',name:named(k)+T(' (est.)','（估算）'),key:named(k),v:has?guessed[k]/100:null,act:'src'+k,est:true}])])
- const bar=splitBar(every.map(p=>({cls:p.cls,name:p.name,key:p.key,v:p.v,text:N(p.v)?(p.est?'≈ ':'')+usd(p.v):'',note:(p.k==='rent'?rentNote():notes()[p.k]?.[1])+(p.est?(zh?' ':' ')+T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'):''),act:p.act})),T('Where the income came from','收入来源'))
+ const bar=splitBar(every.map(p=>({cls:p.cls,name:p.name,key:p.key,v:p.v,text:N(p.v)?(p.est?'≈ ':'')+usd(p.v):'',note:(p.k==='rent'?rentNote():notes()[p.k]?.[1])+(p.est?(zh?' ':' ')+T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'):''),act:p.act})),T('Where the income came from','收入来源'),'','inckey')
  const below=every.filter(p=>N(p.v)&&p.v<0)
  const key=`<div class="key mixkey"${below.length?'':' hidden'}>${below.map(p=>`<span><i class="${p.cls}"></i>${p.name} <b>${usd(p.v)}</b></span>`).join('')}</div>`
  const cut=top&&N(gross)&&gross>0?`<span>${T('Electricity takes','电费占收入')} <b${n.spend/gross>.5?' class="orange"':''}>${Math.round(n.spend/gross*100)}%</b></span>`:''
  // The same parts for every choice of days (one that does not apply is hidden), so a change of days updates them where they are.
  return `${income(n,gross,days)}${bar||'<div class="sbar" hidden></div>'}${key}
- <div class="net">${slot(top?today?'':`<span>${T('Net per day','日均净收益')} <b>${days.some(d=>d.approx)?'≈ ':''}${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`)}${slot(today?'':cut)}</div>`
+ <div class="net">${slot(top?today?perHour(n,days[0]):`<span>${T('Net per day','日均净收益')} <b>${days.some(d=>d.approx)?'≈ ':''}${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`)}${slot(cut)}</div>`
+}
+// Today's net per hour so far: the net over the hours since local midnight (none in the first half hour, too few to say).
+function perHour(n,d){
+ const h=(d.to-d.from)/3600
+ return `<span>${T('Net per hour','每小时净收益')} <b${n.left<0?' class="orange"':''}>${h<.5?'—':(d.approx?'≈ ':'')+usd(n.left/h)}</b></span>`
 }
 // A place in a line of parts that keeps its spot when empty (hidden), so the line updates where it is.
 const slot=html=>html||'<span hidden></span>'
@@ -1649,7 +1764,7 @@ function plot(all,hours=false){
  // Everything drawn is one layer (.wipe, a little larger than the plot so the labels beside and under it are inside) around
  // the chart laid out in the plot's own box (.run): the pair that a sweep moves against each other.
  return `<div class="plot"><div class="wipe"><div class="run">${grid}
- <svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>${style==='area'?paths:''}</svg>
+ <svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-hidden="true" data-zero="${y(0).toFixed(2)}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>${style==='area'?paths:''}</svg>
  ${days.map((d,i)=>{
   let h=N(d.value)?y(d.value):y(0)
   let title=hours?hourName(d.date)+' · '+(N(d.value)?'≈ '+usd(d.value)+(d.today?T(' · this hour so far',' · 本小时进行中'):''):d.ahead?T('Still ahead','还没到'):T('No readings','没有读数')):
@@ -1659,7 +1774,7 @@ function plot(all,hours=false){
   // are left out as well (.minor). One mechanism for both, by the window's width (the style sheet).
   const gap=hours?Math.abs(i-now):0
   const mark=hours?d.today||wall(d.date).h%3===0&&gap>1:i===days.length-1||(i%every===0&&days.length-1-i>=every)
-  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick ${d.open?'open':''}" style="${box(i)}">
+  return `<button data-act="${hours?'hour'+i:'detail'+(first+i)}" aria-label="${title}" class="tick${d.open?' open':''}${d.today?' today':''}" style="${box(i)}">
   ${N(d.value)?(style==='area'?`<i style="top:${h}%"></i>`:`<b style="top:${Math.min(h,y(0))}%;height:${Math.max(.8,Math.abs(h-y(0)))}%"></b>`):''}
   ${mark?`<small${hours&&!d.today&&(gap<=3||wall(d.date).h%6)?` class="${[gap<=3?'near':'',wall(d.date).h%6?'minor':''].join(' ').trim()}"`:''}>${hours?d.today?T('Now','现在'):hhmm(d.date):d.today?T('Today','今天'):dateLabel(d.date)}</small>`:''}
   <span style="top:${Math.max(4,h-8)}%" class="tip ${i===0?'left':i===days.length-1?'right':''}">${title}</span></button>`
@@ -1788,7 +1903,7 @@ function earnings(days){
  // whole would not fit beside the button on a 330 px phone.
  const bits=[...!open?[]:open.today?[T('Today is still in progress','今天尚未结束')+(open.approx?T(',','，'):''),...open.approx?[T('partly estimated','部分为估算')]:[]]
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
-  note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (zh?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&zh?'':' ')}).join('')
+  note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (cjk()?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&cjk()?'':' ')}).join('')
  return `<section class="panel income">
  <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods()}${graphs()}</div></div>
  ${headline(days)}
@@ -1960,7 +2075,7 @@ function cardLine(c,h){
  // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
  const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
- return `<div class="device"><div>${h?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${num(c.index)}" aria-label="${e(T('GPU ','GPU ')+c.index+(zh?' · 自动调频详情':' · clock lock details'))}">${name}</button>`:name}</div>
+ return `<div class="device"><div>${h?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${num(c.index)}" aria-label="${e(T('GPU ','GPU ')+c.index+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
@@ -2091,7 +2206,7 @@ function tlTotals(card,{from,to}){
 }
 function tlSum(card,win){
  const m=tlTotals(card,win)
- return ['r','l','o'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(zh?'，':', ')+(m.blips?(zh?'，短暂解锁 ':', brief unlocks ')+m.blips+(zh?' 次':''):'')+(zh?'。':'.')
+ return ['r','l','o'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(cjk()?'，':', ')+(m.blips?T(', brief unlocks '+m.blips,'，短暂解锁 '+m.blips+' 次'):'')+(cjk()?'。':'.')
 }
 // The window's changes, newest first: when a rental began and ended, when the lock came back, and any stretch it stayed
 // unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed.
@@ -2173,7 +2288,7 @@ function activityStrip(){
   const m=tlTotals(card,win),ch=changes(card,win).slice(0,5)
   return `<div class="tl-row"><div class="tl-name"><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small>
    ${now?now[2]==='o'&&len<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(len)}</span>`:''}</div>
-   <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${tlPaint(card,win)}" data-tl="${i} ${e(card.id)}" data-act="tl${i} ${e(card.id)}" data-name="${spanName()}" data-hint="${e(tlSum(card,win)+(zh?' 移动鼠标看每一段，点击查看全部。':' Point along it for each stretch; click for all of it.'))}" aria-label="${e(spanName()+': '+tlSum(card,win))}"></div>
+   <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${tlPaint(card,win)}" data-tl="${i} ${e(card.id)}" data-act="tl${i} ${e(card.id)}" data-name="${spanName()}" data-hint="${e(tlSum(card,win)+T(' Point along it for each stretch; click for all of it.',' 移动鼠标看每一段，点击查看全部。'))}" aria-label="${e(spanName()+': '+tlSum(card,win))}"></div>
    <ul class="tl-list">${[0,1,2,3,4].map(k=>{const x=ch[k];return x?`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}<small${x.more?'':' hidden'}>${x.more||''}</small></li>`:'<li hidden><i class="dot"></i><time></time> <small hidden></small></li>'}).join('')}
    <li class="quiet"${m.day?'':' hidden'}><i class="dot gray"></i><span>${m.day?T(`Brief unlocks in the last 24 h: ${m.day} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${m.day} 次（锁频服务复查，几分钟内锁回）`):''}</span></li>
    <li class="quiet"${!ch.length&&!m.day?'':' hidden'}>${T('No change in this time','这段时间内没有变化')}</li></ul></div></div>`
@@ -2271,7 +2386,7 @@ const blank=v=>!v||v==='—'
 const figures=list=>{const f=list.filter(v=>!blank(v));return f.length>0&&f.filter(v=>cellNumber(v)!==null).length>=f.length/2}
 const order=(a,b,numeric)=>{
  if(numeric){const x=cellNumber(a),y=cellNumber(b);if(x!==null||y!==null)return x===null?1:y===null?-1:x-y}
- return a.localeCompare(b,zh?'zh-CN':'en',{numeric:true})
+ return a.localeCompare(b,lng,{numeric:true})
 }
 const ranked=(list,v,dir,numeric)=>list.sort((a,b)=>{const x=v(a),y=v(b),ea=blank(x),eb=blank(y);return ea!==eb?(ea?1:-1):order(x,y,numeric)*dir})
 // name: the table's own name on its page. first: a long table shows its lines up to this many, then one line that shows the rest
@@ -2290,7 +2405,7 @@ function table(columns,rows,cls=[],name='',first=0){
  let st=arranged.get(key)
  // Chosen in the other language: the sort holds, and so does a filter whose values read the same in both (a host, a day).
  // One on words the language changes would now match nothing, so it goes.
- if(st&&st.zh!==zh){
+ if(st&&st.L!==lng){
   const vals=values(),keep={}
   for(const [i,set] of Object.entries(st.keep)){const col=new Set(vals.map(v=>v[i]));if([...set].every(v=>col.has(v)))keep[i]=set}
   setArranged(key,{...st,keep})
@@ -2630,7 +2745,7 @@ function gpuLedger(days,gone){
  const foot=[ls.some(estOf.idle)?T(`Idle pay on days not settled yet = idle hours × the card's pay per idle hour on its settled days${rates.length?' ('+rates.map(([n,v])=>e(n)+' '+price(v)).join(', ')+')':''}, or Lium's preliminary figure where it has one.`,`未结算日的空闲补助 = 空闲小时 × 这张卡已结算日的每空闲小时平均${rates.length?'（'+rates.map(([n,v])=>e(n)+' '+price(v)).join('，')+'）':''}，有 Lium 预估数时用预估数。`):'',
   ls.some(estOf.rent)?T('Rent the ledger has not booked yet = the leases\' rate × their time.','账单还没记上的租金 = 租约单价 × 时长。'):'',
   costDays.length?T(`Electricity on ${costDays.join(', ')} was not metered in full and is estimated.`,`${costDays.join('、')} 的电费没有全部实测，为估算。`):'',
-  ls.some(l=>l.c.est)?T('Lium\'s own figures replace the estimates once a day settles.','结算后换成 Lium 的实际金额。'):''].filter(Boolean).join(zh?'':' ')
+  ls.some(l=>l.c.est)?T('Lium\'s own figures replace the estimates once a day settles.','结算后换成 Lium 的实际金额。'):''].filter(Boolean).join(cjk()?'':' ')
  const keys=`<div class="key gkey"><span><i class="r"></i>${T('Rented','出租')}</span><span><i class="l"></i>${T('Idle (Pearl)','空闲（Pearl）')}</span>${list.some(d=>d.w.today)?`<span><i class="todo"></i>${T('Rest of today','今天还没过去')}</span>`:''}</div>`
  return {html:`<div class="gcaption"><small>${T('UTC billing days · one group a day · tap a line for details','账单日（UTC）· 每天一组 · 点一行看明细')}</small>${keys}</div>
  ${wide?`<div class="gdesk">${desk}${rest}</div>`:`<div class="gphone">${phone}${rest}</div>`}
@@ -2688,7 +2803,7 @@ function perCard(days){
   <small class="when">${seen>=60?T('Rented ','出租时间 ')+pct(t.rs/seen)+' · '+hrs(t.rs):T('No hourly record','没有逐时记录')}</small>
   <div class="stats"><span>${powerName({basis})}${n?'':tipFor('cardpower')}<b>${N(t.cost)&&!out?usd(-t.cost/100):'—'}</b></span><span>${T('Net after fee and power','扣手续费和电费后净收益')}<b class="${N(t.net)&&!out&&t.net<0?'orange':''}">${N(t.net)&&!out?(approx||basis!=='metered'?'≈ ':'')+usd(t.net/100):'—'}</b></span></div></article>`
  }).join('')
- const lead=tiles?`<small class="cap">${T('Income','收入')} · ${scopeName(days)}${days.length===1?T(' (your time)','（本地时间）'):''}${L.some(l=>l.c.est)?T(' · partly estimated (≈)',' · 部分为估算（≈）'):''}</small>`:''
+ const lead=''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
  const G=withGone?[]:days.flatMap(d=>d.lines).filter(l=>l.id!==null&&old({host:l.i,id:l.id})),gt=tot(G)
  return `<section class="panel full percard">${head}${lead}
@@ -2754,7 +2869,7 @@ function monthCards(days){
   <small class="when">${seen?T('Rented ','出租时间 ')+pct(t.rented/seen)+' · '+hours(t.rented):T('No lease samples','没有租约采样')}</small>
   <div class="stats"><span>${powerName(t)}${i?'':tipFor('cardpower')}<b>${N(t.cost)?usd(-t.cost):'—'}</b></span><span>${T('Net after fee and power','扣手续费和电费后净收益')}<b class="${N(t.net)&&t.net<0?'orange':''}">${usd(t.net)}</b></span></div></article>`
  }).join('')
- const lead=tiles?`<small class="cap">${T('Income (recorded)','收入（已记录）')} · ${scope}${sums.some(t=>t.pending)?T(' · rewards pending',' · 有奖励待结算'):''}</small>`:''
+ const lead=''
  // Every line in two decimals, as all money on the page. A line's net is its two figures as shown (whole cents), recorded less
  // power, so they read true.
  const p=2
@@ -2899,8 +3014,8 @@ function tierSay(v,alone){
  const own=v.own,parts=[]
  if(alone){
   if(v.listed===0)parts.push(own?T(`You are the only ${own} listing of this model`,`同型号的 ${own} 挂牌只有你`):T('You are the only listing of this model in your tier','同型号在你的档位里只有你'))
-  else if(v.listed)parts.push(T(`${v.listed} other ${own??'same-tier'} listing${v.listed>1?'s':''} of this model, none meeting the comparison filters`,`同型号另有 ${v.listed} 条${own?' '+own+' ':'同档位'}挂牌，都不符合比较条件`))
-  else parts.push(T(`No comparable ${own??'same-tier'} listing of this model`,`同型号没有可比的${own?' '+own+' ':'同档位'}挂牌`))
+  else if(v.listed)parts.push(T(`${v.listed} other ${own??T('same-tier','同档位')} listing${v.listed>1?'s':''} of this model, none meeting the comparison filters`,`同型号另有 ${v.listed} 条${own?' '+own+' ':'同档位'}挂牌，都不符合比较条件`))
+  else parts.push(T(`No comparable ${own??T('same-tier','同档位')} listing of this model`,`同型号没有可比的${own?' '+own+' ':'同档位'}挂牌`))
  }
  for(const o of v.other){
   const n=o.listed??o.count
@@ -2916,7 +3031,7 @@ function tierSay(v,alone){
 // auto pricing uses the tiers.
 function tierCounts(h,values){
  const own=tierView(h)?.own,tries=h.market.length,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
- return (tries?T(`${tries} sample${tries===1?'':'s'}: ${own??'same-tier'} price in ${n}`,`采样 ${tries} 次：${own?own+' ':'同档位'}有价 ${n} 次`)+(sec?T(` · Secure price in ${sec}`,` · Secure 有价 ${sec} 次`):''):T('No samples yet','还没有采样'))+
+ return (tries?T(`${tries} sample${tries===1?'':'s'}: ${own??T('same-tier','同档位')} price in ${n}`,`采样 ${tries} 次：${own?own+' ':'同档位'}有价 ${n} 次`)+(sec?T(` · Secure price in ${sec}`,` · Secure 有价 ${sec} 次`):''):T('No samples yet','还没有采样'))+
   hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
 }
 // ---- A host's Lium rental mode (owner, 2026-12-18) ----
@@ -3019,7 +3134,7 @@ function priceSum(h){
 // A host's three automations, each on a line of its own, each opening its detail.
 function autoStrip(h){
  const i=data.hosts.indexOf(h),p=priceSum(h),c=clockSum(h)
- const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(zh?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
+ const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(cjk()?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
  return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
@@ -3297,7 +3412,7 @@ function lowDays(i){
 }
 // The repair actions are a fixed list: the host knows these names and nothing else. Each has a name and what it does.
 const repairCache={}
-const repairs=()=>repairCache[zh]??=({
+const repairs=()=>repairCache[lng]??=({
  sampling:[T('Restart market sampling','重启市场采样'),T('Starts the regular recording of market prices again.','重新开始定时记录市场报价。')],
  pricing:[T('Restart the auto-pricing timer','重启自动调价定时任务'),T('Starts the timer that runs the pricing review. It sets no price by itself.','重新启动定时运行调价评估的任务。它本身不改价格。')],
  leasewatch:[T('Restart the lease watcher','重启租约监视'),T('Restarts the service that checks which GPUs the platform has rented out.','重启负责核对平台租出了哪些显卡的服务。')],
@@ -4123,14 +4238,14 @@ function roomy(f,since=performance.now()){
 // started in, while figures counted or a sheet slid open.) Without idle callbacks each timer gets 8 ms.
 const lettered=new Set(),FIRST=4,MOST=40
 function letters(){
- if(!data||lettered.has(zh))return
- lettered.add(zh)
- const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=zh,jobs=[]
+ if(!data||lettered.has(lng))return
+ lettered.add(lng)
+ const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=lng,jobs=[]
  // each: ms a character took in the last piece (it may fall by half at most from one piece to the next); last: that piece's size.
  let each=0,last=0
  // roomed: called by roomy(), in a long idle moment or after its wait.
  const step=(deadline,roomed=false)=>{
-  if(!data||zh!==lang)return
+  if(!data||lng!==lang)return
   const left=()=>deadline?.timeRemaining?deadline.timeRemaining():8
   const v=views[0]
   if(v){
@@ -4230,7 +4345,7 @@ let pieces=null
 // without hourly readings keeps it as an empty frame.)
 let filled=0,fillLater=0,outlined='',outlinedData=null
 // The GPU status card's slots (data-slot in fleet() and powerPart()): fleet.css gives each its --slot-… height.
-const SLOTS=['none','note','cap0','cap1']
+const SLOTS=['none','note','cap0','cap1','inckey']
 function fillChart(){
  const root=document.documentElement.style
  if(screen!=='overview'||!data){
@@ -4239,7 +4354,7 @@ function fillChart(){
  }
  const inc=$('#app .duo>.income'),other=inc?.nextElementSibling
  if(pieces||!inc||!other)return
- const key=[innerWidth,zh,host,rate,hideAfter,showAll].join('|')
+ const key=[innerWidth,lng,host,rate,hideAfter,showAll].join('|')
  if(outlined===key&&outlinedData===data&&filled===innerWidth)return
  // Its width is the cards' laid-out width, which no motion's transform changes (a measure taken while the cards glide must not
  // take a scaled box's width).
@@ -4276,7 +4391,9 @@ function fillChart(){
  outlinedData=data
  root.setProperty('--inc-h',incH.toFixed(1)+'px')
  root.setProperty('--gpu-h',gpuH.toFixed(1)+'px')
- for(const k of SLOTS)root.setProperty('--slot-'+k,(slot[k]||0).toFixed(1)+'px')
+ // The income legend keeps its tallest period's room only beside the GPU card, where the two cards line up; stacked (a phone)
+ // it takes its own height, so a day with two entries leaves no empty band.
+ for(const k of SLOTS)root.setProperty('--slot-'+k,(k==='inckey'&&!side?0:slot[k]||0).toFixed(1)+'px')
 }
 // Only a new width lays the cards out anew, once it has settled. A window that only grows taller or shorter (a phone's address
 // bar, a window made taller) keeps the measures, and so does one that passes through another width on its way back to the
@@ -4419,7 +4536,7 @@ function place(el){
  return [panel?.querySelector('h2,h3')?.textContent,el.querySelector('summary')?.textContent,panel?[...panel.querySelectorAll(el.localName==='details'?'details':'.scroll')].indexOf(el):0].join('|')
 }
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
-const viewKey=()=>[screen,host,by,period,zh,reach,tlSpan].join()
+const viewKey=()=>[screen,host,by,period,lng,reach,tlSpan].join()
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
 const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
@@ -4480,6 +4597,7 @@ function morph(old,next,moved=null){
   const twin=old.cloneNode(true)
   twin.classList.remove('sweep')
   twin.querySelector(':scope>.was')?.remove()
+  twin.querySelectorAll('.flow').forEach(n=>n.remove())
   if(twin.isEqualNode(next))return
   old.sweep()
  }
@@ -4534,65 +4652,180 @@ function match(now,next){
  for(;i<now.length;i++)pairs.push([now[i],null])
  return kept*2>=next.filter(n=>n.nodeType===1).length?pairs:null
 }
+// A chart that changed after a choice (owner, 2026-12-18: smoother than the edge that crossed it): the line flows from the old
+// shape into the new one, as in a trading app. The old line and the new are each read back from their chart (lineOf), sampled at
+// the same 64 places across their width and drawn, frame by frame, between the two: points, baseline, the solid part and the
+// dashed part that follows it all move together on one curve. The amounts beside it and the dates under it cross-fade, the old
+// points fade at once and the new ones come in as the line arrives. At the end the chart itself takes over the drawn line, the
+// same shape. Pressed again meanwhile, the next flow starts from the line as it is at that moment.
+// Bars, a change between line and bars, or a chart with no line: restyle() (the old marks fade, the new bars grow).
 function sweep(el,was){
  const layer=el.querySelector(':scope>.wipe'),chart=layer?.firstElementChild
  // No chart to draw (no entries yet): what was there simply goes.
  if(!chart)return
- if(was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild&&!!was.querySelector('.tick b')!==!!chart.querySelector('.tick b'))return restyle(el,was,chart)
+ const old=was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild?was:null
+ const from=old&&(old.flowNow||lineOf(old)),to=lineOf(el)
+ if(from&&to&&!chart.querySelector('.tick b')&&!old.querySelector('.tick b'))return flow(el,old,chart,from,to)
+ return restyle(el,old,chart)
+}
+// A chart's line as the page drew it: its points (x and y in per cent of the plot), how many lead solid (closed days), the
+// baseline, and the point that stands alone (today, unfinished). null without a line.
+function lineOf(plot){
+ const svg=plot.querySelector('.run>svg:not(.flow)'),zero=parseFloat(svg?.dataset.zero),pts=[],open=[]
+ if(!svg||!svg.querySelector('path')||!N(zero))return null
+ for(const t of plot.querySelectorAll('.run>.tick')){
+  const i=t.querySelector(':scope>i')
+  if(!i||t.classList.contains('today'))continue
+  const lo=parseFloat(t.style.left),w=parseFloat(t.style.width),cx=parseFloat(t.style.getPropertyValue('--cx')),y=parseFloat(i.style.top)
+  if(![lo,w,cx,y].every(N))continue
+  pts.push([lo+w*cx/100,y]);open.push(t.classList.contains('open'))
+ }
+ if(!pts.length)return null
+ const lead=open.indexOf(true)<0?pts.length:open.indexOf(true)
+ return {at:samples(pts),zero,solid:solidShare(pts,lead)}
+}
+const FLOW_N=64
+// The line at FLOW_N places evenly across it, on the curve the chart draws between two points (bend(): level at each point).
+function samples(pts){
+ const x0=pts[0][0],x1=pts.at(-1)[0],out=[]
+ for(let k=0;k<FLOW_N;k++){
+  const X=pts.length>1?x0+(x1-x0)*k/(FLOW_N-1):x0
+  let j=0
+  while(j<pts.length-2&&pts[j+1][0]<X)j++
+  const [a,b]=pts[j],[c,d]=pts[Math.min(j+1,pts.length-1)]
+  if(c<=a){out.push([X,b]);continue}
+  // x(t) = a + (c-a)(1.5t - 1.5t² + t³), y(t) = b + (d-b)(3t² - 2t³): t found by halving.
+  let lo=0,hi=1,t=.5
+  for(let n=0;n<22;n++){t=(lo+hi)/2;const x=a+(c-a)*(1.5*t-1.5*t*t+t*t*t);if(x<X)lo=t;else hi=t}
+  out.push([X,b+(d-b)*(3*t*t-2*t*t*t)])
+ }
+ return out
+}
+// How far along the line its solid part reaches (0 to 1).
+const solidShare=(pts,lead)=>lead>=pts.length?1:lead<=0?0:pts.length>1?(pts[lead-1][0]-pts[0][0])/(pts.at(-1)[0]-pts[0][0]||1):1
+const FLOW={duration:600,curve:[.4,0,.2,1]}
+// A cubic-bezier easing as a function (the same curve as the page's other motions).
+function easing([x1,y1,x2,y2]){
+ return p=>{
+  if(p<=0)return 0
+  if(p>=1)return 1
+  let lo=0,hi=1,t=p
+  for(let n=0;n<24;n++){t=(lo+hi)/2;const x=3*(1-t)*(1-t)*t*x1+3*(1-t)*t*t*x2+t*t*t;if(x<p)lo=t;else hi=t}
+  return 3*(1-t)*(1-t)*t*y1+3*(1-t)*t*t*y2+t*t*t
+ }
+}
+const flowEase=easing(FLOW.curve)
+function flow(el,old,chart,from,to){
+ old?.sweep?.()
+ el.sweep?.()
+ const run=[],svg=chart.querySelector(':scope>svg'),NS='http://www.w3.org/2000/svg'
+ // The old chart, out of the page: its points and labels fade where they were; its line is the drawn one now.
  let out=null
- const run=[]
- if(was?.nodeType===1&&was.classList.contains('plot')&&was.firstElementChild){
-  // .was stays where it is and clips, so the layer moving right in it (.slip) never makes the page wider.
-  const slip=document.createElement('div'),box=document.createElement('div')
+ if(old){
   out=document.createElement('div')
-  out.className='was'
-  slip.className='slip'
-  box.className='run'
+  const slip=document.createElement('div'),box=document.createElement('div')
+  out.className='was';slip.className='slip';box.className='run'
   out.inert=true
   out.setAttribute('aria-hidden','true')
-  box.append(...was.childNodes)
+  box.append(...old.childNodes)
+  // (old's own chart is inside its layer: the layer's contents are what was drawn.)
+  const inner=box.querySelector(':scope>.wipe>.run')
+  if(inner){box.replaceChildren(...inner.childNodes)}
+  box.querySelectorAll('svg,.was').forEach(n=>n.remove())
   disarm(box)
   slip.append(box)
   out.append(slip)
   el.prepend(out)
-  run.push(slip.animate({transform:['none','translateX(100%)']},SWEEP),box.animate({transform:['none',`translateX(calc(0px - ${ACROSS}))`]},SWEEP))
+  run.push(out.animate({opacity:[1,0]},{duration:220,easing:'ease-out',fill:'both'}))
  }
- // The layers clip only while they move: at rest a point's note may reach outside the chart.
+ // The drawn line, over the chart's own (hidden until the end).
+ const pen=document.createElementNS(NS,'svg')
+ pen.setAttribute('class','flow')
+ pen.setAttribute('viewBox','0 0 700 180')
+ pen.setAttribute('preserveAspectRatio','none')
+ pen.setAttribute('aria-hidden','true')
+ pen.innerHTML='<defs><linearGradient id="flowfade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>'
+  +'<path fill="url(#flowfade)"/><path fill="none" stroke="var(--mint)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'
+  +'<path fill="none" stroke="var(--orange)" stroke-width="2.5" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>'
+ const [area,solid,dash]=pen.querySelectorAll('path')
+ svg?.after(pen)
+ if(svg)svg.style.opacity='0'
+ const L=(a,b,e)=>a+(b-a)*e
+ const draw=e=>{
+  const at=from.at.map((p,k)=>[L(p[0],to.at[k][0],e),L(p[1],to.at[k][1],e)]),zero=L(from.zero,to.zero,e),share=L(from.solid,to.solid,e)
+  el.flowNow={at,zero,solid:share}
+  const cut=share*(FLOW_N-1),k=Math.floor(cut),f=cut-k,mid=k<FLOW_N-1?[L(at[k][0],at[k+1][0],f),L(at[k][1],at[k+1][1],f)]:at[k]
+  const xy=p=>(p[0]*7).toFixed(2)+' '+(p[1]*1.8).toFixed(2)
+  const head=[...at.slice(0,k+1),mid],tail=[mid,...at.slice(k+1)]
+  const line=ps=>'M'+ps.map(xy).join(' L')
+  if(share>0){
+   solid.setAttribute('d',line(head))
+   area.setAttribute('d',line(head)+` L${(mid[0]*7).toFixed(2)} ${(zero*1.8).toFixed(2)} L${(at[0][0]*7).toFixed(2)} ${(zero*1.8).toFixed(2)} Z`)
+  }else{solid.removeAttribute('d');area.removeAttribute('d')}
+  if(share<1&&tail.length>1)dash.setAttribute('d',line(tail));else dash.removeAttribute('d')
+ }
+ draw(0)
+ // The amounts and dates come in as the old ones go; the points as the line arrives; the chart's own line at the very end.
+ for(const n of chart.querySelectorAll(':scope>.gridline,:scope>.tick small'))run.push(n.animate({opacity:[0,1]},{duration:340,delay:90,easing:'ease-out',fill:'backwards'}))
+ for(const n of chart.querySelectorAll(':scope>.tick>i'))run.push(n.animate({opacity:[0,1],transform:['translate(-50%,-50%) scale(.3)','translate(-50%,-50%)']},{duration:FLOW.duration*.38,delay:FLOW.duration*.62,easing:EASE,fill:'backwards'}))
  el.classList.add('sweep')
- run.push(layer.animate({transform:['translateX(-100%)','none']},SWEEP),chart.animate({transform:[`translateX(${ACROSS})`,'none']},SWEEP))
+ const t0=performance.now()
+ let frame=0
  const end=()=>{
   if(el.sweep!==end)return
   el.sweep=null
+  cancelAnimationFrame(frame)
+  el.flowNow=null
+  pen.remove()
   out?.remove()
+  if(svg)svg.style.opacity=''
   el.classList.remove('sweep')
-  run.forEach(a=>a.cancel())
+  // Cut only what a new choice interrupts: a fade that has run its course is left to end by itself.
+  run.forEach(a=>{if(a.playState!=='finished')a.cancel()})
+ }
+ const step=now=>{
+  if(el.sweep!==end)return
+  const p=Math.min(1,(now-t0)/FLOW.duration)
+  draw(flowEase(p))
+  if(p<1)frame=requestAnimationFrame(step)
+  // The line has arrived: the chart's own takes its place once the last point has faded in, not a frame before.
+  else Promise.all(run.map(a=>a.finished.catch(()=>{}))).then(end)
  }
  el.sweep=end
- // It ends when its animations do (cut short too). The timer is only a net under that.
- run.at(-1).finished.then(end,end)
- setTimeout(end,SWEEP.duration*3)
+ frame=requestAnimationFrame(step)
+ // A net under the frames (a tab put away stops them): the chart is whole again however the motion ended.
+ setTimeout(end,FLOW.duration*3)
 }
 // A change of the chart's style (line ↔ bars, batch 2a): the grid, the labels and the plot's box stay as they are; the old marks
 // fade out (120 ms) while the new ones come: bars grow from the baseline one after another, the line and its points fade and
 // scale in. Transforms and opacity alone. A press mid-change ends the one before (el.sweep), like a sweep.
 function restyle(el,was,chart){
+ was?.sweep?.()
  el.sweep?.()
  const out=document.createElement('div'),box=document.createElement('div'),run=[]
+ const labels=n=>[...n.querySelectorAll('.gridline span,.tick small')].map(x=>x.textContent).join('|')
+ const same=!!was&&labels(was)===labels(chart)
  out.className='was'
  box.className='run'
  out.inert=true
  out.setAttribute('aria-hidden','true')
- box.append(...was.childNodes)
- box.querySelectorAll('.gridline,.tick small,.tick .tip').forEach(n=>n.remove())
+ if(was){
+  box.append(...was.childNodes)
+  const inner=box.querySelector(':scope>.wipe>.run')
+  if(inner)box.replaceChildren(...inner.childNodes)
+  box.querySelectorAll('.flow,.was').forEach(n=>n.remove())
+  box.querySelectorAll(same?'.gridline,.tick small,.tick .tip':'.tick .tip').forEach(n=>n.remove())
+ }
  disarm(box)
  const slip=document.createElement('div')
  slip.className='slip'
  slip.append(box)
  out.append(slip)
  el.prepend(out)
+ if(!same)for(const n of chart.querySelectorAll(':scope>.gridline,:scope>.tick small'))run.push(n.animate({opacity:[0,1]},{duration:340,delay:90,easing:'ease-out',fill:'backwards'}))
  // (.sweep: the page's motion while it runs, as a sweep's, so new readings wait for it: astir().)
  el.classList.add('sweep')
- run.push(out.animate({opacity:[1,0]},{duration:120,easing:'linear',fill:'both'}))
+ run.push(out.animate({opacity:[1,0]},{duration:same?120:220,easing:same?'linear':'ease-out',fill:'both'}))
  const bars=[...chart.querySelectorAll('.tick b')],dots=[...chart.querySelectorAll('.tick i')],svg=chart.querySelector('svg')
  const step=Math.min(24,260/Math.max(1,bars.length||dots.length))
  bars.forEach((b,i)=>run.push(b.animate({transform:['scaleY(0)','none']},{duration:420,delay:60+i*step,easing:EASE,fill:'backwards'})))
@@ -5431,7 +5664,7 @@ function openColumn(id,i){
 // A choice keeps the language it was made in, so a filter on translated words can be let go when the language changes.
 function setArranged(key,st){
  if(st.by<0&&!Object.keys(st.keep).length)arranged.delete(key)
- else arranged.set(key,{...st,zh})
+ else arranged.set(key,{...st,lng})
 }
 // opener: the control that opened the sheet now open, by its name and place on the page.
 let closedAt=0,opener=null
@@ -5695,6 +5928,8 @@ document.addEventListener('click',event=>{
   return answer(true)
  }
  const hit=event.target.closest('[data-act]'),k=hit?.dataset.act
+ if(k==='language'){event.preventDefault();return langsOpen()?closeLangs(false):openLangs(event.detail===0)}
+ if(k?.startsWith('lang=')){event.preventDefault();return pickLang(k.slice(5))}
  // A table line only answers a tap on a phone. Wider screens show all its columns, and a click there may be selecting text.
  if(!k||hit.localName==='tr'&&!narrow.matches)return
  // Safari does not focus a button it clicks. The page keeps the pressed control in place, and its marker glides, by the focus.
@@ -5766,12 +6001,7 @@ document.addEventListener('click',event=>{
    .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
   return
  }
- if(k==='language'){
-  zh=!zh
-  // Pressed in the Settings sheet: the sheet is drawn again in the new language, with the focus back on the same button.
-  if($('#modal').open&&$('#modal .settings')){openSettings();$('#modal [data-act="language"]')?.focus()}
- }
- else if(k==='showhidden')showAll=!showAll
+ if(k==='showhidden')showAll=!showAll
  else if(k==='paston'||k==='pastoff'){withGone=k==='paston';try{localStorage.setItem('stelux-past',withGone?'1':'0')}catch{}}
  else if(k==='reopen'){for(const x of [...closed])letGo(x);keep();$('#modal').close()}
  else if(k==='settings')return openSettings()
@@ -5891,10 +6121,11 @@ $('#modal').addEventListener('submit',e=>{
  if(wrong)return say.scrollIntoView({block:'nearest'})
  saveTariff(v)
 })
+const langReady=lng==='en'||zh?null:useLang(lng).catch(()=>{lng='en';zh=false})
 if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).has('demo')){
  location.replace('https://fleet.stelux.ai/'+(new URLSearchParams(location.search).has('lang')?'?lang='+lang():''))
 }else if(privateView){
- refresh()
+ if(langReady)langReady.then(()=>refresh());else refresh()
  // Back on the tab: an answer under 45 s old is still fresh, so nothing is asked and the poll is armed for the rest of its
  // cycle; an older one is renewed at once. (Only a return counts: a "visible" with no hidden before it asks as it always did.)
  // (Shown is not used: a window uncovered but not touched keeps the slower pace. Coming back to a tab focuses its window,
@@ -5917,5 +6148,5 @@ if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).
 }else{
  // The demo draws in a task of its own once its script has run: one long task (the script, then the first page) would hold a
  // slow phone for half a second before it could draw anything.
- setTimeout(render)
+ if(langReady)langReady.then(()=>setTimeout(render));else setTimeout(render)
 }
