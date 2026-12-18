@@ -1946,8 +1946,8 @@ function chip(){
 const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲奖励'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
-function hostTitle(h,bare){
- return `<div class="host-title row">${chip()}<div><h2>${hostName(h)}</h2><span>${gpuCount(h.cards.length)}${bare?'':' · '+modeChip(h)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
+function hostTitle(h){
+ return `<div class="host-title row">${chip()}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
  ${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
@@ -2211,7 +2211,7 @@ function pearlLine(h){
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
- return `<section class="panel host">${hostTitle(h,true)}
+ return `<section class="panel host">${hostTitle(h)}
  ${autoStrip(h)}
  ${deviceHead()}
  ${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}
@@ -2916,13 +2916,13 @@ function modeOf(h){
  const at=N(p?.at)?p.at:null,since=N(p?.since)?p.since:null,cur=eff||set,base={cfg,at,since,set,eff}
  if(cur){
   const fresh=h.online!==false&&at!==null&&data.time-at<=TIER_FRESH&&at-data.time<=120
-  if(!fresh)return {...base,k:'stale',tier:cur,tone:'gray',short:'Lium '+tierText(cur)+T(' · reading out of date',' · 平台读数已过期')}
-  if(set&&eff&&set!==eff)return {...base,k:'pending',tier:eff,tone:'orange',short:T(`Set to ${tierText(set)} · paid as ${tierText(eff)} now`,`已设置 ${tierText(set)} / 当前按 ${tierText(eff)} 计`)}
-  if(cfg&&cfg!==cur)return {...base,k:'conflict',tier:cur,tone:'orange',short:T(`Lium ${tierText(cur)} · settings disagree`,`Lium ${tierText(cur)} · 配置不一致`)}
-  return {...base,k:'ok',tier:cur,tone:'',short:'Lium '+tierText(cur)}
+  if(!fresh)return {...base,k:'stale',tier:cur,tone:'gray',tag:tierText(cur)+T(' · out of date',' · 已过期'),short:'Lium '+tierText(cur)+T(' · reading out of date',' · 平台读数已过期')}
+  if(set&&eff&&set!==eff)return {...base,k:'pending',tier:eff,tone:'orange',tag:tierText(set)+T(' · pending',' · 待生效'),short:T(`Set to ${tierText(set)} · paid as ${tierText(eff)} now`,`已设置 ${tierText(set)} / 当前按 ${tierText(eff)} 计`)}
+  if(cfg&&cfg!==cur)return {...base,k:'conflict',tier:cur,tone:'orange',tag:tierText(cur)+T(' · mismatch',' · 不一致'),short:T(`Lium ${tierText(cur)} · settings disagree`,`Lium ${tierText(cur)} · 配置不一致`)}
+  return {...base,k:'ok',tier:cur,tone:cur,tag:tierText(cur),short:'Lium '+tierText(cur)}
  }
- if(cfg)return {...base,k:'config',tier:cfg,tone:'gray',short:T(`Pricing set to ${tierText(cfg)} · platform to confirm`,`定价配置 ${tierText(cfg)} · 平台待核实`)}
- return {...base,k:'none',tier:null,tone:'gray',short:T('Rental mode unknown','租赁模式未知')}
+ if(cfg)return {...base,k:'config',tier:cfg,tone:'gray',tag:tierText(cfg)+T(' · to confirm',' · 待核实'),short:T(`Pricing set to ${tierText(cfg)} · platform to confirm`,`定价配置 ${tierText(cfg)} · 平台待核实`)}
+ return {...base,k:'none',tier:null,tone:'gray',tag:T('Mode unknown','模式未知'),short:T('Rental mode unknown','租赁模式未知')}
 }
 // The mode in a sentence: where the page has it from, and when.
 function modeSay(h){
@@ -2936,7 +2936,9 @@ function modeSay(h){
   none:T('This host does not report its rental mode yet.','这台主机还没有上报租赁模式。')
  })[m.k]+(['ok','pending','config'].includes(m.k)?since:'')
 }
-const modeChip=h=>{const m=modeOf(h);return button('tier'+data.hosts.indexOf(h),e(T('Rental mode: ','租赁模式：')+m.short),e(m.short),'tierchip'+(m.tone?' '+m.tone:''))}
+// The mode as a label after the GPU name (owner, 2026-12-18): Spot or Secure at a glance; unconfirmed, out of date or at odds
+// says so in the label itself. Pressed, it opens the mode panel.
+const modeChip=h=>{const m=modeOf(h);return button('tier'+data.hosts.indexOf(h),e(T('Rental mode: ','租赁模式：')+m.short),e(m.tag),'tierchip'+(m.tone?' '+m.tone:''))}
 // The mode under a host's name in the per-host income table, with the day it began where the host reports it.
 function modeUnder(h){
  const m=modeOf(h)
@@ -2997,9 +2999,9 @@ function priceSum(h){
 }
 // A host's three automations, each on a line of its own, each opening its detail.
 function autoStrip(h){
- const i=data.hosts.indexOf(h),m=modeOf(h),p=priceSum(h),c=clockSum(h)
+ const i=data.hosts.indexOf(h),p=priceSum(h),c=clockSum(h)
  const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(zh?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('tier'+i,T('Rental mode','租赁模式'),m.short,m.tone)}${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
+ return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
 // events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
@@ -3639,7 +3641,7 @@ function manage(h){
  const i=data.hosts.indexOf(h),list=problems(h),gone=silent(h),days=series(7),n=net(days),top=N(n.left)
  const L=days.flatMap(d=>d.lines),gross=L.length?tot(L).income/100:null,today=days.at(-1),d=h.last
  const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
- <small>${gone?'':gpuCount(h.cards.length)+' · '}${modeChip(h)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
+ <small>${modeChip(h)} ${gone?'':gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d))}</div>`}
  <div class="row links">${button('earn',T('Daily ledger and per-GPU earnings of this host','这台主机的每日账单和每卡收益'),labels().earn+I('next',15),'link')}${button('pulse',T('Live GPU readings of this host','这台主机的显卡实时读数'),labels().pulse+I('next',15),'link')}${button('tune',T('Pricing details of this host','这台主机的调价详情'),labels().tune+I('next',15),'link')}</div></section>`

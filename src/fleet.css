@@ -1349,7 +1349,13 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
 .tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-size:12.5px;line-height:20px;white-space:nowrap;cursor:pointer;vertical-align:baseline}
 .tierchip:hover{border-color:var(--muted)}
-.tierchip.orange{color:var(--orange);border-color:#ffc97855}.tierchip.gray{color:var(--muted)}
+.tierchip.orange{color:var(--orange);border-color:#ffc97855}.tierchip.gray{color:var(--muted);border-style:dashed}
+/* The mode as a label after the GPU name: Secure and Spot each in a colour of their own, unconfirmed in a dashed outline. */
+.host-title h2 .tierchip{margin-left:8px;vertical-align:2px;font-weight:550;letter-spacing:.01em}
+.tierchip.secure{color:var(--mint);border-color:#78ffd266;background:#78ffd20f}
+.tierchip.spot{color:#a9cbff;border-color:#a9cbff66;background:#a9cbff0f}
+.tierchip.flex{color:var(--text);border-color:#ffffff55}
+.hostline small .tierchip{margin-right:4px}
 .tierchip:focus-visible,.auto-item:focus-visible,.gpuopen:focus-visible,.tierlink:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .autos{display:grid;gap:0;margin:-6px 0 8px}
 .auto-item{display:grid;grid-template-columns:minmax(5.5em,auto) 1fr;align-items:baseline;gap:12px;width:100%;min-height:32px;padding:5px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;box-sizing:content-box}
