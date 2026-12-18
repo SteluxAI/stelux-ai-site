@@ -516,6 +516,7 @@ function demo(){
      // Fictional listings of the same model in the other tier, Secure: more of them, asking a few cents more.
      tiers:{own:'spot',listed:i?2:6,cross:false,basis:'spot',other:{secure:{listed:i?8:23,count:i?5:11,available:i?4:7,median:floor+.04,cheapest:floor+.02,low:floor+.01,high:floor+(i?.06:.1),north:true}}},
      platform:{tier:'spot',effective:'spot',at:time-40},
+     lium:{at:time-40,pause:null,notice:i?{start:time+2*86400+5*3600,end:time+2*86400+6*3600,late:false,removal:false,finished:false}:null},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
  // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
@@ -2078,7 +2079,7 @@ const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 
 const paid=h=>h.paid==='paid'?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 function hostTitle(h){
  return `<div class="host-title row">${chip()}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
- ${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
+ ${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
@@ -3196,6 +3197,65 @@ function swapNote(h){
  return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按现价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
   :`<p class="dnote swapnote">${T('Swapping GPUs: on a Secure node, replacing the whole GPU set switches it to FLEX even while idle (no penalty then); it can go back to Secure after 24 hours.','换卡提示：Secure 主机换整组显卡，即使没人租也会转成 FLEX（空闲时不罚款），24 小时后才能改回 Secure。')}${rule}</p>`
 }
+// Lium's own switches for a host (owner, 2026-12-18: what Lium's API can change is changed from this page, the rest is shown
+// with Lium's steps and a link). The host's program asks Lium for pause, resume and recheck with the host's own Lium key;
+// this page only names the action, as for a repair. A maintenance window needs a signed-in Lium account, so it is shown, with
+// the earliest allowed start by Lium's rules (docs.lium.io, managing nodes, read 2026-12-18), and set on Lium.
+const liumCache={}
+const liumActs=()=>liumCache[lng]??=({
+ pause:[T('Pause new rentals','暂停新租约'),T('Lium takes no new renter. A running rental keeps going; the pause applies when it ends. No idle pay while paused, and Lium\'s default job (Pearl) stops within about five minutes. It stays on until you resume.','Lium 不再接新租客。正在进行的租约照常运行，结束后才生效。暂停期间没有空闲奖励，Lium 的默认任务（Pearl）约 5 分钟内停止。会一直暂停，直到你恢复。')],
+ resume:[T('Resume new rentals','恢复新租约'),T('Lifts the pause, and the host is listed again. No idle pay until Lium\'s first check after the resume.','取消暂停，主机重新上架。恢复后到 Lium 第一次验证之前没有空闲奖励。')],
+ recheck:[T('Ask Lium to recheck now','请 Lium 立即复检'),T('After a fix, Lium\'s validator checks the host within a few minutes instead of at its next cycle. Once per host every 15 minutes.','修好之后，让 Lium 的验证器几分钟内检查这台主机，不用等下一轮。每台每 15 分钟最多一次。')]
+})
+const acts=()=>({...repairs(),...liumActs()})
+const isLium=a=>Object.hasOwn(liumActs(),a)
+const utcAt=t=>`<span class="utc">${new Date(t*1000).toISOString().slice(5,16).replace('T',' ')} UTC</span>`
+// The host's switches as Lium last read them: paused (pending while a rental runs), and a maintenance window that is on now
+// or still ahead. null: the host does not report them (a host program from before 2026-12-18).
+function liumState(h){
+ const l=thing(h.lium)?h.lium:null
+ if(!l)return null
+ const paused=N(l.pause),w=thing(l.notice)&&N(l.notice.start)&&!l.notice.finished&&!l.notice.removal?l.notice:null,end=w&&N(w.end)?w.end:null
+ const live=!!w&&data.time>=w.start&&(end===null||data.time<end),ahead=!!w&&data.time<w.start
+ return {paused,since:paused?l.pause:null,pending:paused&&renting(h),window:live||ahead?w:null,live,ahead,end,removal:thing(l.notice)&&l.notice.removal===true?l.notice:null}
+}
+// Offline is expected, not a problem, while the host is paused with no renter or in its maintenance window (Lium: a paused idle
+// node sends no offline alerts; a window is not billed and not penalised).
+const offDuty=h=>{const s=liumState(h);return !!s&&(s.paused&&!s.pending||s.live)}
+const liumBadge=h=>{const s=liumState(h);return !s?'':(s.live?badge(T('In maintenance','维护中'),'violet'):'')+(s.removal?badge(T('Removal set','已设下架'),'orange'):'')
+ +(s.paused?badge(s.pending?T('Pause after this rental','本单结束后暂停'):T('New rentals paused','新租约已暂停'),'gray'):'')+(s.ahead?badge(T('Maintenance ','维护 ')+clock(s.window.start,true),'gray'):'')}
+function liumPart(h){
+ const i=data.hosts.indexOf(h),s=liumState(h),spot=modeOf(h).tier==='spot',soon=data.time+(spot?1800:86400),later=data.time+2*86400
+ const out=(href,text)=>`<a href="${href}" target="_blank" rel="noopener noreferrer">${text} <span aria-hidden="true">↗</span></a>`
+ const row=(a,state)=>{const [name,what]=liumActs()[a],o=lastOrder(i,a)
+  const refused=o?.state==='failed'&&o.note==='failed'?`<small class="orange">${T('Usually the host\'s Lium API key lacks this permission. Keys are made on Lium under Settings → API tokens.','多半是主机上的 Lium API 密钥没有这项权限。密钥在 Lium 的 Settings → API tokens 里创建。')}</small>`:''
+  return `<div class="job"><div><b>${name}</b><small>${what}</small>${refused}</div><div class="last">${state?`<small>${state}</small>`:''}${o?badge(orderState(o)[0],orderState(o)[1]):''}</div><div class="fix">${s?fixButton(i,a,true):''}</div></div>`}
+ // A host that does not report these runs an older program, which would not know the actions either: no buttons until it does.
+ const now=!s?T('This host\'s program is older and cannot do this yet.','这台主机的程序是旧版，暂时不能在这里操作。')
+  :s.pending?T('Pause asked; it applies when the running rental ends','已申请暂停，当前租约结束后生效')
+  :s.paused?T('Paused since ','已暂停，自 ')+stamp(s.since,true):T('Taking new rentals','正在接新租约')
+ // Each local time is followed by the same moment in UTC, the zone Lium's form uses.
+ const both=t=>stamp(t,true)+' · '+utcAt(t)
+ const w=s?.window,win=!s?'—':w?(s.live?T('In maintenance until ','维护中，至 ')+(s.end?both(s.end):'—'):T('Scheduled ','已安排 ')+both(w.start)+(s.end?' – '+stamp(s.end,true):''))
+  +(w.late?' · '+T('Late Notice','临时通知'):''):s.removal?T('Removal set for ','已设永久下架：')+both(s.removal.start):T('None scheduled','没有安排')
+ const guide=`<details class="liumguide"><summary>${T('How to schedule maintenance on Lium','在 Lium 安排维护的步骤')}</summary>
+ <p>${T('Lium sets maintenance windows only from a signed-in account, not with the host\'s API key, so this page cannot set one for you. The earliest starts by Lium\'s rules, from now:','维护时间只能在登录后的 Lium 账户里设置，主机上的 API 密钥设置不了，所以看板没法代你设置。按 Lium 的规则，从现在算最早可以开始：')}</p>
+ <ul><li>${T('Up to 60 minutes: ','60 分钟以内：')}<b>${stamp(soon,true)}</b> <small>${utcAt(soon)}</small> ${spot?T('(30 minutes\' notice on Spot)','（Spot 提前 30 分钟即可）'):T('(24 hours\' notice)','（需提前 24 小时）')}</li>
+ <li>${T('Up to 24 hours: ','24 小时以内：')}<b>${stamp(later,true)}</b> <small>${utcAt(later)}</small> ${T('(48 hours\' notice)','（需提前 48 小时）')}</li>
+ <li>${T('Over 6 hours: once in any 30 days for all your nodes. At most 24 hours per node in any 7 days.','超过 6 小时：所有节点每 30 天只能一次。每台每 7 天最多 24 小时。')}</li>
+ <li>${T('During a window renters are not billed; the host earns no idle pay and takes no penalty.','维护期间租客不计费；主机没有空闲奖励，也不受罚。')}</li>
+ <li>${T('Too late for that: a Late Notice, at most 3 hours, once in 30 days. If a Secure renter asks to end the rental during it, you owe up to 24 hours of its price.','来不及：可以发临时通知，最多 3 小时，每 30 天一次；期间 Secure 租客要求退租，要赔最多 24 小时租金。')}</li>
+ <li>${T('No renter on the host? No window is needed: pause new rentals above, then switch it off for repairs. A paused idle node sends no offline alerts.','没人在租？不需要维护通知：先在上面暂停新租约，再关机维修。暂停的空闲节点不会发离线提醒。')}</li></ul>
+ <ol><li>${T('Open Lium\'s node list and choose this host.','打开 Lium 节点列表，选这台主机。')}</li>
+ <li>${T('Click Add Notice Period, pick the start time (UTC) and enter the length in minutes (1440 at most).','点 Add Notice Period，选开始时间（UTC），填时长（分钟，最多 1440）。')}</li>
+ <li>${T('Read the terms the form shows, then click Add.','看清表单列出的条件，再点 Add。')}</li>
+ <li>${T('Done early: click I have finished on the node\'s page, with the renters\' containers still running.','提前完成：在节点页面点 I have finished，租客的容器要保持运行。')}</li></ol>
+ <p class="dnote">${out(LIUM_NODES,T('Lium nodes','Lium 节点列表'))} · ${out('https://docs.lium.io/providers/portal/managing-nodes#notice-period-management',T('Lium\'s maintenance rules','Lium 维护规则'))}</p></details>`
+ return `<div class="liumpart"><h3>${T('On Lium','Lium 设置')}</h3>
+ ${row(s?.paused?'resume':'pause',now)}${row('recheck','')}
+ <div class="job"><div><b>${T('Maintenance window','维护时间')}</b><small>${T('Set on Lium only: it needs a signed-in account.','只能在 Lium 设置：需要登录账户。')}</small></div><div class="last"><small>${win}</small></div><div class="fix">${out(LIUM_NODES,T('Open Lium','打开 Lium'))}</div></div>
+ ${guide}</div>`
+}
 function tierResult(h){
  const w=tierWatch,p=thing(h?.platform)?h.platform:null,m=modeOf(h)
  if(!p||!tierKey(p.tier)&&!tierKey(p.effective))return T('This host does not report Lium\'s reading of its tier yet, so a change cannot be confirmed here. It stays to be confirmed.','这台主机还没有上报 Lium 平台的档位读数，这里无法核对，保持待核实。')
@@ -3505,7 +3565,7 @@ function conditions(h){
    issueName(first?'waiting':'stale')+T('. A repair order cannot reach a host that does not report. Check the reporting service on the host itself.','。主机不上报时，修复指令送不到，请到主机上检查上报服务。'),null,{since:first?null:h.at})
   return out
  }
- if(h.online===false)add('offline',T('Node is not online','节点不在线'),T('Lium shows this node as offline, so nobody can rent it. Bring the node containers up first. If it stays offline, run the recovery check from the host page.','平台显示这个节点不在线，租客租不到。先拉起节点容器；仍不在线时，到主机页运行恢复检查。'),'node',{wait:'offline',soon:T('A short drop usually reconnects by itself','短暂掉线通常会自己重新连上')})
+ if(h.online===false&&!offDuty(h))add('offline',T('Node is not online','节点不在线'),T('Lium shows this node as offline, so nobody can rent it. Bring the node containers up first. If it stays offline, run the recovery check from the host page.','平台显示这个节点不在线，租客租不到。先拉起节点容器；仍不在线时，到主机页运行恢复检查。'),'node',{wait:'offline',soon:T('A short drop usually reconnects by itself','短暂掉线通常会自己重新连上')})
  if(has('platform'))add('platform',issueName('platform'),T('The node containers may not be running.','节点容器可能没有在运行。'),'node',{wait:'platform',soon:T('The next report usually gets through','通常下一次上报就能读到')})
  if(has('pods'))add('pods',issueName('pods'),T('The node could not list its rentals. Bringing its containers up usually clears this.','节点列不出当前租约，拉起节点容器后一般会恢复。'),'node',{wait:'pods',soon:T('It usually clears with the next reports','通常随后几次上报就会恢复')})
  if(has('allocation'))add('lease',issueName('allocation'),T('The lease watcher may be stuck. A restart makes it check again.','租约监视可能卡住了，重启后会重新核对。'),'leasewatch',{wait:'allocation',soon:T('The two lists usually agree again within minutes','通常几分钟内会重新对上')})
@@ -3545,7 +3605,8 @@ function conditions(h){
  if(has('split'))add('split',issueName('split'),T('Nothing to do. The host ledger is unaffected, and the split is worked out again at the next report.','不需要操作。主机账单不受影响，下次上报会重新分摊。'),null,{wait:'split',soon:T('It is usually worked out again at the next report','通常下次上报会重新分摊'),stuck:T('It is usually worked out again at the next report and has not been this time. The host ledger is unaffected.','通常下次上报会重新分摊，这次还没有。主机账单不受影响。')})
  // Not on a host with every card rented: there no idle pay is what should happen.
  // A fully rented host earns rent, so no idle pay state is told while that lasts. It is judged again once a card is free.
- if(h.paid!=='paid'&&!allOut(h)){
+ // Nor while new rentals are paused or the host is in its maintenance window: Lium pays no idle pay then (its rule).
+ if(h.paid!=='paid'&&!allOut(h)&&!liumState(h)?.paused&&!liumState(h)?.live){
   const name=h.paid?paidName(h.paid):T('unverified','待核实'),why=T('Usual causes: the node just came online or restarted and is still being verified, it dropped offline recently, or the platform is reviewing it. It normally returns by itself. If it lasts more than a day, look at the node on Lium.','常见原因：节点刚上线或刚重启、还在验证，最近掉过线，或平台正在核查。一般会自行恢复；超过一天请到 Lium 后台查看这个节点。')
   add('pay',T('Idle pay: ','空闲奖励：')+name,why,null,softPay(h.paid)?{wait:'pay',soon:T('It usually returns by itself once the node is verified again','节点重新通过验证后通常会自行恢复'),
    late:t=>T('Idle pay has not returned for '+t,'空闲奖励已 '+t+'未恢复'),stuck:T('State now: ','当前状态：')+name+T('. ','。')+why}:{})
@@ -3650,7 +3711,7 @@ function orderState(o){
  if(o.state==='sent')return [T('Sent to the host','已下发'),'violet',1]
  if(o.state==='done')return [T('Done','已完成'),'green',2]
  if(o.state==='expired')return [T('Expired','已过期'),'orange',2]
- return [o.note==='rented'?T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?T('Failed: it reached the host too late','失败：送达主机时已超时'):T('Failed','失败'),'orange',2]
+ return [o.note==='rented'?T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?T('Failed: it reached the host too late','失败：送达主机时已超时'):isLium(o.action)?T('Failed: Lium did not accept it','失败：Lium 没有接受'):T('Failed','失败'),'orange',2]
 }
 // Submitted → sent → how it ended, with the step reached so far marked.
 function progress(o){
@@ -3661,7 +3722,7 @@ let pending=null,posting=''
 // The button that orders one repair on one host. short: the action's name is already beside it.
 function fixButton(i,action,short=false){
  if(!canFix()||shut(i))return ''
- const name=repairs()[action][0],o=lastOrder(i,action)
+ const name=acts()[action][0],o=lastOrder(i,action)
  const why=action==='relock'&&renting(data.hosts[i])?T('A card on this host is rented, so the host would refuse. Try again when the rental ends.','这台主机有显卡在租，主机会拒绝执行。等租约结束后再试。'):''
  // The service takes the same repair for a host once in five minutes, so the button rests that long.
  const rest=!why&&o&&!underway(o)&&data.time-(o.done??o.created)<315?T('Ordered less than 5 minutes ago. It can be ordered again after that.','5 分钟内刚下发过，过后可以再次下发。'):''
@@ -3802,7 +3863,7 @@ function reveal(){
 function orderTable(list,named=false){
  const cols=[T('Time','时间'),T('Action','操作'),T('Result','结果')],rows=list.map(o=>{
   const [text,tone]=orderState(o)
-  return [stamp(o.created,true),e(repairs()[o.action]?.[0]??T('Another action','其他操作'))+(named?`<small class="under">${hostName(data.hosts[o.host])}</small>`:''),
+  return [stamp(o.created,true),e(acts()[o.action]?.[0]??T('Another action','其他操作'))+(named?`<small class="under">${hostName(data.hosts[o.host])}</small>`:''),
    badge(text,tone)+(o.done&&!underway(o)?`<small class="under">${stamp(o.done,true)}</small>`:'')]})
  return named?plainTable(cols,rows,['','lt','lt']):table(cols,rows,['','lt','lt'],'orders')
 }
@@ -3832,7 +3893,7 @@ function hourNow(a,now){
 function manage(h){
  const i=data.hosts.indexOf(h),list=problems(h),gone=silent(h),days=series(7),n=net(days),top=N(n.left)
  const L=days.flatMap(d=>d.lines),gross=L.length?tot(L).income/100:null,today=days.at(-1),d=h.last
- const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${h.online?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
+ const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
  <small>${modeChip(h)} ${gone?'':gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d))}</div>`}
@@ -3851,7 +3912,7 @@ function manage(h){
    const o=lastOrder(i,a)
    return `<div class="job"><div><b>${name}</b>${list.some(p=>p.fix===a)?' '+badge(T('Suggested','建议'),'orange'):''}<small>${what}</small></div>
    <div class="last">${o?`<small>${T('Last run ','上次运行 ')}${stamp(o.done||o.created,true)}</small>${badge(orderState(o)[0],orderState(o)[1])}`:`<small>${T('Not run in the last 24 hours','24 小时内没有运行过')}</small>`}</div>
-   <div class="fix">${fixButton(i,a,true)}</div></div>`}).join('')}</section>`
+   <div class="fix">${fixButton(i,a,true)}</div></div>`}).join('')}${gone?'':liumPart(h)}</section>`
  const records=canFix()?`<section class="panel full records"><div class="spread"><h2>${T('Repair log','操作记录')} <small>${T('24 H','24 小时')}</small></h2></div>
  ${mine.length?orderTable(mine):`<div class="empty slim">${T('No repairs were ordered for this host in the last 24 hours','最近 24 小时没有对这台主机下发过修复操作')}</div>`}</section>`:''
  const rescue=`<section class="panel full rescue"><details${gone?' open':''}><summary>${T('If this host stops reporting','这台主机不上报时怎么办')}</summary>
@@ -3940,11 +4001,11 @@ function rentals(h){
 }
 // Asks before a repair is ordered: what runs, on which host, and what it leaves alone.
 function ask(i,action){
- const [name,what]=repairs()[action]
+ const [name,what]=acts()[action],lium=isLium(action)
  pending={host:i,action}
- modal(T('Confirm repair','确认修复操作'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(data.hosts[i])}</b>${T(':',' 上运行一次：')}</p>
+ modal(lium?T('Confirm the change on Lium','确认 Lium 设置'):T('Confirm repair','确认修复操作'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(data.hosts[i])}</b>${T(':',' 上运行一次：')}</p>
  <div class="reason"><strong>${name}</strong>${what}</div>
- <p>${T('Running rentals and prices are not touched. The host picks the order up with its next report, usually within a minute, and carries it out itself.','不会影响正在运行的租约，也不会改价格。主机在下一次上报时领取指令并自己执行，通常在一分钟内。')}</p>
+ <p>${lium?T('The host picks the order up with its next report, usually within a minute, and sends this one request to Lium itself, with its own Lium API key. Running rentals and prices are not touched.','主机在下一次上报时领取指令（通常一分钟内），用它自己的 Lium API 密钥向 Lium 发出这一个请求。不影响正在运行的租约，也不改价格。'):T('Running rentals and prices are not touched. The host picks the order up with its next report, usually within a minute, and carries it out itself.','不会影响正在运行的租约，也不会改价格。主机在下一次上报时领取指令并自己执行，通常在一分钟内。')}</p>
  ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
  <div class="row">${button('run',T('Confirm and run','确认运行'),T('Confirm and run','确认运行'),'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
 }
@@ -4107,7 +4168,7 @@ async function saveTariff(v){
 }
 // Places the order. Only the signed-in private page sends anything. The sample page says so and stops.
 async function send({host:i,action}){
- const name=repairs()[action][0]
+ const name=acts()[action][0]
  if(!cloud)return toast(T('Sample data: nothing was run.','这是示例数据，没有执行任何操作。'),'gray')
  posting=i+'-'+action
  render()
@@ -6086,7 +6147,7 @@ document.addEventListener('click',event=>{
   return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),`<div class="log">${repairLog()}</div>`,true,'records')
  }else if(/^fix\d+-[a-z]+$/.test(k)){
   const [i,action]=k.slice(3).split('-')
-  if(data.hosts[+i]&&Object.hasOwn(repairs(),action)&&canFix())ask(+i,action)
+  if(data.hosts[+i]&&Object.hasOwn(acts(),action)&&canFix())ask(+i,action)
   return
  }else if(k==='home'){screen='overview';host=-1;lift=true}
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}

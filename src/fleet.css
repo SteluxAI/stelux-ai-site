@@ -1460,3 +1460,15 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* Arabic reads right to left; the charts, the split bars and the tables keep their left-to-right order (time runs left to
    right, amounts line up as they do everywhere else), and the text inside them is still written right to left. */
 [dir=rtl] :is(.plot,.scroll,.sbar,.sbarkey){direction:ltr}
+/* Lium's own switches for a host, at the end of its maintenance section (2026-12-18) */
+.liumpart{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.liumpart>h3{margin:0 0 2px;font-size:15px;font-weight:600}
+.liumpart .job .last small{display:block;line-height:1.5}
+.liumpart .job .fix>a{display:inline-flex;align-items:center;gap:4px;color:var(--mint);white-space:nowrap;font-size:14px}
+.liumguide{border-top:1px solid var(--line);margin-top:0}
+.liumguide p,.liumguide li{font-size:13.5px;line-height:1.65;color:var(--text)}
+.liumguide ul,.liumguide ol{margin:6px 0 4px;padding-inline-start:20px}
+.liumguide li{margin:3px 0}
+.liumguide li small{color:var(--muted)}
+.liumguide .dnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.liumpart .utc{white-space:nowrap}
