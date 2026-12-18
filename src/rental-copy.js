@@ -38,6 +38,7 @@ export const copy = {
       ]
     ],
     "experiment": "Experimental",
+    "update": "Update, Dec 18, 2026: Lium has updated its executor and Pearl miner since script 1.1. On hosts running the newer versions, 1.1 declines to lock and leaves the clocks as they are: safe, but no saving. Version 1.2 is being tested on a real idle card and will be posted here.",
     "warning": "For experienced Linux hosts only. This needs root and Docker access. It has not been tested during a real rental handoff. Driver failure, lost rewards or slower rentals are possible. Never run alongside another clock tool.",
     "read": "Read source",
     "save": "Save as pearl_guard.py",
@@ -104,6 +105,7 @@ export const copy = {
       ]
     ],
     "experiment": "实验性",
+    "update": "2026-12-18 更新：脚本 1.1 发布后，Lium 更新了执行程序和 Pearl 挖矿程序。在已是新版本的主机上，1.1 会拒绝锁频、不改动频率：安全，但不省电。1.2 正在真实的空闲显卡上测试，通过后发布在这里。",
     "warning": "仅适合有经验的 Linux 机主。需要 root 和 Docker 权限，尚未验证真实租约交接，可能导致驱动异常、奖励损失或租客性能下降。不要与其他调频工具同时运行。",
     "read": "查看源码",
     "save": "另存为 pearl_guard.py",
@@ -170,6 +172,7 @@ export const copy = {
       ]
     ],
     "experiment": "實驗性",
+    "update": "2026-12-18 更新：腳本 1.1 發布後，Lium 更新了執行程式和 Pearl 挖礦程式。在已是新版本的主機上，1.1 會拒絕鎖頻、不改動頻率：安全，但不省電。1.2 正在真實的閒置顯示卡上測試，通過後發布在這裡。",
     "warning": "僅適合熟悉 Linux 的機主。需要 root 和 Docker 權限，尚未驗證實際租約交接。可能造成驅動異常、獎勵損失或效能下降。請勿與其他調頻工具同時使用。",
     "read": "查看原始碼",
     "save": "另存為 pearl_guard.py",
@@ -236,6 +239,7 @@ export const copy = {
       ]
     ],
     "experiment": "実験機能",
+    "update": "2026-12-18 更新：スクリプト 1.1 の公開後、Lium は executor と Pearl マイナーを更新しました。新しいバージョンのホストでは、1.1 はロックせずクロックをそのままにします（安全ですが節電にはなりません）。1.2 を実際の空き GPU でテスト中で、合格後ここで公開します。",
     "warning": "Linux 上級者向け。root と Docker の権限が必要です。実際の貸出切替では未検証です。ドライバー障害や報酬・性能低下のおそれがあります。他の調整ツールと併用しないでください。",
     "read": "ソースを見る",
     "save": "pearl_guard.py として保存",
@@ -302,6 +306,7 @@ export const copy = {
       ]
     ],
     "experiment": "실험 기능",
+    "update": "2026-12-18 업데이트: 스크립트 1.1 공개 이후 Lium이 executor와 Pearl 마이너를 업데이트했습니다. 새 버전을 쓰는 호스트에서는 1.1이 클럭을 고정하지 않고 그대로 둡니다. 안전하지만 절전 효과는 없습니다. 1.2를 실제 유휴 GPU에서 테스트 중이며, 통과하면 여기에 공개합니다.",
     "warning": "Linux 숙련자용입니다. root 및 Docker 권한이 필요하며 실제 대여 전환 시 검증되지 않았습니다. 드라이버 오류, 보상 손실, 성능 저하가 생길 수 있습니다. 다른 클럭 도구와 함께 쓰지 마세요.",
     "read": "소스 보기",
     "save": "pearl_guard.py로 저장",
@@ -368,6 +373,7 @@ export const copy = {
       ]
     ],
     "experiment": "Experimental",
+    "update": "Actualización, 18 dic 2026: Lium ha actualizado su executor y el minero Pearl desde el script 1.1. En hosts con las versiones nuevas, 1.1 no bloquea y deja las frecuencias como están: es seguro, pero no ahorra. La versión 1.2 se está probando en una tarjeta inactiva real y se publicará aquí.",
     "warning": "Solo para expertos en Linux. Requiere root y Docker. Sin probar al pasar a un alquiler real. Puede fallar el controlador o reducirse el pago o el rendimiento. No combines herramientas de frecuencia.",
     "read": "Ver código",
     "save": "Guardar como pearl_guard.py",
@@ -434,6 +440,7 @@ export const copy = {
       ]
     ],
     "experiment": "Experimental",
+    "update": "Atualização, 18 dez 2026: a Lium atualizou o executor e o minerador Pearl desde o script 1.1. Em hosts com as versões novas, o 1.1 não trava e deixa as frequências como estão: é seguro, mas não economiza. A versão 1.2 está em teste numa placa ociosa real e será publicada aqui.",
     "warning": "Para usuários experientes em Linux. Exige root e Docker. Não foi testado na transição para aluguel real. Pode haver falha do driver, perda de pagamentos ou desempenho. Não combine com outras ferramentas de clock.",
     "read": "Ver código",
     "save": "Salvar como pearl_guard.py",
@@ -500,6 +507,7 @@ export const copy = {
       ]
     ],
     "experiment": "Expérimental",
+    "update": "Mise à jour du 18 déc. 2026 : Lium a mis à jour son executor et le mineur Pearl depuis le script 1.1. Sur les hôtes aux nouvelles versions, 1.1 ne verrouille pas et laisse les fréquences telles quelles : c'est sûr, mais sans économie. La version 1.2 est testée sur une vraie carte inactive et sera publiée ici.",
     "warning": "Pour experts Linux uniquement. Accès root et Docker requis. Aucune validation lors du passage à une location réelle. Risques de panne du pilote et de baisse de revenus ou de performances. Évitez tout autre outil de fréquence.",
     "read": "Voir le code",
     "save": "Enregistrer sous pearl_guard.py",
@@ -566,6 +574,7 @@ export const copy = {
       ]
     ],
     "experiment": "Experimentell",
+    "update": "Update vom 18.12.2026: Lium hat seit Skript 1.1 seinen Executor und den Pearl-Miner aktualisiert. Auf Hosts mit den neuen Versionen sperrt 1.1 nicht und lässt die Takte unverändert: sicher, aber ohne Ersparnis. Version 1.2 wird auf einer echten freien Karte getestet und danach hier veröffentlicht.",
     "warning": "Nur für Linux-Profis mit Root- und Docker-Zugriff. Keine Tests beim Wechsel zu echten Mietern. Treiberausfall, Vergütungs- oder Leistungsverlust sind möglich. Keine weiteren Taktwerkzeuge verwenden.",
     "read": "Quelltext ansehen",
     "save": "Als pearl_guard.py speichern",
@@ -632,6 +641,7 @@ export const copy = {
       ]
     ],
     "experiment": "Sperimentale",
+    "update": "Aggiornamento del 18 dic 2026: dopo lo script 1.1 Lium ha aggiornato l'executor e il miner Pearl. Sugli host con le nuove versioni, 1.1 non blocca e lascia le frequenze come sono: è sicuro, ma non fa risparmiare. La versione 1.2 è in prova su una vera scheda inattiva e sarà pubblicata qui.",
     "warning": "Solo per esperti Linux con accesso root e Docker. Non testato al passaggio a un noleggio reale. Rischio di guasti del driver, perdita di compensi o prestazioni. Non usare altri strumenti di clock.",
     "read": "Leggi il codice",
     "save": "Salva come pearl_guard.py",
@@ -698,6 +708,7 @@ export const copy = {
       ]
     ],
     "experiment": "Эксперимент",
+    "update": "Обновление от 18.12.2026: после выхода скрипта 1.1 Lium обновил executor и майнер Pearl. На хостах с новыми версиями 1.1 не фиксирует частоты и оставляет их как есть: это безопасно, но без экономии. Версия 1.2 проходит проверку на реальной простаивающей карте и будет опубликована здесь.",
     "warning": "Только для опытных пользователей Linux с доступом root и Docker. Передача реальному арендатору не проверена. Возможны сбой драйвера и потеря выплат или скорости. Не запускайте вместе с другими средствами настройки частот.",
     "read": "Исходный код",
     "save": "Сохранить как pearl_guard.py",
@@ -764,6 +775,7 @@ export const copy = {
       ]
     ],
     "experiment": "Deneysel",
+    "update": "Güncelleme, 18 Ara 2026: Lium, betik 1.1'den sonra executor'ını ve Pearl madencisini güncelledi. Yeni sürümleri çalıştıran sunucularda 1.1 kilitlemez ve frekansları olduğu gibi bırakır: güvenlidir ama tasarruf sağlamaz. Sürüm 1.2 gerçek bir boşta kartta test ediliyor ve burada yayımlanacak.",
     "warning": "Yalnızca deneyimli Linux kullanıcıları için. Root ve Docker erişimi gerekir. Gerçek kiralama geçişinde denenmedi. Sürücü arızası, ödeme veya performans kaybı olabilir. Başka frekans araçlarıyla çalıştırmayın.",
     "read": "Kaynağı oku",
     "save": "pearl_guard.py olarak kaydet",
@@ -830,6 +842,7 @@ export const copy = {
       ]
     ],
     "experiment": "Eksperimental",
+    "update": "Pembaruan, 18 Des 2026: sejak skrip 1.1, Lium memperbarui executor dan penambang Pearl. Di host dengan versi baru, 1.1 tidak mengunci dan membiarkan frekuensi apa adanya: aman, tetapi tidak menghemat. Versi 1.2 sedang diuji pada kartu menganggur sungguhan dan akan dipasang di sini.",
     "warning": "Khusus pengguna Linux berpengalaman dengan akses root dan Docker. Belum diuji saat beralih ke penyewa nyata. Driver bisa gagal, bayaran atau kinerja bisa turun. Jangan gabungkan dengan alat pengatur frekuensi lain.",
     "read": "Baca kode",
     "save": "Simpan sebagai pearl_guard.py",
@@ -896,6 +909,7 @@ export const copy = {
       ]
     ],
     "experiment": "Thử nghiệm",
+    "update": "Cập nhật 18/12/2026: sau bản script 1.1, Lium đã cập nhật executor và trình đào Pearl. Trên máy chủ chạy phiên bản mới, 1.1 sẽ không khóa và để nguyên xung nhịp: an toàn nhưng không tiết kiệm. Bản 1.2 đang được thử trên một card rảnh thật và sẽ được đăng tại đây.",
     "warning": "Chỉ dành cho người thạo Linux có quyền root và Docker. Chưa thử khi bàn giao cho khách thuê thật. Có thể lỗi trình điều khiển, mất thưởng hoặc giảm hiệu năng. Không dùng cùng công cụ chỉnh xung khác.",
     "read": "Xem mã nguồn",
     "save": "Lưu thành pearl_guard.py",
@@ -962,6 +976,7 @@ export const copy = {
       ]
     ],
     "experiment": "ทดลอง",
+    "update": "อัปเดต 18 ธ.ค. 2026: หลังสคริปต์ 1.1 Lium ได้อัปเดต executor และตัวขุด Pearl บนโฮสต์ที่ใช้เวอร์ชันใหม่ 1.1 จะไม่ล็อกและปล่อยความถี่ไว้ตามเดิม ปลอดภัยแต่ไม่ประหยัดไฟ เวอร์ชัน 1.2 กำลังทดสอบบนการ์ดว่างจริงและจะเผยแพร่ที่นี่",
     "warning": "สำหรับผู้ใช้ Linux ที่มีประสบการณ์และสิทธิ์ root กับ Docker เท่านั้น ยังไม่ได้ทดสอบขณะส่งต่อให้ผู้เช่าจริง อาจเกิดปัญหาไดรเวอร์ เสียรายได้หรือประสิทธิภาพลดลง ห้ามใช้ร่วมกับเครื่องมือปรับความถี่อื่น",
     "read": "ดูโค้ด",
     "save": "บันทึกเป็น pearl_guard.py",
@@ -1028,6 +1043,7 @@ export const copy = {
       ]
     ],
     "experiment": "प्रयोगात्मक",
+    "update": "अपडेट, 18 दिसंबर 2026: स्क्रिप्ट 1.1 के बाद Lium ने अपना executor और Pearl माइनर अपडेट किया है। नए संस्करण वाले होस्ट पर 1.1 लॉक नहीं करता और क्लॉक जैसी हैं वैसी छोड़ देता है: सुरक्षित, पर बचत नहीं। संस्करण 1.2 एक असली खाली कार्ड पर जाँचा जा रहा है और यहीं प्रकाशित होगा।",
     "warning": "सिर्फ अनुभवी Linux उपयोगकर्ताओं के लिए। root और Docker पहुँच ज़रूरी है। असली किरायेदार को सौंपते समय परीक्षण नहीं हुआ है। ड्राइवर विफल हो सकता है या भुगतान और प्रदर्शन घट सकते हैं। दूसरे क्लॉक टूल साथ न चलाएँ।",
     "read": "सोर्स पढ़ें",
     "save": "pearl_guard.py के रूप में सहेजें",
@@ -1094,6 +1110,7 @@ export const copy = {
       ]
     ],
     "experiment": "تجريبي",
+    "update": "تحديث 18 ديسمبر 2026: بعد السكربت 1.1 حدّثت Lium برنامج executor ومُعدِّن Pearl. على المضيفات التي تعمل بالإصدارات الجديدة يمتنع 1.1 عن القفل ويترك الترددات كما هي: آمن، لكن دون توفير. الإصدار 1.2 قيد الاختبار على بطاقة خاملة حقيقية وسيُنشر هنا.",
     "warning": "لخبراء Linux فقط. يتطلب صلاحيات root وDocker. لم يُختبر عند التسليم لمستأجر فعلي. قد يتعطل برنامج التشغيل أو تقل المكافآت أو الأداء. لا تستخدم أدوات ضبط التردد الأخرى معه.",
     "read": "اقرأ المصدر",
     "save": "احفظ باسم pearl_guard.py",
