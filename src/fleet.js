@@ -668,10 +668,10 @@ const hideName=v=>({'-1':T('Never','不隐藏'),0:T('At once','立即'),1:T('1 h
 // Only the electricity row needs the readings, so it is left out until they come.
 function openSettings(){
  const n=closedCount()
- // In the order they are wanted (UX-20): language, electricity, offline hosts (one row), closed notices, help.
+ // Only what has no other place (owner, 2026-12-18: nothing twice, as in common apps): the electricity price, offline hosts,
+ // closed notices. The language is the top bar's menu on every screen; help and the guide are in the top bar and the footer.
+ // Sign out is in the top bar on wider screens; a phone's top bar leaves it to the end of Settings (one place on each screen).
  modal(T('Settings','设置'),`<div class="settings">
- <h3>${T('Language','语言')}</h3>
- ${langGrid('langgrid')}
  ${data?`<h3>${T('Electricity','电价')}</h3>
  <div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>`:''}
  <h3>${T('Offline hosts and GPUs','不在线的主机和显卡')}</h3>
@@ -679,8 +679,7 @@ function openSettings(){
  <p class="muted">${T('They leave the overview and the GPU monitor; earnings and totals keep them. Kept in this browser.','它们不再出现在总览和显卡监控里，收益和合计不受影响。只保存在这个浏览器里。')}</p>
  <h3>${T('Notices','提醒')}</h3>
  <div class="row">${n?button('reopen',T('Show the notices you closed again','重新显示已关闭的提醒'),T('Show '+n+' closed '+(n>1?'notices':'notice')+' again','重新显示已关闭的 '+n+' 条提醒'),'doc'):`<span class="muted">${T('No closed notices','没有已关闭的提醒')}</span>`}</div>
- <h3>${T('Help','帮助')}</h3>
- <div class="row">${button('help',T('About this dashboard','看板说明'),I('help',15)+T('About this dashboard','看板说明'),'doc')}<a class="doc" href="${href()}">${T('Guide','教程')} ${I('arrow',15)}</a></div>
+ ${cloud?`<div class="account"><h3>${T('Account','账户')}</h3><div class="row">${button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc')}</div></div>`:''}
  </div>`)
 }
 const cost=watts=>N(watts)?price(watts/1000*rate):'—'
@@ -697,9 +696,9 @@ function power(list=hosts()){
  const cards=list.flatMap(h=>h.cards)
  return cards.length&&list.every(h=>h.cards.length)&&cards.every(g=>N(g.watts))?sum(cards,c=>c.watts):null
 }
-const href=()=>`https://stelux.ai/ai-rental/${lng==='en'?'':'?lang='+lng}`
+const href=()=>`https://stelux.ai/gpu-rental/${lng==='en'?'':'?lang='+lng}`
 const lang=()=>lng
-// The languages, each in its own name and in English, the one in use ticked; a menu under the top bar's button, a grid in Settings.
+// The languages, each in its own name and in English, the one in use ticked: the menu under the top bar's button.
 const langGrid=cls=>`<div class="${cls}" role="menu" aria-label="${T('Language','语言')}">${LANGS.map(([c,name,en])=>`<button type="button" role="menuitemradio" aria-checked="${c===lng}" tabindex="${c===lng?0:-1}" lang="${c}" data-act="lang=${c}">${name}<small lang="en" dir="ltr">${en}</small></button>`).join('')}</div>`
 const signin=()=>'/sign-in?lang='+lang()
 // The dashboard's home: the overview of all hosts, in the reader's language (the demo stays the demo, a local page local). The
@@ -736,6 +735,10 @@ function openLangs(focus){
  m.style.top=(r.bottom-h.top+10)+'px'
  if(lng==='ar'){m.style.left=Math.max(16,r.left-h.left)+'px';m.style.right=''}else{m.style.right=Math.max(16,h.right-r.right)+'px';m.style.left=''}
  m.hidden=false
+ // A narrow window: the menu, wider than the room beside its button, is moved back inside with 16 px to spare on each side.
+ const at=m.getBoundingClientRect()
+ if(at.left<16){m.style.right='';m.style.left=(16-h.left)+'px'}
+ else if(at.right>innerWidth-16){m.style.left='';m.style.right=(h.right-innerWidth+16)+'px'}
  b.setAttribute('aria-expanded','true')
  if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button'))?.focus()
 }
@@ -751,8 +754,7 @@ function closeLangs(refocus){
 // fetched the page stays in the language it was in.
 async function pickLang(code){
  const c=normLang(code)
- const inSheet=!!$('#modal')?.open&&!!$('#modal .settings')
- closeLangs(!inSheet)
+ closeLangs(true)
  if(!c)return
  try{localStorage.setItem('stelux-lang',c);localStorage.setItem('cb-lang-choice',c)}catch{}
  const host=location.hostname,domain=host==='stelux.ai'||host.endsWith('.stelux.ai')?'; Domain=stelux.ai':'',secure=location.protocol==='https:'?'; Secure':''
@@ -760,8 +762,6 @@ async function pickLang(code){
  if(c===lng)return
  try{await useLang(c)}catch{return}
  history.replaceState(null,'',address())
- // Picked in the Settings sheet: the sheet is drawn again in the new language, with the focus on the same language.
- if(inSheet){openSettings();$(`#modal [data-act="lang=${c}"]`)?.focus()}
  answer(false)
 }
 // Arrow keys move through the grid as in the home page's menu (right is left in Arabic); Escape and Tab close the menu.
@@ -1891,7 +1891,7 @@ function periodHosts(days){
    has&&t.fee?usd(-t.fee/100):'—',
    known?(filled?'≈ ':'')+usd(-t.cost/100)+(t.costEst>0?`<small class="under">${t.costEst<t.cost?T('est. ','估算 ')+usd(t.costEst/100):T('all estimated','全部估算')}</small>`:''):'—',`<b${N(left)&&left<0?' class="orange"':''}>${(est||filled)&&N(left)?'≈ ':''}${usd(left)}</b>`]
  })
- return `<div class="todayhosts">${table([T('Host','主机'),T('Income','收入'),T('Fee 5%','手续费 5%'),T('Electricity','电费'),T('Net','净收益')],lines,['lt','','','',''],'today')}</div>`
+ return `<div class="todayhosts">${table([T('Host','主机'),T('Income','收入'),T('Fee 5%','手续费 5%'),T('Electricity','电费'),T('Net','净收益')],lines,['lt','','opt','',''],'today')}</div>`
 }
 // The UTC date a host's present cards took over (eraStart), or null.
 const eraDate=i=>{const t=eraStart(i);return N(t)?day(t-1):null}
@@ -2075,7 +2075,7 @@ function cardLine(c,h){
  // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
  const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
- return `<div class="device"><div>${h?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${num(c.index)}" aria-label="${e(T('GPU ','GPU ')+c.index+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
+ return `<div class="device"><div>${h&&Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${c.index}" aria-label="${e(T('GPU ','GPU ')+c.index+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
@@ -3030,8 +3030,8 @@ function tierSay(v,alone){
 // How many samples there are and how many of them had a price, by tier (samples in 次; 条 is kept for listings), and how
 // auto pricing uses the tiers.
 function tierCounts(h,values){
- const own=tierView(h)?.own,tries=h.market.length,n=values.length,sec=h.market.filter(m=>N(secureMid(m))).length
- return (tries?T(`${tries} sample${tries===1?'':'s'}: ${own??T('same-tier','同档位')} price in ${n}`,`采样 ${tries} 次：${own?own+' ':'同档位'}有价 ${n} 次`)+(sec?T(` · Secure price in ${sec}`,` · Secure 有价 ${sec} 次`):''):T('No samples yet','还没有采样'))+
+ const tries=h.market.length,n=values.length
+ return (tries?T(`${tries} sample${tries===1?'':'s'}: same-tier price in ${n}`,`采样 ${tries} 次：同档位有价 ${n} 次`):T('No samples yet','还没有采样'))+
   hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
 }
 // ---- A host's Lium rental mode (owner, 2026-12-18) ----
@@ -3219,30 +3219,30 @@ function marketChart(h,values,at=data.hosts.indexOf(h)){
  const note=(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
  if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):T('No market readings yet','还没有市场报价')}</div>${note}`
- const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=[...prices,...sec,...N(ask)?[ask]:[]]
+ const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=[...prices,...values.length?[]:sec,...N(ask)?[ask]:[]]
  const lo=Math.min(...all),hi=Math.max(...all),room=Math.max((hi-lo)*.18,.002),base=lo-room,span=hi+room-base
  const pos=v=>(v-base)/span*100
  const sorted=[...prices].sort((a,b)=>a-b),mid=(sorted[(sorted.length-1)>>1]+sorted[sorted.length>>1])/2,last=values.at(-1)
  const latest=rows.findLast((m,i)=>N(marks[i])),sLo=Math.min(...sec),sHi=Math.max(...sec)
- const secSay=!sec.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
+ const secSay=!sec.length||values.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
  const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
- const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])?' · Secure '+price(marks[i]):''}`
+ const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])&&!values.length?' · Secure '+price(marks[i]):''}`
  // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet.
- const bar=(m,i,h2,cls='')=>{const say=tip(m,i),what=[N(m.price)?T('Median ask ','中位价 ')+price(m.price):'',N(marks[i])?'Secure '+price(marks[i]):''].filter(Boolean).join(' · ')||T('No listing with a price','没有带价格的挂牌')
+ const bar=(m,i,h2,cls='')=>{const say=tip(m,i),what=[N(m.price)?T('Median ask ','中位价 ')+price(m.price):'',N(marks[i])&&!values.length?'Secure '+price(marks[i]):''].filter(Boolean).join(' · ')||T('No listing with a price','没有带价格的挂牌')
   return `<button type="button" class="mk" data-act="sample${at}.${h.market.indexOf(m)}" data-name="${e(clock(m.at,true))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(say)}"><span${cls?` class="${cls}"`:''} style="height:${h2}%"></span></button>`}
  // Its own tier has no price at all (the only listing of its model there): the Secure medians are drawn as the bars, in their own
- // blue, with their lowest, median, highest and latest under them.
+ // blue, with their lowest, median, highest and latest under them, and what the tiers hold after those (as with its own bars).
  if(!values.length){
   const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,srows=rows.filter((m,i)=>N(marks[i]))
-  return `${words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
+  return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
- <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span><span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${note}`
+ <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span><span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${words?`<p class="tiernote">${words}</p>`:''}${note}`
  }
- return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}${sec.length?`<div class="tiercols" aria-hidden="true">${marks.map(x=>`<i>${N(x)?`<b style="bottom:${pos(x).toFixed(1)}%"></b>`:''}</i>`).join('')}</div>`:''}</div>
+ return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
- <div class="legend">${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}${sec.length?`<span class="tierkey">${T('Secure median','Secure 中位')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span>`:''}</div></div>${note}`
+ <div class="legend">${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}</div></div>${note}`
 }
 // One market reading in full: when, the median ask of its tier, against the ask now, the Secure median, which tier it was taken
 // in and whether it counts in this tier's figures, and where it stands among the readings shown.
@@ -3286,13 +3286,12 @@ function pricing(h){
  const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview()
  // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
  const own=tierKey(h.tiers?.own),hm=own?{...h,market:h.market.map(m=>sampleTier(h,m)===own?m:{...m,price:null})}:h,values=hm.market.filter(m=>N(m.price))
- const off=own?h.market.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0,basis=tierKey(h.tiers?.basis)
+ const off=own?h.market.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0
  return `<section class="panel full tunecard"><div class="slot">${hostTitle(h)}
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
- ${own?kv(T('Pricing tier','定价档位'),tierText(own)+(basis&&basis!==own?T(' · compared with ',' · 比较 ')+tierText(basis):'')+` <small>${T('the host\'s pricing settings, not proof that Lium has switched','矿机定价配置，不代表平台已切换')}</small>`):''}
- <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
+  <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
  <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
  ${marketChart(hm,values,data.hosts.indexOf(h))}</div>
@@ -3793,15 +3792,6 @@ function hourNow(a,now){
  const cost=now?.hourly,hourly=afterFee(rent+pay)-(N(cost)?cost:0)
  const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',rent+pay>0?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
  return {hourly,parts,rented:out.length}
-}
-// What a phone shows first on the overview, under anything that needs attention: each host on one line that opens its page.
-// Wider screens show the same things side by side further down, so it is hidden there.
-function glance(){
- return `<section class="panel glance">
- ${visible().map(h=>{
-  const i=data.hosts.indexOf(h),out=h.cards.filter(c=>c.mode==='rented').length,todo=problems(h).length,gone=silent(h)
-  const state=gone?T('Not reporting','没有上报'):h.online===false?T('Node is not online','节点不在线'):T(out+' of '+h.cards.length+' rented',h.cards.length+' 张中 '+out+' 张在租')
-  return button('manage'+i,T('Manage ','管理 ')+hostName(h)+mendSay(h),`<span><b>${hostName(h)}</b><small>${state}${gone?'':' · '+price(h.price)+T(' / GPU·h',' / 卡·小时')}</small></span>${mendMark(h)}${todo?`<i class="count" data-c="${todo}"></i>`:point(h.online?'green':blip(h)?'gray':'orange')}${I('next',15)}`,'hostrow')}).join('')}</section>`
 }
 // Everything about one host on one page: state, problems, cards, earnings, pricing, maintenance and the repair log.
 function manage(h){
@@ -5480,7 +5470,7 @@ function page(){
  // Skip the local-time aside for viewers already on New York time.
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[]
- let view=screen==='overview'?`${attention(todo)}${glance()}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
+ let view=screen==='overview'?`${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${todo.length?'':logLink()}</div></div>
  <div class="pair">${visible().map(hostCard).join('')}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):

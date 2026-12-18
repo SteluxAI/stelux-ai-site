@@ -4,7 +4,7 @@ import { copy } from './rental-copy.js'
 // Layout and highlights use a shared 1000 x 560 coordinate system. Only anonymized
 // screenshot regions are loaded. Nothing in the player reaches into the real portal.
 const $ = id => document.getElementById(id)
-const frame = name => '/ai-rental/frames/' + name + '.jpg'
+const frame = name => '/gpu-rental/frames/' + name + '.jpg'
 const views = {
   choose: ['jobs','Default Jobs', ['choose',318,208,600]],
   activity: ['jobs','Default Jobs', ['history',313,205,459],['activity',314,300,606]],
@@ -24,7 +24,7 @@ const run = mode => verify + ' &&\n' + (mode==='check'?'':'sudo ') + python + ' 
 const gpu = 'nvidia-smi --query-gpu=index,name,clocks.mem,clocks.gr,power.draw,power.limit,temperature.gpu --format=csv'
 const commands = {
   gpu,
-  get: 'folder=$(mktemp -d) && cd "$folder" &&\ncurl -fsS --proto "=https" https://stelux.ai/ai-rental/pearl_guard.py.txt -o pearl_guard.py &&\n' + verify,
+  get: 'folder=$(mktemp -d) && cd "$folder" &&\ncurl -fsS --proto "=https" https://stelux.ai/gpu-rental/pearl_guard.py.txt -o pearl_guard.py &&\n' + verify,
   check:run('check'), trial:run('trial'), watch:run('watch'),
   status:'systemctl status pearl-eco-v1 --no-pager\n' + gpu,
   stop:'sudo systemctl stop pearl-eco-v1',
@@ -92,7 +92,7 @@ function calculate() {
 }
 $('savings').addEventListener('input',()=>{ edited=true;calculate() })
 $('share').onclick = async ()=>{
-  const url = new URL('/ai-rental/',location.origin)
+  const url = new URL('/gpu-rental/',location.origin)
   url.searchParams.set('lang',currentLang())
   if(guide!==lessons[0]) url.hash=guide.id
   try {

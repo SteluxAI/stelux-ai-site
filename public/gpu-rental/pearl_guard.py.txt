@@ -1,0 +1,576 @@
+"""Pearl Eco 1.1 | independent, experimental | Linux, Python 3.10+, rootful Docker.
+
+No arguments = report only. Trial/watch require deliberate root invocation.
+One independent guard per GPU. No Lium credentials or Internet. Uses the local Docker socket (privileged).
+No changes to watts, offsets, fan control, jobs, prices or boot configuration.
+"""
+import ctypes as C
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from contextlib import ExitStack
+
+# model -> (allowed factory watts, max core MHz, stop at C, local TH/s floor)
+# Local safeguards, NOT Lium reward requirements.
+MODELS = {"RTX 3090": ({350, 420}, 1350, 76, 107),
+          "RTX 5070 Ti": ({300}, 2400, 72, 163)}
+IMAGE = "daturaai/pearl-miner:0.5.0"
+IMAGE_ID = "sha256:b91c3e23a6f60216cf0d325e0367391b0bb92fde18bec58a8be281ef2f08bad1"
+EXECUTOR_ID = "sha256:93458b653d21b2d12e773893b81c0e681f2703eaa75d7965724e818cb96616ff"
+GPU = r"GPU-[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+BASE = Path("/run/pearl-eco-v1")
+UNIT = "pearl-eco-v1.service"
+PYTHON = "/usr/bin/python3"
+STOP = threading.Event()
+clock = time.monotonic
+
+
+class Skip(Exception):
+    """Insufficient proof of safe operation."""
+
+
+def require(ok, reason):
+    if not ok:
+        raise Skip(reason)
+
+
+def output(program, *args, logs=False):
+    # No shell. Do not inherit a Docker context, remote socket or CLI plugins.
+    data = subprocess.check_output(
+        ["/usr/bin/" + program, *args], timeout=3, stdin=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT if logs else subprocess.DEVNULL,
+        env={"LC_ALL": "C.UTF-8", "HOME": "/nonexistent", "PATH": "/usr/bin:/bin"})
+    return data.decode().splitlines()
+
+
+def docker(*args, logs=False):
+    return output("docker", "--host=unix:///var/run/docker.sock", *args, logs=logs)
+
+
+def cards():
+    data = output("nvidia-smi", "--query-gpu=uuid,name", "--format=csv,noheader")
+    found = {}
+    for line in data:
+        uid, model = line.split(", ", 1)
+        model = model.removeprefix("NVIDIA GeForce ")
+        require(re.fullmatch(GPU, uid) and uid not in found and model in MODELS,
+                "Unsupported GPU model or ID")
+        found[uid] = model
+    require(sorted(found.values()) in (["RTX 3090"], ["RTX 3090"] * 2, ["RTX 5070 Ti"]),
+            "Use one or two RTX 3090 cards or one RTX 5070 Ti")
+    return found
+
+
+def no_conflicts():
+    units = output("systemctl", "list-units", "--all", "--no-legend", "--plain",
+                   "--type=service", "lium-pearl*", "*overclock*", "*gpu-tun*")
+    require(not any(re.search(r"\s(active|activating|deactivating|reloading)\s", u)
+                    for u in units), "Another clock service is running")
+    require(not any(Path("/run").glob("lium-pearl-*.armed")), "Another guard has an active marker")
+
+
+# Read assignment metadata only. Never inspect a tenant's files, environment or logs.
+FORMAT = ("{{.Id}}|{{.Name}}|{{.State.Status}}|{{.Config.Image}}|{{.Image}}|"
+          "{{.State.Pid}}|{{.HostConfig.Runtime}}|"
+          '{{if .Config.Labels}}{{index .Config.Labels "io.lium.pod_id"}}{{end}}|'
+          "{{json .HostConfig.DeviceRequests}}")
+
+
+def allocation(lines, wanted):
+    """Return one recognized official miner per unambiguously idle GPU UUID."""
+    wanted = set(wanted)
+    jobs, busy, managers = {}, set(), 0
+    for line in lines:
+        cid, name, state, ref, digest, pid, runtime, pod, raw = line.split("|", 8)
+        requests = json.loads(raw) or []
+        if name == "/executor-executor-1":
+            require(state == "running" and digest == EXECUTOR_ID and
+                    ref.startswith("daturaai/compute-subnet-executor@sha256:"),
+                    "Unknown executor version or state")
+            managers += 1
+            continue
+        is_job = name.startswith("/filler_")
+        is_pod = name.startswith(("/pod_", "/container_")) or pod not in ("", "<no value>")
+        if not (is_job or is_pod or requests or runtime == "nvidia"):
+            continue
+        ids = [uid for r in requests for uid in (r.get("DeviceIDs") or [])]
+        require(ids and all(r.get("Count") == 0 and r.get("DeviceIDs") for r in requests)
+                and len(set(ids)) == len(ids) and set(ids) <= wanted,
+                "Unclear GPU allocation")
+        if not is_job:
+            busy.update(ids)  # a container in 'created' state already blocks its GPUs
+            continue
+        require(state == "running" and runtime == "sysbox-runc" and
+                re.fullmatch(r"/filler_[a-f0-9-]{36}", name) and pod == name[8:]
+                and ref == IMAGE and digest == IMAGE_ID and int(pid) > 1
+                and re.fullmatch("[a-f0-9]{64}", cid), "Unrecognized Pearl job")
+        require(not set(ids).intersection(jobs), "Overlapping miner allocations")
+        for uid in ids:
+            jobs[uid] = (cid, int(pid), tuple(sorted(ids)))
+    require(managers == 1, "Missing verified executor")
+    # Do not trust a shared workload that still includes a newly busy card.
+    return {uid: job for uid, job in jobs.items() if busy.isdisjoint(job[2])}
+
+
+def inventory(wanted):
+    ids = docker("ps", "-aq", "--no-trunc", "--filter", "status=running",
+                 "--filter", "status=created", "--filter", "status=restarting",
+                 "--filter", "status=paused", "--filter", "status=removing")
+    require(0 < len(ids) <= 120 and all(re.fullmatch("[a-f0-9]{64}", i) for i in ids),
+            "Invalid container inventory")
+    lines = docker("inspect", "--type", "container", "--format", FORMAT, *ids)
+    require(len(lines) == len(ids) and {s.partition("|")[0] for s in lines} == set(ids),
+            "Container list changed")
+    return allocation(lines, wanted)
+
+
+def event_socket():
+    """Trip on the first container transition or EOF. Never parse event payloads."""
+    from urllib.parse import urlencode
+    filters = {"type": ["container"], "event": [
+        "create", "start", "restart", "die", "kill", "stop", "pause", "unpause",
+        "destroy", "rename", "update", "oom"]}
+    query = urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
+    channel = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        channel.settimeout(2)
+        channel.connect("/var/run/docker.sock")
+        # Read only the HTTP header. The descriptor itself wakes select() on
+        # any event or loss of Docker, alongside the miner's pidfds.
+        channel.sendall(("GET /v1.44/events?" + query +
+                         " HTTP/1.1\r\nHost: localhost\r\n\r\n").encode("ascii"))
+        header = bytearray()
+        while not header.endswith(b"\r\n\r\n"):
+            part = channel.recv(1)
+            if not part or len(header) >= 8192:
+                raise OSError("Docker event subscription unavailable")
+            header.extend(part)
+        if not (header.startswith(b"HTTP/1.1 200 ") and
+                b"\r\ntransfer-encoding: chunked\r\n" in header.lower()):
+            raise OSError("Docker event stream not confirmed")
+        channel.setblocking(False)
+        return channel
+    except BaseException:
+        channel.close()
+        raise
+
+
+class Inventory:
+    """Refresh allocation on Docker transitions, and periodically if quiet."""
+    def __init__(self, uuid, idx):
+        self.uuid, self.idx = uuid, idx
+        self.value = (0, None, "starting")
+        self.pending = None
+        self.epoch = 0
+
+    def run(self):
+        while not STOP.is_set():
+            try:
+                with event_socket() as events:
+                    while not STOP.is_set():
+                        before = clock()
+                        job, why = probe(self.uuid, self.idx)
+                        changed = select.select([events], [], [], 0)[0]
+                        if not job or job != self.value[1]:
+                            self.epoch += 1
+                        self.value = (before, job, why)
+                        if not changed:
+                            self.pending = None
+                            if not select.select([events], [], [], 2 if job else 5)[0]:
+                                continue
+                        if not events.recv(1, socket.MSG_PEEK):
+                            raise OSError("Docker event stream closed")
+                        if self.pending is None:
+                            self.pending = clock()
+                        break
+            except Exception as exc:
+                self.epoch += 1
+                self.value = (0, None, "inventory unavailable " + type(exc).__name__)
+                STOP.wait(2)
+
+    def current(self):
+        stamp, job, why = self.value
+        if self.pending is not None and clock() - self.pending > .25:
+            return None, "allocation check timed out"
+        if clock() - stamp > 3.5:
+            return None, "stale inventory"
+        return job, why
+
+
+def readings(lines, model, count, stamp, since=0):
+    # All GPU rows must pass. A split can change the miner's GPU numbering.
+    data = {}
+    pattern = (r"^(\S+)\s+(\d+)\s+" + re.escape(model) +
+               r"\s+(\d+(?:\.\d+)?) TH/s\s+(\d+)\s*/\s*(\d+)\s")
+    for line in lines:
+        m = re.match(pattern, re.sub(r"\x1b\[[0-9;]*m", "", line))
+        if m:
+            ts = re.sub(r"\.(\d+)Z$", lambda n: "." + n[1][:6].ljust(6, "0") + "Z", m[1])
+            require(ts.endswith("Z"), "Bad log time")
+            t = dt.datetime.fromisoformat(ts[:-1] + "+00:00").timestamp()
+            if since <= t <= stamp + 3:
+                data.setdefault(int(m[2]), []).append((t, float(m[3]), int(m[4]), int(m[5])))
+    require(len(data) == count, "Missing GPU throughput")
+    for rr in data.values():
+        require(len(rr) >= 2 and stamp - rr[-1][0] <= 100 and
+                0 < rr[-1][0] - rr[-2][0] <= 100, "Waiting for two fresh Pearl readings")
+        require(max(p[1] for p in rr[-2:]) >= MODELS[model][3], "Pearl output below the local safety threshold")
+        require(0 <= rr[-1][3] - rr[0][3] < 2 and rr[-1][2] > rr[0][2],
+                "Rejected shares increasing or no new accepted shares")
+    return sorted(rr[-1][1] for rr in data.values())
+
+
+def rates(job, models, since=0):
+    lines = docker("logs", "--timestamps", "--tail", "240", "--since", "6m", job[0], logs=True)
+    return readings(lines, next(iter(models.values())), len(job[2]), time.time(), since)
+
+
+class Proc(C.Structure):
+    _fields_ = [("pid", C.c_uint), ("memory", C.c_ulonglong),
+                ("gpu", C.c_uint), ("compute", C.c_uint)]
+
+
+class Card:
+    def __init__(self, uid, model):
+        self.uid, self.model = uid, model
+        self.marker = BASE / (uid + ".armed")
+        self.api = C.CDLL("libnvidia-ml.so.1")
+        self.h = C.c_void_p()
+        require(not self.api.nvmlInit_v2() and
+                not self.api.nvmlDeviceGetHandleByUUID(uid.encode(), C.byref(self.h)),
+                "NVIDIA driver unavailable")
+
+    def read(self, field, *args):
+        value = C.c_ulonglong() if field == "CurrentClocksEventReasons" else C.c_uint()
+        fn = getattr(self.api, "nvmlDeviceGet" + field)
+        require(fn(self.h, *args, C.byref(value)) == 0, "Driver cannot read " + field)
+        return value.value
+
+    def pids(self):
+        procs = (Proc * 32)()
+        length = C.c_uint(len(procs))
+        for kind in ("Graphics", "Compute"):
+            length.value = len(procs)
+            fn = getattr(self.api, "nvmlDeviceGet" + kind + "RunningProcesses_v3")
+            require(fn(self.h, C.byref(length), procs) == 0, "Process query failed")
+            if kind == "Graphics":
+                require(not length.value, "Graphics workload active")
+        require(length.value, "No compute workload")
+        return frozenset(p.pid for p in procs[:length.value])
+
+    def safe(self, initial=False):
+        watts, core, temp, _ = MODELS[self.model]
+        default = self.read("PowerManagementDefaultLimit")
+        require(default in {w * 1000 for w in watts}, "Unsupported factory power limit")
+        cap = 250000 if self.model == "RTX 5070 Ti" else default * 7 // 10
+        require(self.read("PowerManagementLimit") == cap, "Unexpected Pearl power cap")
+        require(self.read("Temperature", 0) < temp and
+                not self.read("CurrentClocksEventReasons") & (32 | 64 | 128),
+                "Temperature or protection flag")
+        require(not (self.read("GpcClkVfOffset") or self.read("MemClkVfOffset")),
+                "Clock offset already active")
+        if initial:
+            require(self.read("ClockInfo", 2) >= 5000, "Low memory clock or unstable load")
+            for op in ("SetGpu", "SetMemory", "ResetGpu", "ResetMemory"):
+                getattr(self.api, "nvmlDevice" + op + "LockedClocks")
+        else:
+            require(self.read("ClockInfo", 2) == 810 and self.read("ClockInfo", 1) <= core + 15,
+                    "Unexpected clocks")
+
+    # The only four NVML write calls in this source.
+    def apply(self, verify):
+        verify()
+        self.marker.touch(mode=0o600, exist_ok=False)
+        verify()
+        require(not self.api.nvmlDeviceSetGpuLockedClocks(self.h, 210, MODELS[self.model][1]),
+                "Core limit failed")
+        verify()
+        require(not self.api.nvmlDeviceSetMemoryLockedClocks(self.h, 810, 810),
+                "Memory lock failed")
+        verify()
+
+    def release(self):
+        if not self.marker.exists():
+            return
+        for _ in range(3):
+            m = self.api.nvmlDeviceResetMemoryLockedClocks(self.h)
+            g = self.api.nvmlDeviceResetGpuLockedClocks(self.h)
+            if m == g == 0:
+                self.marker.unlink()
+                return
+            time.sleep(0.1)
+        raise RuntimeError("Reset failed. Marker retained. Inspect the driver")
+
+
+def release_all(devices):
+    errors = []
+    for dev in devices:
+        try:
+            dev.release()
+        except Exception as e:
+            errors.append(e)
+    if errors:
+        raise RuntimeError("Reset not confirmed. Inspect /run/pearl-eco-v1") from errors[0]
+
+
+def restore():
+    errors = []
+    for path in BASE.glob("*.armed"):
+        try:
+            require(re.fullmatch(GPU, path.stem), "Invalid marker")
+            Card(path.stem, None).release()
+        except Exception as e:
+            errors.append(e)
+    if errors:
+        raise RuntimeError("Shutdown reset failed. Check driver") from errors[0]
+
+
+def processes(devices, job):
+    groups = tuple(card.pids() for card in devices)
+    for pid in set().union(*groups, {job[1]}):
+        require(job[0] in Path(f"/proc/{pid}/cgroup").read_text(), "Non-Pearl process present")
+    return groups
+
+
+def notify(message):
+    address = os.environ["NOTIFY_SOCKET"].replace("@", "\0", 1)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.5)
+        sock.sendto(message.encode(), address)
+
+
+def probe(uuid, models):
+    job = inventory(models).get(uuid)
+    return (job, "Pearl") if job else (None, "No exclusive Pearl assignment")
+
+
+def check_rates(models, job, done, issue):
+    start = time.time()
+    if done.wait(155):
+        return
+    while not done.is_set():
+        try:
+            no_conflicts()
+            print("Pearl TH/s", rates(job, models, start + 15), flush=True)
+        except Exception:
+            issue.set()
+            return
+        done.wait(30)
+
+
+def session(models, dev, job, group, inv, epoch, report):
+    with ExitStack() as cleanup:
+        fds = []
+        for pid in group | {job[1]}:
+            fd = os.pidfd_open(pid)
+            cleanup.callback(os.close, fd)
+            fds.append(fd)
+        done, issue = threading.Event(), threading.Event()
+
+        def verify(wait=0):
+            require(not STOP.is_set() and not select.select(fds, [], [], wait)[0],
+                    "Stop requested or Pearl process exited")
+            require(not issue.is_set(), "Pearl output or telemetry unsafe")
+            require((wait or inv.pending is None) and inv.epoch == epoch and
+                    inv.current()[0] == job, "Assignment changed or unclear")
+            require(processes([dev], job)[0] == group, "GPU process changed")
+            require(dev.read("PowerManagementLimit") == cap, "Power cap changed")
+            require(not STOP.is_set() and not select.select(fds, [], [], 0)[0],
+                    "Pearl ending")
+
+        cap = dev.read("PowerManagementLimit")
+        require(inventory(models).get(dev.uid) == job, "Assignment changed")
+        dev.safe(initial=True)
+        verify()
+        cleanup.callback(done.set)
+        threading.Thread(target=check_rates, args=(models, job, done, issue), daemon=True).start()
+        cleanup.callback(dev.release)
+        dev.apply(verify)
+        start = clock()
+        report("ECO | 810 MHz requested")
+        beat = start
+        while True:
+            verify(.05)
+            if clock() - beat >= 1:
+                beat = clock()
+                report("ECO | 810 MHz requested")
+                if beat - start > 6:
+                    dev.safe()
+
+
+def follow(models, dev, trial, report):
+    inv = Inventory(dev.uid, models)
+    threading.Thread(target=inv.run, daemon=True).start()
+    stable, retry = None, 0
+    while not STOP.is_set():
+        job, why = inv.current()
+        if not job or inv.pending is not None or clock() < retry:
+            stable = None
+            report("WAIT | " + ("Cooldown" if clock() < retry else why))
+            STOP.wait(.5)
+            continue
+        try:
+            epoch = inv.epoch
+            group = processes([dev], job)[0]
+            if not stable or stable[:3] != (job, group, epoch):
+                stable = (job, group, epoch, clock())
+            if clock() - stable[3] < 2 or inv.value[0] < stable[3]:
+                report("WAIT | Checking Pearl stability")
+                STOP.wait(.5)
+                continue
+            no_conflicts()
+            dev.safe(initial=True)
+            rates(job, models)
+        except (Skip, OSError, ValueError, subprocess.SubprocessError) as exc:
+            stable = None
+            report("WAIT | " + (str(exc) if isinstance(exc, Skip) else "Check failed"))
+            STOP.wait(1)
+            continue
+        try:
+            session(models, dev, job, group, inv, epoch, report)
+        except (Skip, OSError, ValueError, subprocess.SubprocessError) as exc:
+            require(not dev.marker.exists(), "Clock reset unconfirmed")
+            report("DEFAULT | " + (str(exc) if isinstance(exc, Skip) else "Check failed"))
+            if trial or STOP.is_set():
+                return
+            # After a handoff, require fresh evidence before re-entry. A failure
+            # without a new job or process gets a longer safety cooldown.
+            retry = clock() + (2 if inv.epoch != epoch or inv.current()[0] != job else 600)
+            stable = None
+
+
+def worker(trial):
+    require(Path(__file__).resolve() == BASE / "guard.py" and "NOTIFY_SOCKET" in os.environ,
+            "Start via the temporary service only")
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda *_: STOP.set())
+    models = cards()
+    devices = [Card(uid, model) for uid, model in models.items()]
+    states = [(clock(), "WAIT")] * len(devices)
+    failed = threading.Event()
+
+    def drive(i, dev):
+        def report(message):
+            if states[i][1] != message:
+                print("GPU", i, message, flush=True)
+            states[i] = (clock(), message)
+        try:
+            follow(models, dev, trial, report)
+        except BaseException:
+            failed.set()
+            STOP.set()
+            raise
+
+    threads = [threading.Thread(target=drive, args=(i, dev)) for i, dev in enumerate(devices)]
+    for thread in threads:
+        thread.start()
+    notify("READY=1")
+    while any(t.is_alive() for t in threads):
+        if any(t.is_alive() and clock() - states[i][0] > 12 for i, t in enumerate(threads)):
+            # Never keep a wedged sibling alive by sending its heartbeats.
+            STOP.set()
+            failed.set()
+        if not failed.is_set():
+            notify("WATCHDOG=1\nSTATUS=" + " / ".join(
+                "GPU " + str(i) + " " + msg for i, (_, msg) in enumerate(states)))
+        time.sleep(.5)
+    require(not failed.is_set(), "Check driver and reset markers before retrying")
+
+
+def preflight():
+    require(sys.platform == "linux" and hasattr(os, "pidfd_open") and sys.version_info >= (3, 10),
+            "Requires Linux with pidfd and Python 3.10+")
+    require(Path("/run/systemd/system").is_dir(), "Requires systemd")
+    models = cards()
+    print(len(models), "x", next(iter(models.values())), flush=True)
+    require(not any(BASE.glob("*.armed")), "Existing lock marker. Check status first")
+    no_conflicts()
+    with event_socket() as gate:
+        jobs = inventory(models)
+        require(jobs.keys() == models.keys(), "Start only when every GPU is on official Pearl")
+        for uid, model in models.items():
+            dev = Card(uid, model)
+            processes([dev], jobs[uid])
+            dev.safe(initial=True)
+        for job in set(jobs.values()):
+            print("Pearl TH/s", rates(job, models), flush=True)
+        require(not select.select([gate], [], [], 0)[0], "Workload changed during check")
+    print("CHECK | Read-only checks passed. No clock changes.", flush=True)
+
+
+def start(mode):
+    import fcntl
+    raw = Path(__file__).read_bytes()
+    print("SHA-256", hashlib.sha256(raw).hexdigest())
+    preflight()
+    require(sys.stdin.isatty() and input(
+        "Confirm ALL GPUs are unrented, official Pearl is running and no other tuner is active. Type YES to proceed > "
+    ).strip() == "YES", "Cancelled")
+    # Only a root-owned temporary snapshot is used by systemd. No boot unit.
+    BASE.mkdir(mode=0o700, exist_ok=True)
+    require(not BASE.is_symlink() and BASE.stat().st_uid == 0 and
+            BASE.stat().st_mode & 0o077 == 0, "Insecure runtime directory")
+    lock = os.open(BASE, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        state = output("systemctl", "show", "--property=LoadState", "--value", UNIT)
+        require(state == ["not-found"], "Service exists. Check status")
+        preflight()
+        script = BASE / "guard.py"
+        with os.fdopen(os.open(script, os.O_WRONLY | os.O_CREAT | os.O_TRUNC |
+                               os.O_NOFOLLOW, 0o600), "wb") as f:
+            f.write(raw)
+        props = ["Type=notify", "NotifyAccess=main", "WatchdogSec=15s",
+                 "WatchdogSignal=SIGKILL", "TimeoutStopSec=12s", "Restart=no",
+                 "NoNewPrivileges=yes", "ProtectHome=yes", "PrivateTmp=yes",
+                 "ProtectSystem=strict", "ReadWritePaths=" + str(BASE), "UMask=0077",
+                 "ProtectKernelModules=yes", "ProtectKernelTunables=yes",
+                 "RestrictAddressFamilies=AF_UNIX AF_NETLINK", "LimitCORE=0",
+                 f"ExecStopPost={PYTHON} -I -B {script} _restore"]
+        if mode == "trial":
+            props.append("RuntimeMaxSec=15min")
+        subprocess.run(["/usr/bin/systemd-run", "--collect", "--unit=" + UNIT,
+                        *["--property=" + p for p in props],
+                        PYTHON, "-I", "-B", "-u", str(script), "_" + mode],
+                       check=True, env={"PATH": "/usr/bin:/bin"})
+    finally:
+        os.close(lock)
+    print("Up to 15 minutes" if mode == "trial" else "Until stopped or rebooted",
+          " | Status systemctl status pearl-eco-v1 | Stop sudo systemctl stop pearl-eco-v1")
+
+
+def main(action):
+    if action == "check":
+        preflight()
+        return
+    require(os.geteuid() == 0, "Trial and watch require local administrator rights")
+    if action in ("trial", "watch"):
+        start(action)
+    elif action in ("_trial", "_watch"):
+        worker(action == "_trial")
+    elif action == "_restore":
+        require(Path(__file__).resolve() == BASE / "guard.py" and "INVOCATION_ID" in os.environ,
+                "Only for temporary service cleanup")
+        restore()
+    else:
+        raise Skip("Modes are check, trial and watch")
+
+
+if __name__ == "__main__":
+    try:
+        require(len(sys.argv) <= 2, "Too many arguments")
+        main(sys.argv[1] if len(sys.argv) > 1 else "check")
+    except Skip as e:
+        sys.exit("STOP | " + str(e))
+    except (OSError, subprocess.SubprocessError, AttributeError, ValueError) as e:
+        sys.exit("STOP | Check driver, Docker permissions and service logs.  " + type(e).__name__)

@@ -168,6 +168,8 @@
 .setup-head h2{font:600 clamp(24px,3vw,32px)/1.25 var(--font-display);color:white;letter-spacing:-.03em}
 .setup-head bdi,.sha,.r-files bdi{font:12px/1.6 var(--font-mono);color:#bcc9cb;overflow-wrap:anywhere}
 .danger{color:#ffd297;margin-top:14px}
+/* A dated notice about the published script: calm, set apart from the warning. */
+.update{margin-top:14px;padding:10px 12px;border:1px solid #ffffff1f;border-inline-start:3px solid #7ee0c3;border-radius:8px;background:#ffffff08;color:var(--text,#e8ecef);font-size:14px;line-height:1.55}
 #steps article{border-top:1px solid var(--hair);margin-top:23px;padding-top:23px}
 #steps h3{font:600 clamp(18px,2vw,22px)/1.32 var(--font-display);letter-spacing:-.02em;color:white;flex-wrap:nowrap}
 #steps h3 bdi{border:1px solid #81ffdb38;background:#81ffdb12;color:var(--mint);font:500 14px var(--font-mono);padding:7px 9px;border-radius:9px}

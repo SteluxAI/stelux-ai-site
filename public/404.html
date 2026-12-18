@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page not found — Stelux AI</title>
   <meta name="robots" content="noindex">
+  <script>
+  // The GPU rental pages live at /gpu-rental/. Older and differently written addresses (/ai-rental/..., /GPURENTAL,
+  // /gpu_rental, /GpuRental/dashboard ...) are sent there, with the language and the rest of the address kept.
+  (function () {
+    var m = location.pathname.match(/^\/(ai|gpu)[-_ ]?rental(\/.*)?$/i);
+    if (!m || m[0].indexOf('/gpu-rental/') === 0) return;
+    var rest = (m[2] || '/').toLowerCase();
+    if (!/\/$/.test(rest) && !/\.[a-z0-9]+$/.test(rest)) rest += '/';
+    location.replace('/gpu-rental' + rest + location.search + location.hash);
+  })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     html,body{margin:0;height:100%;background:#08080a;color:#f4f5f6;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
