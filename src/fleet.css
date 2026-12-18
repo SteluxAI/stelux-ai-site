@@ -1386,3 +1386,31 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
 .tiertable th,.tiertable td{white-space:normal}
 @media(max-width:600px){.tiertable{table-layout:fixed}.tiertable th,.tiertable td{padding:6px 4px;font-size:12.5px;overflow-wrap:anywhere}.tiertable th:first-child{width:4.8em}}
+
+/* 总收入 as the table's highlighted column (owner, 2026-12-18): one faint band from the header down to the last row, edged
+   by hairlines, its figure larger and in the text colour, so the day's and each card's income is read first. The phone's
+   day card gives it the same weight in a quiet pill. */
+.percard .gdesk .gtable :is(th,td).inc{background:#ffffff08;box-shadow:inset 1px 0 #ffffff14,inset -1px 0 #ffffff14}
+.percard .gdesk .gtable tr.gband td.inc{background:#1f262d}
+.percard .gdesk .gtable tr.gband.today td.inc{background:#222a31}
+.percard .gdesk .gtable tr.grp th.inc{color:var(--text);font-weight:650}
+.gtable td.inc .v,.percard .gdesk .gtable tr.gband td.inc{font-size:15.5px;font-weight:650;color:var(--text)}
+.percard .gdesk .gtable tr.gband td.inc small{font-weight:400}
+@media(hover:hover){.gtable tr.card:hover td.inc{background:#ffffff0e}}
+.dsums span.inc{padding:1px 8px;border-radius:6px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff14;color:var(--text)}
+.dsums span.inc b{color:var(--text);font-weight:650}
+
+/* The pricing cards side by side (owner, 2026-12-18): each card is five slots (head, price and verdict, market samples, the
+   7 days, the folded sections) on a subgrid of the pair, so a slot starts at the same height in both cards whatever the other
+   card holds. The sample chart sits at the foot of its slot, so the two charts and their legends line up as well. */
+.pair:has(>.tunecard){align-items:stretch}
+.tunecard{display:grid;grid-template-rows:subgrid;grid-row:span 5;row-gap:0;align-content:start}
+.tunecard>.slot{min-width:0}
+.tunecard>.slot.mk{display:flex;flex-direction:column}
+.tunecard>.slot.mk>.market{margin-top:auto}
+.tunecard>.slot.mk>.empty{margin-top:auto}
+/* Each sample bar is a button: a wider target than its bar, the bar brighter under the pointer, a ring when keyed to. */
+.market .cols .mk{flex:1;max-width:42px;height:100%;display:flex;align-items:flex-end;padding:0;margin:0;border:0;border-radius:3px;background:none;cursor:pointer;color:inherit;font:inherit}
+.market .cols .mk>span{flex:1;max-width:none;transition:opacity var(--t-fast),filter var(--t-fast)}
+.market .cols .mk:hover>span,.market .cols .mk:focus-visible>span{opacity:1;filter:brightness(1.18)}
+.market .cols .mk:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
