@@ -354,6 +354,10 @@ article .spread>div{min-width:0}
 .market .tiercols b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
 .tierkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
 .tiernote{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+/* The Secure medians as the bars, where its own tier has no price. */
+.market .cols span.sec{background:linear-gradient(#8fb8ff,#3f6fb888)}
+.seckey{color:#8fb8ff}.seckey::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:2px;background:#8fb8ff;vertical-align:-1px}
+.gtable td.inc .v{font-weight:600}
 /* The market heading keeps its width; the sample counts beside it go under it, whole, when the two do not fit one line. */
 .tierhead{flex-wrap:wrap;gap:4px 14px}.tierhead>h3{flex:none}
 form .row{margin-top:4px;gap:14px;flex-wrap:wrap}
@@ -1246,11 +1250,15 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 /* A day's 24 hours: rented and idle where they happened, the track where nothing is on record, the rest of today hatched. */
 .dbar{position:relative;width:260px;max-width:100%;height:6px;margin-top:9px;border-radius:3px;background:#ffffff0c;overflow:hidden}
 .dbar i{position:absolute;top:0;bottom:0;border-radius:1.5px}
+/* The bar is 6 px tall; its stretches take the pointer 7 px above and below it, so each one's tip is easy to reach. */
+.dbar[data-hint]{overflow:visible}
+.dbar[data-hint]::before,.dbar[data-hint] i::after{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
+.dbar[data-hint] i:hover{filter:brightness(1.25)}
 dialog .dbar{width:100%;margin:6px 0 10px}
 .percard .gdesk .gtable{table-layout:fixed;width:100%}
-.gtable col.c-rent{width:17%}.gtable col.c-extra{width:11%}.gtable col.c-idle{width:22%}.gtable col.c-adj{width:10%}.gtable col.c-cost{width:15%}.gtable col.c-net{width:13%}.gtable col.c-go{width:calc(var(--px) + 34px)}
-.gtable:has(col.c-extra) col.c-rent,.gtable:has(col.c-adj) col.c-rent{width:15%}
-.gtable:has(col.c-extra) col.c-idle,.gtable:has(col.c-adj) col.c-idle{width:20%}
+.gtable col.c-rent{width:15%}.gtable col.c-extra{width:10%}.gtable col.c-idle{width:20%}.gtable col.c-adj{width:9%}.gtable col.c-inc{width:12%}.gtable col.c-cost{width:13%}.gtable col.c-net{width:12%}.gtable col.c-go{width:calc(var(--px) + 34px)}
+.gtable:has(col.c-extra) col.c-rent,.gtable:has(col.c-adj) col.c-rent{width:13%}
+.gtable:has(col.c-extra) col.c-idle,.gtable:has(col.c-adj) col.c-idle{width:17%}
 .percard .gdesk .gtable :is(td,th){display:table-cell;position:static;padding:13px 12px;text-align:right;vertical-align:top;white-space:nowrap;background:none}
 .percard .gdesk .gtable :is(td,th):first-child{padding-left:var(--px);text-align:left}
 .percard .gdesk .gtable :is(td,th):last-child{padding-left:0;padding-right:var(--px)}
@@ -1331,3 +1339,6 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* On a phone the daily table keeps its figures whole: an estimate there is marked by its ≈ alone (the dashed tag stays in the
    day's sheet and in the income bar). */
 @media(max-width:760px){.ledger td .esttag{display:none}}
+/* A narrow part keeps its share on the bar ("1%", "10%"): at the end of the sheet, so the dashed estimate's and the slim bar's own
+   padding (both set later than the narrow rule above) no longer take the room and hide it. */
+@container (max-width:64px){.sbar .seg .in,.sbar .seg.est .in,.sbar.slim .seg .in{padding:0 2px;justify-content:center}}

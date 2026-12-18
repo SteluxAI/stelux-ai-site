@@ -1707,6 +1707,13 @@ const partNote=()=>({gpu:T('Read from each GPU\'s own power counter.','来自每
 // The electricity of metered days in a stretch, in dollars: the income panel's own lines' cost (in cents) for each host's UTC day that
 // has lines there, so the two panels read the same figure; a metered day with no line (no ledger that day) by its share, to the
 // cent. null with neither.
+// The energy behind spentIn(): the lines' own (metered, and filled in at the host's average where a day was not metered in full),
+// and the metered days of hosts with no ledger line. In Wh.
+function whIn(ds,own){
+ const lined=new Set(own.flatMap(l=>l.units.map(u=>u.i+' '+u.date))),rest=ds.filter(x=>!lined.has(TAGS.indexOf(x.d.tag)+' '+x.d.day)&&N(x.d.cost))
+ const ot=own.length?tot(own):null,has=N(ot?.cost)
+ return has||rest.length?(has?ot.wh:0)+sum(rest,x=>wallWh(x.d)*x.f):null
+}
 function spentIn(ds,own){
  const lined=new Set(own.flatMap(l=>l.units.map(u=>u.i+' '+u.date))),rest=ds.filter(x=>!lined.has(TAGS.indexOf(x.d.tag)+' '+x.d.day)&&N(x.d.cost))
  const ot=own.length?tot(own):null,has=N(ot?.cost)
@@ -1735,7 +1742,12 @@ function powerPart(a,watts){
  // The cost is the income panel's own (the sum of its lines, in cents) wherever these hosts have ledger days in the period, so the two
  // panels read the same figure; the metered days alone where they have none.
  const own=series().flatMap(d=>d.lines).filter(l=>a.includes(l.h)),ot=tot(own)
- const kwh=ds.length?sum(ds,x=>wallWh(x.d)*x.f)/1000:null,spent=spentIn(ds,own)
+ // Energy, average and cost per day all cover the same hours as the cost: the chosen days so far, metered where they were and
+ // filled in at the average where they were not (guess), as the income panel counts its electricity. Before, the cost took the
+ // whole days and the energy only the metered hours, so the cost per day came out about three times too high.
+ const metWh=ds.length?sum(ds,x=>wallWh(x.d)*x.f):0,allWh=whIn(ds,own),spent=spentIn(ds,own)
+ const kwh=N(allWh)&&allWh>0?allWh/1000:ds.length?metWh/1000:null,grow=metWh>0&&N(allWh)&&allWh>metWh?allWh/metWh:1
+ const guess=own.some(l=>!l.costWhole||l.costOwn)||grow>1.01,past=Math.max(0,Math.min(to,data.time)-from)
  // The time the figures cover: the chosen days as far as any of these hosts was metered (a host whose metering began on one of
  // them only from then on): the daily cost is over this, not over the count of days.
  const secs=d=>Math.max(0,...d.parts.map(p=>p.seconds||0))
@@ -1743,20 +1755,21 @@ function powerPart(a,watts){
  // The average draw: each host's energy over its own metered hours, the hosts added up. When a host was metered for less of
  // these days than the others (it joined, or was off), that is the draw while metered, and it says so.
  const secsOf=i=>sum(mine(i),x=>x.o*Math.min(1,secs(x.d)/Math.max(1,x.len)))
- const avg=ds.length?sum(hostIs,i=>{const s=secsOf(i);return s>0?sum(mine(i),x=>wallWh(x.d)*x.f)/(s/3600):0}):null
+ const avg=N(kwh)&&past>0?kwh*1000/(past/3600):null
  // 15 minutes of slack: the energy rows end at the last snapshot, and a live answer keeps them while the clock moves on.
  const whole=covered>0&&hostIs.every(i=>secsOf(i)>=elapsed*86400*.95-900)
  // The income panel prices only the days on each host's ledger; this one every metered day. When those differ, it says so.
  const onLedger=new Set(a.flatMap(h=>(h.ledger||[]).map(r=>data.hosts.indexOf(h)+' '+r.date)))
  const extra=ds.some(x=>!onLedger.has(TAGS.indexOf(x.d.tag)+' '+x.d.day))
- const whs=[['gpu',T('GPUs','显卡'),sum(ds,x=>x.f*sum(x.d.parts.filter(p=>p.part!=='cpu'),p=>p.wh))],['cpu','CPU',sum(ds,x=>x.f*sum(x.d.parts.filter(p=>p.part==='cpu'),p=>p.wh))],
-  ['rest',T('Rest','其他部分'),sum(ds,x=>x.f*x.d.rest_wh)],['loss',T('PSU loss','电源损耗'),sum(ds,x=>x.f*x.d.loss_wh)]]
+ // The parts in the shares the metered hours show, scaled to the whole energy above (≈ where part of it is filled in).
+ const whs=[['gpu',T('GPUs','显卡'),grow*sum(ds,x=>x.f*sum(x.d.parts.filter(p=>p.part!=='cpu'),p=>p.wh))],['cpu','CPU',grow*sum(ds,x=>x.f*sum(x.d.parts.filter(p=>p.part==='cpu'),p=>p.wh))],
+  ['rest',T('Rest','其他部分'),grow*sum(ds,x=>x.f*x.d.rest_wh)],['loss',T('PSU loss','电源损耗'),grow*sum(ds,x=>x.f*x.d.loss_wh)]]
  const kw=x=>num(x/1000,x>=10000?0:1,' kWh'),w=x=>num(x,0,' W'),hour=hourNow(a,now),loss=hour.hourly<-.0005
  const basis=s?(s.bill?T('monthly avg. price','按月平均电价'):periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):'')):''
  return `<div class="power wall">
- <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small data-slot="cap0">${avg?(whole?T('Average ','平均 '):T('Average while metered ','实测时平均 '))+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
- <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small data-slot="cap1">${!ds.length?'':(period===1?T('Today on your clock · metered','本地今天 · 实测'):T('About ','日均 ')+usd(elapsed>0?spent/elapsed:null)+T(' a day','')+(days<period?T(` · ${days} day${days>1?'s':''} metered`,` · ${days} 天有实测`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
- ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts'):''}
+ <div><span>${period===1?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small data-slot="cap0">${avg?T('Average ','平均 ')+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
+ <div><span>${period===1?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small data-slot="cap1">${!ds.length?'':(period===1?(guess?T('Today on your clock · partly estimated','本地今天 · 部分估算'):T('Today on your clock · metered','本地今天 · 实测')):T('About ','日均 ')+usd(past>0&&N(spent)?spent/(past/86400):null)+T(' a day','')+(guess?T(` · metered ${hrs(covered)}, the rest estimated`,` · 实测 ${hrs(covered)}，其余估算`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
+ ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:(guess?'≈ ':'')+kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts'):''}
  <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipWith('wall',[T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)])}</span><strong data-n>${w(now.wall)}</strong><small class="orange"${now.missing?'':' hidden'}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):''}</small></div>
  <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
  <div class="footnote">${T('GPU and CPU metered · the rest from settings','显卡和 CPU 实测 · 其余按设置估算')} ${button('rate',T('Electricity price settings','电价设置'),perKwh(now.rate)+'/kWh '+I('edit',13),'link')}</div>`
@@ -2309,7 +2322,10 @@ const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);re
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
 // One card's UTC day as a 24-hour bar: rented and idle at the hours they happened (the activity record), the time with no record
 // left as the track, and the rest of a day still running hatched.
-function dayBar(l,w){
+// Each stretch carries its own tip (pointing at it shows when it was on both clocks, how long, and what it brought: rent or idle
+// pay, its share of the card's electricity, and the net); the whole bar's tip says the day's totals. act: the row's own sheet, so a
+// tap on the bar still opens the card's day.
+function dayBar(l,w,act){
  const D0=w.from,end=D0+86400,at=x=>Math.min(100,Math.max(0,(x-D0)/864)),segs=[]
  for(const u of l.units)for(const [x,y,k] of u.runs){
   const s=k==='r'?'r':'l',p=segs.at(-1)
@@ -2318,7 +2334,25 @@ function dayBar(l,w){
  const place=(a,b)=>`left:${at(a).toFixed(2)}%;width:max(1px,calc(${(at(b)-at(a)).toFixed(2)}% - 2px))`
  const r=sum(segs.filter(s=>s.k==='r'),s=>s.y-s.x),i=sum(segs.filter(s=>s.k==='l'),s=>s.y-s.x),left=w.today?Math.max(0,end-data.time):0
  const say=(l.units.some(u=>u.recorded)?T(`Rented ${hrs(r)}, idle ${hrs(i)}`,`出租 ${hrs(r)}，空闲 ${hrs(i)}`):T('No hour-by-hour record','没有逐时记录'))+(w.today?T(`, ${hrs(data.time-D0)} of today so far`,`，今天已过 ${hrs(data.time-D0)}`):'')
- return `<div class="dbar" role="img" aria-label="${e(say)}">${segs.map(s=>`<i class="${s.k}" style="${place(s.x,s.y)}"></i>`).join('')}${left?`<i class="todo" style="left:${at(data.time).toFixed(2)}%;right:0"></i>`:''}</div>`
+ const utc=t=>t>=end?'24:00':new Date(t*1000).toISOString().slice(11,16),clk=t=>t>=end&&hhmm(t)==='00:00'?'24:00':hhmm(t)
+ const when=(a,b)=>T(`${clk(a)}–${clk(b)} your time (UTC ${utc(a)}–${utc(b)})`,`本地 ${clk(a)}–${clk(b)}（UTC ${utc(a)}–${utc(b)}）`)+' · '+minutes(Math.round((b-a)/60))
+ const estCost=estOf.cost(l),ap=x=>x?'≈ ':''
+ const tell=s=>{
+  let v=0,est=false,cost=0,known=!l.noCost
+  for(const u of l.units){
+   const p=piece(u,s.x,s.y)
+   if(s.k==='r'){v+=p.rent+p.erent+p.extra+p.eextra;est||=p.erent+p.eextra>1e-9}
+   else{v+=p.idle+p.eidle;est||=p.eidle>1e-9||!!u.open}
+   const c=unitCost(u)
+   if(N(c.cost))cost+=c.cost*costShare(u,s.x,s.y);else known=false
+  }
+  const h=(s.y-s.x)/3600,parts=[s.k==='r'?T('Rent ','租金 ')+ap(est)+usd(v):T('Idle pay ','补助 ')+ap(est)+usd(v)+(h>=.25&&v>0?T(` (${price(v/h)}/idle h)`,`（${price(v/h)}/空闲小时）`):'')]
+  if(known)parts.push(T('power ','电费 ')+ap(estCost)+usd(cost),T('net ','净 ')+ap(est||estCost)+usd(v-cost))
+  return when(s.x,s.y)+'\n'+parts.join(' · ')
+ }
+ const names={r:T('Rented','出租'),l:T('Idle (Pearl)','空闲（Pearl）')},da=act?` data-act="${e(act)}"`:''
+ const rest=left?`<i class="todo" style="left:${at(data.time).toFixed(2)}%;right:0" data-name="${e(T('Rest of today','今天还没过去'))}" data-hint="${e(T(`UTC ${utc(data.time)}–24:00 · ${minutes(Math.round(left/60))} to go`,`UTC ${utc(data.time)}–24:00 · 还剩 ${minutes(Math.round(left/60))}`))}"${da}></i>`:''
+ return `<div class="dbar" role="img" aria-label="${e(say)}" data-name="${e(w.date+' UTC')}" data-hint="${e(say)}"${da}>${segs.map(s=>`<i class="${s.k}" style="${place(s.x,s.y)}" data-name="${e(names[s.k])}" data-hint="${e(tell(s))}"${da}></i>`).join('')}${rest}</div>`
 }
 // Why a card has rent on a day with no rented minute on record: the time before its readings began (or a day without an hourly
 // record), or, with the whole day on record, a rental settled on the next day.
@@ -2341,6 +2375,7 @@ const rentSecs=l=>l.rs>=60?l.rs:l.units.reduce((a,u)=>a+(u.r&&N(u.r.rented)&&u.r
 // Which figures of a line hold an estimate (≈), and which parts do not apply ("—").
 const estOf={rent:l=>l.c.erent!==0,idle:l=>l.c.eidle!==0||(l.open&&!!l.how.norate),extra:l=>l.c.eextra!==0,cost:l=>!l.costWhole||l.costOwn}
 estOf.net=l=>l.c.est!==0||estOf.cost(l)||(l.open&&!!l.how.norate)
+estOf.inc=l=>l.c.est!==0||(l.open&&!!l.how.norate)
 const noRent=l=>!l.c.rent&&!l.rent&&rentSecs(l)<60&&!estOf.rent(l),noIdle=l=>!l.c.idle&&!l.idle&&idleTime(l).s<60&&!estOf.idle(l)
 // The pay per idle hour a line shows: the rate an estimate used, or what the settled pay comes to per idle hour.
 const idleRateShown=l=>{const t=idleTime(l);if(l.open&&l.how.rate&&!l.how.prelim)return l.how.rate.pay;return t.s>=3600?l.c.idle/100/(t.s/3600):null}
@@ -2367,6 +2402,8 @@ function gpuLedger(days,gone){
  }
  const costCell=l=>N(l.c.cost)&&!l.noCost?`<div class="v">${money(-l.c.cost,estOf.cost(l),true)}</div><small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}</small>`:none()
  const netCell=l=>N(l.c.net)&&!l.noCost?`<div class="v">${money(l.c.net,estOf.net(l))}</div>`:none()
+ // The card's whole income that day, before electricity: rental + idle (+ the rented extra and adjustments where there are any).
+ const incCell=l=>noRent(l)&&noIdle(l)&&!l.c.extra&&!l.c.adj?none():`<div class="v">${money(l.c.income,estOf.inc(l))}</div>`
  const head=d=>{
   const s=dayState(d.w.date)
   return s==='today'?`<b>${T('Today (UTC, not settled)','今天（UTC，未结算）')}</b><small>${d.w.date} · ${T(hrs(data.time-d.w.from)+' so far','已过 '+hrs(data.time-d.w.from))}</small>`
@@ -2374,31 +2411,32 @@ function gpuLedger(days,gone){
  }
  const act=l=>`grow${l.date}.${l.i}.${l.id??''}`
  const label=(l,w)=>T(`${plain(cardTitle(l))}, ${w.date}: details`,`${plain(cardTitle(l))}，${w.date}：明细`)
- const sums=d=>{const any=f=>d.ls.some(f);return {t:tot(d.ls),rent:any(estOf.rent),idle:any(estOf.idle),extra:any(estOf.extra),cost:any(estOf.cost),net:any(estOf.net)}}
+ const sums=d=>{const any=f=>d.ls.some(f);return {t:tot(d.ls),rent:any(estOf.rent),idle:any(estOf.idle),extra:any(estOf.extra),cost:any(estOf.cost),net:any(estOf.net),inc:any(estOf.inc)}}
  const body=list.map(d=>{
   const s=sums(d),t=s.t
-  const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(t.rent,s.rent,false,sum(d.ls,l=>l.rent))}</span></td>${extra?`<td><span class="rent">${money(t.extra,s.extra,false,sum(d.ls,l=>l.extra))}</span></td>`:''}<td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,false,false,sum(d.ls,l=>l.adj))}</td>`:''}<td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
-  const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm"><b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}</div>${dayBar(l,d.w)}</td><td>${rentCell(l)}</td>${extra?`<td>${extraCell(l)}</td>`:''}<td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,false,false,l.adj)}</td>`:''}<td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(act(l),label(l,d.w),I('chev',16),'chev')}</td></tr>`).join('')
+  const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(t.rent,s.rent,false,sum(d.ls,l=>l.rent))}</span></td>${extra?`<td><span class="rent">${money(t.extra,s.extra,false,sum(d.ls,l=>l.extra))}</span></td>`:''}<td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,false,false,sum(d.ls,l=>l.adj))}</td>`:''}<td class="inc">${money(t.income,s.inc)}</td><td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
+  const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm"><b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}</div>${dayBar(l,d.w,act(l))}</td><td>${rentCell(l)}</td>${extra?`<td>${extraCell(l)}</td>`:''}<td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,false,false,l.adj)}</td>`:''}<td class="inc">${incCell(l)}</td><td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(act(l),label(l,d.w),I('chev',16),'chev')}</td></tr>`).join('')
   return band+rows
  }).join('')
  const tipRent=T('What renters paid (rent, and Lium\'s rented extra where there is any) and how long the card was rented.','租客付的租金（有出租奖励时也在这一组），以及这张卡出租了多久。')
  const tipIdle=T('Lium\'s Pearl subsidy for the hours the card waited without a renter, and its pay per idle hour. Days not settled yet are estimated (≈).','显卡没被租用、跑 Pearl 默认任务时 Lium 给的补助，以及每空闲小时的金额。未结算的日子为估算（≈），结算后换成实际金额。')
  const tipCost=T('The card\'s share of its host\'s energy at the wall, and its electricity cost.','这张卡分到的整机耗电，以及它的电费。')
- const tipNet=T('Rental income + idle income − electricity. Marked ≈ where any of it is estimated.','出租收入 + 空闲收入 − 电费。含估算的部分标 ≈。')
+ const tipInc=T('Rental income + idle income (with the rented extra and adjustments where there are any), before electricity. Marked ≈ where any of it is estimated.','出租收入 + 空闲收入（有出租奖励和调整项时也算在内），扣电费前。含估算的部分标 ≈。')
+ const tipNet=T('Total income − electricity. Marked ≈ where any of it is estimated.','总收入 − 电费。含估算的部分标 ≈。')
  const axis=`<div class="axis" aria-hidden="true"><span style="left:0">0</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span class="end">${T('24 h','24 时')}</span></div>`
  // One layout is drawn, the one the window's width shows (a table from 961 px, a card a day below): both made the section
  // about 1,370 elements where one makes about 600 (speed). A window that crosses 960 px draws the page again (tableWide).
  const wide=tableWide.matches
- const desk=!wide?'':`<div class="scroll"><table class="gtable"><colgroup><col class="c-gpu"><col class="c-rent">${extra?'<col class="c-extra">':''}<col class="c-idle">${adj?'<col class="c-adj">':''}<col class="c-cost"><col class="c-net"><col class="c-go"></colgroup>
- <thead><tr class="grp"><th scope="col" class="l">${T('GPU','显卡')}</th><th scope="colgroup"${extra?' colspan="2"':''}><span class="sw r"></span><span class="rent">${T('Rental income','出租收入')}</span>${hint(T('Rental income','出租收入'),tipRent)}</th><th scope="col"><span class="sw l"></span><span class="idle">${T('Idle income','空闲收入')}</span>${hint(T('Idle income','空闲收入'),tipIdle)}</th>${adj?`<th scope="col">${notes().adj[0]}${hint(notes().adj[0],notes().adj[1])}</th>`:''}<th scope="col">${T('Cost','成本')}${hint(T('Cost','成本'),tipCost)}</th><th scope="col">${T('Net','净收益')}${hint(T('Net','净收益'),tipNet)}</th><th scope="col" aria-label="${T('Details','明细')}"></th></tr>
- <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th>${extra?`<th scope="col">${heads()[2]}</th>`:''}<th scope="col">${T('Pearl idle pay · hours','Pearl 补助 · 空闲时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After power','扣电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
+ const desk=!wide?'':`<div class="scroll"><table class="gtable"><colgroup><col class="c-gpu"><col class="c-rent">${extra?'<col class="c-extra">':''}<col class="c-idle">${adj?'<col class="c-adj">':''}<col class="c-inc"><col class="c-cost"><col class="c-net"><col class="c-go"></colgroup>
+ <thead><tr class="grp"><th scope="col" class="l">${T('GPU','显卡')}</th><th scope="colgroup"${extra?' colspan="2"':''}><span class="sw r"></span><span class="rent">${T('Rental income','出租收入')}</span>${hint(T('Rental income','出租收入'),tipRent)}</th><th scope="col"><span class="sw l"></span><span class="idle">${T('Idle income','空闲收入')}</span>${hint(T('Idle income','空闲收入'),tipIdle)}</th>${adj?`<th scope="col">${notes().adj[0]}${hint(notes().adj[0],notes().adj[1])}</th>`:''}<th scope="col">${T('Total income','总收入')}${hint(T('Total income','总收入'),tipInc)}</th><th scope="col">${T('Cost','成本')}${hint(T('Cost','成本'),tipCost)}</th><th scope="col">${T('Net','净收益')}${hint(T('Net','净收益'),tipNet)}</th><th scope="col" aria-label="${T('Details','明细')}"></th></tr>
+ <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th>${extra?`<th scope="col">${heads()[2]}</th>`:''}<th scope="col">${T('Pearl idle pay · hours','Pearl 补助 · 空闲时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col">${T('Before power','扣电费前')}</th><th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After power','扣电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
  const phone=wide?'':list.map(d=>{
   const s=sums(d),t=s.t,marks=[s.idle?T('idle estimated','空闲为估算'):'',s.cost?T('power estimated','电费为估算'):''].filter(Boolean).join(' · ')
-  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(t.rent+t.extra,s.rent||s.extra)}</b></span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
+  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(t.rent+t.extra,s.rent||s.extra)}</b></span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span>${T('Income','总收入')} <b>${money(t.income,s.inc)}</b></span><span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
   const cards=d.ls.map(l=>{
    const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
    const rent=noRent(l)?`${T('Rental','出租')} ${none()}`:`${T('Rental','出租')} <b class="rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||estOf.extra(l))}</b> · ${why?why.short:hrs(rentSecs(l))}`
-   return `<button type="button" class="gday" data-act="${e(act(l))}" aria-label="${e(label(l,d.w))}"><span class="nm"><b>${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}<span class="go">${I('chev',16)}</span></span>${dayBar(l,d.w)}<span class="line"><span>${rent}</span><span>${T('Idle','空闲')} ${noIdle(l)?none():!l.c.idle&&l.open&&l.how.norate?settlingWord(l.date,l.i):`<b class="idle">${money(l.c.idle,estOf.idle(l))}</b>`}</span><span>${T('Net','净')} <b>${N(l.c.net)?money(l.c.net,estOf.net(l)):none()}</b></span></span></button>`
+   return `<button type="button" class="gday" data-act="${e(act(l))}" aria-label="${e(label(l,d.w))}"><span class="nm"><b>${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}<span class="go">${I('chev',16)}</span></span>${dayBar(l,d.w,act(l))}<span class="line"><span>${rent}</span><span>${T('Idle','空闲')} ${noIdle(l)?none():!l.c.idle&&l.open&&l.how.norate?settlingWord(l.date,l.i):`<b class="idle">${money(l.c.idle,estOf.idle(l))}</b>`}</span><span>${T('Net','净')} <b>${N(l.c.net)?money(l.c.net,estOf.net(l)):none()}</b></span></span></button>`
   }).join('')
   return `<section class="gdaycard${d.w.today?' today':''}">${top}${cards}</section>`
  }).join('')
@@ -2447,7 +2485,7 @@ function perCard(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  if(!g||monthly)return monthCards(days)
  const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
- const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${csvButton('csvcards')}${g.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,k==='day'?'on':'',pressed(k==='day'))).join('')}</div>`:''}</div></div>`
+ const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${csvButton('csvcards')}${periods()}${g.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,k==='day'?'on':'',pressed(k==='day'))).join('')}</div>`:''}</div></div>`
  const {left,gone}=cardRows(days)
  // The tiles: each card's lines over the chosen days, as the head adds them.
  const L=days.flatMap(d=>d.lines).filter(l=>l.id!==null&&!gone({host:l.i,id:l.id}))
@@ -2713,6 +2751,15 @@ function marketChart(h,values){
  const secSay=!sec.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
  const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
  const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])?' · Secure '+price(marks[i]):''}`
+ // Its own tier has no price at all (the only listing of its model there): the Secure medians are drawn as the bars, in their own
+ // blue, with their lowest, median, highest and latest under them.
+ if(!values.length){
+  const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,srows=rows.filter((m,i)=>N(marks[i]))
+  return `${words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${srows.map(m=>`<span class="sec" style="height:${pos(secureMid(m)).toFixed(1)}%" title="${clock(m.at,true)} · Secure ${price(secureMid(m))}"></span>`).join('')}</div>
+ ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
+ <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
+ <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span><span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${note}`
+ }
  return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols">${rows.map((m,i)=>`<span style="height:${N(m.price)?pos(m.price).toFixed(1):0}%" title="${tip(m,i)}"></span>`).join('')}${sec.length?`<div class="tiercols" aria-hidden="true">${marks.map(x=>`<i>${N(x)?`<b style="bottom:${pos(x).toFixed(1)}%"></b>`:''}</i>`).join('')}</div>`:''}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
@@ -3309,10 +3356,15 @@ function hostEnergy(h){
  moreFirst(cols,rows,cls)
  const periods=[...bands.values()].sort((a,b)=>b.rate-a.rate).map(b=>[periodName(s,b.band)+`<small class="under">${bandHours(b.band===null?null:s.rates.bands[b.band])}</small>`,perKwh(b.rate)+'/kWh',num(b.wh/1000,2,' kWh'),usd(b.cost)])
  const now=h.power_now,f=tariff(s)(data.time)
+ // Hours of the period that have no reading: the table shows the metered hours only; the income panel fills the rest in at the
+ // host's average, so say both, and the whole figure.
+ const past=Math.max(0,Math.min(wins.at(-1).to,data.time)-wins[0].from)/3600,own=lines(wins).filter(l=>l.i===i),whole=own.length?tot(own):null
+ const short=hours<past-.5&&N(whole?.cost)&&whole.cost/100>cent/100+.005
+ const gap=short?`<p class="tiernote">${T(`Metered ${hrs(hours*3600)} of the ${hrs(past*3600)} in this period; the table shows those hours. The income panel fills in the hours without readings at this host's average draw: in all ≈ ${num(whole.wh/1000,1,' kWh')}, ≈ ${usd(whole.cost/100)}.`,`这段时间共 ${hrs(past*3600)}，其中实测 ${hrs(hours*3600)}，下表只算实测的部分。没有读数的时间，收益面板按这台主机的平均功耗补上：合计 ≈ ${num(whole.wh/1000,1,' kWh')}，≈ ${usd(whole.cost/100)}。`)}</p>`:''
  return `<section class="panel full energy">${head}
  <div class="net"><span>${T('Energy','整机耗电')} <b>${num(hundredths/100,2,' kWh')}</b></span><span>${T('Electricity','电费')}${tipFor('power')} <b>${usd(cent/100)}</b></span><span>${T('Average draw','平均功耗')} <b>${num(hours?wall/hours:null,0,' W')}</b></span>
  ${N(now?.wall_w)?`<span>${T('Now','现在')} <b>${num(now.wall_w,0,' W')}</b></span>`:''}<span>${T('Price now','当前电价')}${tipFor(s.bill?'avg':'tou')} <b>${perKwh(f.rate)}/kWh</b> ${periodName(s,f.band)}</span></div>
- ${table(cols,rows,cls,'energy')}
+ ${gap}${table(cols,rows,cls,'energy')}
  ${s.bill?`<h3>${T('Price','电价')}</h3><p class="bill">${billLine(s.bill)}</p>`:`<h3>${T('By price period','按电价时段')}</h3>
  ${table([T('Period','时段'),T('Price','电价'),T('Energy','耗电'),T('Electricity','电费')],periods,[],'periods')}`}
  <p>${T(`GPUs and the CPU from their own counters${est>.02?` (${pct(est)} estimated where a reading was missing)`:''}, the rest of the host at ${num(s.base[i])} W from the settings, the power supply at ${num(s.eff*100,0,'%')} efficiency. ${s.bill?'Every hour at the bill\'s average price':'Each hour at its own price'}. Days on your clock; the service sends energy by UTC day, so each UTC day is placed evenly in the hours it covers.`,`显卡和 CPU 来自它们自己的计数器${est>.02?`（缺读数的 ${pct(est)} 按功耗读数估算）`:''}，主机其他部分按设置的 ${num(s.base[i])} W，电源效率 ${num(s.eff*100,0,'%')}。${s.bill?'每小时都按账单月平均电价计价':'每小时按当时电价计价'}。按本地时间计天；服务按 UTC 日发送电量，每个 UTC 日平均计入它覆盖的时段。`)} ${rateButton()}</p></section>`
