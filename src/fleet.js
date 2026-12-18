@@ -161,9 +161,10 @@ const tipWith=(k,lines)=>{const [name,text]=notes()[k],top=lines.filter(Boolean)
 const fields=['rent','idle','extra','adj']
 const amount=r=>sum(fields,k=>r.pending&&['idle','extra'].includes(k)?0:r[k])
 const total=(rows,k)=>sum(rows,r=>r.pending&&['idle','extra'].includes(k)?0:r[k])
-// One ledger day of the fictional fleet: host i, k days ago.
+// One ledger day of the fictional fleet: host i, k days ago. Today's rent grows with the part of the UTC day gone by, as Lium's does,
+// so just after UTC midnight a few minutes do not carry most of a day's rent (the 1-day chart put about $6 on its first hour).
 const demoDay=(time,i,k)=>({date:day(time-86400*k),
- rent:((i?2:4)+[.9,3.2,1.8,2.65,.55,1.34,.24,2.1][(k+i)%8])*(k===0?.6:1),
+ rent:((i?2:4)+[.9,3.2,1.8,2.65,.55,1.34,.24,2.1][(k+i)%8])*(k===0?(((time%86400)+86400)%86400)/86400:1),
  adj:0,idle:k===0?null:.52+.15*((k+i)%4),extra:k===0?null:.13,pending:k<2})
 // Fictional per-card history in the shape the private service returns: a month by day, and every month in total.
 function demoCards(time,hosts){
