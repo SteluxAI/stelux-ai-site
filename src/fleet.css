@@ -1644,25 +1644,19 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 
 /* The market chart as ranges (owner, 2026-12-19): each column from the lowest to the highest ask of the comparable listings in its
    time, their median across it, the ask (violet) and the suggested price (blue) as dashed lines, and the facts under it. */
-.market.rgchart .cols .mk.rgm{position:relative;display:block}
-.market.rgchart .cols .mk.rgm>.rg{position:absolute;left:14%;right:14%;min-height:4px;border-radius:3px;background:linear-gradient(#63dcaa,#2f8f6b);opacity:.78}
-.market.rgchart .cols .mk.rgm>.rg.old{background:#63dcaa;opacity:.4}
-.market.rgchart .cols .mk.rgm>.md{position:absolute;left:4%;right:4%;height:2px;margin-bottom:-1px;border-radius:1px;background:#effff8;pointer-events:none}
-.market .rec{position:absolute;left:0;right:0;border-top:1px dashed #8fb8ff;pointer-events:none}
-.market .legend .rgkey::before{content:"";display:inline-block;width:8px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px;background:linear-gradient(#63dcaa,#2f8f6b)}
-.market .legend .mdkey::before{content:"";display:inline-block;width:12px;height:2px;margin-right:6px;vertical-align:middle;border-radius:1px;background:#effff8}
-.market .legend .reckey{color:#8fb8ff}
-.market .legend .reckey b{color:#8fb8ff}
-.market .legend .reckey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed #8fb8ff}
-.market .legend .reckey.same::before{border-top-color:var(--violet)}
 .market .mkfacts{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;line-height:1.55}
 .market .mkfacts p{margin:0}
 .market .mkfacts small{color:var(--muted);font-size:12px}
 .market .mkfacts .askword{color:var(--violet);font-weight:600}
 .market .mkfacts .sugword{color:#8fb8ff;font-weight:600}
 .market .mkfacts .hint{vertical-align:-2px}
-.market.rgchart .cols .mk.rgm,.market.rgchart .cols .mk.none{max-width:none}
-.market.rgchart .cols .mk.rgm>.rg{left:50%;right:auto;width:min(72%,30px);transform:translateX(-50%)}
-.market.rgchart .cols .mk.rgm>.md{left:50%;right:auto;width:min(100%,42px);transform:translateX(-50%)}
-.market .legend .oldkey::before{content:"";display:inline-block;width:10px;height:4px;margin-right:6px;vertical-align:middle;border-radius:2px;background:#63dcaa;opacity:.5}
-.market .legend .reckey b{display:inline;margin:0 0 0 3px;font-size:inherit}
+/* The demo's bars with the cheapest free ask as a blue dash on each (owner, 2026-12-19). */
+.market .mkdash{position:absolute;inset:0;display:flex;gap:max(1px,calc(22% / var(--n,24)));pointer-events:none}
+.market .mkdash i{flex:1 1 0;min-width:0;position:relative}
+.market .mkdash b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
+.market .legend.mkkeys{margin-top:6px}
+.market .legend .cheapkey{color:#8fb8ff}
+.market .legend .cheapkey b{color:#8fb8ff}
+/* On a phone the legend puts figures under their names; the unit line and the cheapest free stay one line each. */
+.market .legend.mkkeys span,.market .legend.mkkeys b,.market .legend.mkkeys small{display:inline;margin-top:0;margin-bottom:0;font-size:inherit}
+.market .legend .cheapkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
