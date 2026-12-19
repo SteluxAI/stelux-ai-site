@@ -1574,8 +1574,13 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .facts>div>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts b{display:block;margin-top:2px;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .facts b small{margin-inline-start:3px;font-size:12px;font-weight:500;color:var(--muted)}
+.facts>div>small .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts>div>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;min-height:calc(2*1.35em);font-size:12px;line-height:1.35;color:var(--gray)}
 @media(max-width:760px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
+/* A card too narrow for four cells (two cards side by side on a smaller screen): two by two. Both cards of a pair are as wide, so they
+   switch together and stay aligned. */
+.panel.mon{container:mon/inline-size}
+@container mon (max-width:559px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
 /* The bell (owner, 2026-12-19): the open notices counted on it; its sheet lists the notices now and those cleared. */
 .tools .bell{position:relative;overflow:visible}
 .bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
