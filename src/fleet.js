@@ -594,7 +594,7 @@ const going=k=>leaving.has(k)?' out':''
 const shutButton=k=>button('shut '+k,T('Dismiss','关闭'),I('close',13),'x')
 // The price this browser once kept for itself, before prices came from the service. The settings offer it once, then it is gone.
 const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?NaN:+s;return v>=0&&v<=10?v:null}catch{return null}}
-let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1,dayHrs=0,reachHrs=0
+let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1,dayHrs=0,reachHrs=24
 // fetched: this device's clock at the last good reply. asked: when the request for that reply was sent. tries, retry: back-off after
 // a failed one. late: a redraw is owed. shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
 let fetched=data?Date.now():0,asked=0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted='',styled=''
@@ -650,15 +650,19 @@ function readAddress(){
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
  dayRange=q.get('days')==='range'?rangeOf(q.get('from'),q.get('to')):null
- dayHrs=dayRange?0:HOURS[q.get('days')]||0
- period=dayRange?dayCount(dayRange):dayHrs?1:[1,7,14,30].includes(+q.get('days'))?+q.get('days'):7
+ // 2026-12-19 (owner): 24 hours took the place of 「今天」 in every filter; an old days=1 address opens as 24 hours.
+ const dq=q.get('days')==='1'?'24h':q.get('days')
+ dayHrs=dayRange?0:HOURS[dq]||0
+ period=dayRange?dayCount(dayRange):dayHrs?1:[7,14,30].includes(+dq)?+dq:7
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
  tlRange=q.get('tl')==='range'?rangeOf(q.get('tfrom'),q.get('tto')):null
  tlSpan=[8,24,48,168,720].includes(+q.get('tl'))?+q.get('tl'):48
  reachRange=q.get('energy')==='range'?rangeOf(q.get('efrom'),q.get('eto')):null
- reachHrs=reachRange?0:HOURS[q.get('energy')]||0
- reach=reachRange?dayCount(reachRange):reachHrs?1:[1,7,30].includes(+q.get('energy'))?+q.get('energy'):1
+ // The electricity filter likewise: 24 hours by default (it was today), energy=1 opens as 24 hours.
+ const eq=q.get('energy')
+ reachHrs=reachRange?0:HOURS[eq]||([7,30].includes(+eq)?0:24)
+ reach=reachRange?dayCount(reachRange):reachHrs?1:+eq
  if(screen==='manage'&&host<0)screen='overview'
 }
 function address(){
@@ -676,8 +680,7 @@ function address(){
  if(tlRange){q.set('tl','range');q.set('tfrom',tlRange.a);q.set('tto',tlRange.b)}
  else if(tlSpan!==48)q.set('tl',tlSpan)
  if(reachRange){q.set('energy','range');q.set('efrom',reachRange.a);q.set('eto',reachRange.b)}
- else if(reachHrs)q.set('energy',reachHrs+'h')
- else if(reach!==1)q.set('energy',reach)
+ else if(reachHrs!==24)q.set('energy',reachHrs?reachHrs+'h':reach)
  return location.pathname+'?'+q
 }
 readAddress()
@@ -1800,7 +1803,7 @@ function dayFit(where='income'){
  const narrow=daysNarrow.get(where)??innerWidth<700,r=dayRange,name=T('Custom date range','自定义日期范围')+(r?' · '+rangeText(r):'')
  const on=p=>!r&&!dayHrs&&period===p,hon=h=>!r&&dayHrs===h
  const row=[8,24].map(h=>button('days'+h+'h',hrsName(h),h+T('H',' 小时'),hon(h)?'on':'',pressed(hon(h)))).join('')
-  +[1,7,14,30].map(p=>button('days'+p,p===1?cap(T('today','今天')):p+T(' days',' 天'),p===1?T('Today','今天'):p+T('D',' 天'),on(p)?'on':'',pressed(on(p)))).join('')
+  +[7,14,30].map(p=>button('days'+p,p+T(' days',' 天'),p+T('D',' 天'),on(p)?'on':'',pressed(on(p)))).join('')
   +button('daysrange',name,I('calendar',14)+'<span>'+(r?rangeText(r):customFace())+'</span>','range'+(r?' on':''),pressed(!!r)+` aria-label="${e(name)}" aria-haspopup="dialog"`)
  return `<div class="dayfit${narrow?' narrow':''}" data-fit="${where}"><div class="toggle dayrow">${row}</div>${pmButton('days')}</div>`
 }
@@ -1841,8 +1844,8 @@ const dayName=n=>cap(n===1?T('today','今天'):T(`last ${n} days`,`近 ${n} 天`
 const hrsName=h=>cap(T(`last ${h} hours`,`近 ${h} 小时`))
 function pmChoices(kind){
  const hours=(k,h)=>[8,24].map(x=>[k+x+'h',hrsName(x),h===x])
- if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[1,7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
- if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[1,7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
+ if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
+ if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
  return {now:tlRange?rangeText(tlRange):cap(spanName(tlSpan)),range:tlRange,list:SPANS.map(h=>['span'+h,cap(spanName(h)),!tlRange&&tlSpan===h])}
 }
 const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>'
@@ -6815,10 +6818,10 @@ document.addEventListener('click',event=>{
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
  else if(/^pricing\d+$/.test(k)){host=+k.slice(7);screen='tune';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
- else if(/^days(1|7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0}
+ else if(/^days(7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0}
  else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null}
  else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4))){tlSpan=+k.slice(4);tlRange=null}
- else if(/^reach(1|7|30)$/.test(k)){reach=+k.slice(5);reachRange=null;reachHrs=0}
+ else if(/^reach(7|30)$/.test(k)){reach=+k.slice(5);reachRange=null;reachHrs=0}
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
