@@ -892,7 +892,7 @@ const menu=()=>lng+'|'+data.hosts.map(hostText).join('|')
 function top(){
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> ${T('AI RENTALS','AI 出租')}</div>
  <div class="row heading">${heading()}</div></div><div class="row controls">
- ${status()}${screen==='tune'&&data.hosts.length?`<div class="mkperiods" role="group" aria-label="${T('Days of market samples','市场采样天数')}">${periods()}</div>`:''}
+ ${status()}<div class="pmslot">${pmSlot()}</div>
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter" data-menu="${e(menu())}" class="${host>-1?'on':''}"><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${hostName(h)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
  <div id="notices">${notices()}</div>`
@@ -1769,13 +1769,80 @@ function graphs(){
  return `<div class="toggle graph" role="group" aria-label="${T('Chart style','图表样式')}">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div>`
 }
 function periods(){
- return `<div class="toggle">${[1,7,14,30].map(p=>button('days'+p,p+T(p>1?' days':' day',' 天'),p+T('D',' 天'),!dayRange&&period===p?'on':'',pressed(!dayRange&&period===p))).join('')}${rangeButton('days',dayRange)}</div>`
+ return pmButton('days')
 }
+// ---- Day choices as one button and a menu ----
+// The button names what is shown (today, the last 7 days, a range); the menu lists the choices, the one in use ticked, and the
+// custom range last (it opens the calendar). The menu lives outside the page's panels, so a refresh redrawing them leaves it open.
+const cap=v=>{try{return v.charAt(0).toLocaleUpperCase(lng)+v.slice(1)}catch{return v.charAt(0).toUpperCase()+v.slice(1)}}
+const dayName=n=>cap(n===1?T('today','今天'):T(`last ${n} days`,`近 ${n} 天`))
+function pmChoices(kind){
+ if(kind==='days')return {now:dayRange?rangeText(dayRange):dayName(period),range:dayRange,list:[1,7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&period===n])}
+ if(kind==='reach')return {now:reachRange?rangeText(reachRange):dayName(reach),range:reachRange,list:[1,7,30].map(n=>['reach'+n,dayName(n),!reachRange&&reach===n])}
+ return {now:tlRange?rangeText(tlRange):cap(spanName(tlSpan)),range:tlRange,list:SPANS.map(h=>['span'+h,cap(spanName(h)),!tlRange&&tlSpan===h])}
+}
+const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>'
+const pmButton=kind=>{const c=pmChoices(kind),name=T('Time shown','显示的时间')+': '+c.now
+ return button('pm'+kind,name,I('calendar',14)+`<span>${c.now}</span>`+CARET,'pmbtn'+(c.range?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)}
+// The pricing header's slot: the day filter on the auto-pricing page, nothing elsewhere (drawn again on every choice).
+const pmSlot=()=>screen==='tune'&&data?.hosts?.length?pmButton('days'):''
+let pmAt=null
+const pmOpen=()=>{const m=$('#pmenu');return m&&!m.hidden?m:null}
+const pmAnchor=()=>pmAt?controls('pm'+pmAt.kind)[pmAt.nth]||controls('pm'+pmAt.kind)[0]:null
+function openPm(b,focus){
+ const kind=b.dataset.act.slice(2),c=pmChoices(kind)
+ let m=$('#pmenu')
+ if(!m)m=document.body.appendChild(Object.assign(document.createElement('div'),{id:'pmenu',hidden:true}))
+ const item=(act,body,on,more='')=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="${on?0:-1}" data-act="${act}"${more}>${body}</button>`
+ m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Time shown','显示的时间'))}">${c.list.map(([act,name,on])=>item(act,`<span>${name}</span>`,on)).join('')}<i class="pmsep" aria-hidden="true"></i>${item(kind+'range',I('calendar',14)+`<span>${customFace()}…</span>`+(c.range?`<small>${rangeText(c.range)}</small>`:''),!!c.range,' aria-haspopup="dialog"')}</div>`
+ pmAt={kind,nth:Math.max(0,controls(b.dataset.act).indexOf(b))}
+ m.hidden=false
+ pmPlace()
+ b.setAttribute('aria-expanded','true')
+ if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button'))?.focus()
+}
+// Under its button, its end edge on the button's end edge (start edge in Arabic), kept 12 px inside the window; above the
+// button when the room under it is too short and there is more above, so the menu never opens past the window's edge.
+function pmPlace(){
+ const m=pmOpen(),b=pmAnchor()
+ if(!m)return
+ if(!b){closePm(false);return}
+ const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,rtl=lng==='ar',low=innerHeight-r.bottom-18,high=r.top-18
+ let x=rtl?r.left:r.right-w
+ x=Math.max(12,Math.min(x,document.documentElement.clientWidth-12-w))
+ const up=h>low&&high>low
+ m.classList.toggle('up',up)
+ m.style.left=(x+scrollX)+'px';m.style.top=(up?r.top+scrollY-6-h:r.bottom+scrollY+6)+'px'
+ b.setAttribute('aria-expanded','true')
+}
+function closePm(refocus){
+ const m=pmOpen(),b=pmAnchor()
+ if(m)m.hidden=true
+ b?.setAttribute('aria-expanded','false')
+ pmAt=null
+ if(refocus&&b)b.focus({preventScroll:true})
+}
+document.addEventListener('keydown',event=>{
+ const m=pmOpen()
+ if(!m)return
+ if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePm(true);return}
+ if(!event.target.closest?.('#pmenu'))return
+ const items=[...m.querySelectorAll('button')],i=items.indexOf(event.target)
+ let j=-1
+ if(event.key==='ArrowDown')j=i+1
+ else if(event.key==='ArrowUp')j=i-1
+ else if(event.key==='Home')j=0
+ else if(event.key==='End')j=items.length-1
+ else if(event.key==='Tab'){closePm(true);event.preventDefault();return}
+ else return
+ event.preventDefault()
+ items[(j+items.length)%items.length].focus()
+},true)
+document.addEventListener('pointerdown',event=>{if(pmOpen()&&!event.target.closest('#pmenu,.pmbtn'))closePm(false)})
+addEventListener('resize',()=>closePm(false))
 // The last choice of a row of days: a range of dates, picked on a calendar. Its face is the range once one is chosen.
 // The date choice's own word: "Custom" elsewhere names a card's own clock settings, which some languages say differently.
 const customFace=()=>lng==='en'?'Custom':zh?'自定义':say('Custom (date range)')
-// On a phone the choice is its icon until a range is picked, so it is always named for screen readers.
-const rangeButton=(kind,r)=>{const name=T('Custom date range','自定义日期范围')+(r?' · '+rangeText(r):'');return button(kind+'range',name,I('calendar',14)+'<span>'+(r?rangeText(r):customFace())+'</span>','range'+(r?' on':''),pressed(!!r)+` aria-label="${name}" aria-haspopup="dialog"`)}
 // The earnings chart. By default one point per day on the viewer's clock. With hours (the 1-day view) one point per hour of today:
 // the axis keeps the whole day, its steps follow the small amounts, and each point opens that hour's breakdown.
 const GRIDS=12
@@ -2396,7 +2463,7 @@ function activityStrip(){
  }).join('')
  return `<section class="panel full tl"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。'))}</h2>
  <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
- <div class="toggle">${SPANS.map(s=>button('span'+s,spanName(s),spanShort(s),!tlRange&&tlSpan===s?'on':'',pressed(!tlRange&&tlSpan===s))).join('')}${rangeButton('tl',tlRange)}</div></div></div>
+ ${pmButton('tl')}</div></div>
  <p class="tl-note"${short?'':' hidden'}>${short?T('Kept since ','记录从 ')+clockText(first)+T(': earlier days are not kept yet.',' 开始保存，更早的还没有。'):''}</p>
  <div class="tl-axis"><div></div><div class="tl-marks">${tlMarks(win)}<span class="end">${tlEnd(win)}</span></div></div>${rows}</section>`
 }
@@ -2717,10 +2784,15 @@ function cardRows(days){
  const past=new Set(all.filter(r=>old(r)&&!off(r)).map(key)).size
  return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r)}
 }
-// The choice to list the cards no host reports any more, shown only while the chosen days have one.
-const pastPick=n=>n?`<div class="toggle" role="group" aria-label="${e(T('Offline GPUs','已下线显卡'))}">${[[false,T('Current GPUs','当前显卡')],[true,T('Incl. offline','含已下线')]].map(([on,s])=>button(on?'paston':'pastoff',s,s,withGone===on?'on':'',pressed(withGone===on))).join('')}</div>`:''
-// Says what was left out while they are not listed: how many, and (daily view) what they earned in these days.
-const pastNote=(n,money)=>n&&!withGone?`<p class="hidden-note">${T(n+(n>1?' offline GPUs (no longer in a host) are not listed':' offline GPU (no longer in a host) is not listed'),'未列出 '+n+' 张已下线的显卡（已不在主机里）')}${money?T(`: ${n>1?'they':'it'} earned ${money} in these days`,`，这段时间收入 ${money}`):''}${T(`. The host totals still count ${n>1?'them':'it'}.`,'，主机合计里仍然计入。')}</p>`:''
+// The choice to list the cards no host reports any more, shown only while the chosen days have one: one switch, with how many
+// there are. What the note under the heading used to say (owner, 2026-12-19: no note) is its tooltip.
+const pastPick=n=>n?button('pasttoggle',T(`Include ${n} offline GPU${n>1?'s':''} (no longer in a host). The host totals count ${n>1?'them':'it'} either way.`,`包括 ${n} 张已下线的显卡（已不在主机里）。主机合计里始终计入。`),
+ `<i class="sw" aria-hidden="true"></i>${T('Incl. offline','含已下线')}<small>${num(n)}</small>`,'pastsw'+(withGone?' on':''),` role="switch" aria-checked="${withGone}"`):''
+// The per-GPU heading: its title with the view (按日/按月) beside it; on the right the days (daily view), the offline switch and CSV.
+function cardHead(g,monthly,past){
+ const view=g?.months?`<div class="toggle view" role="group" aria-label="${T('View','查看方式')}">${[['day',T('Daily','按日')],['month',T('Monthly','按月')]].map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''
+ return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${g&&!monthly?periods():''}${g?pastPick(past):''}${g?csvButton('csvcards'):''}</div></div>`
+}
 // A card's name for the tables: its model and board.
 const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);return e(m)+(b?' · '+e(b):'')}
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
@@ -2891,9 +2963,8 @@ tableWide.addEventListener('change',()=>{if(data&&screen==='earn')answer(false)}
 function perCard(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  if(!g||monthly)return monthCards(days)
- const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
- const {left,gone,past,old}=cardRows(days)
- const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${csvButton('csvcards')}${pastPick(past)}${periods()}${g.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,k==='day'?'on':'',pressed(k==='day'))).join('')}</div>`:''}</div></div>`
+ const {left,gone,past}=cardRows(days)
+ const head=cardHead(g,false,past)
  // The tiles: each card's lines over the chosen days, as the head adds them.
  const L=days.flatMap(d=>d.lines).filter(l=>l.id!==null&&!gone({host:l.i,id:l.id}))
  const cards=[...new Map(L.map(l=>[l.key,l])).values()].sort(cardOrder)
@@ -2914,9 +2985,7 @@ function perCard(days){
  }).join('')
  const lead=''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
- const G=withGone?[]:days.flatMap(d=>d.lines).filter(l=>l.id!==null&&old({host:l.i,id:l.id})),gt=tot(G)
  return `<section class="panel full percard">${head}${lead}
- ${pastNote(past,G.length&&gt.income?usd(gt.income/100):null)}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
@@ -2943,9 +3012,8 @@ function dayCardsFile(days){
 // The monthly view of the per-GPU earnings: by month, from the service's month rows.
 function monthCards(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
- const pick=[['day',T('Daily','按日')],['month',T('Monthly','按月')]]
  const cr=g?cardRows(days):null
- const head=`<div class="spread"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2><div class="row">${g?csvButton('csvcards'):''}${pastPick(cr?.past)}${g?.months?`<div class="toggle">${pick.map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''}</div></div>`
+ const head=cardHead(g,monthly,cr?.past)
  if(!g)return `<section class="panel full percard">${head}<p>${T('Figures appear here once each host reports its GPUs. History builds up from that day on.','主机开始上报每张显卡后，这里会显示每卡收益。历史从那一天起累积。')}</p></section>`
  const month=day(data.time).slice(0,7),{rows,left,past}=cr
  const slot=r=>{const i=data.hosts[r.host]?.cards.findIndex(c=>c.id===r.id);return i<0||i===undefined?99:i}
@@ -3012,7 +3080,6 @@ function monthCards(days){
   ts.some(t=>t.gpuOnly)?T(`≈ Estimated${monthly?' for months before the day-by-day records':''}: each GPU's own energy × ${perKwh(pastRate())}/kWh, ${data.power?.days?.length?'the average metered price':'the price now'}. GPUs only.`,`≈ 估算${monthly?'（早于逐日记录的月份）':''}：显卡自身耗电 × ${data.power?.days?.length?'实测平均电价':'当前电价'} ${perKwh(pastRate())}/kWh，只算显卡。`):''].filter(Boolean).join(' ')
  const behind=lagging(g)&&!away('n:behind')
  return `<section class="panel full percard">${head}${lead}
- ${pastNote(past)}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
  ${tiles?`<div class="gcards">${tiles}</div>`:''}
@@ -4100,8 +4167,7 @@ function hostEnergy(h){
  const s=p.settings,wins=localDays(reach,reachRange),scale=(d,f)=>({...d,parts:d.parts.map(x=>({...x,wh:x.wh*f,est:x.est*f,seconds:x.seconds*f})),rest_wh:d.rest_wh*f,loss_wh:d.loss_wh*f,cost:d.cost*f,
   by_band:(d.by_band||[]).map(b=>({...b,wh:b.wh*f,cost:b.cost*f}))})
  const ds=meteredIn(i,wins[0].from,wins.at(-1).to).map(x=>scale(x.d,x.f))
- const pick=[[1,T('Today','今天')],[7,T('7D','7 天')],[30,T('30D','30 天')]]
- const head=`<div class="spread"><h2>${T('Electricity','耗电与电费')}${tipFor('wall')}</h2><div class="row"><div class="toggle">${pick.map(([k,n])=>button('reach'+k,k===1?T('Today, your time','今天（本地时间）'):T('Last '+k+' days','近 '+k+' 天'),n,!reachRange&&reach===k?'on':'',pressed(!reachRange&&reach===k))).join('')}${rangeButton('reach',reachRange)}</div></div></div>`
+ const head=`<div class="spread"><h2>${T('Electricity','耗电与电费')}${tipFor('wall')}</h2><div class="row">${pmButton('reach')}</div></div>`
  if(!ds.length)return `<section class="panel full energy">${head}<div class="empty slim">${T('No metered energy in this period yet','这段时间还没有实测电量')}</div></section>`
  const parts=new Map()
  for(const d of ds)for(const x of d.parts){const m=parts.get(x.part)||{wh:0,est:0,seconds:0};m.wh+=x.wh;m.est+=x.est;m.seconds+=x.seconds;parts.set(x.part,m)}
@@ -6033,6 +6099,7 @@ function draw(){
   // What a choice puts in whole, new → old (morph()), the title's chips too.
   const moved=choice?[]:null
   fill($('.heading'),heading(),moved)
+  const slot=$('.title .pmslot');if(slot)fill(slot,pmSlot(),moved)
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
   // Another view replaces it: the old one fades out over the new one, which eases in.
@@ -6093,6 +6160,8 @@ function draw(){
  // time is measured here, with the new view in place, before the reader's place is kept and before fly() reads where each
  // part went: a chart that changed its height after that would move under a motion already under way.
  fillChart()
+ // An open day menu stays under its button, which the redraw may have moved (or closes with it).
+ if(pmOpen())pmPlace()
  // So are the bars' shares (inside a part, or in its legend entry): a legend entry that took a share would move the page.
  fitBars()
  laid(()=>restore(before))
@@ -6465,6 +6534,8 @@ document.addEventListener('click',event=>{
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
+ if(/^pm(days|reach|tl)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
  if(/^mkday\d+\.\d{4}-\d{2}-\d{2}$/.test(k)){const [i,d]=k.slice(5).split('.');return openMarketDay(+i,d)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
@@ -6492,7 +6563,7 @@ document.addEventListener('click',event=>{
   return
  }
  if(k==='showhidden')showAll=!showAll
- else if(k==='paston'||k==='pastoff'){withGone=k==='paston';try{localStorage.setItem('stelux-past',withGone?'1':'0')}catch{}}
+ else if(k==='paston'||k==='pastoff'||k==='pasttoggle'){withGone=k==='pasttoggle'?!withGone:k==='paston';try{localStorage.setItem('stelux-past',withGone?'1':'0')}catch{}}
  else if(k==='reopen'){for(const x of [...closed])letGo(x);keep();$('#modal').close()}
  else if(k==='settings')return openSettings()
  else if(k==='help'){

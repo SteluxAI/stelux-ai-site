@@ -693,12 +693,9 @@ tr[data-act]{outline:0}
  .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
  .plot{margin-left:40px}.gridline span{left:-40px}
  /* The per-GPU controls take a row of their own, shared out so each choice is wide enough to press. */
- .percard>.spread>.row{width:100%;margin-left:0;flex-wrap:wrap;gap:8px}
- .percard>.spread>.row .toggle{flex:3}
- /* With four periods, the periods get a row of their own so each is wide enough for a finger. */
- .percard>.spread>.row .toggle:not(:has([data-act^="by"])){flex:1 1 100%;order:3}
- .percard>.spread>.row .toggle:has([data-act^="by"]){flex:2}
- .percard>.spread>.row .toggle button{flex:1;min-width:0;padding:0 4px}
+ .percard>.spread>.pctitle{width:100%;justify-content:space-between}
+ .percard>.spread>.row{width:100%;margin-left:0;gap:8px}
+ .percard>.spread>.row>[data-act="csvcards"]{margin-inline-start:auto}
  /* A table keeps to the columns that fit and never scrolls sideways. A heading, a name or a line of words may wrap; a figure never does.
     A date may stand over its time. A command wraps inside its box. */
  .scroll{padding-right:0;margin-right:0}
@@ -1528,19 +1525,48 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .kvs .dayrow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:start;cursor:pointer;padding-left:0;padding-right:0}
 .kvs .dayrow:hover b,.kvs .dayrow:focus-visible b{color:var(--mint)}
 /* The auto-pricing page: the market samples' day filter in the header, beside the host menu. */
-.controls .mkperiods{display:flex}
+.controls .pmslot{display:flex}
+.controls .pmslot:empty{display:none}
 .market .mkaxis{display:flex;justify-content:space-between;margin:5px 0 0 52px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:600px){
  .market .mkaxis{margin-left:46px;font-size:11px}
- /* A row with a range choice: the days take a row of their own, shared out so each is wide enough to press, Custom as its icon
-    until a range is picked. */
- .spread>.row:has(>.toggle .range){width:100%;margin-left:0;flex-wrap:wrap;gap:8px}
- .spread>.row>.toggle:has(.range){flex:1 1 100%;order:3}
- .toggle:has(.range) button{flex:1 1 auto;min-width:0;padding:0 4px}
- .toggle button.range{justify-content:center}
- .toggle button.range:not(.on) span{display:none}
- .toggle button.range span{max-width:9em;overflow:hidden;text-overflow:ellipsis}
- .controls:has(.mkperiods){flex-wrap:wrap}
- .controls .mkperiods{order:3;flex:1 1 100%}
- .controls .mkperiods .toggle{flex:1}
 }
+/* Per-GPU earnings (owner, 2026-12-19): the view (按日/按月) beside the heading; one switch for offline GPUs, with their count. */
+.pctitle{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.pastsw{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 9px;border:1px solid var(--line);border-radius:9px;background:#0c1014;color:var(--muted);font-size:13px;white-space:nowrap}
+.pastsw:hover{color:var(--text)}
+.pastsw.on{color:var(--text)}
+.pastsw .sw{position:relative;flex:none;width:28px;height:16px;border-radius:8px;background:#2b333b;transition:background var(--t-fast)}
+.pastsw .sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:12px;height:12px;border-radius:50%;background:#c3ccd4;transition:transform var(--t-fast),background var(--t-fast)}
+.pastsw.on .sw{background:var(--mint)}
+.pastsw.on .sw::after{transform:translateX(12px);background:#0d1513}
+[dir=rtl] .pastsw.on .sw::after{transform:translateX(-12px)}
+.pastsw small{min-width:18px;padding:0 5px;border-radius:9px;background:#ffffff14;font-size:12px;line-height:18px;text-align:center;color:var(--text)}
+.pastsw:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+@media(pointer:coarse){.pastsw{height:44px}}
+@media(prefers-reduced-motion:reduce){.pastsw .sw,.pastsw .sw::after{transition:none}}
+/* Day choices as one button and a menu (owner, 2026-12-19: the rows of choices took too much room). The button names what is
+   shown; the menu lists the choices, the one in use ticked, the custom range last. */
+.pmbtn{display:inline-flex;align-items:center;gap:7px;height:36px;max-width:100%;padding:0 10px 0 11px;border:1px solid var(--line);border-radius:9px;background:#0c1014;color:var(--text);font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pmbtn svg{flex:none;color:var(--muted)}
+.pmbtn span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pmbtn .caret{opacity:.6;transition:transform .2s}
+.pmbtn:hover,.pmbtn[aria-expanded="true"]{background:#ffffff0b;border-color:#ffffff26}
+.pmbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
+.pmbtn.ranged{border-color:#80f4d047}
+.pmbtn.ranged>svg:first-child{color:var(--mint)}
+.pmbtn:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#pmenu{position:absolute;z-index:60;min-width:190px;max-width:calc(100vw - 24px);padding:6px;border-radius:14px;border:1px solid #ffffff1f;background:#101418f7;
+ -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 24px 60px -18px #000000d9,0 0 0 1px #00000066;animation:langin .14s ease-out}
+.pmlist{display:flex;flex-direction:column;gap:1px}
+#pmenu.up{animation-name:pmup}
+@keyframes pmup{from{opacity:0;transform:translateY(4px)}}
+.pmlist button{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:36px;padding-block:6px;padding-inline:12px 34px;border-radius:9px;text-align:start;font-size:14px;color:#ffffffe0;white-space:nowrap}
+.pmlist button svg{flex:none;color:var(--muted)}
+.pmlist button small{margin-inline-start:auto;padding-inline-start:12px;font-size:12px;color:#ffffff80;font-variant-numeric:tabular-nums}
+.pmlist button:hover,.pmlist button:focus-visible{background:#80f4d01a;color:#bff9e7;outline:none}
+.pmlist button[aria-checked="true"]{background:#80f4d024;color:var(--mint);font-weight:600}
+.pmlist button[aria-checked="true"]::after{content:"";position:absolute;inset-inline-end:13px;top:50%;width:11px;height:5px;margin-top:-5px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
+.pmsep{display:block;height:1px;margin:4px 8px;background:var(--line)}
+@media(pointer:coarse){.pmbtn{height:44px}.pmlist button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){#pmenu{animation:none}.pmbtn .caret{transition:none}}
