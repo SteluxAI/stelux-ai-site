@@ -200,7 +200,7 @@ const notes=()=>noteCache[lng]??=({
  handoff:[T('Rental handoff','租约切换'),T('A log of lock, release and platform-check events. Platform checks are included, so a release on its own does not confirm a rental.','设锁、解锁和平台检查的记录。其中也包含平台自检，所以单独一条解锁记录不能证明发生了出租。')],
  range:[T('New lease range','新租约区间'),T('The lowest and highest price auto pricing may set. Only new leases are affected.','自动调价可以设定的最低价和最高价。只影响新租约。')],
  replay:[T('Replay matched','重算一致'),T('The decision was recomputed from the saved inputs and came out the same.','用保存的数据把这次决定重新算了一遍，结果相同。')],
- market:[T('Market samples','市场采样'),T('Market asks recorded at regular intervals. Each bar: the median ask of comparable listings of this model in this host\'s own tier (Secure or Spot), your own listing left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only when it has enough of them. So a single cheaper listing does not move it. The violet dashed line is your own ask; the blue dashes, where a reading has them, the median ask of the model\'s Secure listings. A Spot price that a Secure host offers on the side is not in it.','定时记录的市场报价。每根柱子：这台主机所在档位（Secure 或 Spot）同型号可比挂牌的报价中位数，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标；北美够多时只看北美。所以个别更便宜的挂牌不会改变它。紫色虚线是你的挂牌价；蓝色短虚线（有这项数据的读数才有）是同型号 Secure 挂牌的中位价。Secure 主机另外附带的 Spot 价不在内。')],
+ market:[T('Market samples','市场采样'),T('What the other listings of this model ask, in this host\'s own tier (Secure or Spot), your own left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only when it has enough of them. Each column runs from the lowest to the highest ask of its time and the line across it is their median (an older reading has the median alone). The violet dashed line is your ask; the blue one, the suggested price where it differs. Under the chart: where your ask stands among the listings now, the suggestion and why, and the Spot prices Secure hosts offer on the side.','这台主机所在档位（Secure 或 Spot）同型号其他挂牌的报价，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标；北美够多时只看北美。每列从这段时间的最低价到最高价，中间的横线是中位（较早的采样只有中位）。紫色虚线是你的挂牌价；蓝色虚线是建议价（和你的不同时才画）。图下：你的挂牌在现在这些挂牌里的位置、建议价和理由、Secure 主机附带的 Spot 价。')],
  yesterday:[T('Prior day median','昨日中位数'),T('The median of market readings from the full day before the pricing reference. 6/6 means all 6 expected readings arrived.','调价基准的前一个完整日里，市场报价的中位数。「6/6」表示应有的 6 次读数都已取得。')],
  morning:[T('Morning median','今日调价前中位数'),T('The median of readings taken on the reference day before the 13:00 ET review. 4 are expected.','基准日当天、美东 13:00 评估之前的市场报价中位数，应有 4 次读数。')],
  available:[T('Available median at review','调价时可租中位数'),T('The median asking price of comparable hosts that were available to rent at review time, and how many there were.','评估时市场上可租的同类主机报价的中位数，以及这些主机的数量。')],
@@ -514,6 +514,23 @@ function demoPower(d,s){
  })
  d.power={settings:s,days,leases:list}
 }
+// Fictional market readings for the demo (owner, 2026-12-19): seven days by the hour, then six hours to a row, as a newer host
+// sends them; the newest review's asks; Spot offers of Secure hosts on the first model; the pricing review's suggestion. The
+// first host asks at its floor, a cent under the market, the second a cent under the suggestion.
+function demoMarket(time,i,floor){
+ const now=Math.floor(time/3600)*3600,base=i?floor+.02:floor
+ const hour=t=>{const w=Math.sin(t/3600/9+i)*.006+Math.sin(t/3600/31)*.004,lo=+(base+Math.max(0,w)).toFixed(2),hi=+(lo+.03+Math.abs(w)*2).toFixed(2)
+  return [t,1,lo,hi,+(lo+.015).toFixed(3),lo,i?6:7,20]}
+ const mh=[]
+ for(let t=now-30*86400;t<now;t+=3600){
+  if(t>=now-7*86400){mh.push(hour(t));continue}
+  if(t%21600===0){const g=Array.from({length:6},(_,j)=>hour(t+j*3600));mh.push([t,6,Math.min(...g.map(x=>x[2])),Math.max(...g.map(x=>x[3])),g[3][4],Math.min(...g.map(x=>x[5])),g[0][6],120])}
+ }
+ const a=i?[[.26,2,2],[.27,1,1],[.28,2,1],[.3,1,1]]:[[.31,1,1],[.32,2,1],[.33,3,2],[.35,1,1]]
+ mh.push([now,1,a[0][0],a.at(-1)[0],i?.27:.33,a[0][0],sum(a,x=>x[1]),7])
+ return {mh,mnow:{at:time-150,a,sat:time-1300,s:i?[]:[[.29,1],[.3,2]],north:true},
+  loop:{cheapest:a[0][0],comparable:sum(a,x=>x[2]),paid:i?.27:.32,target:i?.25:.31,spread:.01,source:time-150,cutoff:null,share:i?.45:.38,north:true,recent:[]}}
+}
 function demo(){
  const time=Math.floor(Date.now()/1000)
  const hosts=['RTX 4090','RTX 5080'].map((model,i)=>{
@@ -538,6 +555,7 @@ function demo(){
      ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
      peers:8,available:floor+.02,window:{coverage:.96,occupancy_lower_bound:i?.61:.73,median:34,completed_waits:6,longest_open_minutes:32,fresh:true},
      market:Array.from({length:180},(_,k)=>({at:time-(180-k)*14400,price:floor+Math.sin((k-158)/2)*.017,...k>=120&&{secure:{median:+(floor+.04+Math.sin((k-158)/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
+     ...demoMarket(time,i,floor),
      // Fictional listings of the same model in the other tier, Secure: more of them, asking a few cents more.
      tiers:{own:'spot',listed:i?2:6,cross:false,basis:'spot',other:{secure:{listed:i?8:23,count:i?5:11,available:i?4:7,median:floor+.04,cheapest:floor+.02,low:floor+.01,high:floor+(i?.06:.1),north:true}}},
      platform:{tier:'spot',effective:'spot',at:time-40},switch:i?{pricer:true,key:true,at:time-200,spot:{ok:true,why:[]},secure:{ok:true,why:[]}}:{pricer:false,key:false},
@@ -3383,6 +3401,7 @@ function tierSay(v,alone){
 }
 // How many samples there are and how many of them had a price, by tier (samples in 次; 条 is kept for listings), and how
 // auto pricing uses the tiers.
+const mkCount=n=>T(`${n} reading${n>1?'s':''}`,`采样 ${n} 次`)+hint(T('Market readings','市场采样'),T('The pricing review reads the asks of the comparable listings every three minutes; each hour of them is one reading: the lowest, the highest and the median ask. Days over a week ago: six hours to a reading.','定价评估每 3 分钟读一次可比挂牌的报价，每小时汇成一次采样：最低、最高和中位价。一周以前的按 6 小时一次。'))
 function tierCounts(h,values){
  const tries=h.market.length,n=values.length
  return (tries?T(`${tries} sample${tries===1?'':'s'}: same-tier price in ${n}`,`采样 ${tries} 次：同档位有价 ${n} 次`):T('No samples yet','还没有采样'))+
@@ -3682,11 +3701,11 @@ function openTier(i){
 // The stretch the market samples are shown for: the day filter's days, from the first one's start to the last one's end.
 function marketWindow(){const w=localDays(period,dayRange,dayHrs);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w}}
 // ---- The market chart's bars (owner, 2026-12-19: the demo's look, then 「当选择任意timing filter的时候图表都和demo的看着一样」) ----
-// The window in equal slots, as the demo's row of bars: the shortest of MKUNITS (hours) that keeps MKMAX slots or fewer (8 h: 16
-// half-hours; 24 h: 24 hours; 7 days: 28 of 6 h; 14 days: 28 of 12 h; 30 days: 30 days), from the window's start to the slot
+// The window in equal slots, as the demo's row of bars: the shortest of MKUNITS (hours) that keeps MKMAX slots or fewer (8 h: 8
+// hours, a host reading the market by the hour (owner, 2026-12-19); 24 h: 24 hours; 7 days: 28 of 6 h; 14 days: 28 of 12 h; 30 days: 30 days), from the window's start to the slot
 // that holds now. A slot's bar is the median of its readings. A slot without one carries the price last read before it (the
 // market as last seen: a host samples it every few hours), its hint naming that reading; before the first reading, no bar.
-const MKMAX=31,MKUNITS=[.5,1,2,3,4,6,8,12,24,48,72,168]
+const MKMAX=31,MKUNITS=[1,2,3,4,6,8,12,24,48,72,168]
 const md=t=>wall(t).date.slice(5)
 function mkSlots(win){
  const len=win.end-win.from,u=MKUNITS.find(x=>len/(x*3600)<=MKMAX+1)||168,s=u*3600,ws=win.wins||[{from:win.from,end:win.end}],list=[]
@@ -3707,6 +3726,88 @@ const middle=v=>{const s=[...v].sort((a,b)=>a-b);return {lo:s[0],hi:s.at(-1),mid
 const inWindow=(m,w)=>N(m.at)&&m.at>=w.from&&m.at<w.end
 // The market bars' slider: which bar the arrow keys left shown, by host, tier and window.
 const mkPos=new Map()
+// ---- The market chart as ranges (owner, 2026-12-19: 「这些bar应该显示的是市场采样的其他矿机的价格，然后显示目前我设定的价格在哪里…
+// 每次采样观看目前市场的价格波动然后给出价格推荐和目前的价格位置」) ----
+// A reading: when, how many hours it covers (0: an older reading, its median alone), the lowest and highest ask of the comparable
+// listings, their median, the cheapest one free, how many listings. A newer host keeps one an hour from its pricing review
+// (h.mh; six hours to a row after a week); before its first one, the older readings (h.market) stand as they are. Only this
+// host's own tier, and nothing from before its pricing took that tier on.
+function mkReadings(h,win){
+ const own=tierKey(h.tiers?.own),since=N(h.platform?.since)?h.platform.since:0
+ const rows=(Array.isArray(h.mh)?h.mh:[]).filter(r=>Array.isArray(r)&&r[0]>=since).map(r=>({at:r[0],hrs:r[1],lo:r[2],hi:r[3],mid:r[4],cheap:r[5],n:r[6]}))
+ // Only a host whose probe keeps the market by the hour (since 2026-12-19); an older probe keeps the chart of samples.
+ if(!rows.length)return []
+ const first=rows[0].at
+ const old=(h.market||[]).filter(m=>N(m.at)&&N(m.price)&&m.at<first&&(!own||sampleTier(h,m)===own)).map(m=>({at:m.at,hrs:0,lo:m.price,hi:m.price,mid:m.price,cheap:null,n:null,m}))
+ return [...old,...rows].filter(r=>r.at>=win.from&&r.at<win.end).sort((a,b)=>a.at-b.at)
+}
+// Readings together: the lowest and highest ask of any, the median of their medians, the cheapest free, the most listings.
+const mkGroup=xs=>{const cs=xs.map(x=>x.cheap).filter(N),ns=xs.map(x=>x.n).filter(N)
+ return {lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),mid:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,n:ns.length?Math.max(...ns):null,old:xs.every(x=>!x.hrs)}}
+const wide=r=>r.hi-r.lo>.0005
+// Where an ask stands against readings.
+const mkWhere=(ask,r)=>ask<r.lo-.0005?T('yours under all of them','你的比它们都便宜'):ask>r.hi+.0005?T('yours over all of them','你的比它们都贵'):
+ Math.abs(ask-r.mid)<.0005?T('yours at their median','你的等于中位'):ask<r.mid?T(`yours ${price(r.mid-ask)} under their median`,`你的比中位低 ${price(r.mid-ask)}`):T(`yours ${price(ask-r.mid)} over their median`,`你的比中位高 ${price(ask-r.mid)}`)
+const mkSay=(r,ask)=>(wide(r)?T('Asks ','挂牌 ')+price(r.lo)+'–'+price(r.hi)+' · '+T('median ','中位 ')+price(r.mid):T('Median ask ','中位价 ')+price(r.mid))+
+ (N(r.cheap)?' · '+T('cheapest free ','最便宜的空闲 ')+price(r.cheap):'')+(N(r.n)?' · '+T(`${r.n} listing${r.n>1?'s':''}`,`${r.n} 个挂牌`):'')+(N(ask)?' · '+mkWhere(ask,r):'')
+const mkUnitR=u=>u<=1?T('Each column: an hour\'s lowest to highest ask','每列：1 小时内可比挂牌的最低到最高价'):u<24?T(`Each column: ${u} hours' lowest to highest ask`,`每列：${u} 小时内可比挂牌的最低到最高价`):
+ u===24?T('Each column: a day\'s lowest to highest ask','每列：一天内可比挂牌的最低到最高价'):T(`Each column: ${u/24} days' lowest to highest ask`,`每列：${u/24} 天内可比挂牌的最低到最高价`)
+// Where the ask stands among the listings of the newest review: how many ask less, the same, more.
+function mkStand(h){
+ const m=h.mnow,ask=N(h.price)?h.price:null
+ if(!m||!Array.isArray(m.a)||!m.a.length||!N(ask))return ''
+ const n=sum(m.a,x=>x[1]),free=sum(m.a,x=>x[2]),less=sum(m.a.filter(x=>x[0]<ask-.0005),x=>x[1]),same=sum(m.a.filter(x=>Math.abs(x[0]-ask)<=.0005),x=>x[1]),more=n-less-same
+ const r=middle(m.a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0])))
+ const parts=[less?T(`${less} ask${less>1?'':'s'} less`,`${less} 个比你便宜`):T('none asks less','没有比你便宜的'),...same?[T(`${same} the same`,`${same} 个同价`)]:[],...more?[T(`${more} ask${more>1?'':'s'} more`,`${more} 个比你贵`)]:[]]
+ return `<p class="mkstand"><b class="askword">${T('Your ask','你的挂牌')} ${price(ask)}</b>${T(` · of ${n} comparable listing${n>1?'s':''}: `,` · ${n} 个可比挂牌中：`)}${parts.join(T(', ','，'))}<br><small>${T('They ask ','它们挂 ')}${wide(r)?price(r.lo)+'–'+price(r.hi)+T(', median ','，中位 ')+price(r.mid):price(r.lo)} · ${T(`${free} free now`,`${free} 个现在空闲`)} · ${T('read ','读于 ')}${clock(m.at,true)}</small></p>`
+}
+// The suggestion: the pricing review's own target (a cent under the cheapest free comparable listing, at most a cent over the
+// 30-day median of prices paid, within the floor and the ceiling), with which of those set it.
+function mkSuggest(h){
+ const L=h.loop,ask=N(h.price)?h.price:null
+ if(!L||!N(L.target))return L&&N(L.comparable)?`<p class="mksug"><b class="sugword">${T('No suggestion now','暂无建议价')}</b><br><small>${T('Too few free comparable listings to go by','空闲的可比挂牌太少，无从比较')}</small></p>`:''
+ const t=L.target,c=x=>Math.floor(x*100+1e-6),gap=N(L.cheapest)?c(L.cheapest-.01):null,cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null
+ const raw=Math.min(...[gap,cap,top].filter(N)),tc=Math.round(t*100)
+ const why=N(h.floor)&&N(raw)&&raw<Math.round(h.floor*100)?T(`A cent under the cheapest free comparable listing (${price(L.cheapest)}) would be ${price(raw/100)}, under your floor: so your floor`,`比最便宜的空闲可比挂牌（${price(L.cheapest)}）低 1 分是 ${price(raw/100)}，低于你的底价，所以按底价`):
+  tc===gap?T(`A cent under the cheapest free comparable listing, ${price(L.cheapest)}`,`比最便宜的空闲可比挂牌 ${price(L.cheapest)} 低 1 分`):
+  tc===cap?T(`At most a cent over the 30-day median of prices paid, ${price(L.paid)}`,`最多比 30 天成交中位 ${price(L.paid)} 高 1 分`):
+  tc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
+ const vs=!N(ask)?'':Math.abs(t-ask)<.0005?T('the same as your ask','和你现在的挂牌相同'):t>ask?T(`${price(t-ask)} over your ask`,`比你现在的挂牌高 ${price(t-ask)}`):T(`${price(ask-t)} under your ask`,`比你现在的挂牌低 ${price(ask-t)}`)
+ return `<p class="mksug"><b class="sugword">${T('Suggested ','建议价 ')}${price(t)}</b> · ${vs}${hint(T('Suggested price','建议价'),T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing decides once a day on its own rules (the decision above); this is what the market says now.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价每天按自己的规则决定一次（见上面的决定）；这里是现在的市场给出的价格。'))}<br><small>${why}</small></p>`
+}
+// The Spot prices Secure hosts offer on the side for this model, free now (a Spot renter sees them beside the Spot listings).
+function mkSpotSay(h){
+ const m=h.mnow,ask=N(h.price)?h.price:null
+ if(!m||!N(m.sat))return ''
+ const s=Array.isArray(m.s)?m.s:[],where=m.north?T('North America','北美'):T('all regions','全部地区')
+ if(!s.length)return `<p class="mkspot"><small>${T(`No Secure host offers this model on Spot now (${where})`,`现在没有 Secure 主机给这个型号报 Spot 价（${where}）`)}</small></p>`
+ const n=sum(s,x=>x[1]),under=tierKey(h.tiers?.own)==='spot'&&N(ask)?sum(s.filter(x=>x[0]<ask-.0005),x=>x[1]):0
+ return `<p class="mkspot">${T(`Spot offers of Secure hosts, free now (${where}): `,`Secure 主机附带的 Spot 价（现在空闲，${where}）：`)}<b>${s.map(([p,k])=>price(p)+(k>1?' ×'+k:'')).join(T(', ','、'))}</b>${under?T(` · ${under} under your ask`,` · ${under} 个比你便宜`):''}<br><small>${T(`${n} host${n>1?'s':''} · read `,`${n} 台 · 读于 `)}${clock(m.sat,true)}</small></p>`
+}
+function mkRangeChart(h,at,win,rd,note){
+ const S=mkSlots(win),ask=N(h.price)?h.price:null,L=h.loop||{},rec=N(L.target)?L.target:null,same=N(rec)&&N(ask)&&Math.abs(rec-ask)<.0005
+ let k=0
+ const list=S.list.map(sl=>{const xs=[];while(k<rd.length&&rd[k].at<sl.end){if(rd[k].at>=sl.from)xs.push(rd[k]);k++}return [sl,xs.length?mkGroup(xs):null]})
+ const d=mkGroup(rd),all=[d.lo,d.hi,...N(ask)?[ask]:[],...N(rec)?[rec]:[]]
+ const lo=Math.min(...all),hi=Math.max(...all),pad=Math.max((hi-lo)*.15,hi*.012,.002),base=lo-pad,span=hi+pad-base,pos=v=>(v-base)/span*100
+ const cols=list.map(([sl,r])=>{
+  if(!r)return {h:'<i class="mk none" aria-hidden="true"></i>'}
+  const name=mkSpanName(sl.from,sl.end),what=mkSay(r,ask),b=pos(r.lo)
+  return {say:name+' · '+what,h:`<span class="mk rgm" data-act="mkspan${at}.${sl.from}.${sl.end}" data-name="${e(name)}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" data-say="${e(name+' · '+what)}"><span class="rg${r.old?' old':''}" style="bottom:${b.toFixed(1)}%;height:${(pos(r.hi)-b).toFixed(1)}%"></span><b class="md" style="bottom:${pos(r.mid).toFixed(1)}%"></b></span>`}
+ })
+ // One slider over the columns, as before: Tab reaches it once, the arrow keys walk the columns, Enter opens the one shown.
+ const live=cols.filter(x=>x.say),mkey=at+'|rg|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??live.length-1,live.length-1)
+ if(live[on])live[on].h=live[on].h.replace('class="mk','class="mk kb')
+ const say=T(`${rd.length} market reading${rd.length>1?'s':''}: comparable listings ask ${price(d.lo)} to ${price(d.hi)}`,`${rd.length} 次市场采样：可比挂牌 ${price(d.lo)} 到 ${price(d.hi)}`)+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')+(N(rec)?T(`; suggested ${price(rec)}`,`；建议价 ${price(rec)}`):'')
+ const slider=live.length?` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${live.length}" aria-valuenow="${on+1}" aria-valuetext="${e(live[on].say)}" data-mkey="${e(mkey)}"`:''
+ const name=t=>win.one?hhmm(t):md(t),ends=[name(list[0][0].from),name(list.at(-1)[0].from)]
+ return `<div class="market rgchart"><div class="bars"><div class="cols"${slider} style="--n:${list.length}" data-w="${win.from}.${win.end}.${S.u}">${cols.map(x=>x.h).join('')}</div>
+ ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}${N(rec)&&!same?`<i class="rec" style="bottom:${pos(rec).toFixed(1)}%"></i>`:''}
+ <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small>${hi-lo>.0005?`<small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small>`:''}</div>
+ <div class="mkaxis" aria-hidden="true">${list.length<2?`<span class="solo">${ends[0]}</span>`:`<span>${ends[0]}</span><span>${ends[1]}</span>`}</div>
+ <div class="legend"><span class="rgkey">${mkUnitR(S.u)}</span><span class="mdkey">${T('Median','中位')}</span>${list.some(x=>x[1]?.old)?`<span class="oldkey">${T('Earlier readings: the median alone','较早的采样只记了中位价')}</span>`:''}${N(rec)?`<span class="reckey${same?' same':''}">${T('Suggested','建议价')} <b>${price(rec)}</b>${same?T(' = your ask',' = 你的挂牌'):''}</span>`:''}</div>
+ <div class="mkfacts">${mkStand(h)}${mkSuggest(h)}${mkSpotSay(h)}</div></div>${note}`
+}
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
  // and what the other tiers hold, not that nothing was sampled or that the model has no other listing.
@@ -3715,10 +3816,11 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // With the cross-tier option on, auto pricing may compare with Secure listings: say so, and whether the latest review did.
  // Lium sets no minimum price for Spot (docs.lium.io, read 2026-12-18; owner, 2026-12-18): a latest reading under the host's
  // floor is said, so a held price is read as the market's doing, not the host's.
- const lowAt=values.length?values.at(-1).price:null,ownW=v?.own,spot=tierKey(h.tiers?.own)==='spot'
+ const rd=mkReadings(h,win),lowAt=rd.length?rd.at(-1).mid:values.length?values.at(-1).price:null,ownW=v?.own,spot=tierKey(h.tiers?.own)==='spot'
  const under=N(lowAt)&&N(h.floor)&&lowAt<h.floor-.0005?`<p class="tiernote under">${ownW?T(`The latest ${ownW} median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新 ${ownW} 中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`):T(`The latest same-tier median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新同档位中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`)}${spot?(cjk()?'':' ')+T('Lium sets no minimum price for Spot, so very low listings can pull the market down.','Lium 的 Spot 挂牌没有最低价，很低的挂牌会把行情拉低。'):''}</p>`:''
  const note=under+(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
+ if(rd.length)return mkRangeChart(h,at,win,rd,(!values.length&&words?`<p class="tiernote">${words}</p>`:'')+note)
  if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):h.all?T('No market samples in these days','这段时间没有市场采样'):T('No market readings yet','还没有市场报价')}</div>${note}`
  // The reading last taken before the window, carried into its first slots (series()).
  // The end of the first slot: a reading carried in is drawn only where the window has none before it.
@@ -3806,6 +3908,17 @@ function openMarketSpan(i,from,end){
  const h=data.hosts[i],d={from,end},name=mkSpanName(from,end)
  if(!h||!(end>from))return
  const own=tierKey(h.tiers?.own),ask=N(h.price)?h.price:null
+ const rd=mkReadings(h,d)
+ if(rd.length){
+  const r=mkGroup(rd),hrs=x=>x.hrs?' · '+(x.hrs>1?T(`${x.hrs} h`,`${x.hrs} 小时`):T('1 h','1 小时')):''
+  const rows=[kv(T('Readings','采样次数'),num(rd.length)),kv(T('Asks of comparable listings','可比挂牌价'),wide(r)?price(r.lo)+' – '+price(r.hi):price(r.lo)),kv(T('Median','中位'),price(r.mid)),
+   ...(N(r.cheap)?[kv(T('Cheapest free','最便宜的空闲挂牌'),price(r.cheap))]:[]),...(N(r.n)?[kv(T('Comparable listings','可比挂牌数'),num(r.n))]:[]),
+   kv(T('Your ask now','你现在的挂牌'),N(ask)?price(ask)+' · '+mkWhere(ask,r):'—')]
+  const each=rd.map(x=>{const t=e(clockText(x.at))+hrs(x),v=wide(x)?price(x.lo)+'–'+price(x.hi)+' · '+T('median ','中位 ')+price(x.mid):price(x.mid)
+   return x.m?`<button type="button" class="kv dayrow" data-act="sample${i}.${h.market.indexOf(x.m)}"><span>${t}</span><b>${v}</b></button>`:`<div class="kv"><span>${t}</span><b>${v}</b></div>`}).join('')
+  return modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${wide(r)?price(r.lo)+' – '+price(r.hi):price(r.mid)}</strong><span>${T('asks of comparable listings','可比挂牌价')} · ${name}</span></div>
+ <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
+ }
  const list=h.market.map((m,j)=>({m,j})).filter(({m})=>m.at>=d.from&&m.at<d.end)
  const mine=list.filter(({m})=>N(m.price)&&(!own||sampleTier(h,m)===own)),sec=list.map(({m})=>secureMid(m)).filter(N)
  const r=mine.length?middle(mine.map(({m})=>m.price)):null,s=sec.length?middle(sec):null,diff=r&&N(ask)?r.mid-ask:null
@@ -3849,7 +3962,7 @@ function pricing(h){
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
- <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+ <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${mkReadings(hm,win).some(r=>r.hrs)?mkCount(mkReadings(hm,win).length):tierCounts(hm,values)}</small></div>
  ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
  <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
