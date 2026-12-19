@@ -892,7 +892,7 @@ const menu=()=>lng+'|'+data.hosts.map(hostText).join('|')
 function top(){
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> ${T('AI RENTALS','AI 出租')}</div>
  <div class="row heading">${heading()}</div></div><div class="row controls">
- ${status()}
+ ${status()}${screen==='tune'&&data.hosts.length?`<div class="mkperiods" role="group" aria-label="${T('Days of market samples','市场采样天数')}">${periods()}</div>`:''}
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter" data-menu="${e(menu())}" class="${host>-1?'on':''}"><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${hostName(h)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
  <div id="notices">${notices()}</div>`
@@ -3435,7 +3435,9 @@ function openTier(i){
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
 // each reading's column (a dashed series beside the bars) where the sample carries it.
 // The stretch the market samples are shown for: the day filter's days, from the first one's start to the last one's end.
-function marketWindow(){const w=localDays(period,dayRange);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1}}
+function marketWindow(){const w=localDays(period,dayRange);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w,daily:w.length>7}}
+// The readings of one day of the window, their middle and their range (the median of an even count is the mean of the middle two).
+const middle=v=>{const s=[...v].sort((a,b)=>a-b);return {lo:s[0],hi:s.at(-1),mid:(s[(s.length-1)>>1]+s[s.length>>1])/2,n:s.length}}
 const inWindow=(m,w)=>N(m.at)&&m.at>=w.from&&m.at<w.end
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
@@ -3459,25 +3461,30 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
  const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])&&!values.length?' · Secure '+price(marks[i]):''}`
  // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet.
- const wide=win.end-win.from,w=Math.min(14400/wide*100,100/6),xAt=t=>Math.min(100-w/2,Math.max(w/2,(t-win.from)/wide*100)).toFixed(2)
+ const wide=win.end-win.from,w=Math.min((win.daily?86400:14400)/wide*100,100/22),xAt=t=>Math.min(100-w/2,Math.max(w/2,(t-win.from)/wide*100)).toFixed(2)
  const axis=`<div class="mkaxis" aria-hidden="true"><span>${win.one?'00:00':mmdd(win.first)}</span><span>${win.one?'24:00':mmdd(win.last)}</span></div>`
  const bar=(m,i,h2,cls='')=>{const say=tip(m,i),what=[N(m.price)?T('Median ask ','中位价 ')+price(m.price):'',N(marks[i])&&!values.length?'Secure '+price(marks[i]):''].filter(Boolean).join(' · ')||T('No listing with a price','没有带价格的挂牌')
   return `<button type="button" class="mk" style="left:${xAt(m.at)}%" data-act="sample${at}.${m.j??h.market.indexOf(m)}" data-name="${e(clock(m.at,true))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(say)}"><span${cls?` class="${cls}"`:''} style="height:${h2}%"></span></button>`}
+ const dayBar=(d,vals,cls='')=>{const r=middle(vals),x=(d.from+d.end)/2,mid=pos(r.mid).toFixed(1)
+  const what=T('Median ','中位 ')+price(r.mid)+(r.n>1&&r.hi>r.lo?' · '+T('range ','区间 ')+price(r.lo)+'–'+price(r.hi):'')+' · '+r.n+T(r.n>1?' readings':' reading',' 次采样')
+  return `<button type="button" class="mk day" style="left:${xAt(x)}%" data-act="mkday${at}.${d.date}" data-name="${e(mmdd(d.date))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(mmdd(d.date)+' · '+what)}"><span${cls?` class="${cls}"`:''} style="height:${mid}%"></span>${r.hi>r.lo?`<i class="rng" style="bottom:${pos(r.lo).toFixed(1)}%;height:${(pos(r.hi)-pos(r.lo)).toFixed(1)}%"></i>`:''}</button>`}
+ const byDay=get=>win.wins.map(d=>[d,rows.filter(m=>m.at>=d.from&&m.at<d.end).map(get).filter(N)]).filter(([,v])=>v.length)
+ const dayKey=win.daily?`<span class="rngkey"><i></i>${T('Bar: the day\'s median · line: its lowest to highest','柱：当天中位 · 线：当天最低到最高')}</span>`:''
  // Its own tier has no price at all (the only listing of its model there): the Secure medians are drawn as the bars, in their own
  // blue, with their lowest, median, highest and latest under them, and what the tiers hold after those (as with its own bars).
  if(!values.length){
   const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,srows=rows.filter((m,i)=>N(marks[i]))
-  return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
+  return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${win.daily?byDay(secureMid).map(([d,v])=>dayBar(d,v,'sec')).join(''):srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
 ${axis}
- <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span><span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${words?`<p class="tiernote">${words}</p>`:''}${note}`
+ <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span>${dayKey}<span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${words?`<p class="tiernote">${words}</p>`:''}${note}`
  }
- return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}</div>
+ return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${win.daily?byDay(m=>m.price).map(([d,v])=>dayBar(d,v)).join(''):rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}</div>
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
 ${axis}
- <div class="legend">${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}</div></div>${note}`
+ <div class="legend">${dayKey}${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}</div></div>${note}`
 }
 // One market reading in full: when, the median ask of its tier, against the ask now, the Secure median, which tier it was taken
 // in and whether it counts in this tier's figures, and where it stands among the readings shown.
@@ -3499,6 +3506,22 @@ function openSample(i,j){
   kv(T('Among the readings shown','在这些采样中'),where)]
  modal(T('Market reading','挂牌采样')+' · '+hostName(h),`<div class="dsum"><strong>${N(m.price)?price(m.price):N(sm)?'Secure '+price(sm):'—'}</strong><span>${N(m.price)?T('median ask of comparable listings','可比挂牌的中位价'):T('Secure median','Secure 中位')} · ${stamp(m.at,true)}</span></div>
  <div class="kvs">${rows.join('')}</div><p class="dnote">${notes().market[1]}</p>`)
+}
+// One day of market readings in full (the 14- and 30-day charts draw a bar a day).
+function openMarketDay(i,date){
+ const h=data.hosts[i],d=localDays(period,dayRange).find(x=>x.date===date)
+ if(!h||!d)return
+ const own=tierKey(h.tiers?.own),ask=N(h.price)?h.price:null
+ const list=h.market.map((m,j)=>({m,j})).filter(({m})=>m.at>=d.from&&m.at<d.end)
+ const mine=list.filter(({m})=>N(m.price)&&(!own||sampleTier(h,m)===own)),sec=list.map(({m})=>secureMid(m)).filter(N)
+ const r=mine.length?middle(mine.map(({m})=>m.price)):null,s=sec.length?middle(sec):null,diff=r&&N(ask)?r.mid-ask:null
+ const rows=[kv(T('Readings','采样次数'),num(list.length)),
+  ...(r?[kv(T('Lowest','最低'),price(r.lo)),kv(T('Median','中位'),price(r.mid)),kv(T('Highest','最高'),price(r.hi)),
+   kv(T('Against your ask now','和你现在的挂牌比'),diff===null?'—':Math.abs(diff)<.0005?T('The same','持平'):(diff>0?T('Higher by ','高 '):T('Lower by ','低 '))+price(Math.abs(diff)))]:[]),
+  ...(s?[kv(T('Secure median','Secure 中位'),s.lo===s.hi?price(s.mid):price(s.lo)+'–'+price(s.hi))]:[])]
+ const each=list.map(({m,j})=>`<button type="button" class="kv dayrow" data-act="sample${i}.${j}"><span>${e(clockText(m.at))}</span><b>${N(m.price)?price(m.price):N(secureMid(m))?'Secure '+price(secureMid(m)):'—'}</b></button>`).join('')
+ modal(T('Market readings','挂牌采样')+' · '+mmdd(date)+' · '+hostName(h),`<div class="dsum"><strong>${r?price(r.mid):s?'Secure '+price(s.mid):'—'}</strong><span>${r?T('median of the day\'s readings','当天采样的中位价'):T('Secure median','Secure 中位')} · ${mmdd(date)}</span></div>
+ <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
 }
 // Whether pricing runs by itself on this host.
 // Nothing while pricing runs by itself (UX-04: a label only when the state is not normal). A fault is named in the words of its
@@ -3528,9 +3551,8 @@ function pricing(h){
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
- <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}</h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+ <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
- <div class="mkdays">${periods()}</div>
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
  <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
@@ -6444,6 +6466,7 @@ document.addEventListener('click',event=>{
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
+ if(/^mkday\d+\.\d{4}-\d{2}-\d{2}$/.test(k)){const [i,d]=k.slice(5).split('.');return openMarketDay(+i,d)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
  if(k==='rprev'||k==='rnext')return rangeMonth(k==='rnext'?1:-1)
  if(/^clk\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClk(a,b)}

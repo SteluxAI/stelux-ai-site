@@ -1512,10 +1512,23 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .calgrid button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px;z-index:1}
 .rangeform .date{white-space:nowrap}
 .calsum{margin:10px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-/* Market samples on a time axis: each bar at its time, four hours wide (at most 42 px), the day filter above them. */
-.mkdays{display:flex;justify-content:flex-end;margin:8px 0 2px}
+/* Market samples on a time axis: each bar at its time, four hours (or a day) wide, never wider than 22 bars to a chart. */
 .market .cols.timed{position:relative;display:block}
-.market .cols.timed .mk{position:absolute;bottom:0;width:var(--w);max-width:42px;padding:0 1px;transform:translateX(-50%);box-sizing:border-box}
+.market .cols.timed .mk{position:absolute;bottom:0;width:var(--w);max-width:42px;padding:0 clamp(1px,calc(var(--w)*.07),2px);transform:translateX(-50%);box-sizing:border-box}
+/* A day's bar (14 and 30 days): its median, and a line from the day's lowest reading to its highest, with short ends. */
+.market .mk.day .rng{position:absolute;left:50%;width:2px;margin-left:-1px;background:#e4fbf2d9;border-radius:1px;pointer-events:none}
+.market .mk.day .rng::before,.market .mk.day .rng::after{content:"";position:absolute;left:50%;width:8px;margin-left:-4px;height:2px;background:inherit;border-radius:1px}
+.market .mk.day .rng::before{top:-1px}.market .mk.day .rng::after{bottom:-1px}
+.market .legend .rngkey{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
+.market .legend .rngkey i{position:relative;width:8px;height:12px;border-radius:2px;background:linear-gradient(#80f4d0,#2f7a64)}
+.market .legend .rngkey i::after{content:"";position:absolute;left:3px;top:-3px;width:2px;height:18px;background:#e4fbf2d9;border-radius:1px}
+/* The days the market samples cover, beside the heading (the filter is at the top of the page). */
+.tierhead h3 .mkspan{margin-left:9px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+/* A day's sheet: each reading is a row that opens its own sheet. */
+.kvs .dayrow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:start;cursor:pointer;padding-left:0;padding-right:0}
+.kvs .dayrow:hover b,.kvs .dayrow:focus-visible b{color:var(--mint)}
+/* The auto-pricing page: the market samples' day filter in the header, beside the host menu. */
+.controls .mkperiods{display:flex}
 .market .mkaxis{display:flex;justify-content:space-between;margin:5px 0 0 52px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:600px){
  .market .mkaxis{margin-left:46px;font-size:11px}
@@ -1527,5 +1540,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .toggle button.range{justify-content:center}
  .toggle button.range:not(.on) span{display:none}
  .toggle button.range span{max-width:9em;overflow:hidden;text-overflow:ellipsis}
- .mkdays .toggle{flex:1}
+ .controls:has(.mkperiods){flex-wrap:wrap}
+ .controls .mkperiods{order:3;flex:1 1 100%}
+ .controls .mkperiods .toggle{flex:1}
 }
