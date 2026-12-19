@@ -642,6 +642,8 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 .hiderow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px;font-size:14px}
 .hiderow select{flex:none}
 .hidden-note{margin:12px 2px 0;font-size:13px;color:var(--muted)}.hidden-note .link{margin-left:6px}
+/* The earnings page's line on the offline GPUs left out: its link stays on the line. */
+.hidden-note.gone{margin:10px 0 0}.hidden-note.gone .link{display:inline-flex;min-height:0;vertical-align:baseline}
 footer .foot-links{gap:18px;margin-left:auto}
 /* The overview's first line: net per hour now, today, the last 7 days, GPUs rented. Four across, two by two on a phone. */
 .hostrow{width:100%;min-height:58px;justify-content:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);border-radius:0;text-align:left}
@@ -970,6 +972,8 @@ tr[data-act]{outline:0}
 @media(min-width:360px) and (max-width:600px){nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
 /* GPU monitor: one tile per card, first. */
 .livecards .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin-top:14px}
+/* A tile keeps the width it has with every card shown (--n of them, at most 4 a row) when the filter shows fewer. */
+.livecards .tiles[style]{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(290px,(100% - (var(--n) - 1)*12px)/var(--n))),1fr))}
 .gputile{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
 .gputile .spread{align-items:flex-start;gap:10px}
 .gputile .spread>div{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -1622,3 +1626,18 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .bells .bl .acts{display:flex;gap:12px;align-items:center;white-space:nowrap;padding-top:1px}
 .bells .bnone{margin:10px 0 0;color:var(--gray)}
 @media(max-width:600px){.bells .bl{grid-template-columns:auto minmax(0,1fr)}.bells .bl .acts{grid-column:2;justify-content:flex-start}}
+/* The GPU monitor's filter (owner, 2026-12-19): in the place of the host menu, as tall as it, naming what is shown; its menu
+   takes several choices at once (what a card does now, its model), each with how many cards it has. */
+.controls .pmbtn.pick{height:var(--ctl-h,44px);min-width:12rem;max-width:18rem;padding-inline:14px 12px;font-size:15px;font-weight:500;justify-content:space-between;border-radius:12px}
+.pmlist .pmhead{display:block;padding:6px 12px 2px;font-size:12px;color:var(--muted)}
+.pmlist [role=group]{display:flex;flex-direction:column;gap:1px}
+.pmlist.pick button .dot{width:8px;height:8px;margin-inline-end:8px;vertical-align:1px}
+.pmlist.pick button>span{display:inline-flex;align-items:center}
+@media(max-width:600px){.controls .pmbtn.pick{min-width:0;flex:1 1 auto}}
+/* Rented extra under the rent of a per-GPU row (owner, 2026-12-19): a line of its own, so the hours above it never get pushed
+   out of a narrow column; it may break between the label and the amount. */
+.percard .gtable td small .xtra{display:block;white-space:normal}
+/* A notice badge that opens its host (pricing cards): a long title (Italian, German at 390 px) wraps inside its pill instead of
+   pushing the page sideways. */
+.badgelink{max-width:100%;min-width:0}
+.badgelink .badge{white-space:normal;text-align:start;max-width:100%}
