@@ -91,7 +91,7 @@ const icons={
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
- alert:'M12 3 2 20h20zM12 10v4m0 3v.1', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1'}
+ alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1'}
 const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-width="1.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`
 const N=Number.isFinite
 const num=(x,places=0,suffix='')=>N(x)?x.toFixed(places)+suffix:'—'
@@ -594,7 +594,7 @@ const going=k=>leaving.has(k)?' out':''
 const shutButton=k=>button('shut '+k,T('Dismiss','关闭'),I('close',13),'x')
 // The price this browser once kept for itself, before prices came from the service. The settings offer it once, then it is gone.
 const savedRate=()=>{try{const s=localStorage.getItem('stelux-rate'),v=s===null?NaN:+s;return v>=0&&v<=10?v:null}catch{return null}}
-let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1
+let data=privateView?null:demo(), busy=false,failed=false,screen='overview',host=-1,period=7,style='area',by='day',tlSpan=48,rate=data?.rate,reach=1,dayHrs=0,reachHrs=0
 // fetched: this device's clock at the last good reply. asked: when the request for that reply was sent. tries, retry: back-off after
 // a failed one. late: a redraw is owed. shown: the time of the readings now on screen. quiet: until when a scroll is the page's own doing.
 let fetched=data?Date.now():0,asked=0,tries=0,retry=0,late=false,shown=0,quiet=0,cardsAt=0,drawn='',painted='',styled=''
@@ -643,18 +643,22 @@ const dayCount=r=>Math.round((Date.parse(r.b+'T00:00:00Z')-Date.parse(r.a+'T00:0
 const rangeOf=(a,b)=>isDate(a)&&isDate(b)&&a<=b&&dayCount({a,b})<=KEPT?{a,b}:null
 const mmdd=d=>d.slice(5)
 const rangeText=r=>r.a===r.b?mmdd(r.a):mmdd(r.a)+' – '+mmdd(r.b)
+// The hour choices of the day filters, as the address writes them.
+const HOURS={'8h':8,'24h':24}
 function readAddress(){
  const q=new URLSearchParams(location.search)
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
  dayRange=q.get('days')==='range'?rangeOf(q.get('from'),q.get('to')):null
- period=dayRange?dayCount(dayRange):[1,7,14,30].includes(+q.get('days'))?+q.get('days'):7
+ dayHrs=dayRange?0:HOURS[q.get('days')]||0
+ period=dayRange?dayCount(dayRange):dayHrs?1:[1,7,14,30].includes(+q.get('days'))?+q.get('days'):7
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
  tlRange=q.get('tl')==='range'?rangeOf(q.get('tfrom'),q.get('tto')):null
  tlSpan=[8,24,48,168,720].includes(+q.get('tl'))?+q.get('tl'):48
  reachRange=q.get('energy')==='range'?rangeOf(q.get('efrom'),q.get('eto')):null
- reach=reachRange?dayCount(reachRange):[1,7,30].includes(+q.get('energy'))?+q.get('energy'):1
+ reachHrs=reachRange?0:HOURS[q.get('energy')]||0
+ reach=reachRange?dayCount(reachRange):reachHrs?1:[1,7,30].includes(+q.get('energy'))?+q.get('energy'):1
  if(screen==='manage'&&host<0)screen='overview'
 }
 function address(){
@@ -665,12 +669,14 @@ function address(){
  if(screen!=='overview')q.set('tab',tabs[screen])
  if(host>-1)q.set('host',host)
  if(dayRange){q.set('days','range');q.set('from',dayRange.a);q.set('to',dayRange.b)}
+ else if(dayHrs)q.set('days',dayHrs+'h')
  else if(period!==7)q.set('days',period)
  if(style!=='area')q.set('chart',style)
  if(by!=='day')q.set('by',by)
  if(tlRange){q.set('tl','range');q.set('tfrom',tlRange.a);q.set('tto',tlRange.b)}
  else if(tlSpan!==48)q.set('tl',tlSpan)
  if(reachRange){q.set('energy','range');q.set('efrom',reachRange.a);q.set('eto',reachRange.b)}
+ else if(reachHrs)q.set('energy',reachHrs+'h')
  else if(reach!==1)q.set('energy',reach)
  return location.pathname+'?'+q
 }
@@ -736,6 +742,11 @@ const signin=()=>'/sign-in?lang='+lang()
 // logo links there, as a real link: a new tab or a copied address opens it; a plain click goes there in place (the click handler).
 const home=()=>{const q=new URLSearchParams();if(sample)q.set('demo','1');q.set('lang',lang());if(local)q.set('local','1');return location.pathname+'?'+q}
 const loginLink=()=>'<a class="doc green" href="https://fleet.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
+// The bell: the notices open now (not closed) of the hosts in view, counted on it.
+function bellButton(){
+ const n=data?.hosts?openNotes().length:0,name=T('Notifications','通知')+(n?T(` · ${n} open`,` · ${n} 条待处理`):'')
+ return button('bell',name,I('bell',19)+(n?`<span class="bellcount" aria-hidden="true">${n>9?'9+':n}</span>`:''),'square bell',` aria-label="${e(name)}" aria-haspopup="dialog"`)
+}
 // The top bar is redrawn only when its content changed, so a tab marker still gliding is left alone and an unchanged bar costs nothing.
 let barred=''
 function bar(){
@@ -746,6 +757,7 @@ function bar(){
  if(document.title!==title)document.title=title
  const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Rental Dashboard','GPU 出租看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
  <div class="row tools">${button('language',T('Language','语言')+': '+(LANGS.find(x=>x[0]===lng)||LANGS[0])[1],I('globe')+`<span class="short">${(LANGS.find(x=>x[0]===lng)||LANGS[0])[3]}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'langbtn',` aria-haspopup="menu" aria-expanded="${!!langsOpen()}"`)}
+ ${bellButton()}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
  ${button('settings',T('Settings','设置'),I('gear',19),'square')}
  ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}</div>`
@@ -902,11 +914,11 @@ function top(){
 // ledger recorded of it; utc: the UTC billing days it takes money from. An open day is unfinished (today) or takes money from a
 // day Lium is still settling, so it is drawn apart from closed days.
 // With no count: the day filter's days (its range where one is chosen). With a count: the last n days, whatever is chosen.
-function series(n,r=null){
- if(n===undefined){n=period;r=dayRange}
- const b=book(),k='s'+n+'|'+(r?r.a+'~'+r.b:'')+'|'+host+'|'+rate
+function series(n,r=null,h=0){
+ if(n===undefined){n=period;r=dayRange;h=dayHrs}
+ const b=book(),k='s'+n+'|'+(r?r.a+'~'+r.b:'')+'|'+h+'|'+host+'|'+rate
  if(b.memo.has(k))return b.memo.get(k)
- const wins=localDays(n,r),all=lines(wins)
+ const wins=localDays(n,r,h),all=lines(wins)
  const out=wins.map(w=>{
   const mine=all.filter(l=>l.win===w&&l.touched),t=tot(mine),utc=utcDates(w.from,w.to)
   const rows=hosts().flatMap(h=>(h.ledger||[]).filter(r=>utc.includes(r.date)))
@@ -1000,7 +1012,9 @@ function dayStart(date){
 }
 // The last n days on the viewer's clock, oldest first: [from, end) each, today ending now (to). With a range r: its days (a day
 // after today is not counted).
-function localDays(n=period,r=null){
+// With hours h (8 or 24): one window instead, the hour now on the viewer's clock and the h−1 before it, unfinished (hrs: h).
+function localDays(n=period,r=null,h=0){
+ if(h>0){const now=data.time,w=wall(now),cur=now-w.mi*60-w.s,from=cur-(h-1)*3600;return [{date:localDate(now),from,end:cur+3600,to:now,today:true,hrs:h}]}
  const today=localDate(data.time)
  let last=today
  if(r){last=r.b<today?r.b:today;n=r.a<=last?dayCount({a:r.a,b:last}):1}
@@ -1359,12 +1373,14 @@ function spread(c,ws){
 // A card day cut at the viewer's midnights: one slice per local date it touches (two at most, but on a day the clocks change), each
 // with its share of the day's money and electricity, exact (p, cs) and in cents (c). The cents of each figure are shared out over the
 // slices so they add up to the day's: a local day and a UTC day both take whole slices, so they add up to each other to the cent.
-function slices(u){
- const b=book(),k='p'+u.key+' '+u.date+' '+rate
+// at: more moments to cut at, the edges of an hour window (last 8 or 24 hours), so it takes exactly the part of each day inside it.
+function slices(u,at=[]){
+ const more=at.filter(t=>t>u.start&&t<u.end),b=book(),k='p'+u.key+' '+u.date+' '+rate+(more.length?' '+more.join():'')
  if(b.memo.has(k))return b.memo.get(k)
- const cuts=[u.start]
+ let cuts=[u.start]
  for(let d=localDate(u.start),n=0;n<4;n++){const t=dayStart(d=nextDate(d));if(t>=u.end)break;if(t>cuts.at(-1))cuts.push(t)}
  cuts.push(u.end)
+ if(more.length)cuts=[...new Set([...cuts,...more])].sort((x,y)=>x-y)
  const ps=[]
  for(let j=0;j+1<cuts.length;j++)if(cuts[j+1]>cuts[j])ps.push({u,date:localDate(cuts[j]),from:cuts[j],to:cuts[j+1],p:piece(u,cuts[j],cuts[j+1]),cs:costShare(u,cuts[j],cuts[j+1])})
  const C=unitCents(u),fr=x=>x.p.f.r,fi=x=>x.p.f.i,fe=x=>x.p.f.e
@@ -1385,7 +1401,7 @@ function lines(wins,every=false){
   const by=new Map()
   for(const u of unitsIn(w.from,w.end??w.to,every)){
    const cost=unitCost(u)
-   for(const x of slices(u)){
+   for(const x of slices(u,w.hrs?[w.from,w.end]:[])){
     if(x.from<w.from-1||x.to>(w.end??w.to)+1)continue
     let l=by.get(u.key)
     if(!l)by.set(u.key,l={key:u.key,i:u.i,h:u.h,id:u.id,name:u.name,label:u.label,date:w.date,win:w,units:[],slices:[],rent:0,idle:0,extra:0,adj:0,erent:0,eidle:0,eextra:0,
@@ -1768,17 +1784,60 @@ const slot=html=>html||'<span hidden></span>'
 function graphs(){
  return `<div class="toggle graph" role="group" aria-label="${T('Chart style','图表样式')}">${['area','bar'].map((k,i)=>button(k,i?T('Bar chart','柱状图'):T('Line chart','折线图'),I(i?'bars':'line',16),style===k?'on':'',pressed(style===k))).join('')}</div>`
 }
-function periods(){
- return pmButton('days')
+function periods(where){
+ return dayFit(where)
 }
+// The overview's day filter: the choices in a row where the row fits on the title's line, else the one button and its menu (a
+// narrow window, a phone, a long language). Which fits is measured in the page (fitDays()) and kept for the next draw, so the
+// page is drawn the right way at once; before the first measure a window under 700 px gets the button.
+const daysNarrow=new Map()
+function dayFit(where='income'){
+ const narrow=daysNarrow.get(where)??innerWidth<700,r=dayRange,name=T('Custom date range','自定义日期范围')+(r?' · '+rangeText(r):'')
+ const on=p=>!r&&!dayHrs&&period===p,hon=h=>!r&&dayHrs===h
+ const row=[8,24].map(h=>button('days'+h+'h',hrsName(h),h+T('H',' 小时'),hon(h)?'on':'',pressed(hon(h)))).join('')
+  +[1,7,14,30].map(p=>button('days'+p,p===1?cap(T('today','今天')):p+T(' days',' 天'),p===1?T('Today','今天'):p+T('D',' 天'),on(p)?'on':'',pressed(on(p)))).join('')
+  +button('daysrange',name,I('calendar',14)+'<span>'+(r?rangeText(r):customFace())+'</span>','range'+(r?' on':''),pressed(!!r)+` aria-label="${e(name)}" aria-haspopup="dialog"`)
+ return `<div class="dayfit${narrow?' narrow':''}" data-fit="${where}"><div class="toggle dayrow">${row}</div>${pmButton('days')}</div>`
+}
+// Whether a row fits: its own width (laid out apart for a moment) and what shares its line, against the line's room beside the
+// panel's title. Under 600 px it is always the button. Returns false while no panel with a day filter is in the page yet.
+function fitOne(f){
+ const sp=f.closest('.spread'),row=f.parentElement,t=f.querySelector('.dayrow')
+ if(!sp||!row||!t)return
+ const head=[...sp.children].find(x=>!x.contains(f)),gap=el=>parseFloat(getComputedStyle(el).columnGap)||0
+ f.classList.add('measure')
+ const need=t.offsetWidth+[...row.children].filter(x=>x!==f).reduce((a,x)=>a+x.offsetWidth+gap(row),0)
+ const room=sp.clientWidth-(head?head.offsetWidth+gap(sp):0)
+ f.classList.remove('measure')
+ const narrow=innerWidth<600||need>room-2
+ daysNarrow.set(f.dataset.fit,narrow)
+ if(f.classList.contains('narrow')!==narrow){
+  // The focus stays on the filter: on the button when the row goes, on the chosen day when the row comes back.
+  const had=f.contains(document.activeElement)
+  f.classList.toggle('narrow',narrow)
+  if(had)(narrow?f.querySelector('.pmbtn'):f.querySelector('.dayrow .on')||f.querySelector('.dayrow button'))?.focus({preventScroll:true})
+  if(narrow===false&&pmAt?.kind==='days'&&f.contains(pmAnchor()))closePm(false)
+ }
+}
+function fitDays(){
+ const all=[...document.querySelectorAll('#app .dayfit')]
+ all.forEach(fitOne)
+ return all.length>0
+}
+// After a draw, once a panel with a day filter is in the page (a page can go in piece by piece over a few frames).
+function fitDaysSoon(){let n=0;const go=()=>{if(!fitDays()&&n++<40)requestAnimationFrame(go)};go()}
+let fitFrame=0
+addEventListener('resize',()=>{cancelAnimationFrame(fitFrame);fitFrame=requestAnimationFrame(()=>fitDays())})
 // ---- Day choices as one button and a menu ----
 // The button names what is shown (today, the last 7 days, a range); the menu lists the choices, the one in use ticked, and the
 // custom range last (it opens the calendar). The menu lives outside the page's panels, so a refresh redrawing them leaves it open.
 const cap=v=>{try{return v.charAt(0).toLocaleUpperCase(lng)+v.slice(1)}catch{return v.charAt(0).toUpperCase()+v.slice(1)}}
 const dayName=n=>cap(n===1?T('today','今天'):T(`last ${n} days`,`近 ${n} 天`))
+const hrsName=h=>cap(T(`last ${h} hours`,`近 ${h} 小时`))
 function pmChoices(kind){
- if(kind==='days')return {now:dayRange?rangeText(dayRange):dayName(period),range:dayRange,list:[1,7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&period===n])}
- if(kind==='reach')return {now:reachRange?rangeText(reachRange):dayName(reach),range:reachRange,list:[1,7,30].map(n=>['reach'+n,dayName(n),!reachRange&&reach===n])}
+ const hours=(k,h)=>[8,24].map(x=>[k+x+'h',hrsName(x),h===x])
+ if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[1,7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
+ if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[1,7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
  return {now:tlRange?rangeText(tlRange):cap(spanName(tlSpan)),range:tlRange,list:SPANS.map(h=>['span'+h,cap(spanName(h)),!tlRange&&tlSpan===h])}
 }
 const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>'
@@ -1790,11 +1849,17 @@ let pmAt=null
 const pmOpen=()=>{const m=$('#pmenu');return m&&!m.hidden?m:null}
 const pmAnchor=()=>pmAt?controls('pm'+pmAt.kind)[pmAt.nth]||controls('pm'+pmAt.kind)[0]:null
 function openPm(b,focus){
- const kind=b.dataset.act.slice(2),c=pmChoices(kind)
+ const kind=b.dataset.act.slice(2)
  let m=$('#pmenu')
  if(!m)m=document.body.appendChild(Object.assign(document.createElement('div'),{id:'pmenu',hidden:true}))
  const item=(act,body,on,more='')=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="${on?0:-1}" data-act="${act}"${more}>${body}</button>`
+ if(kind==='cards'){
+  const n=+b.dataset.n||0
+  m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('More','更多'))}"><button type="button" role="menuitem" tabindex="0" data-act="csvcards">${I('download',14)}<span>${T('Download CSV','导出 CSV')}</span></button>${n?`<i class="pmsep" aria-hidden="true"></i><button type="button" role="menuitemcheckbox" aria-checked="${withGone}" tabindex="-1" data-act="pasttoggle" title="${e(pastTip(n))}"><span>${T('Include offline GPUs','包括已下线的显卡')}</span><small>${num(n)}</small></button>`:''}</div>`
+ }else{
+ const c=pmChoices(kind)
  m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Time shown','显示的时间'))}">${c.list.map(([act,name,on])=>item(act,`<span>${name}</span>`,on)).join('')}<i class="pmsep" aria-hidden="true"></i>${item(kind+'range',I('calendar',14)+`<span>${customFace()}…</span>`+(c.range?`<small>${rangeText(c.range)}</small>`:''),!!c.range,' aria-haspopup="dialog"')}</div>`
+ }
  pmAt={kind,nth:Math.max(0,controls(b.dataset.act).indexOf(b))}
  m.hidden=false
  pmPlace()
@@ -1949,7 +2014,7 @@ function openHour(k){
 }
 // A plain table for a sheet: no sorting or filtering there, the sheet is already one answer.
 const plainTable=(cols,rows,cls=[])=>{const k=i=>cls[i]?` class="${cls[i]}"`:'';return `<div class="scroll"><table class="dtable"><thead><tr>${cols.map((c,i)=>`<th${k(i)}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
-const scopeName=days=>days.length===1?(days[0].today?T('Today so far','今天到目前'):mmdd(days[0].date)):dayRange&&days[0]?.date===dayRange.a?rangeText(dayRange):T('Last '+days.length+' days','近 '+days.length+' 天')
+const scopeName=days=>days.length===1?days[0].hrs?T(`Last ${days[0].hrs} hours`,`近 ${days[0].hrs} 小时`):(days[0].today?T('Today so far','今天到目前'):mmdd(days[0].date)):dayRange&&days[0]?.date===dayRange.a?rangeText(dayRange):T('Last '+days.length+' days','近 '+days.length+' 天')
 // Labelled amounts, each with a bar in proportion to the largest, for the detail sheets.
 function rowsBars(list,cls){
  const max=Math.max(...list.map(x=>N(x.v)?Math.abs(x.v):0),1e-9)
@@ -2027,7 +2092,7 @@ function earnings(days){
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
   note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (cjk()?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&cjk()?'':' ')}).join('')
  return `<section class="panel income">
- <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods()}${graphs()}</div></div>
+ <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods('income')}${graphs()}</div></div>
  ${headline(days)}
  ${days.length===1?hs?plot(hs,true):`<div class="plot nohours"><p>${T('Today\'s hours show here once there are minute-by-minute readings for today','今天有分钟级读数后，这里会显示逐小时收入')}</p></div>`:plot(days)}${periodHosts(days)}
  <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
@@ -2039,7 +2104,7 @@ const dayRule=()=>[T('Days on your clock','按本地时间计天'),T('Lium settl
 // The viewer's zone in a few characters: its offset from UTC now.
 const zoneName=()=>{const m=Math.round(zoneOffset(data?.time??Math.floor(Date.now()/1000))/60),a=Math.abs(m);return 'UTC'+(m<0?'−':'+')+Math.floor(a/60)+(a%60?':'+pad(a%60):'')}
 // The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today on the viewer's clock, so far.
-const daysName=()=>dayRange?rangeText(dayRange):period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
+const daysName=()=>dayRange?rangeText(dayRange):dayHrs?T(`last ${dayHrs} hours`,`近 ${dayHrs} 小时`):period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
 // How the visible cards' time went over those days (the viewer's days), from their lines: rented, idle (Pearl mining with idle
 // pay), and time with no record (a card or host off, or before the records began). null when there are no per-card rows (the local
 // viewer's first look).
@@ -2136,7 +2201,7 @@ function powerPart(a,watts){
  const s=data.power?.settings,f=s?tariff(s)(data.time):null,next=s?nextChange(s,data.time):null
  // The chosen days' metered energy and cost, each host's UTC day as the service priced it hour by hour, placed in the viewer's days
  // as the income panel places it (meteredIn): the service sends energy by UTC day.
- const wins=localDays(period,dayRange),from=wins[0].from,to=wins.at(-1).to,hostIs=a.map(h=>data.hosts.indexOf(h)),mine=i=>meteredIn(i,from,to)
+ const wins=localDays(period,dayRange,dayHrs),from=wins[0].from,to=wins.at(-1).to,hostIs=a.map(h=>data.hosts.indexOf(h)),mine=i=>meteredIn(i,from,to)
  const ds=hostIs.flatMap(mine),name=daysName(),days=new Set(ds.map(x=>localDate(Math.max(from,x.start)))).size
  // The cost is the income panel's own (the sum of its lines, in cents) wherever these hosts have ledger days in the period, so the two
  // panels read the same figure; the metered days alone where they have none.
@@ -2172,8 +2237,8 @@ function powerPart(a,watts){
  const kw=x=>num(x/1000,x>=10000?0:1,' kWh'),w=x=>num(x,0,' W'),hour=hourNow(a,now),loss=hour.hourly<-.0005
  const basis=s?(s.bill?T('monthly avg. price','按月平均电价'):periodName(s,f.band)+(next?T(' · until ',' · 至 ')+hm(next):'')):''
  return `<div class="power wall">
- <div><span>${period===1&&!dayRange?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small data-slot="cap0">${avg?T('Average ','平均 ')+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
- <div><span>${period===1&&!dayRange?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small data-slot="cap1">${!ds.length?'':(period===1?(guess?T('Today on your clock · partly estimated','本地今天 · 部分估算'):T('Today on your clock · metered','本地今天 · 实测')):T('About ','日均 ')+usd(N(dayEach)?dayEach:past>0&&N(spent)?spent/(past/86400):null)+T(' a day','')+(guess?T(` · metered ${hrs(covered)}, the rest estimated`,` · 实测 ${hrs(covered)}，其余估算`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
+ <div><span>${period===1&&!dayRange&&!dayHrs?T('Energy today','今天耗电'):T('Energy · '+name,name+'耗电')}</span><strong data-n>${N(kwh)?num(kwh,kwh>=100?0:1,' kWh'):'—'}</strong><small data-slot="cap0">${avg?T('Average ','平均 ')+w(avg):T('No metered energy yet','还没有实测电量')}</small></div>
+ <div><span>${period===1&&!dayRange&&!dayHrs?T('Electricity today','今天电费'):T('Electricity · '+name,name+'电费')}</span><strong data-n>${N(spent)?usd(spent):'—'}</strong><small data-slot="cap1">${!ds.length?'':dayHrs?(guess?T('Partly estimated','部分估算'):T('Metered','实测')):(period===1?(guess?T('Today on your clock · partly estimated','本地今天 · 部分估算'):T('Today on your clock · metered','本地今天 · 实测')):T('About ','日均 ')+usd(N(dayEach)?dayEach:past>0&&N(spent)?spent/(past/86400):null)+T(' a day','')+(guess?T(` · metered ${hrs(covered)}, the rest estimated`,` · 实测 ${hrs(covered)}，其余估算`):''))+(extra&&period>1?' <i class="nb">'+T('· all metered days','· 按全部实测日')+'</i>':'')}</small></div>
  ${ds.length?splitBar(whs.map(([k,n,x])=>({cls:k,name:n,v:x,text:(guess?'≈ ':'')+kw(x),note:partNote()[k]})),T('Energy by part · ','耗电构成 · ')+name,'slim watts'):''}
  <div><span>${I('bolt',15)} ${T('At the wall now','现在整机功耗')}${tipWith('wall',[T('GPUs ','显卡 ')+w(now.gpu)+' · CPU '+w(now.cpu)])}</span><strong data-n>${w(now.wall)}</strong><small class="orange"${now.missing?'':' hidden'}>${now.missing?T(now.missing+(now.missing>1?' hosts':' host')+' not reporting',now.missing+' 台主机没有读数'):''}</small></div>
  <div class="hour${loss?' loss':''}"><span>${loss?T('Losing per hour now','现在每小时亏损'):T('Net per hour now','现在每小时净赚')}${tipWith('nowrate',[hour.parts.join(' · '),basis])}</span><strong${loss?' class="orange"':''}>${price(Math.abs(hour.hourly))}<small>${T(' / h',' / 小时')}</small></strong><small class="lines orange"${loss&&!hour.rented?'':' hidden'}>${loss&&!hour.rented?T('Nothing rented; idle pay is below the power cost','没有出租，补助低于电费'):''}</small></div></div>
@@ -2310,7 +2375,7 @@ const tlName=()=>({r:T('Rented','出租中'),l:T('Locked · mining Pearl','锁�
 // once-a-minute readings; the service keeps each finished UTC day of them (tl_days) for 30 days, so the longer views fill in
 // from the day it started keeping them.
 const SPANS=[8,24,48,168,720]
-const spanName=(h=tlRange?0:tlSpan)=>h===0?rangeText(tlRange):({8:T('last 8 h','最近 8 小时'),24:T('last 24 h','最近 1 天'),48:T('last 48 h','最近 48 小时'),168:T('last 7 days','最近 7 天'),720:T('last 30 days','最近 30 天')})[h]
+const spanName=(h=tlRange?0:tlSpan)=>h===0?rangeText(tlRange):({8:T('last 8 h','最近 8 小时'),24:T('last 24 h','最近 24 小时'),48:T('last 48 h','最近 48 小时'),168:T('last 7 days','最近 7 天'),720:T('last 30 days','最近 30 天')})[h]
 const spanShort=h=>({8:T('8 h','8 小时'),24:T('1 day','1 天'),48:T('48 h','48 小时'),168:T('7 days','7 天'),720:T('30 days','30 天')})[h]
 // One card's runs [from, to, state] and brief unlocks, in seconds: the kept days first, up to where the 48 hours begin, then those.
 // Touching runs of one state are joined, so a kept day and the next read as one stretch.
@@ -2728,7 +2793,7 @@ function ledger(days){
  more(cols,lines,['','','','opt','opt'])
  const about=T(`Lium's UTC billing days (a day starts at ${utcMidnight()} your time), so the first and last of them reach a few hours past the days above, which are your own. Each line is its cards' lines added up; what Lium has not settled yet is estimated (≈). "Booked by Lium" is the ledger alone. Totals include node adjustments. This is not a payout balance.`,
   `Lium 的 UTC 账单日（本地 ${utcMidnight()} 换日），所以首尾两天与上面按本地时间计的日子错开几小时。每行是各张卡的数字相加；Lium 尚未结算的部分为估算（≈）。「Lium 已记账」只算账单已记下的金额。合计含节点调整项。实际到账以平台付款记录为准。`)
- return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${all.length?csvButton('csvledger'):''}${periods()}</div></div>
+ return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${all.length?csvButton('csvledger'):''}${periods('ledger')}</div></div>
  ${headline(days)}
  ${reconcile()}
  ${all.length?table(cols,lines,['','','','opt','opt'],'ledger'+(adj?'/adj':''),first):`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`}</section>`
@@ -2784,14 +2849,16 @@ function cardRows(days){
  const past=new Set(all.filter(r=>old(r)&&!off(r)).map(key)).size
  return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r)}
 }
-// The choice to list the cards no host reports any more, shown only while the chosen days have one: one switch, with how many
-// there are. What the note under the heading used to say (owner, 2026-12-19: no note) is its tooltip.
-const pastPick=n=>n?button('pasttoggle',T(`Include ${n} offline GPU${n>1?'s':''} (no longer in a host). The host totals count ${n>1?'them':'it'} either way.`,`包括 ${n} 张已下线的显卡（已不在主机里）。主机合计里始终计入。`),
- `<i class="sw" aria-hidden="true"></i>${T('Incl. offline','含已下线')}<small>${num(n)}</small>`,'pastsw'+(withGone?' on':''),` role="switch" aria-checked="${withGone}"`):''
+// The per-GPU heading's 更多 menu (owner, 2026-12-19): the table's CSV, and, while the chosen days have a card no host reports any
+// more, the choice to list those cards (off by default) with how many. The button is marked while they are listed.
+const DOTS='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'
+const moreButton=n=>{const name=n&&withGone?T(`More · ${n} offline GPU${n>1?'s':''} listed`,`更多 · 已列出 ${n} 张已下线的显卡`):T('More','更多')
+ return button('pmcards',name,DOTS+`<span>${T('More','更多')}</span>`+CARET,'pmbtn more'+(n&&withGone?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind==='cards'}" data-n="${n||0}"`)}
+const pastTip=n=>T(`Include ${n} offline GPU${n>1?'s':''} (no longer in a host). The host totals count ${n>1?'them':'it'} either way.`,`包括 ${n} 张已下线的显卡（已不在主机里）。主机合计里始终计入。`)
 // The per-GPU heading: its title with the view (按日/按月) beside it; on the right the days (daily view), the offline switch and CSV.
 function cardHead(g,monthly,past){
  const view=g?.months?`<div class="toggle view" role="group" aria-label="${T('View','查看方式')}">${[['day',T('Daily','按日')],['month',T('Monthly','按月')]].map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''
- return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${g&&!monthly?periods():''}${g?pastPick(past):''}${g?csvButton('csvcards'):''}</div></div>`
+ return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${g&&!monthly?periods('cards'):''}${g?moreButton(past):''}</div></div>`
 }
 // A card's name for the tables: its model and board.
 const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);return e(m)+(b?' · '+e(b):'')}
@@ -3502,7 +3569,27 @@ function openTier(i){
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
 // each reading's column (a dashed series beside the bars) where the sample carries it.
 // The stretch the market samples are shown for: the day filter's days, from the first one's start to the last one's end.
-function marketWindow(){const w=localDays(period,dayRange);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w,daily:w.length>7}}
+function marketWindow(){const w=localDays(period,dayRange,dayHrs);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w}}
+// ---- The market chart's bars (owner, 2026-12-19: the demo's look) ----
+// Up to MKMAX readings: a bar each. More: a bar per 4, 8 or 12 hours or per 1 to 3 days, the shortest that keeps MKMAX bars or
+// fewer (7 days of readings every 4 hours: 21 bars of 8 hours; 14 days: 28 of 12 hours; 30 days: 30 of a day), counted from
+// the window's first midnight on the viewer's clock. Spans without a reading get no bar and no room.
+const MKMAX=31,MKHRS=[4,8,12,24,48,72]
+const md=t=>wall(t).date.slice(5)
+function mkGroups(items,from){
+ if(items.length<=MKMAX)return null
+ let out=null
+ for(const hrs of MKHRS){
+  const s=hrs*3600,map=new Map()
+  for(const x of items){const k=Math.floor((x.m.at-from)/s);if(!map.has(k))map.set(k,[]);map.get(k).push(x)}
+  out={hrs,list:[...map].sort((a,b)=>a[0]-b[0]).map(([k,xs])=>({from:from+k*s,end:from+(k+1)*s,xs}))}
+  if(map.size<=MKMAX)break
+ }
+ return out
+}
+// A group's name: its day (or days), or its day and hours.
+const mkSpanName=(a,b)=>b-a>=86400?(b-a===86400?md(a):md(a)+' – '+md(b-1)):md(a)+' '+hhmm(a)+'–'+(hhmm(b)==='00:00'?'24:00':hhmm(b))
+const mkUnit=hrs=>hrs<24?T(`Each bar: median of ${hrs} h`,`每根柱：${hrs} 小时内采样的中位`):hrs===24?T('Each bar: median of a day','每根柱：一天内采样的中位'):T(`Each bar: median of ${hrs/24} days`,`每根柱：${hrs/24} 天内采样的中位`)
 // The readings of one day of the window, their middle and their range (the median of an even count is the mean of the middle two).
 const middle=v=>{const s=[...v].sort((a,b)=>a-b);return {lo:s[0],hi:s.at(-1),mid:(s[(s.length-1)>>1]+s[s.length>>1])/2,n:s.length}}
 const inWindow=(m,w)=>N(m.at)&&m.at>=w.from&&m.at<w.end
@@ -3520,38 +3607,46 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
  if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):h.all?T('No market samples in these days','这段时间没有市场采样'):T('No market readings yet','还没有市场报价')}</div>${note}`
  const prices=values.map(m=>m.price),ask=N(h.price)?h.price:null,all=[...prices,...values.length?[]:sec,...N(ask)?[ask]:[]]
- const lo=Math.min(...all),hi=Math.max(...all),room=Math.max((hi-lo)*.18,.002),base=lo-room,span=hi+room-base
+ const lo=Math.min(...all),hi=Math.max(...all),room=Math.max((hi-lo)*.5,.004),base=lo-room,span=hi+Math.max((hi-lo)*.08,.001)-base
  const pos=v=>(v-base)/span*100
  const sorted=[...prices].sort((a,b)=>a-b),mid=(sorted[(sorted.length-1)>>1]+sorted[sorted.length>>1])/2,last=values.at(-1)
  const latest=rows.findLast((m,i)=>N(marks[i])),sLo=Math.min(...sec),sHi=Math.max(...sec)
  const secSay=!sec.length||values.length?'':sLo===sHi?T(`Secure median ${price(sLo)} in ${sec.length} reading${sec.length>1?'s':''}`,`${sec.length} 次读数的 Secure 中位都是 ${price(sLo)}`):T(`Secure median from ${price(sLo)} to ${price(sHi)}, latest ${price(secureMid(latest))}`,`Secure 中位最低 ${price(sLo)}，最高 ${price(sHi)}，最新 ${price(secureMid(latest))}`)
  const say=values.length?T(`${values.length} market readings from ${price(sorted[0])} to ${price(sorted.at(-1))}, median ${price(mid)}, latest ${price(last.price)}`,`${values.length} 次市场报价，最低 ${price(sorted[0])}，最高 ${price(sorted.at(-1))}，中位 ${price(mid)}，最新 ${price(last.price)}`)+(secSay?T('; ','；')+secSay:''):secSay
  const tip=(m,i)=>`${clock(m.at,true)}${N(m.price)?' · '+price(m.price):''}${N(marks[i])&&!values.length?' · Secure '+price(marks[i]):''}`
- // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet.
- const wide=win.end-win.from,w=Math.min((win.daily?86400:14400)/wide*100,100/22),xAt=t=>Math.min(100-w/2,Math.max(w/2,(t-win.from)/wide*100)).toFixed(2)
- const axis=`<div class="mkaxis" aria-hidden="true"><span>${win.one?'00:00':mmdd(win.first)}</span><span>${win.one?'24:00':mmdd(win.last)}</span></div>`
+ // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet. The bars stand
+ // side by side, evenly spaced, oldest on the left (owner, 2026-12-19: the demo's look); a group's bar is the median of its span.
  const bar=(m,i,h2,cls='')=>{const say=tip(m,i),what=[N(m.price)?T('Median ask ','中位价 ')+price(m.price):'',N(marks[i])&&!values.length?'Secure '+price(marks[i]):''].filter(Boolean).join(' · ')||T('No listing with a price','没有带价格的挂牌')
-  return `<button type="button" class="mk" style="left:${xAt(m.at)}%" data-act="sample${at}.${m.j??h.market.indexOf(m)}" data-name="${e(clock(m.at,true))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(say)}"><span${cls?` class="${cls}"`:''} style="height:${h2}%"></span></button>`}
- const dayBar=(d,vals,cls='')=>{const r=middle(vals),x=(d.from+d.end)/2,mid=pos(r.mid).toFixed(1)
-  const what=T('Median ','中位 ')+price(r.mid)+(r.n>1&&r.hi>r.lo?' · '+T('range ','区间 ')+price(r.lo)+'–'+price(r.hi):'')+' · '+r.n+T(r.n>1?' readings':' reading',' 次采样')
-  return `<button type="button" class="mk day" style="left:${xAt(x)}%" data-act="mkday${at}.${d.date}" data-name="${e(mmdd(d.date))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(mmdd(d.date)+' · '+what)}"><span${cls?` class="${cls}"`:''} style="height:${mid}%"></span>${r.hi>r.lo?`<i class="rng" style="bottom:${pos(r.lo).toFixed(1)}%;height:${(pos(r.hi)-pos(r.lo)).toFixed(1)}%"></i>`:''}</button>`}
- const byDay=get=>win.wins.map(d=>[d,rows.filter(m=>m.at>=d.from&&m.at<d.end).map(get).filter(N)]).filter(([,v])=>v.length)
- const dayKey=win.daily?`<span class="rngkey"><i></i>${T('Bar: the day\'s median · line: its lowest to highest','柱：当天中位 · 线：当天最低到最高')}</span>`:''
+  return `<button type="button" class="mk" data-act="sample${at}.${m.j??h.market.indexOf(m)}" data-name="${e(clock(m.at,true))}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(say)}"><span${cls?` class="${cls}"`:''} style="height:${h2}%"></span></button>`}
+ const groupBar=(g,cls='')=>{const r=middle(g.xs.map(x=>x.v)),name=mkSpanName(g.from,g.end)
+  const what=T('Median ','中位 ')+price(r.mid)+(r.hi>r.lo?' · '+T('range ','区间 ')+price(r.lo)+'–'+price(r.hi):'')+' · '+r.n+T(r.n>1?' readings':' reading',' 次采样')
+  return `<button type="button" class="mk" data-act="mkspan${at}.${g.from}.${g.end}" data-name="${e(name)}" data-hint="${e(what+T(' · click for details','。点击查看详情'))}" aria-label="${e(name+' · '+what)}"><span${cls?` class="${cls}"`:''} style="height:${pos(r.mid).toFixed(1)}%"></span></button>`}
+ // One series of bars (its own tier's medians, or the Secure medians where its tier has none), the names under its ends, and
+ // what a bar stands for when it stands for a span.
+ const series=(get,cls='')=>{
+  const items=rows.map((m,i)=>({m,i,v:get(m)})).filter(x=>N(x.v)),g=mkGroups(items,win.from)
+  const list=g?g.list.map(x=>[x.from,groupBar(x,cls)]):items.map(x=>[x.m.at,bar(x.m,x.i,pos(x.v).toFixed(1),cls)])
+  const name=t=>win.one?hhmm(t):md(t),ends=list.length?[name(list[0][0]),name(list.at(-1)[0])]:[]
+  return {cols:`<div class="cols even${list.length<2?' one':''}">${list.map(x=>x[1]).join('')}</div>`,
+   axis:`<div class="mkaxis" aria-hidden="true">${ends.length?ends[0]===ends[1]||list.length<2?`<span class="solo">${ends[0]}</span>`:`<span>${ends[0]}</span><span>${ends[1]}</span>`:''}</div>`,
+   key:g?`<span class="mkunit">${mkUnit(g.hrs)}</span>`:''}
+ }
  // Its own tier has no price at all (the only listing of its model there): the Secure medians are drawn as the bars, in their own
  // blue, with their lowest, median, highest and latest under them, and what the tiers hold after those (as with its own bars).
  if(!values.length){
-  const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,srows=rows.filter((m,i)=>N(marks[i]))
-  return `<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${win.daily?byDay(secureMid).map(([d,v])=>dayBar(d,v,'sec')).join(''):srows.map(m=>bar(m,rows.indexOf(m),pos(secureMid(m)).toFixed(1),'sec')).join('')}</div>
+  const ss=[...sec].sort((a,b)=>a-b),smid=(ss[(ss.length-1)>>1]+ss[ss.length>>1])/2,S=series(secureMid,'sec')
+  return `<div class="market"><div class="bars" role="img" aria-label="${say}">${S.cols}
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
-${axis}
- <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span>${dayKey}<span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${words?`<p class="tiernote">${words}</p>`:''}${note}`
+${S.axis}
+ <div class="legend"><span class="seckey">${T('Secure median','Secure 中位')}</span>${S.key}<span>${T('Lowest','最低')} <b>${price(ss[0])}</b></span><span>${T('Median','中位')} <b>${price(smid)}</b></span><span>${T('Highest','最高')} <b>${price(ss.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(secureMid(latest))}</b> <small>${stamp(latest.at,true)}</small></span></div></div>${words?`<p class="tiernote">${words}</p>`:''}${note}`
  }
- return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}"><div class="cols timed" style="--w:${w.toFixed(3)}%">${win.daily?byDay(m=>m.price).map(([d,v])=>dayBar(d,v)).join(''):rows.map((m,i)=>bar(m,i,N(m.price)?pos(m.price).toFixed(1):0)).join('')}</div>
+ const P=series(m=>m.price)
+ return `${!values.length&&words?`<p class="tiernote">${words}</p>`:''}<div class="market"><div class="bars" role="img" aria-label="${say}">${P.cols}
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small><small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small></div>
-${axis}
- <div class="legend">${dayKey}${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}</div></div>${note}`
+${P.axis}
+ <div class="legend">${P.key}${values.length?`<span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.price)}</b> <small>${stamp(last.at,true)}</small></span>`:''}</div></div>${note}`
 }
 // One market reading in full: when, the median ask of its tier, against the ask now, the Secure median, which tier it was taken
 // in and whether it counts in this tier's figures, and where it stands among the readings shown.
@@ -3574,10 +3669,10 @@ function openSample(i,j){
  modal(T('Market reading','挂牌采样')+' · '+hostName(h),`<div class="dsum"><strong>${N(m.price)?price(m.price):N(sm)?'Secure '+price(sm):'—'}</strong><span>${N(m.price)?T('median ask of comparable listings','可比挂牌的中位价'):T('Secure median','Secure 中位')} · ${stamp(m.at,true)}</span></div>
  <div class="kvs">${rows.join('')}</div><p class="dnote">${notes().market[1]}</p>`)
 }
-// One day of market readings in full (the 14- and 30-day charts draw a bar a day).
-function openMarketDay(i,date){
- const h=data.hosts[i],d=localDays(period,dayRange).find(x=>x.date===date)
- if(!h||!d)return
+// One bar's readings in full, where a bar stands for a span of hours or days.
+function openMarketSpan(i,from,end){
+ const h=data.hosts[i],d={from,end},name=mkSpanName(from,end)
+ if(!h||!(end>from))return
  const own=tierKey(h.tiers?.own),ask=N(h.price)?h.price:null
  const list=h.market.map((m,j)=>({m,j})).filter(({m})=>m.at>=d.from&&m.at<d.end)
  const mine=list.filter(({m})=>N(m.price)&&(!own||sampleTier(h,m)===own)),sec=list.map(({m})=>secureMid(m)).filter(N)
@@ -3587,7 +3682,7 @@ function openMarketDay(i,date){
    kv(T('Against your ask now','和你现在的挂牌比'),diff===null?'—':Math.abs(diff)<.0005?T('The same','持平'):(diff>0?T('Higher by ','高 '):T('Lower by ','低 '))+price(Math.abs(diff)))]:[]),
   ...(s?[kv(T('Secure median','Secure 中位'),s.lo===s.hi?price(s.mid):price(s.lo)+'–'+price(s.hi))]:[])]
  const each=list.map(({m,j})=>`<button type="button" class="kv dayrow" data-act="sample${i}.${j}"><span>${e(clockText(m.at))}</span><b>${N(m.price)?price(m.price):N(secureMid(m))?'Secure '+price(secureMid(m)):'—'}</b></button>`).join('')
- modal(T('Market readings','挂牌采样')+' · '+mmdd(date)+' · '+hostName(h),`<div class="dsum"><strong>${r?price(r.mid):s?'Secure '+price(s.mid):'—'}</strong><span>${r?T('median of the day\'s readings','当天采样的中位价'):T('Secure median','Secure 中位')} · ${mmdd(date)}</span></div>
+ modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${r?price(r.mid):s?'Secure '+price(s.mid):'—'}</strong><span>${r?T('median of these readings','这段时间采样的中位价'):T('Secure median','Secure 中位')} · ${name}</span></div>
  <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
 }
 // Whether pricing runs by itself on this host.
@@ -3633,13 +3728,43 @@ function pricing(h){
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}
  ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></div></section>`
 }
+// ---- The model's facts on the GPU monitor ----
+// The maker's figures of the models a provider is likely to list (first match wins, so a longer name comes before its shorter
+// one): architecture, CUDA compute capability, memory in GB and its kind, memory bandwidth in GB/s, rated board power in W. A model
+// not listed shows its memory as the host reads it and a dash for the rest.
+const SPECS=[[/RTX PRO 4500/i,'Blackwell','12.0',32,'GDDR7 ECC',896,200],[/RTX 5090/i,'Blackwell','12.0',32,'GDDR7',1792,575],
+ [/RTX 5080/i,'Blackwell','12.0',16,'GDDR7',960,360],[/RTX 5070 Ti/i,'Blackwell','12.0',16,'GDDR7',896,300],
+ [/RTX 4090/i,'Ada Lovelace','8.9',24,'GDDR6X',1008,450],[/RTX 4080 SUPER/i,'Ada Lovelace','8.9',16,'GDDR6X',736,320],[/RTX 4080/i,'Ada Lovelace','8.9',16,'GDDR6X',717,320],
+ [/RTX 6000 Ada/i,'Ada Lovelace','8.9',48,'GDDR6 ECC',960,300],[/L40S/i,'Ada Lovelace','8.9',48,'GDDR6 ECC',864,350],
+ [/RTX 3090 Ti/i,'Ampere','8.6',24,'GDDR6X',1008,450],[/RTX 3090/i,'Ampere','8.6',24,'GDDR6X',936,350],[/RTX A6000/i,'Ampere','8.6',48,'GDDR6 ECC',768,300],
+ [/H200/i,'Hopper','9.0',141,'HBM3e',4800,700],[/H100.*PCIe/i,'Hopper','9.0',80,'HBM2e',2000,350],[/H100/i,'Hopper','9.0',80,'HBM3',3350,700]]
+const specOf=name=>{const m=SPECS.find(x=>x[0].test(name||''));return m?{arch:m[1],cc:m[2],gb:m[3],kind:m[4],bw:m[5],w:m[6]}:null}
+// What a provider weighs about a host's model, in four cells: the memory (what renters filter by; the host's total where it has
+// more than one card), the bandwidth (what sets the speed of large-model inference), the rated power with the electricity of a
+// card at full load at the price now and its share of the asking price (a rented card runs at stock clocks), and the architecture
+// with its compute capability (what the renters' software needs). The host's model is the one most of its cards are.
+function modelFacts(h){
+ const cs=h.cards||[]
+ if(!cs.length)return ''
+ const count=new Map();for(const c of cs)count.set(c.name||'',(count.get(c.name||'')||0)+1)
+ const name=[...count.entries()].sort((a,b)=>b[1]-a[1])[0][0],n=count.get(name),sp=specOf(name),c0=cs.find(c=>(c.name||'')===name)
+ const gb=sp?.gb??(N(c0?.vram)&&c0.vram>0?Math.round(c0.vram/1024):null),kwh=drawNow([h])?.rate??rate
+ const cost=sp&&N(kwh)?sp.w/1000*kwh:null,ask=N(h.price)&&h.price>0?h.price:null
+ const cell=(label,value,cap)=>`<div><span>${label}</span><b>${value}</b><small>${cap||''}</small></div>`
+ const say=T('Maker figures for the model. Full-load electricity: the rated power × your electricity price now, the GPU alone.','按型号的厂商规格。满载电费 = 额定功耗 × 现在的电价，只算显卡。')
+ return `<div class="facts" role="group" aria-label="${e(T('Model facts','型号资料')+' · '+say)}" title="${e(say)}">
+ ${cell(T('VRAM','显存'),N(gb)?num(gb)+' GB'+(sp?` <small>${sp.kind}</small>`:''):'—',n>1&&N(gb)?T(`${n} GPUs · ${num(n*gb)} GB in all`,`整机 ${n} 张共 ${num(n*gb)} GB`):T('What renters pick by','租客按显存挑卡'))}
+ ${cell(T('Memory bandwidth','显存带宽'),sp?num(sp.bw)+' GB/s':'—',T('Sets large-model inference speed','决定大模型推理速度'))}
+ ${cell(T('Rated power','额定功耗'),sp?num(sp.w)+' W':'—',N(cost)?'<span class="nb">'+T('Full load ≈ ','满载电费 ≈ ')+price(cost)+T('/GPU·h','/卡·时')+'</span>'+(ask?' · <span class="nb">'+T(`${num(cost/ask*100,0)}% of ask`,`占挂牌 ${num(cost/ask*100,0)}%`)+'</span>':''):'')}
+ ${cell(T('Architecture','架构'),sp?sp.arch:'—',sp?T('Compute capability ','计算能力 ')+sp.cc:'')}</div>`
+}
 // An event names its card by id where the host sends one, so two cards of one maker stay apart.
 const eventCard=(h,x)=>{const c=x.id?h.cards.find(c=>c.id===x.id):null;return c?cardName(c):e(x.label)}
 function activity(h){
  // Memory in GB to one decimal: 0.3 / 24 GB. A whole total drops the decimal.
  const gb=(v,whole)=>N(v)?num(v/1024,whole&&v%1024===0?0:1):'—',archived=h.observer==='archived'
  const ev={lock:T('Clock limit set','已设锁'),reset:T('Clock locks released','已解除频率锁'),pearl_die:T('Pearl container exited','Pearl 容器结束'),probe:T('Platform check','平台检查'),reset_error:T('Reset error','复位异常')}
- return `<section class="panel full">${hostTitle(h)}<div class="spread"><h3>${notes().lock[0]}${tipFor('lock')}</h3>${paid(h)}</div>
+ return `<section class="panel full mon">${hostTitle(h)}${modelFacts(h)}<div class="spread"><h3>${notes().lock[0]}${tipFor('lock')}</h3>${paid(h)}</div>
  <details class="readings"><summary>${T('All readings of each GPU','每张卡的全部读数')}<small>${T('lock service, fan, load, VRAM','锁频服务、风扇、负载、显存用量')}</small></summary>
  ${h.cards.map(c=>`<article><div class="spread"><div><b>${cardName(c)}</b>${c.name||c.id?` <small>${e(c.name||'')}${c.id?' #'+e(c.id):''}</small>`:''}</div> ${badge(modes()[c.mode]||modes().unknown,tones[c.mode]||'orange')}</div>
  ${c.lease?`<div class="kvs">${kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,T(' s',' 秒')),'release')+kv('',num(c.lease.container,3,T(' s',' 秒')),'pod')}</div>`:''}
@@ -3980,12 +4105,62 @@ const logLink=()=>canFix()&&data.orders.some(o=>hosts().includes(data.hosts[o.ho
 // page always lists every problem of its host.
 function attention(list,own=false){
  // An empty, hidden <div> holds its place: no panel and no notice (what looks for the first panel or for the notices, held()
- // keeping the reader's place, skips it), only the spot where the list opens when a problem comes.
- if(!list.length)return '<div class="noattention" hidden></div>'
- const log=own?'':logLink()
+ // keeping the reader's place, skips it), only the spot where the list opens when a problem comes. Closed notices are not
+ // counted on the page (owner, 2026-12-19): the bell lists them, and shows them again. Every notice closed: no panel either.
  const key=p=>'p:'+p.host+':'+p.key
- const rows=own?list:list.filter(p=>!away(key(p))),hid=own?0:list.filter(p=>closed.has(key(p))).length,left=list.length-hid
- return `<section class="panel attention${left?'':' quiet'}"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${left}</small></h2>${own?'':`<p class="hid"${hid?'':' hidden'}>${T(hid+(hid===1?' notice hidden':' notices hidden'),'已隐藏 '+hid+' 条提示')} · ${button('unshut',T('Show the hidden notices again','重新显示已隐藏的提示'),T('Show','显示'),'link')}</p>`}${log}</div>${rows.map(p=>issueRow(p,own)).join('')}</section>`
+ const rows=own?list:list.filter(p=>!away(key(p)))
+ if(!rows.length)return '<div class="noattention" hidden></div>'
+ const log=own?'':logLink(),left=own?list.length:list.filter(p=>!closed.has(key(p))).length
+ return `<section class="panel attention"><div class="spread"><h2>${T('Needs attention','需要处理')} <small>${left}</small></h2>${log}</div>${rows.map(p=>issueRow(p,own)).join('')}</section>`
+}
+// ---- Notification history ----
+// Each notice the page has shown, by its key: its title as last shown, the host it was about, when it was first and last seen.
+// The private view keeps the list in this browser (stelux-notes-log), the demo for the visit. Titles and times only: a notice's
+// details show while it is current. At most 100 notices, none last seen more than 30 days ago.
+const LOGMAX=100,LOGDAYS=30
+const textOf=html=>{try{return new DOMParser().parseFromString(String(html??''),'text/html').body.textContent.replace(/\s+/g,' ').trim()}catch{return ''}}
+function storedLog(){
+ try{const v=JSON.parse(localStorage.getItem('stelux-notes-log')||'[]');return Array.isArray(v)?v.filter(x=>x&&typeof x.k==='string'&&noteKey.test(x.k)&&x.k.startsWith('p:')&&typeof x.t==='string'&&N(x.a)&&N(x.b)).slice(0,LOGMAX):[]}catch{return []}
+}
+const noteLog=new Map((privateView?storedLog():[]).map(x=>[x.k,{k:x.k,t:x.t.slice(0,200),n:typeof x.n==='string'?x.n.slice(0,80):'',a:x.a,b:x.b}]))
+let logged=null,logLng='',logWritten=''
+// Brings the history up to date with an answer: once per answer and language.
+function logNotes(){
+ if(!data?.hosts||logged===data&&logLng===lng)return
+ logged=data;logLng=lng
+ const now=data.time
+ data.hosts.forEach((h,i)=>{for(const p of problems(h)){
+  const k='p:'+i+':'+p.key,x=noteLog.get(k),t=textOf(p.title).slice(0,200),n=textOf(hostName(h)).slice(0,80)
+  if(x){x.b=Math.max(x.b,now);x.t=t;x.n=n}else noteLog.set(k,{k,t,n,a:now,b:now})
+ }})
+ for(const [k,x] of noteLog)if(now-x.b>LOGDAYS*86400)noteLog.delete(k)
+ const keepList=[...noteLog.values()].sort((a,b)=>b.b-a.b).slice(0,LOGMAX)
+ if(keepList.length<noteLog.size){noteLog.clear();for(const x of keepList)noteLog.set(x.k,x)}
+ if(!privateView)return
+ const out=JSON.stringify(keepList)
+ if(out!==logWritten){logWritten=out;try{localStorage.setItem('stelux-notes-log',out)}catch{}}
+}
+// The notices of the hosts in view now, each with its key; open: not closed.
+const nowNotes=()=>visible().flatMap(h=>{const i=data.hosts.indexOf(h);return problems(h).map(p=>({p,i,k:'p:'+i+':'+p.key}))})
+const openNotes=()=>nowNotes().filter(x=>!closed.has(x.k))
+// The bell's sheet: the notices now (a closed one can be shown again), then the ones that have cleared, newest first.
+function bellList(){
+ logNotes()
+ const cur=nowNotes(),here=new Set(cur.map(x=>x.k)),shown=new Set(visible().map(h=>data.hosts.indexOf(h)))
+ const past=[...noteLog.values()].filter(x=>!here.has(x.k)&&(host<0||x.k.startsWith('p:'+host+':'))).sort((a,b)=>b.b-a.b)
+ const seen=k=>noteLog.get(k)
+ const now=cur.map(({p,i,k})=>{const h=data.hosts[i],off=closed.has(k),first=seen(k)?.a
+  return `<div class="bl${off?' off':''}"><span class="sign">${I('alert',17)}</span><div class="what"><b>${p.title}</b><small>${hostName(h)} · ${p.detail}</small>
+  <small class="when">${N(first)?T('Since ','出现于 ')+stamp(first,true):''}${off?(N(first)?' · ':'')+T('Closed on the page','已从页面关闭'):''}</small></div>
+  <div class="acts">${off?button('unshut1 '+k,T('Show it on the page again','重新显示在页面上'),T('Show again','重新显示'),'link'):''}${button('manage'+i,T('Manage this host','管理这台主机'),T('Manage','管理')+I('next',15),'link')}</div></div>`}).join('')
+ const old=past.map(x=>{const i=+x.k.split(':')[1],h=data.hosts[i]
+  return `<div class="bl past"><span class="sign">${I('clock',17)}</span><div class="what"><b>${e(x.t)}</b><small>${h&&shown.has(i)?hostName(h):e(x.n||T('A host no longer in view','已不在视图中的主机'))}</small>
+  <small class="when">${T('Seen ','出现 ')+stamp(x.a,true)+(x.b>x.a?' – '+stamp(x.b,true):'')} · ${T('Cleared','已恢复')}</small></div><div class="acts"></div></div>`}).join('')
+ const any=[...closed].some(k=>k.startsWith('p:')&&here.has(k))
+ return `<div class="spread bellhead"><h3>${T('Now','当前')} <small>${cur.length}</small></h3>${any?button('unshut',T('Show every closed notice on the page again','把关闭的提示都重新显示在页面上'),T('Show all again','全部重新显示'),'link'):''}</div>
+ ${now||`<p class="bnone">${T('Nothing needs attention now.','现在没有需要处理的事项。')}</p>`}
+ <div class="spread bellhead"><h3>${T('Cleared · last 30 days','已恢复 · 最近 30 天')} <small>${past.length}</small></h3></div>
+ ${old||`<p class="bnone">${privateView?T('No cleared notices kept in this browser yet.','这个浏览器还没有记录到已恢复的提示。'):T('No cleared notices in this visit.','这次访问还没有已恢复的提示。')}</p>`}`
 }
 // Closes a notice. It folds away and fades, and what follows moves up with it, so nothing jumps when it is gone.
 // The page's own state changes at once: a refresh in the middle finds the notice closed.
@@ -4164,7 +4339,7 @@ function hostEnergy(h){
  const i=data.hosts.indexOf(h),p=data.power
  if(!p)return ''
  // The viewer's days (P9): each UTC day the service metered, its share in them (meteredIn), every figure of it scaled alike.
- const s=p.settings,wins=localDays(reach,reachRange),scale=(d,f)=>({...d,parts:d.parts.map(x=>({...x,wh:x.wh*f,est:x.est*f,seconds:x.seconds*f})),rest_wh:d.rest_wh*f,loss_wh:d.loss_wh*f,cost:d.cost*f,
+ const s=p.settings,wins=localDays(reach,reachRange,reachHrs),scale=(d,f)=>({...d,parts:d.parts.map(x=>({...x,wh:x.wh*f,est:x.est*f,seconds:x.seconds*f})),rest_wh:d.rest_wh*f,loss_wh:d.loss_wh*f,cost:d.cost*f,
   by_band:(d.by_band||[]).map(b=>({...b,wh:b.wh*f,cost:b.cost*f}))})
  const ds=meteredIn(i,wins[0].from,wins.at(-1).to).map(x=>scale(x.d,x.f))
  const head=`<div class="spread"><h2>${T('Electricity','耗电与电费')}${tipFor('wall')}</h2><div class="row">${pmButton('reach')}</div></div>`
@@ -4489,8 +4664,8 @@ function rangeApply(){
   a<first||b>today?T(`Pick days from ${mmdd(first)} to today.`,`请选择 ${mmdd(first)} 至今天之间的日期。`):''
  if(wrong){say.textContent=wrong;say.hidden=false;return}
  const r={a,b}
- if(d.kind==='days'){dayRange=r;period=dayCount(r)}
- else if(d.kind==='reach'){reachRange=r;reach=dayCount(r)}
+ if(d.kind==='days'){dayRange=r;period=dayCount(r);dayHrs=0}
+ else if(d.kind==='reach'){reachRange=r;reach=dayCount(r);reachHrs=0}
  else tlRange=r
  rangeDraft=null
  $('#modal').close()
@@ -4908,12 +5083,12 @@ function fillChart(){
  if(outlined===key&&outlinedData===data&&filled===innerWidth)return
  // Its width is the cards' laid-out width, which no motion's transform changes (a measure taken while the cards glide must not
  // take a scaled box's width).
- const duo=inc.parentElement,box=document.createElement('div'),keep=period,kept=dayRange
+ const duo=inc.parentElement,box=document.createElement('div'),keep=period,kept=dayRange,keptH=dayHrs
  box.className='duo measure'
  box.inert=true
  box.setAttribute('aria-hidden','true')
  box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
- try{box.innerHTML=[...[1,7,14,30].map(p=>[p,null]),...kept?[[keep,kept]]:[]].map(([p,r])=>{period=p;dayRange=r;return earnings(r?series():series(p))+fleet()}).join('')}finally{period=keep;dayRange=kept}
+ try{box.innerHTML=[...[1,7,14,30].map(p=>[p,null,0]),[1,null,8],[1,null,24],...kept?[[keep,kept,0]]:[]].map(([p,r,h])=>{period=p;dayRange=r;dayHrs=h;return earnings(r||h?series():series(p))+fleet()}).join('')}finally{period=keep;dayRange=kept;dayHrs=keptH}
  document.body.append(box)
  fitBars(box)
  // Each slot of the GPU status card gets the room of its tallest period, in the copies as on the page, before the cards are measured.
@@ -5086,7 +5261,7 @@ function place(el){
  return [panel?.querySelector('h2,h3')?.textContent,el.querySelector('summary')?.textContent,panel?[...panel.querySelectorAll(el.localName==='details'?'details':'.scroll')].indexOf(el):0].join('|')
 }
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
-const viewKey=()=>[screen,host,by,period,lng,reach,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
+const viewKey=()=>[screen,host,by,period,dayHrs,lng,reach,reachHrs,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
 const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
@@ -6031,7 +6206,7 @@ function page(){
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[]
  let view=screen==='overview'?`${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
- <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${todo.length?'':logLink()}</div></div>
+ <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
  <div class="pair">${visible().map(hostCard).join('')}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
  screen==='earn'?ledger(days)+perCard(days):`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
@@ -6156,10 +6331,15 @@ function draw(){
  // An open Repair log follows the orders as they are sent and carried out, like the page under it.
  const log=$('#modal[open][data-kind="records"] .log')
  if(log)fill(log,repairLog())
+ const bl=$('#modal[open][data-kind="bell"] .bells')
+ if(bl)fill(bl,bellList())
+ logNotes()
  // The overview's chart takes the room beside the GPU status card once for a window width (fillChart(), UX-13). The first
  // time is measured here, with the new view in place, before the reader's place is kept and before fly() reads where each
  // part went: a chart that changed its height after that would move under a motion already under way.
  fillChart()
+ // The overview's day filter is measured with the new view in place (a row where it fits, else its button).
+ fitDaysSoon()
  // An open day menu stays under its button, which the redraw may have moved (or closes with it).
  if(pmOpen())pmPlace()
  // So are the bars' shares (inside a part, or in its legend entry): a legend entry that took a share would move the page.
@@ -6534,10 +6714,10 @@ document.addEventListener('click',event=>{
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
- if(/^pm(days|reach|tl)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
- if(/^mkday\d+\.\d{4}-\d{2}-\d{2}$/.test(k)){const [i,d]=k.slice(5).split('.');return openMarketDay(+i,d)}
+ if(/^mkspan\d+\.\d+\.\d+$/.test(k)){const [i,a,b]=k.slice(6).split('.').map(Number);return openMarketSpan(i,a,b)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
  if(k==='rprev'||k==='rnext')return rangeMonth(k==='rnext'?1:-1)
  if(/^clk\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClk(a,b)}
@@ -6550,7 +6730,10 @@ document.addEventListener('click',event=>{
   return askSoon(true)
  }
  if(k.startsWith('shut '))return dismiss(k.slice(5))
- if(k==='unshut')return reveal()
+ if(k==='bell')return modal(T('Notifications','通知'),`<div class="bells">${bellList()}</div>`,true,'bell')
+ if(k.startsWith('unshut1 ')){const x=k.slice(8);if(noteKey.test(x)){letGo(x);keep();render()};return}
+ if(/^manage\d+$/.test(k)&&hit.closest('#modal[data-kind="bell"]'))$('#modal').close()
+ if(k==='unshut'){reveal();return}
  if(k==='logout'&&cloud){
   data=null
   kept=null
@@ -6627,9 +6810,11 @@ document.addEventListener('click',event=>{
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
  else if(/^pricing\d+$/.test(k)){host=+k.slice(7);screen='tune';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
- else if(/^days(1|7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null}
+ else if(/^days(1|7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0}
+ else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null}
  else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4))){tlSpan=+k.slice(4);tlRange=null}
- else if(/^reach(1|7|30)$/.test(k)){reach=+k.slice(5);reachRange=null}
+ else if(/^reach(1|7|30)$/.test(k)){reach=+k.slice(5);reachRange=null;reachHrs=0}
+ else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.

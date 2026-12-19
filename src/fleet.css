@@ -1510,15 +1510,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .rangeform .date{white-space:nowrap}
 .calsum{margin:10px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 /* Market samples on a time axis: each bar at its time, four hours (or a day) wide, never wider than 22 bars to a chart. */
-.market .cols.timed{position:relative;display:block}
-.market .cols.timed .mk{position:absolute;bottom:0;width:var(--w);max-width:42px;padding:0 clamp(1px,calc(var(--w)*.07),2px);transform:translateX(-50%);box-sizing:border-box}
 /* A day's bar (14 and 30 days): its median, and a line from the day's lowest reading to its highest, with short ends. */
-.market .mk.day .rng{position:absolute;left:50%;width:2px;margin-left:-1px;background:#e4fbf2d9;border-radius:1px;pointer-events:none}
-.market .mk.day .rng::before,.market .mk.day .rng::after{content:"";position:absolute;left:50%;width:8px;margin-left:-4px;height:2px;background:inherit;border-radius:1px}
-.market .mk.day .rng::before{top:-1px}.market .mk.day .rng::after{bottom:-1px}
-.market .legend .rngkey{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
-.market .legend .rngkey i{position:relative;width:8px;height:12px;border-radius:2px;background:linear-gradient(#80f4d0,#2f7a64)}
-.market .legend .rngkey i::after{content:"";position:absolute;left:3px;top:-3px;width:2px;height:18px;background:#e4fbf2d9;border-radius:1px}
 /* The days the market samples cover, beside the heading (the filter is at the top of the page). */
 .tierhead h3 .mkspan{margin-left:9px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
 /* A day's sheet: each reading is a row that opens its own sheet. */
@@ -1531,20 +1523,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @media (max-width:600px){
  .market .mkaxis{margin-left:46px;font-size:11px}
 }
-/* Per-GPU earnings (owner, 2026-12-19): the view (按日/按月) beside the heading; one switch for offline GPUs, with their count. */
+/* Per-GPU earnings (owner, 2026-12-19): the view (按日/按月) beside the heading; CSV and the offline GPUs in its 更多 menu. */
 .pctitle{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
-.pastsw{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 9px;border:1px solid var(--line);border-radius:9px;background:#0c1014;color:var(--muted);font-size:13px;white-space:nowrap}
-.pastsw:hover{color:var(--text)}
-.pastsw.on{color:var(--text)}
-.pastsw .sw{position:relative;flex:none;width:28px;height:16px;border-radius:8px;background:#2b333b;transition:background var(--t-fast)}
-.pastsw .sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:12px;height:12px;border-radius:50%;background:#c3ccd4;transition:transform var(--t-fast),background var(--t-fast)}
-.pastsw.on .sw{background:var(--mint)}
-.pastsw.on .sw::after{transform:translateX(12px);background:#0d1513}
-[dir=rtl] .pastsw.on .sw::after{transform:translateX(-12px)}
-.pastsw small{min-width:18px;padding:0 5px;border-radius:9px;background:#ffffff14;font-size:12px;line-height:18px;text-align:center;color:var(--text)}
-.pastsw:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-@media(pointer:coarse){.pastsw{height:44px}}
-@media(prefers-reduced-motion:reduce){.pastsw .sw,.pastsw .sw::after{transition:none}}
 /* Day choices as one button and a menu (owner, 2026-12-19: the rows of choices took too much room). The button names what is
    shown; the menu lists the choices, the one in use ticked, the custom range last. */
 .pmbtn{display:inline-flex;align-items:center;gap:7px;height:36px;max-width:100%;padding:0 10px 0 11px;border:1px solid var(--line);border-radius:9px;background:#0c1014;color:var(--text);font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -1570,3 +1550,46 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .pmsep{display:block;height:1px;margin:4px 8px;background:var(--line)}
 @media(pointer:coarse){.pmbtn{height:44px}.pmlist button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){#pmenu{animation:none}.pmbtn .caret{transition:none}}
+/* The market chart in the demo's look (owner, 2026-12-19): bars side by side, spread evenly over the width, no room for empty hours. */
+.market .cols.even{justify-content:space-between}
+.market .cols.one{justify-content:center}
+.market .mkaxis .solo{margin:0 auto}
+.market .legend .mkunit{color:var(--muted)}
+@media(max-width:600px){.market .bars{gap:2px}}
+/* The overview's day filter (owner, 2026-12-19): a row where it fits, else the button and its menu (fitDays() measures it). */
+.dayfit{position:relative;display:flex;align-items:center;min-width:0}
+.dayfit>.pmbtn{display:none}
+.dayfit.narrow>.pmbtn{display:inline-flex}
+.dayfit.narrow>.dayrow{display:none}
+.dayfit.measure>.dayrow{display:flex;position:absolute;top:0;inset-inline-end:0;width:max-content;visibility:hidden}
+.dayrow button.range{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.dayrow button.range svg{flex:none;opacity:.8}
+.pmbtn.more{padding-inline:10px 9px}
+/* The GPU monitor's model facts (owner, 2026-12-19): four cells of one height, so host cards side by side line up; the cards of a
+   row stretch to one height, and a third host takes a card of the same size on the next row. */
+.pair:has(>.mon){align-items:stretch}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 4px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
+.facts>div{min-width:0;padding:10px 14px 9px;border-inline-start:1px solid var(--line)}
+.facts>div:first-child{border-inline-start:0}
+.facts>div>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.facts b{display:block;margin-top:2px;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.facts b small{margin-inline-start:3px;font-size:12px;font-weight:500;color:var(--muted)}
+.facts>div>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;min-height:calc(2*1.35em);font-size:12px;line-height:1.35;color:var(--gray)}
+@media(max-width:760px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
+/* The bell (owner, 2026-12-19): the open notices counted on it; its sheet lists the notices now and those cleared. */
+.tools .bell{position:relative;overflow:visible}
+.bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
+.bells .bellhead{margin:18px 0 2px}
+.bells .bellhead:first-child{margin-top:2px}
+.bells h3{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
+.bells h3 small{margin-inline-start:4px;color:var(--gray)}
+.bells .bl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.bells .bl .sign{color:var(--orange);padding-top:1px}
+.bells .bl.off .sign,.bells .bl.past .sign{color:var(--gray)}
+.bells .bl b{display:block;font-weight:600;line-height:1.4}
+.bells .bl.past b{font-weight:500;color:var(--text)}
+.bells .bl small{display:block;margin-top:3px;color:var(--muted);line-height:1.45}
+.bells .bl small.when{color:var(--gray);font-size:12px}
+.bells .bl .acts{display:flex;gap:12px;align-items:center;white-space:nowrap;padding-top:1px}
+.bells .bnone{margin:10px 0 0;color:var(--gray)}
+@media(max-width:600px){.bells .bl{grid-template-columns:auto minmax(0,1fr)}.bells .bl .acts{grid-column:2;justify-content:flex-start}}
