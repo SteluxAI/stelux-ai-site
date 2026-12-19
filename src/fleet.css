@@ -1634,9 +1634,9 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .pmlist.pick button .dot{width:8px;height:8px;margin-inline-end:8px;vertical-align:1px}
 .pmlist.pick button>span{display:inline-flex;align-items:center}
 @media(max-width:600px){.controls .pmbtn.pick{min-width:0;flex:1 1 auto}}
-/* Rented extra under the rent of a per-GPU row (owner, 2026-12-19): a line of its own, so the hours above it never get pushed
-   out of a narrow column; it may break between the label and the amount. */
-.percard .gtable td small .xtra{display:block;white-space:normal}
+/* Rented extra on the hours line of a per-GPU row's rent (owner, 2026-12-19: no line of its own), like the idle column's
+   hours · rate: it stays whole and moves below the hours only when the column is too narrow for both. */
+.percard .gtable td small .xtra{white-space:nowrap}
 /* A notice badge that opens its host (pricing cards): a long title (Italian, German at 390 px) wraps inside its pill instead of
    pushing the page sideways. */
 .badgelink{max-width:100%;min-width:0}

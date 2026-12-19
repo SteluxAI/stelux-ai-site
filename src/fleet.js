@@ -3021,7 +3021,7 @@ function gpuLedger(days,gone){
  const all=billLines(days).slice().reverse().map(w=>({w,ls:w.lines.filter(l=>!gone({host:l.i,id:l.id})).sort(cardOrder)})).filter(d=>d.ls.length)
  const key=tableKey('gpuledger'),cut=!whole.has(key)&&all.length>8?7:all.length,list=all.slice(0,cut)
  // Rented extra is part of the rental income (owner, 2026-12-19: one column, aligned under 出租收入; most days have none): it is
- // in the rent column's figure, and named under it where there is some.
+ // in the rent column's figure, and named on the hours line where there is some (owner, 2026-12-19: no third line).
  const ls=all.flatMap(d=>d.ls),adj=ls.some(l=>l.c.adj||l.adj)
  // The fee: the days' together is 5% of their income; each day takes its share of it, each card its share of its day's
  // (fitFees), so the cards add up to their day and the days to the whole, to the cent.
@@ -3030,7 +3030,7 @@ function gpuLedger(days,gone){
   const x=!!(l.c.extra||l.extra)
   if(noRent(l)&&!x)return none()
   const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
-  return `<div class="v rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||x&&estOf.extra(l),{dates:l.date,i:l.i},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?`<span class="xtra">${T('extra ','含出租奖励 ')}<span class="nb">${estOf.extra(l)?'≈ ':''}${usd(l.c.extra/100)}</span></span>`:''}</small>`
+  return `<div class="v rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||x&&estOf.extra(l),{dates:l.date,i:l.i},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?` · <span class="xtra">${T('extra ','含奖励 ')}${estOf.extra(l)?'≈':''}${usd(l.c.extra/100)}</span>`:''}</small>`
  }
  const idleCell=l=>{
   if(noIdle(l))return none()
