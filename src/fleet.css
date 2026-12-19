@@ -1478,3 +1478,13 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .liumguide li small{color:var(--muted)}
 .liumguide .dnote a{display:inline;color:var(--mint);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .liumpart .utc{white-space:nowrap}
+/* Idle overclock settings (owner, 2026-12-18) */
+.idleclk .spread small{color:var(--muted)}
+.clkrow{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(86px,auto)}
+.clkrow>div:first-child>small{font-variant-numeric:tabular-nums}
+.clkrow .why{color:var(--orange)}
+.clkform .clknone{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--muted)}
+.clkform input[type=number]{font-variant-numeric:tabular-nums}
+.clkform input:disabled{opacity:.55}
+@media (max-width:600px){.clkrow{grid-template-columns:minmax(0,1fr) auto}}
+.clkform .clknone input{display:inline-block;width:auto;height:auto;margin:0;accent-color:var(--mint)}
