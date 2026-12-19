@@ -1208,7 +1208,11 @@ function placeDay(u){
   const p=cover.at(-1)
   if(p&&x<=p[1])p[1]=Math.max(p[1],y);else cover.push([x,y])
  }
- u.runs=runs;u.W=W;u.cover=cover;u.G=Math.max(0,end-start-sum(cover,c=>c[1]-c[0]))
+ // The open day's last minutes after its latest reading are only not uploaded yet: they take none of the day's money (else the part
+ // of the day's rent its readings do not account for would land in those seconds, a spike at "now" on the hour charts).
+ const tail=u.today&&cover.length?Math.max(0,end-cover.at(-1)[1]):0
+ u.tail=tail<=900?tail:0
+ u.runs=runs;u.W=W;u.cover=cover;u.G=Math.max(0,end-start-sum(cover,c=>c[1]-c[0])-u.tail)
  // Without a record of its minutes, the card's own rented and idle time from the lease samples.
  const r=u.r
  u.rentedSecs=runs.length?rented:Math.max(0,N(r?.rented)?r.rented:0)
@@ -1264,7 +1268,8 @@ function weigh(u,a,b){
  let r=0,i=0,s=0,rs=0,is=0,cov=0
  for(const [x,y,k,w] of u.runs){const o=Math.min(y,y0)-Math.max(x,x0);if(o>0){if(k==='r'){r+=o*w;rs+=o}else{i+=o;is+=o};s+=o}}
  for(const [x,y] of u.cover){const o=Math.min(y,y0)-Math.max(x,x0);if(o>0)cov+=o}
- const e=(y0-x0)/len,gap=Math.max(0,y0-x0-cov),G=u.G,seen=u.W.s>0?s/u.W.s:e
+ const tl=u.tail?Math.max(0,Math.min(y0,u.end)-Math.max(x0,u.end-u.tail)):0
+ const e=(y0-x0)/len,gap=Math.max(0,y0-x0-cov-tl),G=u.G,seen=u.W.s>0?s/u.W.s:e
  if(!u.recorded){rs=u.rentedSecs*e;is=u.idleSecs*e}
  const R=recOf(u).rent+(u.est?.rent||0)
  let fr
@@ -3755,7 +3760,7 @@ function modelFacts(h){
  return `<div class="facts" role="group" aria-label="${e(T('Model facts','型号资料')+' · '+say)}" title="${e(say)}">
  ${cell(T('VRAM','显存'),N(gb)?num(gb)+' GB'+(sp?` <small>${sp.kind}</small>`:''):'—',n>1&&N(gb)?T(`${n} GPUs · ${num(n*gb)} GB in all`,`整机 ${n} 张共 ${num(n*gb)} GB`):T('What renters pick by','租客按显存挑卡'))}
  ${cell(T('Memory bandwidth','显存带宽'),sp?num(sp.bw)+' GB/s':'—',T('Sets large-model inference speed','决定大模型推理速度'))}
- ${cell(T('Rated power','额定功耗'),sp?num(sp.w)+' W':'—',N(cost)?'<span class="nb">'+T('Full load ≈ ','满载电费 ≈ ')+price(cost)+T('/GPU·h','/卡·时')+'</span>'+(ask?' · <span class="nb">'+T(`${num(cost/ask*100,0)}% of ask`,`占挂牌 ${num(cost/ask*100,0)}%`)+'</span>':''):'')}
+ ${cell(T('Rated power','额定功耗'),sp?num(sp.w)+' W':'—',N(cost)?'<span class="ln">'+T(`Cost ≈ ${price(cost)}/h`,`电费 ≈ ${price(cost)}/时`)+'</span>'+(ask?'<span class="ln">'+T(`${num(cost/ask*100,0)}% of ask`,`占挂牌 ${num(cost/ask*100,0)}%`)+'</span>':''):'')}
  ${cell(T('Architecture','架构'),sp?sp.arch:'—',sp?T('Compute capability ','计算能力 ')+sp.cc:'')}</div>`
 }
 // An event names its card by id where the host sends one, so two cards of one maker stay apart.
