@@ -1488,3 +1488,44 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .clkform input:disabled{opacity:.55}
 @media (max-width:600px){.clkrow{grid-template-columns:minmax(0,1fr) auto}}
 .clkform .clknone input{display:inline-block;width:auto;height:auto;margin:0;accent-color:var(--mint)}
+/* Custom date ranges (owner, 2026-12-18): the last choice of a row of days, and its calendar. */
+.toggle button.range{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.toggle button.range svg{flex:none;opacity:.8}
+.rangeform .rangefields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media (max-width:400px){.rangeform .rangefields{grid-template-columns:minmax(0,1fr)}}
+.rangeform input[type=date]{color-scheme:dark}
+.cal{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#ffffff03}
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.calhead b{font-size:14px;font-weight:600}
+.calnav{width:34px;height:34px;border-radius:9px;font-size:20px;line-height:1;color:var(--text)}
+.calnav:hover:not([disabled]){background:#ffffff0d}
+.calnav[disabled]{opacity:.3;cursor:default}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 0}
+.calgrid i{font-style:normal;text-align:center;font-size:12px;color:var(--muted);padding:4px 0}
+.calgrid button{height:38px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--text);border-radius:0;position:relative}
+.calgrid button.in{background:#80f4d01f}
+.calgrid button.from{border-radius:9px 0 0 9px}.calgrid button.to{border-radius:0 9px 9px 0}.calgrid button.from.to{border-radius:9px}
+.calgrid button.from,.calgrid button.to{background:var(--mint);color:#0d1513;font-weight:600}
+.calgrid button.now:not(.from):not(.to)::after{content:"";position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--mint)}
+.calgrid button:hover:not([disabled]):not(.from):not(.to){background:#ffffff14}
+.calgrid button[disabled]{color:var(--muted);opacity:.35;cursor:default}
+.calgrid button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px;z-index:1}
+.rangeform .date{white-space:nowrap}
+.calsum{margin:10px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Market samples on a time axis: each bar at its time, four hours wide (at most 42 px), the day filter above them. */
+.mkdays{display:flex;justify-content:flex-end;margin:8px 0 2px}
+.market .cols.timed{position:relative;display:block}
+.market .cols.timed .mk{position:absolute;bottom:0;width:var(--w);max-width:42px;padding:0 1px;transform:translateX(-50%);box-sizing:border-box}
+.market .mkaxis{display:flex;justify-content:space-between;margin:5px 0 0 52px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:600px){
+ .market .mkaxis{margin-left:46px;font-size:11px}
+ /* A row with a range choice: the days take a row of their own, shared out so each is wide enough to press, Custom as its icon
+    until a range is picked. */
+ .spread>.row:has(>.toggle .range){width:100%;margin-left:0;flex-wrap:wrap;gap:8px}
+ .spread>.row>.toggle:has(.range){flex:1 1 100%;order:3}
+ .toggle:has(.range) button{flex:1 1 auto;min-width:0;padding:0 4px}
+ .toggle button.range{justify-content:center}
+ .toggle button.range:not(.on) span{display:none}
+ .toggle button.range span{max-width:9em;overflow:hidden;text-overflow:ellipsis}
+ .mkdays .toggle{flex:1}
+}
