@@ -511,6 +511,13 @@ function demo(){
        watts:ai?286:i?196:174,cap:ai?450:250,fan:ai?71:i?62:57,load:ai?96:99,used:ai?18562:321,vram:i?16384:24576,
        locked:!ai&&!i,guard:true,guard_note:i?'executor':null,mode:ai?'rented':'pearl',lease:ai?{start:time-4250,rate:floor,running:true}:null}
    })
+   // Fictional idle clock settings: the first host's model locks its memory low under a core cap, and its second card has an
+   // eco cap of its own; the second host's model picks its memory clock itself. The supported clocks are made up too.
+   const sup=i?[[15001,180,3090],[14001,180,3090],[810,180,3090],[405,180,885]]:[[10501,210,3105],[10251,210,3105],[5001,210,3105],[810,210,2520],[405,210,420]]
+   for(const c of cards){
+    const base=i?{mem:'auto',cap:2400,eco:null,off:0,temp:78}:{mem:810,cap:1800,eco:null,off:0,temp:76},own=!i&&c.index===1,set=own?{...base,cap:1785,eco:1650}:base
+    c.clk={n:'gpu'+c.index,set,base,own,eco:false,sup,offr:i?[-1000,1000]:[-500,1000],held:c.locked?{memory:set.mem,core:set.cap,offset:set.off}:null}
+   }
    const history=Array.from({length:7},(_,k)=>({at:time-86400*k-2160,action:'hold',reason:'collecting_seven_days_at_current_price',price:floor,ok:true}))
    return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:i?[]:['observer'],since:i?{'lock:0':time-140}:{observer:time-95},cpu:{watts:i?38:62,meter:i?412873.2:688102.5},
      ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
@@ -3331,7 +3338,7 @@ const tierCatchUp=()=>T('Lium already has this mode. This only brings the host\'
 function tierSwitch(h,i){
  const sw=thing(h.switch)?h.switch:null,m=modeOf(h),cur=tierKey(h.platform?.tier),behind=tierBehind(h),target=behind?cur:cur==='secure'?'spot':cur==='spot'?'secure':null
  const last=[lastOrder(i,'tosecure'),lastOrder(i,'tospot')].filter(Boolean).sort((a,b)=>b.created-a.created)[0]
- const head=`<h3>${T('Switch the mode','切换模式')}</h3>`,tail=last?`<div class="tierlast"><small>${acts()[last.action][0]}</small>${progress(last)}</div>`:''
+ const head=`<h3>${T('Switch the mode','切换模式')}</h3>`,tail=last?`<div class="tierlast"><small>${actName(last.action,i)}</small>${progress(last)}</div>`:''
  const say=t=>head+`<p class="dnote">${t}</p>`+tail
  if(!sw)return say(T('This host\'s program is older and cannot switch from here. Use Lium\'s page, as below.','这台主机的程序是旧版，不能在这里切换，请按下面的步骤在 Lium 网页上切换。'))
  if(!sw.pricer)return say(T('The pricing program on this host prices one mode only, so the mode is not switched from here. Switched on Lium, auto pricing would hold the price.','这台主机的调价程序只支持一种模式，所以不在这里切换。如果在 Lium 上切换，自动调价会保持价格不动。'))
@@ -3957,7 +3964,7 @@ function reveal(){
 function orderTable(list,named=false){
  const cols=[T('Time','时间'),T('Action','操作'),T('Result','结果')],rows=list.map(o=>{
   const [text,tone]=orderState(o)
-  return [stamp(o.created,true),e(acts()[o.action]?.[0]??T('Another action','其他操作'))+(named?`<small class="under">${hostName(data.hosts[o.host])}</small>`:''),
+  return [stamp(o.created,true),e(actName(o.action,o.host))+(named?`<small class="under">${hostName(data.hosts[o.host])}</small>`:''),
    badge(text,tone)+(o.done&&!underway(o)?`<small class="under">${stamp(o.done,true)}</small>`:'')]})
  return named?plainTable(cols,rows,['','lt','lt']):table(cols,rows,['','lt','lt'],'orders')
 }
@@ -4013,7 +4020,7 @@ function manage(h){
  <p>${T('A repair order travels with the host\'s own report, so a host that is silent cannot be repaired from here. Run these on the host itself, in its terminal or over SSH. This page only lists them.','修复指令是跟着主机自己的上报一起领取的，所以主机不上报时，这里修不了。请在主机上执行下面的命令（本机终端或 SSH 登录后）。这个页面只是把命令列出来。')}</p>
  <ol class="cmds">${cmds().map(([what,line],k)=>`<li><span>${what}</span><code>${e(line)}</code>${button('copy'+k,T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li>`).join('')}</ol></details></section>`
  // A host that sent nothing has no cards or earnings to show: its page leads with what to do on the host itself.
- return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
+ return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>${idleClocks(h)}`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
 }
 // A part of a host by name: one of its cards, its CPU, the rest of it, the power supply's loss.
 const partName=(h,id)=>{const c=h.cards.find(c=>c.id===id);return id==='cpu'?'CPU':c?cardName(c):'GPU #'+e(id)}
@@ -4266,9 +4273,141 @@ async function saveTariff(v){
  // The line and the buttons under it, in view together.
  line.parentNode.lastElementChild.scrollIntoView({block:'nearest'})
 }
+// ---- Idle overclock settings (owner, 2026-12-18: 「做空闲超频参数的编辑面板」) ----
+// Each card's settings for its Pearl clock lock, which is only ever on while the card is idle: a rented card runs at stock
+// clocks, whatever is set here. The host reports them (card.clk: the values in use, those its model gives, the clocks the card
+// supports, the core offsets its driver accepts, what its lock holds now). A change goes to the host as one order of plain
+// numbers (clk.<card>.<memory>.<core cap>.<eco cap>.<offset>.<max temp>, or clk.<card>.reset), which the host's program checks
+// with the clock guard's own rules for that card before it writes them. Power is Lium's Pearl job's, the fan the driver's: shown only.
+const CLK_TEMP=[60,85],CLK_SHIFT=300,CLK_FLOOR=210
+const CLK_ORDER=/^clk\.([a-z0-9][a-z0-9_-]{0,31})\.(reset|.+)$/
+const hasClk=c=>thing(c?.clk)&&thing(c.clk.set)&&thing(c.clk.base)&&typeof c.clk.n==='string'
+// An order's name, as plain text: a fixed action's own, or the idle clock settings of the card it names.
+function actName(a,i){
+ const m=typeof a==='string'&&CLK_ORDER.exec(a)
+ if(!m)return acts()[a]?.[0]??T('Another action','其他操作')
+ const c=data?.hosts[i]?.cards.find(c=>hasClk(c)&&c.clk.n===m[1]),who=c?'GPU '+c.index+(brand(c)?' · '+brand(c):''):m[1]
+ return (m[2]==='reset'?T('Idle clocks back to model defaults','空闲超频参数恢复默认'):T('Idle clock settings','空闲超频参数'))+' · '+who
+}
+const clkOrder=(i,n)=>canFix()?data.orders.find(o=>o.host===i&&typeof o.action==='string'&&o.action.startsWith('clk.'+n+'.')):null
+// The core range at a memory clock, as the guard allows it: [lowest, highest] MHz, or null for a clock the card does not list.
+// Automatic memory is the lowest memory clock (other than the card's top one) whose core range still reaches 90% of the card's
+// highest core clock, as the guard picks it.
+function clkMem(x,mem){
+ const sup=Array.isArray(x.sup)?x.sup:[]
+ if(mem!=='auto')return sup.find(r=>r[0]===mem)||null
+ const top=Math.max(...sup.map(r=>r[2])),high=Math.max(...sup.map(r=>r[0]))
+ return sup.slice().sort((a,b)=>a[0]-b[0]).find(r=>r[0]!==high&&r[2]>=top*.9)||null
+}
+const clkRange=(x,mem)=>{const r=clkMem(x,mem);return r?[Math.max(CLK_FLOOR,r[1]),r[2]]:null}
+const clkShift=x=>Array.isArray(x.offr)?[Math.max(-CLK_SHIFT,x.offr[0]),Math.min(CLK_SHIFT,x.offr[1])]:[0,0]
+const clkMhz=v=>num(v,0,' MHz')
+const clkSigned=v=>(v>0?'+':v<0?'−':'')+num(Math.abs(v),0,' MHz')
+// The five values in one line.
+function clkLine(x,s){
+ const mem=s.mem==='auto'?T('auto','自动')+(clkMem(x,'auto')?' ('+clkMhz(clkMem(x,'auto')[0])+')':''):clkMhz(s.mem)
+ return [T('Memory ','显存 ')+mem,T('Core ≤ ','核心 ≤ ')+(s.cap==null?T('no cap','不限'):clkMhz(s.cap)),...s.eco!=null?[T('Eco ≤ ','省电 ≤ ')+clkMhz(s.eco)]:[],
+  T('Offset ','偏移 ')+clkSigned(s.off),T('Up to ','温度 ≤ ')+num(s.temp,0,' °C')].join(' · ')
+}
+// What the card does with them now.
+function clkState(c,o){
+ if(o&&underway(o))return orderState(o)
+ if(c.mode==='rented')return [T('Rented: stock clocks','出租中：出厂设置'),'violet']
+ if(!c.locked)return [T('Not locked now','当前未锁频'),'gray']
+ const x=c.clk,s=x.set,h=x.held
+ if(!h)return [T('Locked','已锁频'),'green']
+ const mem=s.mem==='auto'?clkMem(x,'auto')?.[0]:s.mem,caps=[s.cap??clkRange(x,mem)?.[1],s.eco]
+ return h.memory===mem&&caps.includes(h.core)&&(h.offset??0)===s.off?[T('In use','已生效'),'green']:[T('Applies at the next lock','下次锁频时生效'),'orange']
+}
+function idleClocks(h){
+ const i=data.hosts.indexOf(h),list=h.cards.filter(hasClk)
+ if(!list.length)return ''
+ return `<section class="panel full idleclk"><div class="spread"><h2>${T('Idle overclock settings','空闲超频参数')}</h2><small>${T('Used only while a card is idle on Pearl · A rented card runs at stock clocks','只在显卡空闲跑 Pearl 时使用 · 出租时一律为出厂设置')}</small></div>
+ ${list.map(c=>{
+  const o=clkOrder(i,c.clk.n),[text,tone]=clkState(c,o),k=h.cards.indexOf(c)
+  const failed=o&&o.state==='failed'&&data.time-(o.done??o.created)<86400?`<small class="why">${T('The last change was not written: the host\'s check refused a value, or the host could not check it. The settings are as before.','上次修改没有写入：主机检查时有值不通过，或主机没能完成检查。设置保持原样。')}</small>`:''
+  return `<div class="job clkrow"><div><b>${cardName(c)}</b>${c.clk.own?badge(T('Custom','自定义'),'gray'):''}<small>${clkLine(c.clk,c.clk.set)}</small>${failed}</div>
+  <div class="last">${badge(text,tone)}</div>
+  <div class="fix">${button('clk'+i+'.'+k,T('Change the idle clock settings of ','修改空闲超频参数：')+cardName(c),I('wrench',15)+T('Change','修改'),'inspect')}</div></div>`}).join('')}</section>`
+}
+// The editor of one card's settings. clkAt: which card it is open for.
+let clkAt=null
+function openClk(i,k){
+ const h=data.hosts[i],c=h?.cards[k]
+ if(!hasClk(c))return
+ clkAt={i,k}
+ const x=c.clk,s=x.set,o=clkOrder(i,x.n),busy=!!o&&underway(o)
+ const ro=readOnly()||!canFix()||!!shut(i),off=ro?' disabled':''
+ const sup=(Array.isArray(x.sup)?x.sup:[]).slice().sort((a,b)=>b[0]-a[0]),high=sup[0]?.[0]
+ const mems=[['auto',T('Automatic','自动')+(clkMem(x,'auto')?' · '+clkMhz(clkMem(x,'auto')[0]):'')],...sup.filter(r=>r[0]!==high).map(r=>[String(r[0]),clkMhz(r[0])+' · '+T('core up to ','核心最高 ')+clkMhz(r[2])])]
+ const eco=x.eco||s.eco!=null||x.base.eco!=null,sh=clkShift(x)
+ const field=(id,name,unit,v,min,max,none,noneOn,lock)=>`<label class="field">${name} <small>${unit}</small><input id="${id}" type="number" inputmode="numeric" step="1" min="${min}" max="${max}" value="${N(v)?v:''}"${off||(noneOn?' disabled':'')}></label>
+  ${none?`<label class="clknone"><input type="checkbox" id="${id}-none"${noneOn?' checked':''}${off||(lock?' disabled':'')}> ${none}</label>`:''}`
+ const now=[T('core ','核心 ')+clkMhz(c.core),T('memory ','显存 ')+clkMhz(c.mem),num(c.watts,0,' W'),num(c.temp,0,' °C'),T('fan ','风扇 ')+num(c.fan,0,'%')].join(' · ')
+ modal(T('Idle overclock settings','空闲超频参数')+' · '+cardName(c),`<form class="tariff clkform" id="clkform" novalidate>
+ ${!cloud?`<p class="quiet">${T('Sample data: saving runs nothing.','示例数据：保存后不会执行任何操作。')}</p>`:''}
+ ${ro?`<p class="orange">${readOnly()?looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，下面按现状显示。'):canFix()?shut(i):T('Changes cannot be sent from this view.','这个视图不能下发修改。')}</p>`:''}
+ <p class="line">${T('Now: ','现在：')}${now}${c.mode==='rented'?' · '+T('rented, at stock clocks','出租中，出厂设置'):''}</p>
+ <h3>${T('Clocks while idle','空闲时的频率')}</h3>
+ <label class="field">${T('Memory clock lock','显存锁定频率')}<select id="k-mem"${off}>${opts(mems,s.mem==='auto'?'auto':String(s.mem))}</select></label>
+ <p class="line">${T('Pearl needs little memory speed: a low memory clock saves the most power.','Pearl 对显存速度要求很低：显存频率越低越省电。')}</p>
+ ${field('k-cap',T('Core clock cap','核心频率上限'),'MHz',s.cap,CLK_FLOOR,9999,x.eco?'':T('No cap','不限'),s.cap==null&&!x.eco,false)}
+ <p class="line" id="k-caprange"></p>
+ ${eco?`${field('k-eco',T('Eco core cap','省电核心上限'),'MHz',s.eco,CLK_FLOOR,9999,x.eco?'':T('Not used','不使用'),!x.eco&&s.eco==null,false)}
+ <p class="line">${T('Used while Lium confirms the idle pay as paid; at most the core clock cap.','Lium 确认空闲奖励已发放时使用；不能高于核心频率上限。')}</p>`:''}
+ ${field('k-off',T('Core clock offset','核心频率偏移'),'MHz',s.off,sh[0],sh[1])}
+ <p class="line">${sh[0]===sh[1]?T('This card\'s driver does not say which offsets it takes: only 0 is possible.','这张卡的驱动没有给出可用的偏移范围：只能设为 0。'):T(`From ${sh[0]} to +${sh[1]} MHz.`,`范围 ${sh[0]} 到 +${sh[1]} MHz。`)}</p>
+ ${field('k-temp',T('Temperature limit','温度上限'),'°C',s.temp,CLK_TEMP[0],CLK_TEMP[1])}
+ <p class="line">${T('From 60 to 85 °C. At this temperature the lock is let go, and the guard locks again once the card has cooled.','范围 60–85 °C。达到这个温度时解除锁频，显卡降温后锁频程序再重新锁定。')}</p>
+ <h3>${T('Shown only','只显示')}</h3>
+ <p class="line">${T('Power limit: set by Lium\'s Pearl job itself, now ','功耗上限：由 Lium 的 Pearl 任务自己设定，当前 ')}${num(c.cap,0,' W')}${T('.','。')}</p>
+ <p class="line">${T('Fan: automatic, by the driver, now ','风扇：由驱动自动调节，当前 ')}${num(c.fan,0,'%')}${T('.','。')}</p>
+ <p class="line">${x.own?T('This card has settings of its own. Back to model defaults: ','这张卡有自己的设置。恢复型号默认后为：')+clkLine(x,x.base)+T('.','。'):T('These are the defaults for this card\'s model.','现在用的是这个型号的默认设置。')}</p>
+ <p class="line">${T('After you save, the host picks the change up with its next report, usually within a minute. It checks each value with its clock guard\'s own rules for this card and writes them only if all pass, keeping the old file. With no card on the host rented, the card locks again at once with the new values (its Pearl output pauses for about a minute); otherwise they apply from its next lock.','保存后，主机在下次上报时领取（通常一分钟内）。主机先用锁频程序自己的规则逐项检查这张卡，全部通过才写入，并保留原文件。主机上没有显卡在租时，这张卡会立即用新参数重新锁频（Pearl 产出暂停约一分钟）；否则从下次锁频起生效。')}</p>
+ ${busy?`<p class="line">${T('A change for this card is on its way to the host.','这张卡的修改正在下发。')}</p>`:''}
+ <p class="orange" id="k-error" role="alert" hidden></p>
+ <div class="row">${ro?button('close',T('Close','关闭'),T('Close','关闭'),'inspect'):`<button class="inspect primary"${busy?' disabled':''}>${T('Save','保存')}</button>${x.own?button('clkreset',T('Back to model defaults','恢复型号默认'),T('Back to model defaults','恢复型号默认'),'link',busy?' disabled':''):''}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}`}</div>
+ </form>`,true,'clk')
+ clkHints()
+}
+// The core range under the cap, for the memory clock chosen; a box ticked for no cap leaves its number out.
+function clkHints(){
+ const c=clkAt&&data?.hosts[clkAt.i]?.cards[clkAt.k],f=$('#clkform')
+ if(!hasClk(c)||!f)return
+ const v=$('#k-mem').value,r=clkRange(c.clk,v==='auto'?'auto':+v),out=$('#k-caprange')
+ if(out)out.textContent=r?T(`From ${r[0]} to ${r[1]} MHz at this memory clock.`,`这个显存频率下范围为 ${r[0]}–${r[1]} MHz。`):''
+ for(const id of ['k-cap','k-eco']){const box=$('#'+id),none=$('#'+id+'-none');if(box&&r){box.min=r[0];box.max=r[1]}if(box&&none&&!none.disabled)box.disabled=none.checked}
+ if($('#k-cap-none')?.checked&&$('#k-eco')&&!$('#k-eco-none')){$('#k-eco').disabled=true}
+}
+function clkRead(x){
+ const t=id=>{const b=$('#'+id);if(!b||b.disabled)return null;const s=String(b.value).trim();return /^-?\d{1,5}$/.test(s)?+s:NaN}
+ const m=$('#k-mem').value
+ return {mem:m==='auto'?'auto':+m,cap:$('#k-cap-none')?.checked?null:t('k-cap'),eco:!$('#k-eco')||$('#k-eco-none')?.checked||$('#k-cap-none')?.checked?null:t('k-eco'),off:t('k-off')??0,temp:t('k-temp')}
+}
+function clkError(x,v){
+ const r=clkRange(x,v.mem),sh=clkShift(x),whole=n=>Number.isInteger(n)
+ if(!r)return T('The card does not list this memory clock.','这张卡不支持这个显存频率。')
+ if(v.cap!==null&&!(whole(v.cap)&&v.cap>=r[0]&&v.cap<=r[1]))return T(`Core clock cap: a whole number from ${r[0]} to ${r[1]} MHz.`,`核心频率上限：请填 ${r[0]}–${r[1]} MHz 之间的整数。`)
+ if(x.eco&&(v.cap===null||v.eco===null))return T('This model\'s output check needs both a core clock cap and an eco core cap.','这个型号的产出检查需要同时设置核心上限和省电上限。')
+ if(v.eco!==null&&!(whole(v.eco)&&v.cap!==null&&v.eco>=r[0]&&v.eco<=v.cap))return T(`Eco core cap: a whole number from ${r[0]} MHz up to the core clock cap.`,`省电核心上限：请填 ${r[0]} MHz 到核心上限之间的整数。`)
+ if(!(whole(v.off)&&v.off>=sh[0]&&v.off<=sh[1]))return T(`Core clock offset: a whole number from ${sh[0]} to ${sh[1]} MHz.`,`核心频率偏移：请填 ${sh[0]} 到 ${sh[1]} MHz 之间的整数。`)
+ if(!(whole(v.temp)&&v.temp>=CLK_TEMP[0]&&v.temp<=CLK_TEMP[1]))return T('Temperature limit: a whole number from 60 to 85 °C.','温度上限：请填 60–85 °C 之间的整数。')
+ return ''
+}
+const clkAction=(n,v)=>v==='reset'?'clk.'+n+'.reset':['clk',n,v.mem==='auto'?'a':v.mem,v.cap??'x',v.eco??'x',v.off,v.temp].join('.')
+function clkSave(reset=false){
+ const c=clkAt&&data?.hosts[clkAt.i]?.cards[clkAt.k]
+ if(!hasClk(c))return $('#modal').close()
+ const v=reset?'reset':clkRead(c.clk),wrong=reset?'':clkError(c.clk,v),say=$('#k-error')
+ if(say){say.textContent=wrong;say.hidden=!wrong}
+ if(wrong)return say?.scrollIntoView({block:'nearest'})
+ const i=clkAt.i
+ $('#modal').close()
+ send({host:i,action:clkAction(c.clk.n,v)})
+}
 // Places the order. Only the signed-in private page sends anything. The sample page says so and stops.
 async function send({host:i,action}){
- const name=acts()[action][0]
+ const name=actName(action,i)
  if(!cloud)return toast(T('Sample data: nothing was run.','这是示例数据，没有执行任何操作。'),'gray')
  posting=i+'-'+action
  render()
@@ -6168,6 +6307,8 @@ document.addEventListener('click',event=>{
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
+ if(/^clk\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClk(a,b)}
+ if(k==='clkreset')return clkSave(true)
  if(/^sample\d+\.\d+$/.test(k)){const [a,b]=k.slice(6).split('.').map(Number);return openSample(a,b)}
  // A press asks at once, but never before the service's Retry-After (C-2): askSoon() then arms the ask for that moment.
  if(k==='refresh'){
@@ -6288,6 +6429,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='tf-all'){for(const x of document.querySelectorAll('.tf-list label:not([hidden]) input'))x.checked=e.target.checked;return}
  if(e.target.name==='s-hide'){hideAfter=+e.target.value;showAll=false;try{localStorage.setItem('stelux-hide',String(hideAfter))}catch{};answer(false);return}
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
+ if(/^k-(mem|cap-none|eco-none)$/.test(e.target.id))return clkHints()
  if(e.target.id!=='filter')return
  const from=screen
  host=+e.target.value
@@ -6301,6 +6443,7 @@ document.addEventListener('change',e=>{
 addEventListener('popstate',()=>{if(signedOut)return;readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
 $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
+ if(e.target.id==='clkform'&&data)return clkSave()
  if(e.target.id!=='tariff'||!data)return
  const v=readTariff(),wrong=tariffError(v),say=$('#t-error')
  say.textContent=wrong
