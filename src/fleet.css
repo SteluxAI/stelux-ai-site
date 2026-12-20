@@ -977,6 +977,11 @@ tr[data-act]{outline:0}
 /* A tile keeps the width it has with every card shown (--n of them, at most 4 a row) when the filter shows fewer. */
 .livecards .tiles[style]{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(290px,(100% - (var(--n) - 1)*12px)/var(--n))),1fr))}
 .gputile{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+/* The tiles of a row line up part by part (owner, 2026-12-19: a two-line name pushed one tile's figures down): name, earnings,
+   readings and the day so far each take the height of the tallest in the row. Margins do not merge in a grid: the readings' own top
+   margin alone stands between them and the earnings, as it did; the rows of tiles are kept apart by the tiles' own margin, since
+   the grid's row gap would also open between the parts of each tile. */
+@supports (grid-template-rows:subgrid){.livecards .tiles{row-gap:0;margin-bottom:-12px}.gputile{display:grid;grid-template-rows:subgrid;grid-row:span 4;row-gap:0;align-content:start;margin-bottom:12px}.livecards .gputile>.earn{align-self:start;margin-bottom:0}}
 .gputile .spread{align-items:flex-start;gap:10px}
 .gputile .spread>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .gputile .spread small{color:var(--muted);font-size:12px}
@@ -991,7 +996,7 @@ tr[data-act]{outline:0}
 .gputile .stats small{display:block;font-size:12px;margin-top:3px;white-space:nowrap}
 /* Current rentals: the card's day so far under the lease estimate. */
 .lease small.today{flex-basis:100%;margin-top:-8px;text-align:right}
-.gputile small.today{display:block;margin-top:11px;font-size:12px;color:var(--muted)}
+.gputile small.today{display:block;margin-top:11px;font-size:12px;color:var(--muted)}.gputile small.today:empty{margin-top:0}
 .livecards>.spread small{color:var(--muted);font-size:12px}
 details.readings{margin-top:4px}
 details.readings>summary{cursor:pointer;padding:12px 0;font-size:14px;font-weight:600}

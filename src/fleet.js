@@ -2674,7 +2674,7 @@ function liveCards(){
   <div class="earn"><span>${what}${m==='pearl'?tipFor('pearlcard'):''}</span><strong>${value}</strong>${N(net)?`<small${net<0?' class="orange"':''}>${T('after fee and power ','扣费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:N(cost)?`<small>${T('power ','电费 ')}${price(cost)}${T(' / h',' / 小时')}</small>`:''}</div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b></div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b></div></div>
-  ${todayCard(h,c)}</div>`
+  ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
  }).join('')
  const at=Math.max(...visible().map(h=>N(h.at)?h.at:0))
  return `<section class="panel full livecards"><div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${list.length}</small></h2>${at?`<small>${T('reported ','上报于 ')}${stamp(at)}</small>`:''}</div><div class="tiles" style="--n:${Math.min(every.length,4)}">${tiles}</div></section>`
@@ -3451,7 +3451,7 @@ function tierSay(v,alone){
 // auto pricing uses the tiers.
 const mkCount=n=>T(`${n} reading${n>1?'s':''}`,`采样 ${n} 次`)+hint(T('Market readings','市场采样'),T('The pricing review reads the asks of the comparable listings every three minutes; each hour of them is one reading (each twenty minutes for the last day): the lowest, the highest and the median ask, and the cheapest one free. Days over a week ago: six hours to a reading.','定价评估每 3 分钟读一次可比挂牌的报价，每小时汇成一次采样（最近一天每 20 分钟一次）：最低、最高、中位价和最便宜的空闲挂牌。一周以前的按 6 小时一次。'))
 function tierCounts(h,values){
- const tries=h.market.length,n=values.length
+ const s=N(h.platform?.since)&&ownTier(h)?h.platform.since:null,tries=s===null?h.market.length:h.market.filter(m=>N(m.at)&&m.at>=s).length,n=values.length
  return (tries?T(`${tries} sample${tries===1?'':'s'}: same-tier price in ${n}`,`采样 ${tries} 次：同档位有价 ${n} 次`):T('No samples yet','还没有采样'))+
   hint(T('Listing tiers','挂牌档位'),T('Lium\'s public market data lists each machine in a tier, such as Spot or Secure. Each reading is the median ask of comparable listings of this model in this host\'s own tier (comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only, when it has enough of them). Where a reading also has this model\'s Secure listings, their median is drawn as blue dashes; earlier readings do not have it. Auto pricing compares only with listings in its own tier. Only when this host\'s cross-tier reference is switched on, and its own tier has too few listings, does it compare with Secure listings in the region.','Lium 的公开市场数据把每台机器列在一个档位里，例如 Spot 或 Secure。每次读数取的是这台主机所在档位里同型号可比挂牌的报价中位数（可比：起租卡数、内存、硬盘、网络和可靠性都达到要求；北美的够多时只看北美）。读数里同时有同型号 Secure 挂牌时，它们的中位数画成蓝色短虚线；较早的读数没有这项数据。自动调价只和自己档位的挂牌比较；只有这台主机开启了跨档位参考，且自己档位的挂牌太少时，才参考本地区的 Secure 挂牌。'))
 }
@@ -3463,6 +3463,10 @@ function tierCounts(h,values){
 // from a host that is offline, is out of date.
 const TIER_FRESH=900
 const tierKey=x=>typeof x==='string'&&/^[a-z][a-z_]{1,19}$/.test(x)?x:null
+// The tier this host's pricing compares in: its pricing settings' (tiers.own) where the host reports them. A host whose monitor
+// sends no tiers but says when its present tier began (platform.since): the tier Lium has the node set to, so the readings from
+// before the change are left out (owner, 2026-12-19: a 3090 switched to Secure showed its Spot readings as Secure ones).
+const ownTier=h=>tierKey(h?.tiers?.own)||(N(h?.platform?.since)?tierKey(h.platform.tier)||tierKey(h.platform.effective):null)
 const tierText=k=>k?Object.hasOwn(TIER_WORDS,k)?TIER_WORDS[k]:T('unknown tier "'+k+'"','未知档位“'+k+'”'):'—'
 function modeOf(h){
  const p=thing(h.platform)?h.platform:null,cfg=tierKey(h.tiers?.own),set=tierKey(p?.tier),eff=tierKey(p?.effective)
@@ -3505,7 +3509,7 @@ function modeUnder(h){
 // tier after then and 'before' until then; else, on a host priced in Spot, Spot (the sampler's own rule for a sample from before
 // tiers were recorded), and on any other, 'untagged'. A sample is never given today's tier only because it lacks one.
 function sampleTier(h,m){
- const own=tierKey(h.tiers?.own),t=tierKey(m.tier),since=N(h.platform?.since)?h.platform.since:null
+ const own=ownTier(h),t=tierKey(m.tier),since=N(h.platform?.since)?h.platform.since:null
  if(t)return t
  if(since!==null)return N(m.at)&&m.at>=since?own:'before'
  return own==='spot'?own:'untagged'
@@ -3790,12 +3794,13 @@ const mkPos=new Map()
 // (h.mh; six hours to a row after a week); before its first one, the older readings (h.market) stand as they are. Only this
 // host's own tier, and nothing from before its pricing took that tier on.
 function mkReadings(h,win,fine){
- const own=tierKey(h.tiers?.own),since=N(h.platform?.since)?h.platform.since:0
+ const own=ownTier(h),since=N(h.platform?.since)?h.platform.since:0
  const conv=(rs,hrs)=>(Array.isArray(rs)?rs:[]).filter(r=>Array.isArray(r)&&r[0]>=since).map(r=>({at:r[0],hrs:hrs??r[1],lo:r[2],hi:r[3],mid:r[4],cheap:r[5],n:r[6]}))
  let rows=conv(h.mh)
- // Only a host whose probe keeps the market by the hour (since 2026-12-19); an older probe keeps the chart of samples.
- if(!rows.length)return []
+ // Only a host whose probe keeps the market by the hour (since 2026-12-19); an older probe keeps the chart of samples. Just after a
+ // tier change the twenty-minute rows come before the first whole hour of the new tier: they count on their own.
  const f=fine?conv(h.mf,1/3):[]
+ if(!rows.length&&!f.length)return []
  if(f.length)rows=[...rows.filter(r=>r.at<f[0].at),...f]
  const first=rows[0].at
  const old=(h.market||[]).filter(m=>N(m.at)&&N(m.price)&&m.at<first&&(!own||sampleTier(h,m)===own)).map(m=>({at:m.at,hrs:0,lo:m.price,hi:m.price,mid:m.price,cheap:null,n:null,m}))
@@ -3841,7 +3846,7 @@ function mkSpotSay(h){
  if(!m||!N(m.sat))return ''
  const s=Array.isArray(m.s)?m.s:[],where=m.north?T('North America','北美'):T('all regions','全部地区')
  if(!s.length)return `<p class="mkspot"><small>${T(`No Secure host offers this model on Spot now (${where})`,`现在没有 Secure 主机给这个型号报 Spot 价（${where}）`)}</small></p>`
- const n=sum(s,x=>x[1]),under=tierKey(h.tiers?.own)==='spot'&&N(ask)?sum(s.filter(x=>x[0]<ask-.0005),x=>x[1]):0
+ const n=sum(s,x=>x[1]),under=ownTier(h)==='spot'&&N(ask)?sum(s.filter(x=>x[0]<ask-.0005),x=>x[1]):0
  return `<p class="mkspot">${T(`Spot offers of Secure hosts, free now (${where}): `,`Secure 主机附带的 Spot 价（现在空闲，${where}）：`)}<b>${s.map(([p,k])=>price(p)+(k>1?' ×'+k:'')).join(T(', ','、'))}</b>${under?T(` · ${under} under your ask`,` · ${under} 个比你便宜`):''}<br><small>${T(`${n} host${n>1?'s':''} · read `,`${n} 台 · 读于 `)}${clock(m.sat,true)}</small></p>`
 }
 // The demo's bars (owner, 2026-12-19): about 22 to a chart, each the median ask of the comparable listings in its time; the blue
@@ -3887,12 +3892,14 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // With the cross-tier option on, auto pricing may compare with Secure listings: say so, and whether the latest review did.
  // Lium sets no minimum price for Spot (docs.lium.io, read 2026-12-18; owner, 2026-12-18): a latest reading under the host's
  // floor is said, so a held price is read as the market's doing, not the host's.
- const rd=mkReadings(h,win,mkSlots(win).u<1),lowAt=rd.length?rd.at(-1).mid:values.length?values.at(-1).price:null,ownW=v?.own,spot=tierKey(h.tiers?.own)==='spot'
+ const rd=mkReadings(h,win,mkSlots(win).u<1),lowAt=rd.length?rd.at(-1).mid:values.length?values.at(-1).price:null,ownW=v?.own,spot=ownTier(h)==='spot'
  const under=N(lowAt)&&N(h.floor)&&lowAt<h.floor-.0005?`<p class="tiernote under">${ownW?T(`The latest ${ownW} median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新 ${ownW} 中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`):T(`The latest same-tier median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新同档位中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`)}${spot?(cjk()?'':' ')+T('Lium sets no minimum price for Spot, so very low listings can pull the market down.','Lium 的 Spot 挂牌没有最低价，很低的挂牌会把行情拉低。'):''}</p>`:''
  const note=under+(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
  if(rd.length)return mkBarChart(h,at,win,(!values.length&&words?`<p class="tiernote">${words}</p>`:'')+note)
- if(!values.length&&!sec.length)return `<div class="empty slim">${v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):h.all?T('No market samples in these days','这段时间没有市场采样'):T('No market readings yet','还没有市场报价')}</div>${note}`
+ // Switched inside the window and no reading of the new tier yet: that, not that the model has no listing there.
+ const began=!rd.length&&N(h.platform?.since)&&ownTier(h)&&h.platform.since>win.from?h.platform.since:null
+ if(!values.length&&!sec.length)return `<div class="empty slim">${began?T(`Switched to ${tierText(ownTier(h))} at ${stamp(began,true)}: the market is sampled in that tier from then on, and its first readings show here within the hour.`,`${stamp(began,true)} 已切换到 ${tierText(ownTier(h))}，从那时起按这个档位重新采样，第一段采样会在一小时内显示在这里。`)+(h.off?T(` The ${h.off} reading${h.off>1?'s':''} from before it ${h.off>1?'are':'is'} left out.`,`切换前的 ${h.off} 次采样不计入。`):''):v?words+(tries?`<br><small>${sampled}</small>`:''):tries?sampled+T('; no comparable listing of this model in its own tier','，同型号没有可比的同档位挂牌'):h.all?T('No market samples in these days','这段时间没有市场采样'):T('No market readings yet','还没有市场报价')}</div>${note}`
  // The reading last taken before the window, carried into its first slots (series()).
  // The end of the first slot: a reading carried in is drawn only where the window has none before it.
  const cut=mkSlots(win).list[0]?.end??win.end
@@ -3958,7 +3965,7 @@ ${P.axis}
 function openSample(i,j){
  const h=data.hosts[i],m=h?.market?.[j]
  if(!m)return
- const own=tierKey(h.tiers?.own),t=sampleTier(h,m),counted=!own||t===own,sm=secureMid(m),ask=N(h.price)?h.price:null
+ const own=ownTier(h),t=sampleTier(h,m),counted=!own||t===own,sm=secureMid(m),ask=N(h.price)?h.price:null
  const win=marketWindow(),vals=h.market.filter(x=>inWindow(x,win)&&N(x.price)&&(!own||sampleTier(h,x)===own)).map(x=>x.price).sort((a,b)=>a-b)
  const diff=N(m.price)&&N(ask)&&counted?m.price-ask:null,lower=N(m.price)&&counted&&vals.length>1?vals.filter(v=>v<m.price).length:null,higher=lower===null?null:vals.filter(v=>v>m.price).length
  const tie=lower===null?0:vals.filter(v=>v===m.price).length-1
@@ -3978,7 +3985,7 @@ function openSample(i,j){
 function openMarketSpan(i,from,end){
  const h=data.hosts[i],d={from,end},name=mkSpanName(from,end)
  if(!h||!(end>from))return
- const own=tierKey(h.tiers?.own),ask=N(h.price)?h.price:null
+ const own=ownTier(h),ask=N(h.price)?h.price:null
  const rd=mkReadings(h,d,end-from<3600)
  if(rd.length){
   const r=mkGroup(rd),hrs=x=>x.hrs?' · '+mkLen(x.hrs):''
@@ -4022,19 +4029,22 @@ function pricing(h){
  const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview()
  // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
  const win=marketWindow(),shown=h.market.map((m,j)=>({...m,j})).filter(m=>inWindow(m,win))
- const own=tierKey(h.tiers?.own),hm={...h,all:h.market.length,market:own?shown.map(m=>sampleTier(h,m)===own?m:{...m,price:null}):shown},values=hm.market.filter(m=>N(m.price))
+ const own=ownTier(h),hm={...h,all:h.market.length,market:own?shown.map(m=>sampleTier(h,m)===own?m:{...m,price:null}):shown},values=hm.market.filter(m=>N(m.price))
  // The latest reading before the window, of this tier, and the latest with a Secure median: what the first slots carry.
  const before=h.market.map((m,j)=>({...m,j})).filter(m=>N(m.at)&&m.at<win.from)
  hm.prev=before.findLast(m=>N(m.price)&&(!own||sampleTier(h,m)===own))||null
  hm.prevSec=before.findLast(m=>N(secureMid(m)))||null
  const off=own?shown.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0
+ // Switched inside the window with no reading of the new tier yet: the chart's own words say how many are left out (marketChart).
+ const fresh=!values.length&&!mkReadings(hm,win,mkSlots(win).u<1).length&&N(h.platform?.since)&&!!own&&h.platform.since>win.from
+ hm.off=fresh?off:0
  return `<section class="panel full tunecard"><div class="slot">${hostTitle(h)}
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
  <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${mkReadings(hm,win).some(r=>r.hrs)?mkCount(mkReadings(hm,win,mkSlots(win).u<1).length):tierCounts(hm,values)}</small></div>
- ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
+ ${off&&!fresh?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
  <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
@@ -7010,6 +7020,7 @@ function sound(next){
  if(h.added===true&&thing(h.lium_node)){const n=h.lium_node
   if(h.price==null&&N(n.price))h.price=n.price
   if(h.paid==null&&typeof n.paid==='string')h.paid=n.paid
+  if(!thing(h.platform)&&(tierKey(n.tier)||tierKey(n.eff)))h.platform={tier:tierKey(n.tier),effective:tierKey(n.eff),at:N(next.account?.at)?next.account.at:null,since:null}
   if(h.online==null)h.online=n.online===false?false:n.state==='listed'||N(n.rented)&&n.rented>0?true:n.online??null}
  // The private page lists the pricing loop's recent decisions.
   if(thing(h.loop)&&h.loop.recent!=null)h.loop.recent=things(h.loop.recent)
