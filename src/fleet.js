@@ -140,6 +140,18 @@ const perKwh=v=>usd(v,Math.round(v*1e4)%10?4:Math.round(v*1000)%10?3:2)
 const pressed=on=>` aria-pressed="${on}"`
 const modes=()=>({pearl:T('Pearl mining','Pearl 挖矿'),rented:T('AI rental','AI 出租'),standby:T('Standby','待机'),unknown:T('Unverified','未核实')})
 const tones={pearl:'green',rented:'violet',standby:'gray',unknown:'orange'}
+// A host whose idle GPUs mine Pearl for its owner's own pool account (it reports ownPearl): its pool pays for those hours, Lium
+// pays no idle subsidy. Its Pearl cards are named apart from the ones on Lium's paid default job, everywhere a card's job shows.
+const ownJob=h=>h?.ownPearl===true
+const ownName=()=>T('Pearl · own pool','Pearl 自有矿池')
+const modeName=(h,c)=>c.mode==='pearl'&&ownJob(h)?ownName():modes()[c.mode]||modes().unknown
+// What the host's own pool says one of its mining cards earns an hour: the pool's day estimate (from its last 30 minutes of
+// hashrate, at the current coin price) split evenly over the cards mining now. Only a fresh, online, priced reading counts.
+function poolRate(h){
+ const p=h.pool,n=h.cards.filter(c=>c.mode==='pearl').length
+ if(!ownJob(h)||!p||!n||!p.online||silent(h)||!N(p.at)||data.time-p.at>900||!N(p.last)||p.last<data.time-1800||!N(p.usd)||!N(p.quote)||data.time-p.quote>=10800)return null
+ return p.usd/24/n
+}
 // One name per page: the tab label is also the page heading.
 const labels=()=>({overview:T('Overview','总览'),earn:T('Earnings','收益'),tune:T('Auto pricing','自动调价'),pulse:T('GPU monitor','显卡监控')})
 // The host page is a fifth view. It has no tab of its own: it opens from a host.
@@ -190,6 +202,7 @@ const notes=()=>noteCache[lng]??=({
  nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at 95% of its lease rate (Lium keeps 5% of rent), each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价的 95%（Lium 收取租金的 5%），其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
  pearlday:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s pay for the card\'s idle hours while it ran the Pearl default job, at a rate set by GPU model and tier. Under it: that day\'s pay per idle hour. On a multi-GPU host each card gets the host\'s pay in proportion to its idle hours.','显卡空闲、跑 Pearl 默认任务时 Lium 发的补助，单价由显卡型号和档位决定。下方小字是当天每个空闲小时的金额。多卡主机按每张卡的空闲小时分摊。')],
  pearlcard:[T('Pearl idle pay','Pearl 空闲补助'),T('Lium\'s subsidy this card received per idle hour (while it ran the limited Pearl default job) on its last 3 settled days. "After fee and power" takes off Lium\'s 5% payout fee and this card\'s electricity now: its own draw plus an equal share of the rest of the host. Lium settles a node as a whole, so cards in one host usually show the same rate. A card with no settled idle hour of its own yet shows its host\'s average (or, where the host has none, the same model\'s on your other hosts), marked ≈, as is a rate from days whose idle time was not all on record.','这张卡最近 3 个已结算日、每个空闲小时（跑限频的 Pearl 默认任务时）实际拿到的 Lium 补助。「扣费后」再减去 Lium 的 5% 付款手续费和这张卡现在的电费：它自己的功耗加上主机其余部分平均分摊的一份。Lium 按节点整体结算，所以同一台主机的几张卡通常是同一个单价。还没有自己已结算空闲小时的显卡显示这台主机的平均值（主机也没有时，用你其他主机上同型号显卡的平均），前面标「≈」；按不完整的空闲时间算出的单价也标「≈」。')],
+ ownjob:[T('Own pool estimate','矿池预估'),T('With no renter, this host mines Pearl for your own pool account, not Lium\'s paid default job, so Lium pays no idle subsidy for these hours. The figure is your pool\'s day estimate from its last 30 minutes of hashrate, split evenly over the cards mining now: an estimate, not a payment.','没有租客时，这台主机挖的 Pearl 进你自己的矿池账户，不是 Lium 付补助的默认任务，所以这段时间 Lium 不付空闲补助。数字是矿池按近 30 分钟算力估的日收益，平均分到正在挖矿的显卡上，是预估，不是到账。')],
  pearlpay:[T('Pearl idle pay','Pearl 空闲补助'),T('With no renter, Lium runs its default job on the card (Pearl mining at limited clocks) and pays a subsidy for the idle hours: that idle pay is the income, not the mined Pearl. A host\'s card shows it as a rate: what one of its GPUs actually received per idle hour on the host\'s last 3 settled days. A new host shows "Settling" until its first day settles; a GPU without settled idle hours of its own is counted at its host\'s average.','没有租客时，Lium 让显卡跑限频的 Pearl 默认任务，并按空闲小时给补助（空闲奖励）——收入来自这笔平台补助，不是挖出的 Pearl。主机卡片上显示为单价：这台主机最近 3 个已结算日里，每张显卡每个空闲小时实际拿到的补助。新主机在第一天结算前显示「待结算」；还没有自己已结算空闲小时的显卡，按这台主机的平均值计。')],
  ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
  eligible:[T('Idle pay status','空闲奖励资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲奖励的条件。显卡全部出租时赚的是租金，这时不计空闲奖励属于正常。')],
@@ -2260,7 +2273,8 @@ function fleet(){
   arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${tone})" pathLength="100" stroke-dasharray="${len>=99.95?100:Math.max(.4,len-1.5).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}" />`
   start+=len
  }
- const now=['rented','pearl','standby','unknown'].map(k=>[k,cards.filter(g=>g.mode===k).length]).filter(([k,n])=>n||k!=='unknown')
+ const owned=a.reduce((n,h)=>n+(ownJob(h)?h.cards.filter(c=>c.mode==='pearl').length:0),0)
+ const now=['rented','pearl','own','standby','unknown'].map(k=>[k,k==='own'?owned:cards.filter(g=>g.mode===k).length-(k==='pearl'?owned:0)]).filter(([k,n])=>n||(k!=='unknown'&&k!=='own'))
  let list,center
  if(t){
   // Over the chosen days: the share of the cards' time in each state, one line each, as the rows read before. What they do now, below.
@@ -2273,7 +2287,7 @@ function fleet(){
   // record and both energy captions are slots: each keeps the room of its tallest period (fillChart(), data-slot), a row with
   // nothing to say stays as an empty slot, and 现在 comes first so it never moves.)
   list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''} <b>${pct[i]}%</b></div>`).join('')
-   +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${modes()[k]} ${n}</span>`).join(' · ')}</p>`
+   +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${k==='own'?ownName():modes()[k]} ${n}</span>`).join(' · ')}</p>`
    +`<p class="now" data-slot="note">${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
  }else{
@@ -2428,7 +2442,7 @@ function cardLine(c,h){
  const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
  return `<div class="device"><div>${h&&Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
- <div class="mode ${tones[m]}">${point(tones[m])} ${modes()[m]}</div>
+ <div class="mode ${tones[m]}">${point(tones[m])} ${h?modeName(h,c):modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?`<span class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
  <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
 }
@@ -2664,14 +2678,16 @@ function liveCards(){
  if(!every.length)return ''
  if(!list.length)return `<section class="panel full livecards"><div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>0</small></h2></div><p class="hidden-note">${T('No GPU matches the filter','没有符合筛选的显卡')} · ${button('pickall',T('Show all GPUs','显示全部显卡'),T('Show all','显示全部'),'link')}</p></section>`
  const tiles=list.map(({h,c})=>{
-  const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),idle=m==='pearl'?idleRate(h,c):null
-  const earn=m==='rented'?c.lease?.rate:idle?idle.pay:null,net=N(earn)&&N(cost)?afterFee(m==='rented'?earn*SHARE:earn)-cost:null
+  const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),own=m==='pearl'&&ownJob(h),idle=m==='pearl'&&!own?idleRate(h,c):null
+  // A card mining for the owner's own pool is counted at the pool's estimate: no Lium fee comes off it.
+  const pool=own?poolRate(h):null,earn=m==='rented'?c.lease?.rate:own?pool:idle?idle.pay:null
+  const net=N(earn)&&N(cost)?(own?earn:afterFee(m==='rented'?earn*SHARE:earn))-cost:null
   // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
-  const what=m==='rented'?T('Rent','租金'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助')+avgName(idle):T('Earnings','收益')
-  const value=N(earn)?`${idle?.approx?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
+  const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助')+avgName(idle):T('Earnings','收益')
+  const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
   const lock=m==='pearl'?c.locked===true?`<small class="green">${I('shield',12)} ${T('Locked','已锁频')}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
-  return `<div class="gputile ${tones[m]||'orange'}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modes()[m],tones[m]||'orange')}</div>
-  <div class="earn"><span>${what}${m==='pearl'?tipFor('pearlcard'):''}</span><strong>${value}</strong>${N(net)?`<small${net<0?' class="orange"':''}>${T('after fee and power ','扣费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:N(cost)?`<small>${T('power ','电费 ')}${price(cost)}${T(' / h',' / 小时')}</small>`:''}</div>
+  return `<div class="gputile ${tones[m]||'orange'}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),tones[m]||'orange')}</div>
+  <div class="earn"><span>${what}${own?tipFor('ownjob'):m==='pearl'?tipFor('pearlcard'):''}</span><strong>${value}</strong>${N(net)?`<small${net<0?' class="orange"':''}>${own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:N(cost)?`<small>${T('power ','电费 ')}${price(cost)}${T(' / h',' / 小时')}</small>`:''}</div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b></div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b></div></div>
   ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
@@ -3576,7 +3592,7 @@ function cardSheet(h,c){
  const check={read:T('810 MHz read back','已读回 810 MHz'),short:T('released before readback','读回前已解锁'),unknown:T('not verified','未核实')}
  const why=holdSay(c)?.title||guardWhy(c.guard_note)?.[0]||(s.k==='open'?T('The lock service has not locked this card yet.','锁频服务还没有锁上这张卡。'):'')
  return `<article class="clockcard"><div class="spread"><b>${cardName(c)}</b>${badge(e(s.text),s.tone||'gray')}</div>
- <div class="kvs">${kv(T('Workload','任务'),modes()[c.mode]||modes().unknown)}
+ <div class="kvs">${kv(T('Workload','任务'),modeName(h,c))}
  ${kv(T('Memory / core','显存 / 核心'),unit(c.mem,'MHz')+' / '+unit(c.core,'MHz'))}
  ${kv(T('Draw','功耗'),unit(c.watts,'W'))}
  ${kv(T('Temperature','温度'),num(c.temp,0,'°C'))}
@@ -4096,7 +4112,7 @@ function activity(h){
  const ev={lock:T('Clock limit set','已设锁'),reset:T('Clock locks released','已解除频率锁'),pearl_die:T('Pearl container exited','Pearl 容器结束'),probe:T('Platform check','平台检查'),reset_error:T('Reset error','复位异常')}
  return `<section class="panel full mon">${hostTitle(h)}${modelFacts(h)}<div class="spread"><h3>${notes().lock[0]}${tipFor('lock')}</h3>${paid(h)}</div>
  <details class="readings"><summary>${T('All readings of each GPU','每张卡的全部读数')}<small>${T('lock service, fan, load, VRAM','锁频服务、风扇、负载、显存用量')}</small></summary>
- ${h.cards.filter(c=>pickCard(h,c)).map(c=>`<article><div class="spread"><div><b>${cardName(c)}</b>${c.name||c.id?` <small>${e(c.name||'')}${c.id?' #'+e(c.id):''}</small>`:''}</div> ${badge(modes()[c.mode]||modes().unknown,tones[c.mode]||'orange')}</div>
+ ${h.cards.filter(c=>pickCard(h,c)).map(c=>`<article><div class="spread"><div><b>${cardName(c)}</b>${c.name||c.id?` <small>${e(c.name||'')}${c.id?' #'+e(c.id):''}</small>`:''}</div> ${badge(modeName(h,c),tones[c.mode]||'orange')}</div>
  ${c.lease?`<div class="kvs">${kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,T(' s',' 秒')),'release')+kv('',num(c.lease.container,3,T(' s',' 秒')),'pod')}</div>`:''}
  <div class="kvs">${kv('',c.guard===null?'—':c.guard?T('Active','运行中'):T('Check service','需检查'),'guard')}
  ${kv('',c.locked===null?'—':c.locked?T('Present','有锁'):T('Absent','无锁'),'marker')}
@@ -4634,12 +4650,15 @@ const cmds=()=>[[T('Is the reporting timer running?','上报定时任务还在�
 // less what the hosts cost in electricity now. Without a power reading the hour is before electricity, and says so.
 function hourNow(a,now){
  const cards=a.flatMap(h=>h.cards.map(c=>({h,c})))
- const out=cards.filter(x=>x.c.mode==='rented'),free=cards.filter(x=>x.c.mode!=='rented')
+ const out=cards.filter(x=>x.c.mode==='rented'),mine=cards.filter(x=>x.c.mode==='pearl'&&ownJob(x.h)),free=cards.filter(x=>x.c.mode!=='rented'&&!mine.includes(x))
  let asked=0,open=0,avg=0
  const rent=SHARE*sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
  const pay=sum(free,({h,c})=>{const v=idleRate(h,c);if(v){if(v.approx)avg++;return v.pay}open++;return 0})
- const cost=now?.hourly,hourly=afterFee(rent+pay)-(N(cost)?cost:0)
- const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',rent+pay>0?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
+ // The owner's own pool pays its cards (its estimate, with no Lium fee); a host without a fresh pool reading adds nothing.
+ let waiting=0
+ const own=sum(mine,({h})=>{const v=poolRate(h);if(N(v))return v;waiting++;return 0})
+ const cost=now?.hourly,hourly=afterFee(rent+pay)+own-(N(cost)?cost:0)
+ const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',mine.length?T('own pool ','自有矿池 ')+(waiting===mine.length?T('waiting','等待数据'):'≈ '+price(own)):'',rent+pay>0?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
  return {hourly,parts,rented:out.length}
 }
 // Everything about one host on one page: state, problems, cards, earnings, pricing, maintenance and the repair log.
