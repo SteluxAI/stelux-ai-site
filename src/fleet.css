@@ -214,6 +214,8 @@ footer{margin:27px 0 35px}
 .reason,article,.notice{border-radius:12px;border:1px solid #80f4d020;background:#80f4d007;padding:16px;margin:16px 0;font-size:14px}
 .reason strong{display:block;color:var(--mint);margin-bottom:4px}
 .reason small{display:block;margin-top:7px}
+.reason .nextstep{margin:10px 0 0;padding-top:10px;border-top:1px solid #80f4d01f;color:var(--text);font-weight:600}
+.reason .nextstep .ns-note{display:block;margin-top:3px;font-weight:400;font-size:13px;color:var(--muted)}
 article .kv:last-child{border:none;padding-bottom:0}
 .notice{color:var(--orange);border-color:#f2b97633}
 details{margin-top:12px;font-size:14px}summary{cursor:pointer;color:var(--mint);padding:6px 0}

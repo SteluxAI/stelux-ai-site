@@ -3372,7 +3372,15 @@ function reason(d,h=null){
  // The daily value rule: at most one step a day, and never a cut when idle pay and mining are worth more.
  const daily={one_change_per_24_hours:['Price changed less than 24 hours ago','距上次改价不到 24 小时'],
   insufficient_24h_lease_samples:['Not enough samples in the last 24 hours','近 24 小时采样不足'],
-  need_settled_ledger_idle_pay:['Waiting for settled idle pay to compare','等待已结算的空闲奖励用于比较'],
+  need_settled_ledger_idle_pay:['A cut waits for settled idle pay in this mode','降价要先等本模式下已结算的空闲奖励'],
+  follows_market_reference:['A cent higher is still the cheapest free listing: raised one step','提一分后仍是最便宜的可租同款：提一档'],
+  next_cent_not_cheapest_free:['A cent higher would no longer be the cheapest free listing','再提一分就不是最便宜的可租同款了'],
+  at_price_ceiling:['At your ceiling','已到你的上限'],
+  at_paid_median_limit:['Already a cent over the 30-day paid median','已比 30 天成交中位高 1 分'],
+  price_held_by_lium:['Lium holds the price for now','Lium 暂时锁定了价格'],
+  raise_stepped_back_recently:['That price was stepped back recently; not tried again for 7 days','这个价刚退回过，7 天内不再试'],
+  idle_pay_worth_more_than_raise:['Idle pay is worth more than renting a cent higher','空闲奖励比提价出租更划算'],
+  cheaper_listing_but_occupancy_not_low:['A cheaper listing is free, but your cards are rented enough: no cut','有更便宜的可租同款，但你的出租率不低：不降价'],
   node_not_healthy:['Node not healthy','节点状态异常'],
   raise_review_waiting_for_new_price_rentals:['Checking the last raise: waiting for rentals at the new price','正在评估上次提价：等待新价格的出租数据'],
   raise_lowered_daily_value_step_back:['The raise lowered the day\'s earnings, so it stepped back','提价后当天收益下降，已退回原价'],
@@ -3417,6 +3425,33 @@ function nextReview(){
   // A clock change before then would move the answer by an hour. Read it back and correct.
   return at+13*3600-wall(at)
  }catch{return null}
+}
+// The first moment at or after t inside a day's review window (13:00 to midnight, New York time), in epoch seconds.
+function reviewOn(t){
+ try{
+  const f=eastern??=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',hour:'numeric',minute:'numeric',second:'numeric'})
+  const p=Object.fromEntries(f.formatToParts(t*1000).map(v=>[v.type,+v.value])),wall=p.hour*3600+p.minute*60+p.second
+  return wall>=13*3600?t:t+13*3600-wall
+ }catch{return null}
+}
+// What auto pricing does next, and when (owner, 2026-12-20: it follows the suggested price). Up: one cent a day while the
+// suggestion is higher. Down: only on a day rented under half the time with a cheaper listing free. When: the daily review
+// (13:00 New York time), not before a full day in a new tier, and on Secure not while a card is rented.
+function nextStep(h){
+ const L=h.loop,ask=h.price
+ if(!h.auto||h.fixed||!L||!N(L.target)||!N(ask))return ''
+ const now=Math.floor(Date.now()/1000),c=x=>Math.round(x*100),t=c(L.target),a=c(ask)
+ const what=t>a?T('raise to ','提到 ')+price((a+1)/100)+(t>a+1?T(`, then a cent a day toward ${price(t/100)}`,`，之后每天一分，直到 ${price(t/100)}`):''):
+  t<a?T(`lower to ${price((a-1)/100)} only on a day rented under half the time`,`只在当天出租率低于 50% 时降到 ${price((a-1)/100)}`):
+  T('stay at ','保持 ')+price(a/100)
+ if(t===a)return `<p class="nextstep">${T('Next: ','下一步：')}${what}${T(', the suggested price','，已是建议价')}</p>`
+ const secure=ownTier(h)==='secure',since=h.platform?.since,fresh=secure&&N(since)&&since+86400>now
+ let base=fresh?since+86400:now
+ if(h.last?.reason==='daily_decision_already_made_today'){const n=nextReview();if(N(n))base=Math.max(base,n)}
+ const at=reviewOn(base),rented=secure&&h.cards.some(x=>x.mode==='rented')
+ const when=!N(at)?'':at<=now+180?T('at the next review, within minutes','下一次评估（几分钟内）'):T('earliest ','最早 ')+stamp(at,true)
+ const notes=[fresh?T('a full day after the switch to Secure','切换到 Secure 满 24 小时后'):'',rented?T('not while a card is rented','有卡在出租时不改价'):''].filter(Boolean)
+ return `<p class="nextstep">${T('Next: ','下一步：')}${what}${when?' · '+when:''}${notes.map(n=>`<span class="ns-note">${n}</span>`).join('')}</p>`
 }
 // Folds a run of identical decisions into one entry, with the first and last time of the run.
 function runs(list,keys=['action','price','reason','ok']){
@@ -3859,7 +3894,7 @@ function mkKpis(h,lastC){
    sc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
   const short=floor?T('Held at your floor','按你的底价'):sc===gap?T('A cent under the cheapest free','比最便宜空闲低 1 分'):sc===cap?T('A cent over the 30-day paid median','30 天成交中位高 1 分'):sc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
   const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
-  const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing decides once a day on its own rules (the decision above); this is what the market says now.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价每天按自己的规则决定一次（见上面的决定）；这里是现在的市场给出的价格。'))
+  const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing follows it up, a cent a day at the 13:00 (New York) review, and steps a raise back the next day if that day earned less; it lowers only on a day the cards were rented under half the time with a cheaper listing free.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价按它提价：每天纽约时间 13:00 评估，每次最多提一分；提价后第二天如果收益下降会自动退回；只有当天出租率低于 50% 且有更便宜的空闲同款时才降价。'))
   cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
  }else if(L&&N(L.comparable))cells.push(cell('k-sug',T('Suggested price','建议价'),'—',T('Too few free listings','空闲挂牌太少')))
  if(!cells.length)return ''
@@ -4052,7 +4087,7 @@ function automation(h){
 // A row of label and value. Pass a notes() key to put its explanation beside the label.
 const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b>${b}</b></div>`
 function pricing(h){
- const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview()
+ const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview(),step=nextStep(h)
  // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
  const win=marketWindow(),shown=h.market.map((m,j)=>({...m,j})).filter(m=>inWindow(m,win))
  const own=ownTier(h),hm={...h,all:h.market.length,market:own?shown.map(m=>sampleTier(h,m)===own?m:{...m,price:null}):shown},values=hm.market.filter(m=>N(m.price))
@@ -4068,7 +4103,7 @@ function pricing(h){
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
-  <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
+  <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${step}</div></div>
  <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(hm,win,S.u<1),offSay=off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
   // With bars: what the marks are, in a key; the count, the readings left out and what one bar stands for, in the tip.
   if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3><small class="mkkey"><span class="kbar">${T('Comparable median','可比中位')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small></div>`
