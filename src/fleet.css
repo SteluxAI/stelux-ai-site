@@ -1657,6 +1657,34 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .market .mkfacts .askword{color:var(--violet);font-weight:600}
 .market .mkfacts .sugword{color:#8fb8ff;font-weight:600}
 .market .mkfacts .hint{vertical-align:-2px}
+/* The market section, simplified (owner, 2026-12-20): a key to the chart's three marks in the heading, then three figures (your
+   ask, the cheapest free listing, the suggestion) each with one short line, then the listings' spread in one muted line. */
+.tierhead .mkkey{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
+.tierhead .mkkey>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tierhead .mkkey .kbar::before{content:"";width:7px;height:11px;border-radius:2px;background:linear-gradient(var(--mint),#25795b88)}
+.tierhead .mkkey .kcheap::before{content:"";width:14px;border-top:2px dashed #8fb8ff}
+.tierhead .mkkey .kask::before{content:"";width:14px;border-top:1px dashed var(--violet)}
+.market .mkkpi{display:grid;grid-template-columns:repeat(var(--k,3),minmax(0,1fr));gap:10px;margin-top:16px}
+.mkkpi>div{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
+.mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
+.mkkpi>div>span{height:18px}
+.mkkpi>div>span .hint{margin:-6px 0}
+.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.mkkpi small{font-size:12px;color:var(--muted);line-height:1.4}
+.mkkpi .k-ask b{color:var(--violet)}
+.mkkpi .k-cheap b{color:#8fb8ff}
+.mkkpi .k-sug{border-color:#80f4d042;background:#80f4d00b}
+.mkkpi .k-sug b{color:var(--mint)}
+.mkkpi em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:0;padding:1px 7px;border-radius:999px;background:#ffffff0f;color:var(--muted)}
+.mkkpi em.up{color:var(--mint);background:#80f4d01a}
+.mkkpi em.down{color:var(--orange);background:#f2b9761a}
+.market .mkline{margin:10px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.market>.mkspot{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.market>.mkspot b{color:var(--text);font-weight:600}
+@media(max-width:560px){.market .mkkpi{grid-template-columns:1fr;gap:6px}
+ .mkkpi>div{grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;padding:9px 12px}
+ .mkkpi>div>span{grid-column:1;grid-row:1}.mkkpi b{grid-column:2;grid-row:1;justify-content:flex-end;font-size:18px}
+ .mkkpi small{grid-column:1/-1}}
 /* The demo's bars with the cheapest free ask as a blue dash on each (owner, 2026-12-19). */
 .market .mkdash{position:absolute;inset:0;display:flex;gap:max(1px,calc(22% / var(--n,24)));pointer-events:none}
 .market .mkdash i{flex:1 1 0;min-width:0;position:relative}

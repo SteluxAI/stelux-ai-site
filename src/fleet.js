@@ -3465,7 +3465,8 @@ function tierSay(v,alone){
 }
 // How many samples there are and how many of them had a price, by tier (samples in 次; 条 is kept for listings), and how
 // auto pricing uses the tiers.
-const mkCount=n=>T(`${n} reading${n>1?'s':''}`,`采样 ${n} 次`)+hint(T('Market readings','市场采样'),T('The pricing review reads the asks of the comparable listings every three minutes; each hour of them is one reading (each twenty minutes for the last day): the lowest, the highest and the median ask, and the cheapest one free. Days over a week ago: six hours to a reading.','定价评估每 3 分钟读一次可比挂牌的报价，每小时汇成一次采样（最近一天每 20 分钟一次）：最低、最高、中位价和最便宜的空闲挂牌。一周以前的按 6 小时一次。'))
+// How the readings are taken (the market tip, under the counts).
+const mkHow=()=>T('The pricing review reads the asks of the comparable listings every three minutes; each hour of them is one reading (each twenty minutes for the last day): the lowest, the highest and the median ask, and the cheapest one free. Days over a week ago: six hours to a reading.','定价评估每 3 分钟读一次可比挂牌的报价，每小时汇成一次采样（最近一天每 20 分钟一次）：最低、最高、中位价和最便宜的空闲挂牌。一周以前的按 6 小时一次。')
 function tierCounts(h,values){
  const s=N(h.platform?.since)&&ownTier(h)?h.platform.since:null,tries=s===null?h.market.length:h.market.filter(m=>N(m.at)&&m.at>=s).length,n=values.length
  return (tries?T(`${tries} sample${tries===1?'':'s'}: same-tier price in ${n}`,`采样 ${tries} 次：同档位有价 ${n} 次`):T('No samples yet','还没有采样'))+
@@ -3833,28 +3834,38 @@ const mkSay=(r,ask)=>(wide(r)?T('Asks ','挂牌 ')+price(r.lo)+'–'+price(r.hi)
  (N(r.cheap)?' · '+T('cheapest free ','最便宜的空闲 ')+price(r.cheap):'')+(N(r.n)?' · '+T(`${r.n} listing${r.n>1?'s':''}`,`${r.n} 个挂牌`):'')+(N(ask)?' · '+mkWhere(ask,r):'')
 const mkUnitR=u=>u<=1?T('Each column: an hour\'s lowest to highest ask','每列：1 小时内可比挂牌的最低到最高价'):u<24?T(`Each column: ${u} hours' lowest to highest ask`,`每列：${u} 小时内可比挂牌的最低到最高价`):
  u===24?T('Each column: a day\'s lowest to highest ask','每列：一天内可比挂牌的最低到最高价'):T(`Each column: ${u/24} days' lowest to highest ask`,`每列：${u/24} 天内可比挂牌的最低到最高价`)
-// Where the ask stands among the listings of the newest review: how many ask less, the same, more.
-function mkStand(h){
- const m=h.mnow,ask=N(h.price)?h.price:null
- if(!m||!Array.isArray(m.a)||!m.a.length||!N(ask))return ''
- const n=sum(m.a,x=>x[1]),free=sum(m.a,x=>x[2]),less=sum(m.a.filter(x=>x[0]<ask-.0005),x=>x[1]),same=sum(m.a.filter(x=>Math.abs(x[0]-ask)<=.0005),x=>x[1]),more=n-less-same
- const r=middle(m.a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0])))
- const parts=[less?T(`${less} ask${less>1?'':'s'} less`,`${less} 个比你便宜`):T('none asks less','没有比你便宜的'),...same?[T(`${same} the same`,`${same} 个同价`)]:[],...more?[T(`${more} ask${more>1?'':'s'} more`,`${more} 个比你贵`)]:[]]
- return `<p class="mkstand"><b class="askword">${T('Your ask','你的挂牌')} ${price(ask)}</b>${T(` · of ${n} comparable listing${n>1?'s':''}: `,` · ${n} 个可比挂牌中：`)}${parts.join(T(', ','，'))}<br><small>${T('They ask ','它们挂 ')}${wide(r)?price(r.lo)+'–'+price(r.hi)+T(', median ','，中位 ')+price(r.mid):price(r.lo)} · ${T(`${free} free now`,`${free} 个现在空闲`)} · ${T('read ','读于 ')}${clock(m.at,true)}</small></p>`
-}
-// The suggestion: the pricing review's own target (a cent under the cheapest free comparable listing, at most a cent over the
-// 30-day median of prices paid, within the floor and the ceiling), with which of those set it.
-function mkSuggest(h){
- const L=h.loop,ask=N(h.price)?h.price:null
- if(!L||!N(L.target))return L&&N(L.comparable)?`<p class="mksug"><b class="sugword">${T('No suggestion now','暂无建议价')}</b><br><small>${T('Too few free comparable listings to go by','空闲的可比挂牌太少，无从比较')}</small></p>`:''
- const t=L.target,c=x=>Math.floor(x*100+1e-6),gap=N(L.cheapest)?c(L.cheapest-.01):null,cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null
- const raw=Math.min(...[gap,cap,top].filter(N)),tc=Math.round(t*100)
- const why=N(h.floor)&&N(raw)&&raw<Math.round(h.floor*100)?T(`A cent under the cheapest free comparable listing (${price(L.cheapest)}) would be ${price(raw/100)}, under your floor: so your floor`,`比最便宜的空闲可比挂牌（${price(L.cheapest)}）低 1 分是 ${price(raw/100)}，低于你的底价，所以按底价`):
-  tc===gap?T(`A cent under the cheapest free comparable listing, ${price(L.cheapest)}`,`比最便宜的空闲可比挂牌 ${price(L.cheapest)} 低 1 分`):
-  tc===cap?T(`At most a cent over the 30-day median of prices paid, ${price(L.paid)}`,`最多比 30 天成交中位 ${price(L.paid)} 高 1 分`):
-  tc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
- const vs=!N(ask)?'':Math.abs(t-ask)<.0005?T('the same as your ask','和你现在的挂牌相同'):t>ask?T(`${price(t-ask)} over your ask`,`比你现在的挂牌高 ${price(t-ask)}`):T(`${price(ask-t)} under your ask`,`比你现在的挂牌低 ${price(ask-t)}`)
- return `<p class="mksug"><b class="sugword">${T('Suggested ','建议价 ')}${price(t)}</b> · ${vs}${hint(T('Suggested price','建议价'),T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing decides once a day on its own rules (the decision above); this is what the market says now.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价每天按自己的规则决定一次（见上面的决定）；这里是现在的市场给出的价格。'))}<br><small>${why}</small></p>`
+// Under the bars (owner, 2026-12-20: 「这里的自动调价选项还是不够清晰简洁」): three figures side by side, each with one short line:
+// your ask (its place among the comparable listings, yours counted), the cheapest free comparable listing (the price to beat) and
+// the suggestion (against your ask, and what set it); then the spread of the listings in one line. The long reasons are in the tips.
+// The listings are the newest review's (h.mnow; the host's own left out), the cheapest free the review's own (h.loop), else theirs.
+function mkKpis(h,lastC){
+ const m=h.mnow,L=h.loop,ask=N(h.price)?h.price:null,a=m&&Array.isArray(m.a)&&m.a.length?m.a:null
+ const n=a?sum(a,x=>x[1]):0,free=a?sum(a,x=>x[2]):0,frees=a?a.filter(x=>x[2]>0).map(x=>x[0]):[]
+ const cheap=N(L?.cheapest)?L.cheapest:frees.length?Math.min(...frees):N(lastC?.cheap)?lastC.cheap:null
+ const cell=(cls,label,value,cap)=>`<div class="${cls}"><span>${label}</span><b>${value}</b><small>${cap||'&nbsp;'}</small></div>`
+ let rank=''
+ if(a&&N(ask)){const less=sum(a.filter(x=>x[0]<ask-.0005),x=>x[1]),same=sum(a.filter(x=>Math.abs(x[0]-ask)<=.0005),x=>x[1])
+  rank=same?T(`#${less+1} cheapest of ${n+1} (tied)`,`${n+1} 个中并列第 ${less+1} 便宜`):T(`#${less+1} cheapest of ${n+1}`,`${n+1} 个中第 ${less+1} 便宜`)}
+ const cells=[]
+ if(N(ask))cells.push(cell('k-ask',T('Your ask','你的挂牌'),price(ask),rank))
+ if(N(cheap))cells.push(cell('k-cheap',T('Cheapest free','最便宜空闲'),price(cheap),a?T(`${free} free now`,`${free} 个现在空闲`):''))
+ if(L&&N(L.target)){
+  const s=L.target,c=x=>Math.floor(x*100+1e-6),gap=N(L.cheapest)?c(L.cheapest-.01):null,cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null
+  const raw=Math.min(...[gap,cap,top].filter(N)),sc=Math.round(s*100),floor=N(h.floor)&&N(raw)&&raw<Math.round(h.floor*100)
+  const why=floor?T(`A cent under the cheapest free comparable listing (${price(L.cheapest)}) would be ${price(raw/100)}, under your floor: so your floor`,`比最便宜的空闲可比挂牌（${price(L.cheapest)}）低 1 分是 ${price(raw/100)}，低于你的底价，所以按底价`):
+   sc===gap?T(`A cent under the cheapest free comparable listing, ${price(L.cheapest)}`,`比最便宜的空闲可比挂牌 ${price(L.cheapest)} 低 1 分`):
+   sc===cap?T(`At most a cent over the 30-day median of prices paid, ${price(L.paid)}`,`最多比 30 天成交中位 ${price(L.paid)} 高 1 分`):
+   sc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
+  const short=floor?T('Held at your floor','按你的底价'):sc===gap?T('A cent under the cheapest free','比最便宜空闲低 1 分'):sc===cap?T('A cent over the 30-day paid median','30 天成交中位高 1 分'):sc===top?T('Your ceiling','你的上限'):T('Within your floor and ceiling','在你的底价和上限之间')
+  const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
+  const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing decides once a day on its own rules (the decision above); this is what the market says now.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价每天按自己的规则决定一次（见上面的决定）；这里是现在的市场给出的价格。'))
+  cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
+ }else if(L&&N(L.comparable))cells.push(cell('k-sug',T('Suggested price','建议价'),'—',T('Too few free listings','空闲挂牌太少')))
+ if(!cells.length)return ''
+ let line=''
+ if(a){const r=middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0])))
+  line=`<p class="mkline">${T(`${n} comparable listing${n>1?'s':''}`,`${n} 个可比挂牌`)} ${wide(r)?price(r.lo)+'–'+price(r.hi)+' · '+T('median ','中位 ')+price(r.mid):price(r.lo)} · <span class="nb">${T('read ','读于 ')}${clock(m.at,true)}</span></p>`}
+ return `<div class="mkkpi" style="--k:${cells.length}">${cells.join('')}</div>${line}`
 }
 // The Spot prices Secure hosts offer on the side for this model, free now (a Spot renter sees them beside the Spot listings).
 function mkSpotSay(h){
@@ -3887,7 +3898,7 @@ function mkBarChart(h,at,win,note){
  // One slider over the bars, as before: Tab reaches it once, the arrow keys walk the bars, Enter opens the one shown.
  const live=cols.filter(x=>x.say),mkey=at+'|bar|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??live.length-1,live.length-1)
  if(live[on])live[on].h=live[on].h.replace('class="mk','class="mk kb')
- const sorted=[...vals].sort((a,b)=>a-b),mid=middle(vals).mid,last=got.at(-1),lastC=got.findLast(r=>N(r.cheap))
+ const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
  const slider=live.length?` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${live.length}" aria-valuenow="${on+1}" aria-valuetext="${e(live[on].say)}" data-mkey="${e(mkey)}"`:''
  const name=t=>win.one||win.end-win.from<=86400?hhmm(t):md(t),ends=[name(list[0][0].from),name(list.at(-1)[0].from)]
@@ -3896,9 +3907,7 @@ function mkBarChart(h,at,win,note){
  ${N(ask)?`<i class="ask" style="bottom:${pos(ask).toFixed(1)}%"></i>`:''}
  <small style="bottom:${pos(hi).toFixed(1)}%">${price(hi)}</small>${hi-lo>.0005?`<small style="bottom:${pos(lo).toFixed(1)}%">${price(lo)}</small>`:''}</div>
  <div class="mkaxis" aria-hidden="true">${list.length<2?`<span class="solo">${ends[0]}</span>`:`<span>${ends[0]}</span><span>${ends[1]}</span>`}</div>
- <div class="legend"><span>${T('Lowest','最低')} <b>${price(sorted[0])}</b></span><span>${T('Median','中位')} <b>${price(mid)}</b></span><span>${T('Highest','最高')} <b>${price(sorted.at(-1))}</b></span><span>${T('Latest','最新')} <b>${price(last.v)}</b> <small>${stamp(last.t,true)}</small></span></div>
- <div class="legend mkkeys"><span class="mkunit">${mkUnit(S.u)}</span>${lastC?`<span class="cheapkey">${T('Cheapest free','最便宜的空闲挂牌')} <b>${price(lastC.cheap)}</b> <small>${stamp(lastC.t,true)}</small></span>`:''}</div>
- <div class="mkfacts">${mkStand(h)}${mkSuggest(h)}${mkSpotSay(h)}</div></div>${note}`
+ ${mkKpis(h,lastC)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
 }
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
@@ -4059,8 +4068,11 @@ function pricing(h){
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
- <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${mkReadings(hm,win).some(r=>r.hrs)?mkCount(mkReadings(hm,win,mkSlots(win).u<1).length):tierCounts(hm,values)}</small></div>
- ${off&&!fresh?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
+ <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(hm,win,S.u<1),offSay=off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
+  // With bars: what the marks are, in a key; the count, the readings left out and what one bar stands for, in the tip.
+  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3><small class="mkkey"><span class="kbar">${T('Comparable median','可比中位')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small></div>`
+  return `<div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+ ${offSay?`<p class="tiernote">${offSay}</p>`:''}`})()}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
  <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
  ${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}
