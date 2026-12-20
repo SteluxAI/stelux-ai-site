@@ -1689,3 +1689,26 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .lease small .nb{white-space:normal}
  .lease small{min-width:0;overflow-wrap:anywhere}
 }
+/* How to find a node ID on Lium (2026-12-19): a link beside the box's name, steps opened in place. */
+.idhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 8px;font-size:13px;color:var(--text)}
+.idhead .idlink{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+.idhelp{margin:0 0 12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025)}
+.idhelp h4{margin:0 0 10px;font-size:14px}
+.idhelp ol{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.idhelp li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:13px;line-height:1.55}
+.idhelp li small{display:block;margin-top:4px;color:var(--muted)}
+.idhelp .num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:rgba(128,244,208,.13);color:var(--green)}
+.idhelp .addrbar{display:flex;align-items:center;gap:6px;margin-top:8px;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);
+ font:12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);overflow-x:auto;white-space:nowrap}
+.idhelp .addrbar mark{background:rgba(128,244,208,.2);color:var(--text);border-radius:4px;padding:1px 3px}
+.idhelp .idtip{display:flex;gap:8px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}
+.idhelp .idtip svg{flex:none;margin-top:2px}
+.idhelp .extlink{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.nodeform input#t-node{flex:1;min-width:0;margin-top:0}
+.nodeform:has(#t-node){align-items:stretch;margin-top:0}
+.idhelp a.extlink{color:var(--green)}
+.idhelp li>div{min-width:0}
+.idhelp .addrbar{max-width:100%}
+.idhelp li{font-weight:400}
+.idhelp li b{font-weight:600}
+@media(max-width:600px){.idhelp .addrbar{flex-wrap:wrap;white-space:normal;border-radius:12px;row-gap:2px}.idhelp .addrbar mark{word-break:break-all}}

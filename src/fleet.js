@@ -91,6 +91,7 @@ const icons={
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
+ lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
  alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1', plus:'M12 5v14M5 12h14'}
 const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-width="1.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`
 const N=Number.isFinite
@@ -6743,9 +6744,34 @@ function addHostSheet(say=null,tone='green'){
   `<p class="bnone">${a?T('No new machine. Once one is registered on Lium it shows here within about 3 minutes.','没有新机器。新机器在 Lium 注册后，约 3 分钟内会出现在这里。'):T('No list from your hosts yet: it comes once their reporting program is updated.','还没有收到主机上报的账户列表：主机的上传程序更新后就会有。')}</p>`}
  ${added.length?head(T('Added · Lium readings only','已加入 · 只显示 Lium 信息'),added.length)+added.map(n=>row(n,button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link'))).join(''):''}
  ${hid.length?head(T('Hidden','已忽略'),hid.length)+hid.map(n=>row(n,button('undon '+n.h,T('Offer this machine again','重新提示这台机器'),T('Show again','恢复'),'link'))).join(''):''}</div>
- <form id="nodeform" class="nodeform"><label class="field">${T('Or paste a node ID from Lium','或粘贴 Lium 上的节点 ID')}<input id="t-node" autocomplete="off" spellcheck="false" maxlength="80" placeholder="${T('Node ID','节点 ID')}"></label>
+ <div class="idhead"><span id="t-node-name">${T('Or paste a node ID from Lium','或粘贴 Lium 上的节点 ID')}</span>${button('idhelp',T('How to find a machine\'s node ID on Lium','怎么在 Lium 上找到机器的节点 ID'),I('info',15)+T('How do I find the ID?','怎么找到节点 ID？'),'link idlink',` aria-expanded="${idHelp}" aria-controls="idhelp"`)}</div>
+ ${idGuide()}
+ <form id="nodeform" class="nodeform"><input id="t-node" aria-labelledby="t-node-name" autocomplete="off" spellcheck="false" maxlength="200" placeholder="${T('Node ID, or the address of its Lium page','节点 ID，或 Lium 节点页的地址')}">
  <button type="submit" class="doc green">${T('Add','加入看板')}</button></form>
- <p class="footnote">${T('The ID is on the machine\'s page under Nodes on Lium. This browser turns it into a digest before sending; the ID itself is not sent.','节点 ID 在 Lium 的 Nodes 页面里。这个浏览器先把 ID 换成摘要再发送，ID 本身不会发出。')}</p></div>`
+ <p class="footnote">${T('This browser turns the ID into a digest before sending; the ID itself is not sent.','这个浏览器先把 ID 换成摘要再发送，ID 本身不会发出。')}</p></div>`
+}
+// How to find a node ID on Lium (owner, 2026-12-19: 「这里需要给出具体的解释如何获得ID，应该有个教程按钮点了以后会告诉用户如何做」): opened
+// and closed in place by its button, and kept open while the sheet is drawn anew. The ID is the last part of the address of the
+// machine's page on Lium (provider.lium.io/nodes/<ID>, checked 2026-12-19 against the account list's digests); the sample ID is made up.
+let idHelp=false
+function idGuide(){
+ const step=(n,body)=>`<li><span class="num">${n}</span><div>${body}</div></li>`
+ return `<div id="idhelp" class="idhelp"${idHelp?'':' hidden'}><h4>${T('Find the node ID on Lium','在 Lium 上找到节点 ID')}</h4><ol>
+ ${step(1,`${T('Open Lium\'s provider site and sign in.','打开 Lium 服务商后台并登录。')} <a class="extlink" href="https://provider.lium.io" target="_blank" rel="noopener noreferrer">provider.lium.io ${I('arrow',12)}</a>`)}
+ ${step(2,T('In the menu, open <b>Nodes</b>. Find this machine by its GPUs (for example 2× RTX 5070 Ti). Each machine in the list shows its <b>Node ID</b>, with your label for it underneath.','在菜单里打开 <b>Nodes</b>，按显卡型号和数量找到这台机器（比如 2× RTX 5070 Ti）。列表里每台机器都显示它的 <b>Node ID</b>，你给它起的名称在 ID 下面。'))}
+ ${step(3,`${T('Or click the machine and look at the address bar: the part after <b>nodes/</b> is its node ID.','也可以点进这台机器，看浏览器地址栏：<b>nodes/</b> 后面那一串就是节点 ID。')}
+  <div class="addrbar" aria-hidden="true">${I('lock',12)}<span>provider.lium.io/nodes/</span><mark>1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d</mark></div>
+  <small>${T('It looks like this: 36 letters and digits in five groups (the one above is only an example).','样子像上面这样：36 个字母和数字，分五段（上面只是示例）。')}</small>`)}
+ ${step(4,T('Copy the ID, or the whole address, paste it in the box below and press <b>Add</b>. The dashboard takes the ID out of an address by itself.','复制这串 ID 或整个地址，粘贴到下面的框里，点 <b>加入看板</b>。粘贴整个地址也可以，看板会自动取出 ID。'))}
+ </ol><p class="idtip">${I('info',14)}<span>${T('Usually you need no ID: a machine newly registered on Lium shows under New above within about 3 minutes. If it is not under Nodes on Lium either, it is not registered there yet: register it first with Lium\'s own steps.','通常不需要手动粘贴：新机器在 Lium 注册后约 3 分钟内会自动出现在上面的「新机器」里。如果 Lium 的 Nodes 里也没有这台机器，说明它还没在 Lium 注册，请先按 Lium 的步骤注册。')} <a class="extlink" href="https://docs.lium.io/providers/nodes/quickstart" target="_blank" rel="noopener noreferrer">${T('Lium: add a node','Lium 文档：添加节点')} ${I('arrow',12)}</a></span></p></div>`
+}
+// What the owner pasted: a node ID, or an address or text that holds one. A Lium ID is five groups of hex digits; the part after
+// nodes/ in an address is taken as well, so an ID of another form still goes through.
+function nodeIdIn(text){
+ const t=String(text||'').trim(),u=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(t)
+ if(u)return u[0].toLowerCase()
+ const m=/\/nodes\/([^/?#\s]+)/.exec(t)
+ return m?decodeURIComponent(m[1]):t
 }
 // Opened, or (again) drawn anew in place while it is open, with what was just done or refused at its top. Drawn anew, the
 // focus goes to that line, so a screen reader says it and the next Tab goes on from there.
@@ -6779,8 +6805,9 @@ async function placeNode(h,st){
 }
 // A node ID pasted by the owner: its digest, made here as the hosts make it, is what is sent.
 async function addById(){
- const id=($('#t-node')?.value||'').trim()
- if(!/^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$/.test(id))return openAddHost(true,T('Paste the node ID as Lium shows it.','请粘贴 Lium 上显示的节点 ID。'),'orange')
+ let id=''
+ try{id=nodeIdIn($('#t-node')?.value)}catch{}
+ if(!/^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$/.test(id))return openAddHost(true,T('This is not a node ID. Open “How do I find the ID?” for where Lium shows it.','这不像是节点 ID。点「怎么找到节点 ID？」看看在 Lium 的哪里找。'),'orange')
  let h=''
  try{h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lium-node:'+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16)}catch{return openAddHost(true,T('This browser cannot make the digest here.','这个浏览器无法在此生成摘要。'),'orange')}
  if(data?.hosts?.some(x=>x.node===h))return openAddHost(true,T('This machine is already a host of the dashboard.','这台机器已经在看板上了。'),'gray')
@@ -7136,6 +7163,8 @@ document.addEventListener('click',event=>{
   return askSoon(true)
  }
  if(k==='addhost')return openAddHost()
+ // The node ID guide opens and closes in place: no redraw, so what was typed and where the reader is stay as they are.
+ if(k==='idhelp'){idHelp=!idHelp;hit.setAttribute('aria-expanded',String(idHelp));const g=$('#idhelp');if(g){g.hidden=!idHelp;if(idHelp)g.scrollIntoView({block:'nearest',behavior:'smooth'})}return}
  if(/^(addn|hiden|undon) [0-9a-f]{16}$/.test(k)){const [a,h]=k.split(' ');if(hit.closest('#modal[data-kind="bell"]'))$('#modal').close();return placeNode(h,a==='addn'?'added':a==='hiden'?'hidden':null)}
  if(k.startsWith('shut '))return dismiss(k.slice(5))
  if(k==='bell')return modal(T('Notifications','通知'),`<div class="bells">${bellList()}</div>`,true,'bell')
