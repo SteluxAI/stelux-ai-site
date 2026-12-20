@@ -3055,29 +3055,57 @@ function gcTrack(tiles,n){
 }
 const gcStep=t=>{const a=t.children[0],b=t.children[1];return Math.abs(a?b?b.offsetLeft-a.offsetLeft:a.offsetWidth:1)||1}
 // How far the row has moved, and moving it, in either writing direction (right to left the browser counts the other way).
-const gcX=t=>Math.abs(t.scrollLeft),gcRtl=t=>getComputedStyle(t).direction==='rtl'
+const gcX=t=>Math.abs(t.scrollLeft),gcRtl=t=>getComputedStyle(t).direction==='rtl',gcPut=(t,x)=>{t.scrollLeft=gcRtl(t)?-x:x}
+// Where tile i starts in the row (never past the row's end).
+const gcLeft=(t,i)=>{const a=t.children[0],b=t.children[i];return a&&b?Math.min(t.scrollWidth-t.clientWidth,Math.abs(b.getBoundingClientRect().left-a.getBoundingClientRect().left)):0}
+// An arrow glides the row itself, a frame at a time, with snapping off until it is there. The browser's own smooth scroll was cut
+// short by a redraw in the middle of it (a press on a page whose readings are over a minute old asks for new ones at once), and
+// the row stopped, or went back a page. This glide finds the row afresh each frame, so no redraw, in place or whole, stops it.
+let gcGlide=null,gcLoop=0
+function gcGo(to){
+ gcAt=to
+ const t=$('#gctrack')
+ if(!t)return
+ const from=gcX(t)
+ if(calm.matches||Math.abs(gcLeft(t,to)-from)<2){gcStop();gcPut(t,gcLeft(t,to));return gcKeep()}
+ gcGlide={from,to,at:performance.now(),ms:Math.round(Math.min(560,320+Math.abs(gcLeft(t,to)-from)*.25))}
+ document.documentElement.classList.add('gcglide')
+ if(!gcLoop)gcLoop=requestAnimationFrame(gcFrame)
+ gcKeep()
+}
+function gcFrame(now){
+ gcLoop=0
+ const g=gcGlide,t=$('#gctrack')
+ if(!g||!t)return gcStop()
+ const k=Math.min(1,Math.max(0,(now-g.at)/g.ms)),end=gcLeft(t,g.to)
+ gcPut(t,g.from+(end-g.from)*(1-(1-k)**3))
+ if(k<1)gcLoop=requestAnimationFrame(gcFrame)
+ else{gcStop();gcKeep()}
+}
+function gcStop(){cancelAnimationFrame(gcLoop);gcLoop=0;gcGlide=null;document.documentElement.classList.remove('gcglide')}
 // After a redraw or a resize: back to the first tile shown before, without gliding; the arrows and dots follow the row as it moves.
 // Only the reader's own paging (the arrows, a swipe, the wheel, the keys) changes which tile that is: a browser that moves the row
 // by itself while the window changes size does not.
 function gcKeep(){
  const t=$('#gctrack')
  if(!t)return
- const w=t.parentNode,s=gcStep(t),want=Math.min(gcAt,Math.max(0,t.children.length-1))*s
- if(Math.abs(gcX(t)-want)>2){t.style.scrollBehavior='auto';t.scrollLeft=gcRtl(t)?-want:want;t.style.scrollBehavior=''}
+ const w=t.parentNode,want=gcLeft(t,Math.min(gcAt,Math.max(0,t.children.length-1)))
+ if(!gcGlide&&Math.abs(gcX(t)-want)>2){t.style.scrollBehavior='auto';gcPut(t,want);t.style.scrollBehavior=''}
  const mark=()=>{
-  const s=gcStep(t),max=t.scrollWidth-t.clientWidth,per=Math.max(1,Math.round((t.clientWidth+14)/s)),n=t.children.length
+  // While an arrow's glide runs, the arrows and dots already show where it is going.
+  const s=gcStep(t),max=t.scrollWidth-t.clientWidth,per=Math.max(1,Math.round((t.clientWidth+14)/s)),n=t.children.length,x=gcGlide?gcLeft(t,gcGlide.to):gcX(t)
   w.classList.toggle('paged',max>2)
   const [a,b]=w.querySelectorAll('.gcarrow')
-  if(a)a.disabled=gcX(t)<=2
-  if(b)b.disabled=gcX(t)>=max-2
-  if(performance.now()<(t._by||0))gcAt=Math.round(gcX(t)/s)
-  const pages=Math.ceil(n/per),at=gcX(t)>=max-2?pages-1:Math.min(pages-1,Math.round(gcAt/per)),dots=w.querySelector('.gcdots')
+  if(a)a.disabled=x<=2
+  if(b)b.disabled=x>=max-2
+  if(!gcGlide&&performance.now()<(t._by||0))gcAt=Math.round(gcX(t)/s)
+  const pages=Math.ceil(n/per),at=x>=max-2?pages-1:Math.min(pages-1,Math.round(gcAt/per)),dots=w.querySelector('.gcdots')
   if(dots&&max>2){if(dots.children.length!==pages)dots.innerHTML='<i></i>'.repeat(pages);[...dots.children].forEach((d,k)=>d.classList.toggle('on',k===at))}
  }
- if(!t.dataset.on){
-  t.dataset.on=1
+ if(!t._on){
+  t._on=1
   t.addEventListener('scroll',()=>{if(performance.now()<(t._by||0))t._by=performance.now()+400;cancelAnimationFrame(t._f);t._f=requestAnimationFrame(mark)},{passive:true})
-  for(const k of ['pointerdown','touchstart','wheel','keydown'])t.addEventListener(k,()=>{t._by=performance.now()+1200},{passive:true})
+  for(const k of ['pointerdown','touchstart','wheel','keydown'])t.addEventListener(k,()=>{t._by=performance.now()+1200;if(gcGlide)gcStop()},{passive:true})
  }
  mark()
 }
@@ -7496,7 +7524,7 @@ async function refresh(more=false){
 // colour, under the pointer that just pressed Refresh), nor what a redraw leaves alone: a sheet, a message, the note.
 function inMotion(){
  if(still())return false
- if(astir()||pieces||performance.now()-scrolled<150)return true
+ if(astir()||gcGlide||pieces||performance.now()-scrolled<150)return true
  const app=$('#app')
  return (document.getAnimations?.()||[]).some(a=>a.playState==='running'&&!(window.CSSTransition&&a instanceof CSSTransition)&&app.contains(a.effect?.target)&&a.effect.getComputedTiming().endTime!==Infinity)
 }
@@ -7685,10 +7713,9 @@ document.addEventListener('click',event=>{
  if(k==='gcprev'||k==='gcnext'){
   const t=$('#gctrack')
   if(t){
-   const s=gcStep(t),per=Math.max(1,Math.round((t.clientWidth+14)/s)),last=Math.max(0,t.children.length-per)
-   gcAt=Math.max(0,Math.min(last,Math.round(gcX(t)/s)+(k==='gcnext'?per:-per)))
-   t._by=performance.now()+1200
-   t.scrollTo({left:(gcRtl(t)?-1:1)*gcAt*s,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+   // A press during a glide goes on from where that glide is going, so quick presses each turn one page.
+   const s=gcStep(t),per=Math.max(1,Math.round((t.clientWidth+14)/s)),last=Math.max(0,t.children.length-per),from=gcGlide?gcGlide.to:Math.round(gcX(t)/s)
+   gcGo(Math.max(0,Math.min(last,from+(k==='gcnext'?per:-per))))
   }
   return
  }

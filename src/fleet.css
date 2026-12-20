@@ -1838,6 +1838,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .gcarrow:hover{color:var(--mint);transform:translateY(-50%) scale(1.07)}
 .gcarrow:active{transform:translateY(-50%) scale(.96)}
 .gcarrow:disabled{opacity:0;pointer-events:none}
+html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .gcdots{display:none;justify-content:center;gap:6px;margin-top:12px}
 .gcwrap.paged>.gcdots{display:flex}
 .gcdots i{width:6px;height:6px;border-radius:3px;background:#ffffff2e;transition:width var(--t-mid,.25s) var(--ease-out,ease),background .25s}
