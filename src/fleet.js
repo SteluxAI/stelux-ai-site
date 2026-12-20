@@ -673,7 +673,7 @@ let resting=0
 // readings off the screen, so the page keeps asking for the light answer (?live=1) and adds the card history it already has.
 const PACE_USED=60,PACE_IDLE=120,USED_FOR=300000,FRESH=45000,BACKOFF=[5,15,30,60,120,300]
 let touched=Date.now(),lastTry=0,notBefore=0,kept=null,hiddenOnce=false,lost=0,soonly=0
-const pace=()=>installWatch()?5:Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
+const pace=()=>installWatch()||proWatch()?5:Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
 const jitter=s=>s*1000*(.9+.2*Math.random())
 // The readings are too old to show at the pace plus 90 s: one poll missed, and a moment for the next one to come back.
 const tooOld=()=>(pace()+90)*1000
@@ -3017,9 +3017,18 @@ function cardRows(days){
  // Only a host that lists its cards can have left one out: a host that has stopped reporting lists none, and its cards are not
  // offline GPUs (they are the hidden host's, above, or shown as before while it is not hidden).
  const old=r=>!!data.hosts[r.host]?.cards?.length&&!present.has(key(r))
- const gone=r=>off(r)||old(r)&&!withGone
+ const hide=r=>off(r)||old(r)&&!withGone
+ // The GPU models of the cards this section can show, in host order, each with how many (owner, 2026-12-20: a filter to go straight
+ // to one model). A model chosen before that is not among them now (another host chosen) counts as all.
+ const names=new Map(),counts=new Map()
+ for(const r of [...g.days,...(g.months||[])])if(r.name&&!names.has(key(r)))names.set(key(r),r.name)
+ const nameOf=r=>names.get(key(r))||data.hosts[r.host]?.cards?.find(c=>c.id===r.id)?.name||data.hosts[r.host]?.model||''
+ const ids=new Map(all.filter(r=>!hide(r)).map(r=>[key(r),r]))
+ for(const r of [...ids.values()].sort((a,b)=>a.host-b.host)){const m=nameOf(r);if(m)counts.set(m,(counts.get(m)||0)+1)}
+ const models=[...counts],model=models.some(([m])=>m===gcModel)?gcModel:''
+ const gone=r=>hide(r)||!!model&&nameOf(r)!==model
  const past=new Set(all.filter(r=>old(r)&&!off(r)).map(key)).size
- return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r)}
+ return {g,monthly,rows:all.filter(r=>!gone(r)),left:new Set(all.filter(off).map(key)).size,past,gone,old:r=>old(r)&&!off(r),models,model}
 }
 // The per-GPU heading's 更多 menu (owner, 2026-12-19): the table's CSV, and, while the chosen days have a card no host reports any
 // more, the choice to list those cards (off by default) with how many. The button is marked while they are listed.
@@ -3028,10 +3037,51 @@ const moreButton=(n,kind='cards')=>{const name=n&&withGone?T(`More · ${n} offli
  return button('pm'+kind,name,DOTS+`<span>${T('More','更多')}</span>`+CARET,'pmbtn more'+(n&&withGone?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}" data-n="${n||0}"`)}
 const pastTip=n=>T(`Count ${n} offline GPU${n>1?'s':''} (no longer in a host) on this page: the daily earnings and the per-GPU table. The overview always counts ${n>1?'them':'it'}.`,`把 ${n} 张已下线的显卡（已不在主机里）计入这一页：每日收益和每张显卡收益。总览始终计入。`)
 // The per-GPU heading: its title with the view (按日/按月) beside it; on the right the days (daily view), the offline switch and CSV.
-function cardHead(g,monthly,past){
+// The model menu (owner, 2026-12-20, like the hosts menu at the top): all models, or one, each with its number of GPUs.
+const modelMenu=cr=>cr?.models?.length>1?`<select id="gcmodel" class="gcsel${cr.model?' on':''}" aria-label="${T('Filter GPU models','筛选显卡型号')}"><option value="">${T(`All models (${sum(cr.models,x=>x[1])})`,`全部型号（${sum(cr.models,x=>x[1])}）`)}</option>${cr.models.map(([m,n])=>`<option value="${e(m)}"${m===cr.model?' selected':''}>${e(m)} (${n})</option>`).join('')}</select>`:''
+function cardHead(g,monthly,past,cr){
  const view=g?.months?`<div class="toggle view" role="group" aria-label="${T('View','查看方式')}">${[['day',T('Daily','按日')],['month',T('Monthly','按月')]].map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''
- return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${g&&!monthly?periods('cards'):''}${g?moreButton(past):''}</div></div>`
+ return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${modelMenu(cr)}${g&&!monthly?periods('cards'):''}${g?moreButton(past):''}</div></div>`
 }
+// The tiles as one row to page through: as many as fit side by side (3, 2 on a narrow window, 1 on a phone), the rest reached
+// with the arrows at its sides (or a swipe), a page at a time, gliding. Dots under it say which page. The first tile shown is
+// kept across redraws (gcAt). Right after a model is chosen the tiles come in one after another (gcAnim, once).
+let gcModel='',gcAt=0,gcAnim=false
+function gcTrack(tiles,n){
+ const anim=gcAnim;gcAnim=false
+ let i=0
+ const html=tiles.replace(/<article class="gcard"/g,()=>`<article class="gcard" style="--i:${i++}"`)
+ return `<div class="gcwrap${anim?' enter':''}" style="--n:${Math.max(1,n)}">${button('gcprev',T('Previous GPUs','上一页显卡'),I('back',18),'gcarrow prev',' disabled')}<div class="gcards" id="gctrack">${html}</div>${button('gcnext',T('Next GPUs','下一页显卡'),I('next',18),'gcarrow next',' disabled')}<div class="gcdots" id="gcdots" aria-hidden="true"></div></div>`
+}
+const gcStep=t=>{const a=t.children[0],b=t.children[1];return Math.abs(a?b?b.offsetLeft-a.offsetLeft:a.offsetWidth:1)||1}
+// How far the row has moved, and moving it, in either writing direction (right to left the browser counts the other way).
+const gcX=t=>Math.abs(t.scrollLeft),gcRtl=t=>getComputedStyle(t).direction==='rtl'
+// After a redraw or a resize: back to the first tile shown before, without gliding; the arrows and dots follow the row as it moves.
+// Only the reader's own paging (the arrows, a swipe, the wheel, the keys) changes which tile that is: a browser that moves the row
+// by itself while the window changes size does not.
+function gcKeep(){
+ const t=$('#gctrack')
+ if(!t)return
+ const w=t.parentNode,s=gcStep(t),want=Math.min(gcAt,Math.max(0,t.children.length-1))*s
+ if(Math.abs(gcX(t)-want)>2){t.style.scrollBehavior='auto';t.scrollLeft=gcRtl(t)?-want:want;t.style.scrollBehavior=''}
+ const mark=()=>{
+  const s=gcStep(t),max=t.scrollWidth-t.clientWidth,per=Math.max(1,Math.round((t.clientWidth+14)/s)),n=t.children.length
+  w.classList.toggle('paged',max>2)
+  const [a,b]=w.querySelectorAll('.gcarrow')
+  if(a)a.disabled=gcX(t)<=2
+  if(b)b.disabled=gcX(t)>=max-2
+  if(performance.now()<(t._by||0))gcAt=Math.round(gcX(t)/s)
+  const pages=Math.ceil(n/per),at=gcX(t)>=max-2?pages-1:Math.min(pages-1,Math.round(gcAt/per)),dots=w.querySelector('.gcdots')
+  if(dots&&max>2){if(dots.children.length!==pages)dots.innerHTML='<i></i>'.repeat(pages);[...dots.children].forEach((d,k)=>d.classList.toggle('on',k===at))}
+ }
+ if(!t.dataset.on){
+  t.dataset.on=1
+  t.addEventListener('scroll',()=>{if(performance.now()<(t._by||0))t._by=performance.now()+400;cancelAnimationFrame(t._f);t._f=requestAnimationFrame(mark)},{passive:true})
+  for(const k of ['pointerdown','touchstart','wheel','keydown'])t.addEventListener(k,()=>{t._by=performance.now()+1200},{passive:true})
+ }
+ mark()
+}
+addEventListener('resize',()=>{clearTimeout(gcKeep.t);gcKeep.t=setTimeout(gcKeep,120)})
 // A card's name for the tables: its model and board.
 const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);return e(m)+(b?' · '+e(b):'')}
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
@@ -3217,8 +3267,8 @@ tableWide.addEventListener('change',()=>{if(data&&screen==='earn')answer(false)}
 function perCard(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  if(!g||monthly)return monthCards(days)
- const {left,gone,past}=cardRows(days)
- const head=cardHead(g,false,past)
+ const cr=cardRows(days),{left,gone,past}=cr
+ const head=cardHead(g,false,past,cr)
  // The tiles: each card's lines over the chosen days, as the head adds them.
  const L=days.flatMap(d=>d.lines).filter(l=>l.id!==null&&!gone({host:l.i,id:l.id}))
  const cards=[...new Map(L.map(l=>[l.key,l])).values()].sort(cardOrder)
@@ -3242,7 +3292,7 @@ function perCard(days){
  return `<section class="panel full percard">${head}${lead}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
- ${tiles?`<div class="gcards">${tiles}</div>`:''}
+ ${tiles?gcTrack(tiles,cards.length):''}
  ${g.months?'':`<p class="hidden-note">${T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>`}
  ${tb.days?tb.html:`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
 }
@@ -3267,7 +3317,7 @@ function dayCardsFile(days){
 function monthCards(days){
  const g=cardHistory(),monthly=by==='month'&&!!g?.months
  const cr=g?cardRows(days):null
- const head=cardHead(g,monthly,cr?.past)
+ const head=cardHead(g,monthly,cr?.past,cr)
  if(!g)return `<section class="panel full percard">${head}<p>${T('Figures appear here once each host reports its GPUs. History builds up from that day on.','主机开始上报每张显卡后，这里会显示每卡收益。历史从那一天起累积。')}</p></section>`
  const month=day(data.time).slice(0,7),{rows,left,past}=cr
  const slot=r=>{const i=data.hosts[r.host]?.cards.findIndex(c=>c.id===r.id);return i<0||i===undefined?99:i}
@@ -3343,7 +3393,7 @@ function monthCards(days){
  return `<section class="panel full percard">${head}${lead}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
- ${tiles?`<div class="gcards">${tiles}</div>`:''}
+ ${tiles?gcTrack(tiles,cards.length):''}
  ${g.months?'':`<p class="hidden-note">${T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>`}
  ${lines.length?table(cols,lines,cls,'cards/'+(monthly?'month':'day')+(adj?'+adj':''),monthly?0:lines.filter(r=>groups.slice(0,7).includes(r.src?.date)).length):`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}
  <p class="hidden-note est"${est?'':' hidden'}>${est}</p></section>`
@@ -3618,7 +3668,7 @@ function priceSum(h){
 function autoStrip(h){
  const i=data.hosts.indexOf(h),p=priceSum(h),c=clockSum(h)
  const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(cjk()?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
+ return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>${canPro(h)?proNext(h):''}`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
 // events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
@@ -4739,7 +4789,7 @@ function manage(h){
  <p>${T('A repair order travels with the host\'s own report, so a host that is silent cannot be repaired from here. Run these on the host itself, in its terminal or over SSH. This page only lists them.','修复指令是跟着主机自己的上报一起领取的，所以主机不上报时，这里修不了。请在主机上执行下面的命令（本机终端或 SSH 登录后）。这个页面只是把命令列出来。')}</p>
  <ol class="cmds">${cmds().map(([what,line],k)=>`<li><span>${what}</span><code>${e(line)}</code>${button('copy'+k,T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li>`).join('')}</ol></details></section>`
  // A host that sent nothing has no cards or earnings to show: its page leads with what to do on the host itself.
- return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>${idleClocks(h)}`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
+ return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>${proCard(h)}${idleClocks(h)}${miningCard(h)}`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
 }
 // A part of a host by name: one of its cards, its CPU, the rest of it, the power supply's loss.
 const partName=(h,id)=>{const c=h.cards.find(c=>c.id===id);return id==='cpu'?'CPU':c?cardName(c):'GPU #'+e(id)}
@@ -5683,7 +5733,7 @@ function held(){
  const panels=[...app.querySelectorAll('section')],first=seen||!scrollY?-1:panels.findIndex(s=>s.getBoundingClientRect().bottom>0)
  return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:viewKey(),
   open:new Set([...app.querySelectorAll('details')].filter(d=>d.open).map(place)),left:new Map([...app.querySelectorAll('.scroll')].filter(s=>s.scrollLeft).map(s=>[place(s),s.scrollLeft])),
-  act,nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',heading:el?.localName==='h1',
+  act,nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',gcm:el?.id==='gcmodel',heading:el?.localName==='h1',
   term:[...app.querySelectorAll('[data-hint]')].indexOf(term),name:term?.dataset.name,pin:pinned,focus:!!el?.dataset?.hint}
 }
 function restore(k){
@@ -5698,7 +5748,7 @@ function restore(k){
    pinned=k.pin
   }
  }
- const same=k.act?controls(k.act):[],el=k.filter?$('#filter'):same[k.nth]||same[0]
+ const same=k.act?controls(k.act):[],el=k.filter?$('#filter'):k.gcm?$('#gcmodel'):same[k.nth]||same[0]
  el?.focus({preventScroll:true})
  // The control in use went with the view (a link to another page, a closed notice, a cleared table) or cannot take the focus
  // here, or the heading had it: the new heading takes it, so screen readers say where the reader is and Tab goes on from there,
@@ -6599,9 +6649,10 @@ function render(){
  queued=null
  if(q?.lift)toTop()
  render1()
+ gcKeep()
  ahead()
  changing()
- laid(()=>{for(const f of q?.after||[])f()})
+ laid(()=>{gcKeep();for(const f of q?.after||[])f()})
 }
 function render1(){
  try{draw();fillChart()}
@@ -6989,6 +7040,215 @@ function demoAdded(n,now){
   cards:[card(0,'pearl',248,63,99),card(1,'standby',18,38,0)],cpu:{watts:24,meter:null},added:true,node:n.h,lium_node:{...lium,state:'listed',why:[]},
   platform:{tier:n.tier,effective:n.eff||n.tier,at:now,since:null},power_now:{gpu_w:266,cpu_w:24,rest_w:60,loss_w:38.9,wall_w:388.9,rate:.18}}
 }
+// ---- Stelux PRO on a host installed from the dashboard (owner, 2026-12-19/20: 「然后Pro的功能设置自动锁频，调价等功能。需要步骤特别
+// 简单user friendly」, "Include mining settings") ----
+// One sheet: two switches and the price range, then one command to paste on the machine. The machine asks for the owner's Lium API
+// key on its own screen: the key never reaches this page or the service. The code lives in this page's memory only, as the
+// install code does. The machine's steps come with each answer (pro); while the sheet is open the page asks every 5 s.
+let proNow=null,proAsk=null,proCopied=0,proTick=0,demoPro=null
+const proOpen=()=>{const m=$('#modal');return !!m?.open&&m.dataset.kind==='pro'}
+const proFor=i=>Number.isInteger(i)&&data?.pro?.host===i?data.pro:null
+function proWatch(){return proOpen()&&!!proNow?.code&&!proFor(proNow.i)?.done}
+const proCmd=code=>`curl -fsSL ${FLEET}/p/${code} | sudo bash`
+const PRO_ORDER=['key','node','files','lease','lock','price','done']
+// Shown once the machine programs have passed the test round across GPU models (owner, 2026-12-20: PRO is sold by the month, so
+// auto pricing and the clock lock must work on every owner's GPUs). Until then the button is not offered.
+const PRO_OPEN=false
+const canPro=h=>PRO_OPEN&&watchOnly(h)&&!looker
+const proWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed.','这台机器不是 Linux，没有任何改动。'),
+ no_systemd:T('This machine has no systemd. Nothing was changed.','这台机器没有 systemd，没有任何改动。'),
+ no_python:T('Python 3.10 or newer is needed: sudo apt install python3. Then run the same command again.','需要 Python 3.10 或更新版本：sudo apt install python3，然后重新运行同一条命令。'),
+ no_tzdata:T('The time zone data is missing: sudo apt install tzdata. Then run the same command again.','缺少时区数据：sudo apt install tzdata，然后重新运行同一条命令。'),
+ no_driver:T('nvidia-smi was not found: install the NVIDIA driver first.','没找到 nvidia-smi：请先安装 NVIDIA 驱动。'),
+ not_added:T('Monitoring from the dashboard is not on this machine. Install monitoring first (Add a host).','这台机器上没有看板安装的监控。请先在「添加主机」里安装监控。'),
+ no_tty:T('Run the command in a terminal on the machine, so you can type the key.','请在这台机器的终端里运行命令，才能输入 key。'),
+ disk:T('Files could not be written on the machine (disk full or read-only). Nothing was changed.','无法在这台机器上写入文件（磁盘已满或只读），没有任何改动。'),
+ key:T('Lium did not accept the key. Make a new key on Lium (Account → API keys) and run the same command again.','Lium 没有接受这个 key。请在 Lium 新建一个 key（Account → API keys），再重新运行同一条命令。'),
+ key_price:T('The key may read but not change prices. Make a key with the permission to change prices, or turn auto pricing off here.','这个 key 只能读取、不能改价。请新建一个有改价权限的 key，或在这里关闭自动调价。'),
+ no_gpu:T('The NVIDIA driver did not list the GPUs. Nothing was changed.','NVIDIA 驱动没有列出显卡，没有任何改动。'),
+ node:T('None of the machines of this Lium account has these GPUs. Use the key of the account this machine is registered to.','这个 Lium 账户下没有一台机器装着这些显卡。请用这台机器所在账户的 key。'),
+ lium:T('Lium could not be reached or asked to wait. Run the same command again in a minute. Nothing was changed.','连不上 Lium 或 Lium 要求稍等。请一分钟后重新运行同一条命令，没有任何改动。'),
+ tier:T('Auto pricing works for Spot and Secure; this machine is in another mode on Lium. Nothing was changed.','自动调价只支持 Spot 和 Secure，这台机器在 Lium 上是别的模式，没有任何改动。'),
+ band:T('The price range is not usable. Make a new command with another range.','价格区间不可用，请换一个区间重新生成命令。'),
+ other_lock:T('This machine already runs another clock program. PRO does not install over it. Nothing was changed.','这台机器已经在运行别的锁频程序，PRO 不会覆盖它，没有任何改动。'),
+ other_pricing:T('This machine already has a pricing program that PRO did not install. Nothing was changed.','这台机器已经有一个不是 PRO 安装的调价程序，没有任何改动。'),
+ root:T('Run it with sudo, as the command shows.','请按命令里写的用 sudo 运行。'),
+ command:T('A program on the machine did not run. Nothing was changed.','机器上有一个程序没能运行，没有任何改动。'),
+ lock_check:T('The clock lock check did not pass for a card, so everything was put back as it was.','有一张卡没有通过锁频检查，所有改动都已复原。'),
+ start:T('A program did not start, so everything was put back as it was.','有一个程序没能启动，所有改动都已复原。')})
+const proErr=()=>({reader:T('This sign-in can view only.','此登录只能查看。'),host:T('PRO is for hosts added from the dashboard.','PRO 用于从看板添加的主机。'),
+ offline:T('This host has not reported in the last 10 minutes. Check it first.','这台主机最近 10 分钟没有上报，请先检查。'),busy:T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'),
+ band:T('Floor and ceiling: whole cents, the floor no higher than the ceiling, the ceiling at most 3 × the floor and $10.','底价和上限：整数美分，底价不高于上限，上限最多为底价的 3 倍且不超过 $10。'),
+ none:T('Turn on at least one of the two.','至少开启一项。'),net:T('The command could not be made. Check the connection and try again.','没能生成命令，请检查网络后重试。')})
+// The price range offered first: the asking price now as the floor (auto pricing then never goes below it), the ceiling 20 %
+// above it (at least two cents), within the 3 × rule.
+function proRange(h){
+ const p=N(h?.price)&&h.price>0?h.price:N(h?.lium_node?.price)&&h.lium_node.price>0?h.lium_node.price:null
+ if(!N(p))return ['','']
+ const f=Math.round(p*100),c=Math.min(3*f,1000,Math.max(f+2,Math.ceil(f*1.2)))
+ return [(f/100).toFixed(2),(c/100).toFixed(2)]
+}
+// What the form holds now, read before any redraw so a redraw never loses what was typed.
+function proRead(){
+ if(!proNow)return
+ const v=id=>$('#'+id)
+ if(v('pro-lock'))proNow.lock=v('pro-lock').checked
+ if(v('pro-price'))proNow.price=v('pro-price').checked
+ if(v('pro-floor'))proNow.floor=v('pro-floor').value
+ if(v('pro-ceiling'))proNow.ceiling=v('pro-ceiling').value
+}
+function proSheet(){
+ const i=proNow?.i,h=data?.hosts?.[i],s=proFor(i),now=Date.now()/1000,code=proNow?.code
+ const name=h?hostName(h):T('This host','这台主机'),left=proNow?.exp?Math.max(0,Math.ceil((proNow.exp-now)/60)):0
+ const done=!!s?.done,fail=s?.fail&&!done?proWhy()[s.fail]||T('The install stopped.','安装停止了。'):null,at=s?.step?PRO_ORDER.indexOf(s.step):-1
+ const item=(state,text)=>`<li class="${state}"><span class="sdot" aria-hidden="true">${state==='ok'?I('tick',12):state==='bad'?I('alert',12):''}</span><span>${text}</span></li>`
+ const err=proNow?.err?`<p class="sheetsay orange">${I('info',16)}<span>${proErr()[proNow.err]||proErr().net}</span></p>`:''
+ const lock=proNow?.lock!==false,priced=proNow?.price!==false
+ if(!code)return `<div id="probody"><p class="dnote">${T('PRO runs two things on this machine by itself, also after a network cut or a restart. Set it up once here; one command does the rest on the machine.','PRO 在这台机器上自动运行两项功能，断网或重启后也会自己恢复。在这里设置一次，机器上运行一行命令就完成。')}</p>
+ <div class="proopts">
+ <label class="proopt"><input type="checkbox" id="pro-lock"${lock?' checked':''}><span><b>${T('Auto clock lock','自动锁频')}</b><small>${T('While a card mines Pearl on idle, its memory clock goes down to save power; when it is rented it goes back to stock at once. Renters are never affected.','卡空闲挖 Pearl 时把显存频率降到省电档；一被租用立刻恢复默认，不影响租客。')}</small></span></label>
+ <label class="proopt"><input type="checkbox" id="pro-price"${priced?' checked':''}><span><b>${T('Auto pricing','自动调价')}</b><small>${T('Once a day at 13:00 (New York) it follows the suggested price up, a cent at a time; it lowers a cent only on a day rented under half the time with a cheaper listing free. The first day only collects readings.','每天纽约时间 13:00 评估一次：跟着建议价每次最多提一分；只有当天出租率低于 50% 且有更便宜的空闲同款时才降一分。第一天只收集数据。')}</small></span></label></div>
+ <div class="proband"><label class="field">${T('Floor','底价')} <small>${T('USD / GPU·h','USD / 卡·小时')}</small><input id="pro-floor" type="number" inputmode="decimal" min="0.01" max="10" step="0.01" value="${e(proNow?.floor??'')}"></label>
+ <label class="field">${T('Ceiling','上限')} <small>${T('USD / GPU·h','USD / 卡·小时')}</small><input id="pro-ceiling" type="number" inputmode="decimal" min="0.01" max="10" step="0.01" value="${e(proNow?.ceiling??'')}"></label></div>
+ <small class="cmdnote">${T('Auto pricing never goes below the floor or above the ceiling (at most 3 × the floor). Only new rentals get a new price.','自动调价不会低于底价，也不会高于上限（最多为底价的 3 倍）。只影响新租约。')}</small>
+ ${err}<div class="row setupacts">${button('promake',T('Make the install command','生成安装命令'),proAsk?T('Making the command…','正在生成命令…'):I('bolt',16)+T('Make the command','生成命令'),'inspect primary',proAsk?' disabled':'')}</div>
+ <p class="footnote">${T('You will need a Lium API key (Lium: Account → API keys) with permission to read and to change prices. You type it on the machine when the command asks; this page never sees it.','需要一个 Lium API key（Lium：Account → API keys），带读取和改价权限。命令运行时在机器上输入，这个页面看不到它。')}</p></div>`
+ const copied=proCopied>0&&Date.now()-proCopied<4000,uncopied=proCopied<0&&Date.now()+proCopied<6000
+ const first=left<=0?`<p class="sheetsay gray">${I('info',16)}<span>${T('This command has run out. Make a new one.','这条命令已过期，请生成新的。')}</span></p>${button('pronew',T('Make a new command','生成新命令'),T('New command','生成新命令'),'inspect primary')}`
+  :`<div class="cmdbox"><code id="procmd" tabindex="0" dir="ltr" translate="no">${e(proCmd(code))}</code>${button('procopy',T('Copy the command','复制命令'),copied?I('tick',15)+T('Copied','已复制'):I('copy',15)+T('Copy','复制'),'inspect primary')}</div>
+  ${uncopied?`<p class="sheetsay orange">${I('info',16)}<span>${T('Could not copy. Select the command and copy it by hand.','没能复制，请手动选中命令再复制。')}</span></p>`:''}
+  <small class="cmdnote">${T(`Works for ${left} more minutes, on this host only.`,`${left} 分钟内有效，只能用在这台主机上。`)} ${button('pronew',T('Make a new command (the old one stops working)','生成新命令（旧的会失效）'),T('New command','生成新命令'),'link')}</small>`
+ const steps=done?'':`<ol class="setupsteps">
+  <li><span class="num">1</span><div><b>${T('Copy this command','复制这条命令')}</b>${first}</div></li>
+  <li><span class="num">2</span><div><b>${T('Run it on the machine and paste your Lium key','在机器上运行，并粘贴 Lium key')}</b><small>${T('Sign in to the machine (SSH, or its own screen), paste the command and press Enter. It asks for your Lium API key: on Lium open Account → API keys, make a key that may read and change prices, and paste it. Nothing shows while you paste; press Enter.','登录这台机器（SSH 或它自己的屏幕），粘贴命令后回车。它会请你输入 Lium API key：在 Lium 打开 Account → API keys，新建一个能读取和改价的 key，粘贴进去。粘贴时屏幕上不显示，粘贴后回车。')}</small></div></li>
+  <li><span class="num">3</span><div><b>${T('The dashboard shows each step','看板会显示每一步')}</b><ul class="progress" aria-live="polite">
+   ${item(s?.got?'ok':fail&&!s?.got?'bad':'now',s?.got?T('The machine fetched the installer','这台机器已下载安装程序'):T('Waiting for the machine to run the command…','等待这台机器运行命令…'))}
+   ${item(at>=1?'ok':at===0&&!fail?'now':'wait',T('Key accepted; this machine found on your Lium account','key 已通过；在你的 Lium 账户里找到了这台机器'))}
+   ${item(at>=2?'ok':at===1&&!fail?'now':'wait',T('Programs installed (anything replaced is backed up first)','程序已安装（替换前先备份）'))}
+   ${item(at>=3?'ok':at===2&&!fail?'now':'wait',T('Rental readings started','开始读取租约'))}
+   ${s?.lock??lock?item(at>=4?'ok':at===3&&!fail?'now':'wait',T('Clock lock on','锁频已开启')):''}
+   ${s?.price??priced?item(at>=5?'ok':at>=3&&at<5&&!fail?'now':'wait',T('Auto pricing started (the first day collects readings)','自动调价已启动（第一天只收集数据）')):''}
+   ${fail?item('bad',fail):''}</ul></div></li></ol>`
+ return `<div id="probody">${done?`<div class="setupdone" role="status">${I('tick',22)}<div><b>${T('Done.','完成。')}</b> ${T(`PRO is on for ${name}.`,`${name} 已开启 PRO。`)} ${s?.lock?T('The clock lock runs now. ','锁频已在运行。'):''}${s?.price?T('Auto pricing collects a day of readings, then reviews the price every day at 13:00 New York time.','自动调价先收集一天数据，之后每天纽约时间 13:00 评估价格。'):''}</div></div>
+  <div class="row setupacts">${button('manage'+i,T('Show this host','查看这台主机'),T('Show this host','查看这台主机'),'inspect primary')}</div>`:steps}
+ <p class="footnote">${T('What it installs: a clock guard for each card, the rental and market readers and the pricing program, with their timers; the dashboard\'s readings get pricing and lock details. Every file it replaces is backed up first. The key stays on the machine, readable by root only. To turn PRO off, on the machine: sudo bash /opt/stelux-pro/uninstall.sh','安装内容：每张卡一个锁频守护、租约和市场读取程序、调价程序及其计时器；看板读数会带上调价和锁频信息。替换的文件都会先备份。key 只留在这台机器上，只有 root 能读。关闭 PRO：在机器上运行 sudo bash /opt/stelux-pro/uninstall.sh')}</p></div>`
+}
+function proRedraw(){
+ if(!proOpen())return
+ const el=$('#modal'),head=el.querySelector('#modal-title')?.parentNode
+ if(!head)return
+ proRead()
+ const at=document.activeElement?.dataset?.act||document.activeElement?.id,was=el.querySelector('#probody')?.innerHTML,html=proSheet()
+ const box=document.createElement('div');box.innerHTML=html
+ if(was!=null&&box.firstElementChild?.innerHTML===was)return
+ // The form while it is being filled in is drawn anew only when a step of its own changes (making the command, an error).
+ if(!proNow?.code&&was!=null&&el.querySelector('#pro-floor')&&!proNow.dirty)return
+ proNow.dirty=false
+ while(head.nextSibling)head.nextSibling.remove()
+ head.insertAdjacentHTML('afterend',html)
+ ;(at&&(el.querySelector(`[data-act="${at}"]`)||el.querySelector('#'+CSS.escape(at)))||null)?.focus({preventScroll:true})
+}
+function openPro(i){
+ const h=data?.hosts?.[i]
+ if(!h)return
+ if(proNow?.i!==i||!proNow.code||proNow.exp<=Date.now()/1000+60){const [f,c]=proRange(h);proNow={i,code:null,exp:null,err:null,lock:true,price:true,floor:f,ceiling:c}}
+ modal(`${hostName(h)} · ${T('Turn on PRO','开启 PRO')}`,proSheet(),true,'pro')
+ $(proNow.code?'#modal [data-act="procopy"]':'#modal #pro-floor')?.focus({preventScroll:true})
+ clearTimeout(proTick)
+ const tick=()=>{if(!proOpen())return;proRedraw();if(!cloud)demoProStep();proTick=setTimeout(tick,cloud?30000:1000)}
+ proTick=setTimeout(tick,cloud?30000:1000)
+}
+async function makeProCode(){
+ if(proAsk||!proNow)return
+ proRead()
+ const f=+proNow.floor,c=+proNow.ceiling,cents=x=>Number.isFinite(x)&&Math.abs(Math.round(x*100)-x*100)<1e-6
+ proNow.err=!proNow.lock&&!proNow.price?'none':!(cents(f)&&cents(c)&&f>=.01&&f<=c&&c<=10&&c<=3*f+1e-9)?'band':null
+ if(proNow.err){proNow.dirty=true;return proRedraw()}
+ const i=proNow.i,body={host:i,lock:proNow.lock,price:proNow.price,floor:Math.round(f*100)/100,ceiling:Math.round(c*100)/100}
+ if(!cloud){
+  // The demo: a made-up command, and the machine's steps play out over a few seconds.
+  proNow={...proNow,code:'demo8p3k4m2x',exp:Math.floor(Date.now()/1000)+1800,err:null,dirty:true}
+  demoPro={i,at:Date.now(),lock:body.lock,price:body.price,floor:body.floor,ceiling:body.ceiling}
+  demoProStep()
+  proRedraw()
+  return $('#modal [data-act="procopy"]')?.focus({preventScroll:true})
+ }
+ proAsk=(async()=>{
+  proNow.dirty=true;proRedraw()
+  let r=null
+  try{r=await fetch('/api/pro',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(body),signal:within(12000)})}catch{}
+  if(r?.status===401){data=null;location.replace(signin());return}
+  let v=null
+  try{v=await r?.json()}catch{}
+  if(r?.status===201&&v&&/^[a-z2-9]{12}$/.test(v.code)&&N(v.exp)){proNow={...proNow,code:v.code,exp:v.exp,err:null};refresh(true);if(cloud&&!busy)arm(5000)}
+  else{
+   if(r?.status===403)looker=true
+   proNow.err=r?.status===403?'reader':r?.status===409?(v?.why==='offline'?'offline':'host'):r?.status===422?'band':r?.status===429?'busy':'net'
+  }
+ })()
+ try{await proAsk}finally{proAsk=null}
+ if(proNow)proNow.dirty=true
+ proRedraw()
+ $(proNow?.code?'#modal [data-act="procopy"]':'#modal [data-act="promake"]')?.focus({preventScroll:true})
+}
+// The demo's machine: the installer after 3 s, then a step every two seconds; done after 17 s, and the host shows as a PRO host.
+function demoProStep(){
+ if(cloud||!demoPro||!data)return
+ const t=(Date.now()-demoPro.at)/1000,now=Math.floor(Date.now()/1000),h=data.hosts[demoPro.i]
+ const n=t<3?-1:Math.min(6,Math.floor((t-3)/2)),step=n<0?null:PRO_ORDER[n],was=data.pro?.done
+ data.pro={host:demoPro.i,made:Math.floor(demoPro.at/1000),exp:Math.floor(demoPro.at/1000)+1800,got:t>=3?now:null,step,fail:null,done:step==='done'?now:null,
+  lock:demoPro.lock,price:demoPro.price,floor:demoPro.floor,ceiling:demoPro.ceiling}
+ if(step==='done'&&!was&&h){
+  Object.assign(h,{auto:demoPro.price,sampling:true,fixed:!demoPro.price,floor:demoPro.floor,ceiling:demoPro.ceiling})
+  if(demoPro.lock)for(const c of h.cards)if(c.mode==='pearl')Object.assign(c,{locked:true,guard:true})
+  render()
+ }
+}
+// The button on a host with monitoring only.
+const proNext=h=>{const i=data.hosts.indexOf(h),s=proFor(i);return `<div class="pronext">${button('pro'+i,T('Turn on PRO for this host: auto clock lock and auto pricing, one command to paste','为这台主机开启 PRO：自动锁频和自动调价，粘贴一行命令'),I('bolt',16)+T('Turn on PRO','开启 PRO'),'inspect primary')}<small>${s&&!s.done?s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置'):T('Auto clock lock + auto pricing · one command','自动锁频 + 自动调价 · 一行命令')}</small></div>`}
+// ---- What a host mines while its cards are idle (owner, 2026-12-20: "Include mining settings"; 「目前还看不出来是自定义的挖矿还是
+// lium 空闲补助」) ----
+// Which job runs: Lium's own default Pearl job (it earns Lium's idle pay) or the owner's own Pearl job (his pool pays; Lium pays no
+// idle pay for those hours), as the host reports it (ownPearl, told apart on the host by the job's wallet). What each pays a card
+// an hour after Lium's fee and power, where it is known. The switch is made on Lium's own site (Default Jobs; no API can change
+// it), so the card gives its steps and links. Lium's documentation, read 2026-12-20.
+const LIUM_JOBS='https://docs.lium.io/providers/portal/default-jobs'
+const workerName=h=>'stelux-'+String(h.model||'gpu').toLowerCase().replace(/^(nvidia|geforce)\s+/,'').replace(/[^a-z0-9]+/g,'')+'-'+(data.hosts.indexOf(h)+1)
+function miningCard(h){
+ if(!h?.cards?.length)return ''
+ const own=ownJob(h),on=h.cards.filter(c=>c.mode==='pearl').length,lium=pearlNow(h),pool=poolRate(h)
+ const per=h.cards.map(c=>cardCost(h,c)).filter(N),power=per.length?sum(per,x=>x)/per.length:null
+ const poolNet=N(pool)&&N(power)?pool-power:null,liumNet=lium&&N(lium.net)?lium.net:null
+ const now=own?T('Your own Pearl job · your pool pays, no Lium idle pay','你自己的 Pearl 任务 · 矿池付款，没有 Lium 空闲补助'):on?T('Lium\'s Pearl job · earns Lium\'s idle pay','Lium 的 Pearl 任务 · 拿 Lium 空闲补助'):
+  T('No card is mining now (rented or standby). What runs when idle is set on Lium (Default Jobs).','现在没有卡在挖矿（出租或待机）。空闲时跑什么由 Lium 的 Default Jobs 决定。')
+ const tile=(name,on,v,net,none)=>`<div class="mjob${on?' on':''}"><span>${name}${on?` <em>${T('Running','正在跑')}</em>`:''}</span>${N(v)?`<b>${price(v)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b>${N(net)?`<small class="after${net<0?' orange':''}">${T('after fee and power ','扣费和电费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:''}`:`<b class="gray">${none}</b>`}</div>`
+ const better=N(poolNet)&&N(liumNet)&&Math.abs(poolNet-liumNet)>=.0005?(poolNet>liumNet?T(`Your own pool pays ${price(poolNet-liumNet)} more per card-hour now.`,`现在自有矿池每卡每小时多 ${price(poolNet-liumNet)}。`):T(`Lium's idle pay pays ${price(liumNet-poolNet)} more per card-hour now.`,`现在 Lium 空闲补助每卡每小时多 ${price(liumNet-poolNet)}。`)):''
+ const step=(n,body)=>`<li><span class="num">${n}</span><div>${body}</div></li>`
+ const wn=workerName(h)
+ return `<section class="panel full mining"><div class="spread"><h2>${T('Idle mining','空闲挖矿')}</h2>${badge(own?T('Own pool','自有矿池'):on?T('Lium idle pay','Lium 空闲补助'):T('Not mining now','暂未挖矿'),own?'violet':on?'green':'gray')}</div>
+ <p class="dnote">${now}</p>
+ <div class="mjobs">${tile(T('Lium idle pay','Lium 空闲补助'),!own&&on>0,lium?.pay,liumNet,T('Settling','待结算'))}
+ ${tile(T('Own pool','自有矿池'),own&&on>0,own?pool:null,poolNet,own?h.pool?T('Pool reading out of date','矿池读数已过期'):T('No pool reading yet','还没有矿池读数'):T('Shown while your own job runs','跑你自己的任务时显示'))}</div>
+ ${better?`<p class="sheetsay green">${I('info',16)}<span>${better}</span></p>`:''}
+ <details class="jobguide"><summary>${own?T('Switch back to Lium\'s job (idle pay)','切回 Lium 的任务（拿空闲补助）'):T('Mine for your own pool instead','改为给自己的矿池挖')}</summary>
+ <p>${T('The idle job is chosen per node on Lium\'s provider site; the dashboard cannot change it for you. With your own job Lium pays no idle pay for those hours; rentals are paid the same either way. The PRO clock lock works for both.','空闲任务在 Lium 服务商后台按节点设置，看板不能替你切换。跑自己的任务时，这些小时 Lium 不付空闲补助；出租收入两种都一样。PRO 的锁频对两种都生效。')}</p>
+ <ol class="jobsteps">${own?step(1,`${T('Open Lium\'s provider site, then <b>Default Jobs → Node Assignment</b>.','打开 Lium 服务商后台，进入 <b>Default Jobs → Node Assignment</b>。')} <a class="extlink" href="https://provider.lium.io" target="_blank" rel="noopener noreferrer">provider.lium.io ${I('arrow',12)}</a>`)+
+  step(2,T('In this node\'s <b>Default Job</b> menu, choose <b>Lium Default Job</b>.','在这台节点的 <b>Default Job</b> 下拉菜单里选 <b>Lium Default Job</b>。')):
+  step(1,`${T('Open Lium\'s provider site, then <b>Default Jobs → Create Job</b> and pick <b>Pearl Mining</b>.','打开 Lium 服务商后台，进入 <b>Default Jobs → Create Job</b>，选 <b>Pearl Mining</b>。')} <a class="extlink" href="https://provider.lium.io" target="_blank" rel="noopener noreferrer">provider.lium.io ${I('arrow',12)}</a>`)+
+  step(2,`${T('Fill in <b>PEARL_POOL_WALLET</b> (your Pearl wallet address, or your pool account) and <b>PEARL_POOL_WORKER</b> (a name for this machine), then <b>Save Default Job</b>.','填写 <b>PEARL_POOL_WALLET</b>（你的 Pearl 钱包地址或矿池账户）和 <b>PEARL_POOL_WORKER</b>（这台机器的矿工名），再点 <b>Save Default Job</b>。')}
+   <div class="cmdbox slim"><code dir="ltr" translate="no">${e(wn)}</code>${button('wname '+data.hosts.indexOf(h),T('Copy this worker name','复制这个矿工名'),I('copy',15)+T('Copy','复制'),'link')}</div><small>${T('A worker name you can use for this machine.','可以给这台机器用的矿工名。')}</small>`)+
+  step(3,T('Open <b>Node Assignment</b>, and in this node\'s <b>Default Job</b> menu choose the job you saved. For several nodes: tick them, choose the job, <b>Apply to selected</b>.','打开 <b>Node Assignment</b>，在这台节点的 <b>Default Job</b> 下拉菜单里选刚保存的任务。多台节点：勾选后选任务，点 <b>Apply to selected</b>。'))}</ol>
+ <p class="footnote">${T('Lium checks about every 5 minutes; the dashboard shows the new job with the host\'s next reading.','Lium 大约每 5 分钟检查一次；看板在主机下一次上报时显示新的任务。')} <a class="extlink" href="${LIUM_JOBS}" target="_blank" rel="noopener noreferrer">${T('Lium\'s guide','Lium 的说明')} ${I('arrow',12)}</a></p></details></section>`
+}
+// The PRO card on a host page with monitoring only.
+function proCard(h){
+ if(!canPro(h))return ''
+ return `<section class="panel full procard"><div class="spread"><h2>Stelux PRO</h2>${badge(T('Not on','未开启'),'gray')}</div>
+ <ul class="proplus"><li>${I('lock',15)}<span>${T('Auto clock lock: lower memory clocks while idle on Pearl, stock clocks the moment a card is rented.','自动锁频：空闲挖 Pearl 时降显存频率，一被租用立刻恢复默认。')}</span></li>
+ <li>${I('tune',15)}<span>${T('Auto pricing: follows the suggested price up a cent a day inside your floor and ceiling.','自动调价：在你的底价和上限之间，跟着建议价每天最多提一分。')}</span></li>
+ <li>${I('shield',15)}<span>${T('Runs on the machine by itself, also after a restart. Your Lium key stays on the machine.','在机器上自动运行，重启后也会恢复。你的 Lium key 只留在机器上。')}</span></li></ul>
+ ${proNext(h)}</section>`
+}
 // What the owner pasted: a node ID, or an address or text that holds one. A Lium ID is five groups of hex digits; the part after
 // nodes/ in an address is taken as well, so an ID of another form still goes through.
 function nodeIdIn(text){
@@ -7191,6 +7451,7 @@ async function refresh(more=false){
   // A mode check under way: its line in the open panel follows the new readings.
   if(data&&!failed)tierRedraw()
   if(data&&!failed)setupRedraw()
+  if(data&&!failed)proRedraw()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
@@ -7398,6 +7659,25 @@ document.addEventListener('click',event=>{
  // The node ID guide opens and closes in place: no redraw, so what was typed and where the reader is stay as they are.
  if(/^setup [0-9a-f]{16}$/.test(k))return openSetup(k.slice(6))
  if(k==='setupnew'&&setupNow)return makeCode(setupNow.h,true)
+ if(k==='gcprev'||k==='gcnext'){
+  const t=$('#gctrack')
+  if(t){
+   const s=gcStep(t),per=Math.max(1,Math.round((t.clientWidth+14)/s)),last=Math.max(0,t.children.length-per)
+   gcAt=Math.max(0,Math.min(last,Math.round(gcX(t)/s)+(k==='gcnext'?per:-per)))
+   t._by=performance.now()+1200
+   t.scrollTo({left:(gcRtl(t)?-1:1)*gcAt*s,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+  }
+  return
+ }
+ if(/^pro\d+$/.test(k))return openPro(+k.slice(3))
+ if(k==='promake')return makeProCode()
+ if(k==='pronew'&&proNow){proNow={...proNow,code:null,exp:null,err:null,dirty:true};proRedraw();return makeProCode()}
+ if(k==='procopy'){
+  const line=proNow?.code?proCmd(proNow.code):''
+  if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>{proCopied=Date.now();proRedraw()},()=>{proCopied=-Date.now();proRedraw()})
+  return
+ }
+ if(/^wname \d+$/.test(k)){const h=data?.hosts[+k.slice(6)];if(h&&navigator.clipboard)navigator.clipboard.writeText(workerName(h)).then(()=>toast(T('Worker name copied','矿工名已复制'),'green'),()=>{});return}
  if(k==='setupcopy'){
   const line=setupNow?.code?setupCmd(setupNow.code):''
   if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>{setupCopied=Date.now();setupRedraw()},()=>{setupCopied=-Date.now();setupRedraw()})
@@ -7409,7 +7689,7 @@ document.addEventListener('click',event=>{
  if(k.startsWith('shut '))return dismiss(k.slice(5))
  if(k==='bell')return modal(T('Notifications','通知'),`<div class="bells">${bellList()}</div>`,true,'bell')
  if(k.startsWith('unshut1 ')){const x=k.slice(8);if(noteKey.test(x)){letGo(x);keep();render()};return}
- if(/^manage\d+$/.test(k)&&hit.closest('#modal[data-kind="bell"]'))$('#modal').close()
+ if(/^manage\d+$/.test(k)&&hit.closest('#modal[data-kind="bell"],#modal[data-kind="pro"]'))$('#modal').close()
  if(k==='unshut'){reveal();return}
  if(k==='logout'&&cloud){
   data=null
@@ -7527,6 +7807,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
  if(/^k-(mem|cap-none|eco-none)$/.test(e.target.id))return clkHints()
  if(e.target.id==='r-a'||e.target.id==='r-b')return rangeTyped()
+ if(e.target.id==='gcmodel'){gcModel=e.target.value;gcAt=0;gcAnim=true;answer(false);return}
  if(e.target.id!=='filter')return
  const from=screen
  host=+e.target.value

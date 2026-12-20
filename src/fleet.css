@@ -1778,5 +1778,82 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .setupdone{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:14px 16px;border-radius:12px;background:rgba(128,244,208,.1);border:1px solid rgba(128,244,208,.3);font-size:14px;line-height:1.55}
 .setupdone svg{flex:none;color:var(--green)}
 .setupacts{margin-top:12px}
+.pronext{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 10px}
+.pronext button{display:inline-flex;align-items:center;gap:6px}
+.pronext small{color:var(--muted);font-size:12.5px;flex:1;min-width:180px}
+.proopts{display:grid;gap:10px;margin:14px 0 0}
+.proopt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);cursor:pointer}
+.proopt input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--green)}
+.proopt b{display:block;font-size:14px}
+.proopt small{display:block;margin-top:4px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.proopt:has(input:checked){border-color:rgba(128,244,208,.35);background:rgba(128,244,208,.06)}
+.proband{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.proband .field input{display:block;width:100%;margin-top:6px}
+.procard .proplus{list-style:none;margin:10px 0 14px;padding:0;display:grid;gap:8px}
+.procard .proplus li{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.55;color:var(--muted)}
+.procard .proplus svg{flex:none;margin-top:2px;color:var(--green)}
+.mjobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.mjob{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);min-width:0}
+.mjob.on{border-color:rgba(128,244,208,.35);background:rgba(128,244,208,.05)}
+.mjob>span{display:block;font-size:12.5px;color:var(--muted)}
+.mjob em{font-style:normal;font-size:11.5px;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(128,244,208,.14);color:var(--green)}
+.mjob>b{display:block;margin-top:6px;font-size:18px;font-variant-numeric:tabular-nums}
+.mjob>b small{font-size:12px;font-weight:400;color:var(--muted)}
+.mjob>b.gray{font-size:14px;font-weight:500;color:var(--muted)}
+.mining .after{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
+@media(max-width:560px){.mjobs{grid-template-columns:minmax(0,1fr)}}
+.mining .after.orange{color:var(--orange)}
+.mining .sheetsay{margin:12px 0 0}
+.jobguide{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.jobguide summary{cursor:pointer;color:var(--green);font-size:13.5px;font-weight:600}
+.jobguide>p{font-size:13px;line-height:1.6;color:var(--muted);margin:10px 0 0}
+.jobsteps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
+.jobsteps li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:13px;line-height:1.55}
+.jobsteps li small{display:block;margin-top:4px;color:var(--muted)}
+.jobsteps .num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:rgba(128,244,208,.13);color:var(--green)}
+.jobsteps .extlink,.mining .footnote .extlink{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:var(--green)}
+.cmdbox.slim{margin-top:8px}
+.cmdbox.slim code{padding:6px 10px}
+@media(max-width:560px){.proband{grid-template-columns:minmax(0,1fr)}}
 .cmdnote{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
 .cmdnote button.link{margin:0;padding:0;min-height:0;border:0;background:none}
+/* Per-GPU tiles as one row to page through (owner, 2026-12-20): 3 side by side, 2 on a narrow window, 1 with a peek of the next on a
+   phone; arrows at the row's sides, dots under it, a glide per page; the tiles come in one after another when a model is chosen. */
+.gcsel{max-width:16rem;text-overflow:ellipsis}
+.gcsel.on{border-color:#80f4d066;color:var(--mint)}
+.gcwrap{position:relative;margin:16px 0 4px;--v:min(var(--n),3)}
+.gcwrap>.gcards{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--v) - 1) * 14px) / var(--v));gap:14px;
+ margin:-4px 0 -6px;padding:4px 0 6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior-x:contain}
+.gcwrap>.gcards::-webkit-scrollbar{display:none}
+.gcwrap>.gcards>.gcard{scroll-snap-align:start;display:flex;flex-direction:column}
+/* Every tile's lines line up: the name on one line (cut short, the whole name in its tip), and the rented time, electricity and net
+   at the foot of each tile, whatever the bar's key above them holds. */
+.gcwrap .gcard>.spread b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.gcwrap .gcard>small.when{margin-top:auto;padding-top:10px}
+.gcarrow{position:absolute;top:calc(50% - 8px);z-index:3;width:38px;height:38px;border-radius:50%;display:none;place-items:center;padding:0;
+ background:#161c22f2;border:1px solid #ffffff24;color:var(--text);box-shadow:0 8px 22px #0008;cursor:pointer;
+ transition:opacity var(--t-mid,.2s) ease,transform var(--t-mid,.2s) var(--ease-out,ease),color .15s}
+.gcwrap.paged>.gcarrow{display:grid}
+.gcarrow.prev{left:-19px;transform:translateY(-50%)}.gcarrow.next{right:-19px;transform:translateY(-50%)}
+.gcarrow:hover{color:var(--mint);transform:translateY(-50%) scale(1.07)}
+.gcarrow:active{transform:translateY(-50%) scale(.96)}
+.gcarrow:disabled{opacity:0;pointer-events:none}
+.gcdots{display:none;justify-content:center;gap:6px;margin-top:12px}
+.gcwrap.paged>.gcdots{display:flex}
+.gcdots i{width:6px;height:6px;border-radius:3px;background:#ffffff2e;transition:width var(--t-mid,.25s) var(--ease-out,ease),background .25s}
+.gcdots i.on{width:18px;background:var(--mint)}
+@keyframes gcin{from{opacity:0;transform:translateY(12px) scale(.985)}}
+@keyframes gcfade{from{opacity:0;transform:translateY(6px)}}
+.gcwrap.enter>.gcards>.gcard{animation:gcin .46s var(--ease-out,cubic-bezier(.22,1,.36,1)) backwards;animation-delay:calc(var(--i,0) * 55ms)}
+.gcwrap.enter~*{animation:gcfade .4s ease backwards .12s}
+/* Right to left the earlier GPUs are on the right: the arrows change sides and point the other way. */
+[dir=rtl] .gcarrow.prev{left:auto;right:-19px}[dir=rtl] .gcarrow.next{right:auto;left:-19px}
+[dir=rtl] .gcarrow svg{transform:scaleX(-1)}
+@media(max-width:1100px){.gcwrap{--v:min(var(--n),2)}}
+@media(max-width:600px){
+ .gcwrap{--v:1}
+ .gcwrap>.gcards{gap:10px;grid-auto-columns:calc(100% - (min(var(--n),2) - 1) * 34px)}
+ .gcarrow{width:34px;height:34px}.gcarrow.prev{left:-10px}.gcarrow.next{right:-10px}
+ [dir=rtl] .gcarrow.prev{left:auto;right:-10px}[dir=rtl] .gcarrow.next{right:auto;left:-10px}
+}
+@media(prefers-reduced-motion:reduce){.gcwrap>.gcards{scroll-behavior:auto}.gcwrap.enter>.gcards>.gcard,.gcwrap.enter~*{animation:none}}
