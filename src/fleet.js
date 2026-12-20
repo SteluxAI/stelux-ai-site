@@ -91,7 +91,7 @@ const icons={
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
- alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1'}
+ alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1', plus:'M12 5v14M5 12h14'}
 const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-width="1.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`
 const N=Number.isFinite
 const num=(x,places=0,suffix='')=>N(x)?x.toFixed(places)+suffix:'—'
@@ -593,7 +593,10 @@ function demo(){
   const base=first-(28-k)*86400,r0=((k*7+j*5)%13)*60+120,r1=Math.min(1440,r0+180+((k*11+j*3)%9)*60)
   return {card:c.id,day:new Date(base*1000).toISOString().slice(0,10),seg:(k+j)%4===3?[[0,1440,'l']]:[[0,r0,'l'],[r0,r1,'r'],[r1,1440,'l']],blips:[]}
  }))
- const d={time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders}
+ const d={time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders,
+  // A fictional machine just registered on Lium, not on the dashboard yet: it shows as new, and can be added on this page.
+  account:{at:time-75,nodes:[{h:'5be0c3d19a7e4f26',model:'RTX 4080 SUPER',n:2,tier:'spot',eff:'spot',price:.26,state:'validating',why:['NOT_ACTIVE'],online:null,rented:0,label:null,
+   created:time-2400,seen:time-50,paid:'pending_first_check',rel:null,st:null,since:null}]}}
  demoPower(d,demoSettings??=demoTariff())
  return d
 }
@@ -603,7 +606,7 @@ function demo(){
 // q:<host>:<issue> is no notice of its own: it marks a problem the "totals may be partial" banner listed when it was closed,
 // so a problem the banner did not list brings it back.
 // With nothing wrong there is no notice at all (P11), so there is no "all good" key: one stored by an older page is dropped.
-const noteKey=/^([pq]:\d{1,3}:[a-z]{1,12}(\d{0,2}|\d{8})|n:[a-z]{1,12})$/
+const noteKey=/^([pq]:\d{1,3}:[a-z]{1,12}(\d{0,2}|\d{8})|n:[a-z]{1,12}|f:[0-9a-f]{16})$/
 // The list as this browser keeps it: keys of those shapes only.
 function storedNotes(){
  try{const v=JSON.parse(localStorage.getItem('stelux-closed')||'[]');return Array.isArray(v)?v.filter(k=>typeof k==='string'&&noteKey.test(k)).slice(0,200):[]}catch{return []}
@@ -788,8 +791,26 @@ const signin=()=>'/sign-in?lang='+lang()
 const home=()=>{const q=new URLSearchParams();if(sample)q.set('demo','1');q.set('lang',lang());if(local)q.set('local','1');return location.pathname+'?'+q}
 const loginLink=()=>'<a class="doc green" href="https://fleet.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
 // The bell: the notices open now (not closed) of the hosts in view, counted on it.
+// ---- Machines of the Lium account that are not on the dashboard (owner, 2026-12-19: 「当用户安装了新机器了以后可以直接在dashboard上
+// 添加机器信息或者能够根据我的lium账户自动检测到新的机器」) ----
+// The hosts read the account's list from Lium every three minutes with the key already on them; the service hands the page the
+// machines that are no host of the dashboard, each under a digest of its Lium id, with the owner's choice: added, hidden, or none (new).
+const acctNodes=()=>Array.isArray(data?.account?.nodes)?data.account.nodes:[]
+const newNodes=()=>acctNodes().filter(n=>n.st==null)
+const addedNodes=()=>acctNodes().filter(n=>n.st==='added')
+const nodeName=n=>(N(n.n)&&n.n>1?n.n+'× ':'')+(typeof n.model==='string'&&n.model?n.model:T('Unknown GPU','未知显卡'))
+const nodeState=n=>N(n.rented)&&n.rented>0?T(`Rented · ${n.rented} of ${n.n} GPUs`,`出租中 · ${n.rented}/${n.n} 张卡`):n.state==='listed'?T('Listed for rent','已上架可出租'):
+ n.state==='validating'?T('Lium is validating it','Lium 验证中'):typeof n.state==='string'?e(n.state):T('Not listed yet','尚未上架')
+const nodeTone=n=>N(n.rented)&&n.rented>0?'violet':n.state==='listed'&&n.online!==false?'green':n.online===false?'red':'orange'
+const nodeWhy=n=>(Array.isArray(n.why)?n.why:[]).map(c=>c==='NOT_ACTIVE'?T('Lium has not seen it active yet','Lium 还没看到它上线'):e(String(c))).join(' · ')
+const nodeLine=n=>[n.tier?tierText(n.tier):null,N(n.price)?price(n.price)+T(' / GPU·h',' / 卡·小时'):null,nodeState(n)].filter(Boolean).join(' · ')
+function addHostButton(){
+ if(!cloud&&!sample)return ''
+ const n=newNodes().length,name=T('Add a host','添加主机')+(n?T(` · ${n} new in your Lium account`,` · Lium 账户里有 ${n} 台新机器`):'')
+ return button('addhost',name,I('plus',19)+(n?`<span class="bellcount" aria-hidden="true">${n>9?'9+':n}</span>`:''),'square bell addhost',` aria-label="${e(name)}" aria-haspopup="dialog"`)
+}
 function bellButton(){
- const n=data?.hosts?openNotes().length:0,name=T('Notifications','通知')+(n?T(` · ${n} open`,` · ${n} 条待处理`):'')
+ const n=data?.hosts?openNotes().length+newNodes().filter(x=>!closed.has('f:'+x.h)).length:0,name=T('Notifications','通知')+(n?T(` · ${n} open`,` · ${n} 条待处理`):'')
  return button('bell',name,I('bell',19)+(n?`<span class="bellcount" aria-hidden="true">${n>9?'9+':n}</span>`:''),'square bell',` aria-label="${e(name)}" aria-haspopup="dialog"`)
 }
 // The top bar is redrawn only when its content changed, so a tab marker still gliding is left alone and an unchanged bar costs nothing.
@@ -802,7 +823,7 @@ function bar(){
  if(document.title!==title)document.title=title
  const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Rental Dashboard','GPU 出租看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
  <div class="row tools">${button('language',T('Language','语言')+': '+(LANGS.find(x=>x[0]===lng)||LANGS[0])[1],I('globe')+`<span class="short">${(LANGS.find(x=>x[0]===lng)||LANGS[0])[3]}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'langbtn',` aria-haspopup="menu" aria-expanded="${!!langsOpen()}"`)}
- ${bellButton()}
+ ${addHostButton()}${bellButton()}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
  ${button('settings',T('Settings','设置'),I('gear',19),'square')}
  ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}</div>`
@@ -917,7 +938,8 @@ const partialHosts=()=>screen==='overview'||screen==='manage'?[]:visible().filte
 const unlisted=bad=>bad.some(h=>flagged(h).some(x=>!closed.has(listedKey(data.hosts.indexOf(h),x))))
 function notices(){
  const bad=partialHosts()
- return `${failed&&!away('n:lost')?banner('n:lost',(odd?T('The service answered, but this page could not read the answer. These are the readings from ','服务有回复，但这个页面读不懂。下面是 '):T('Connection lost. These are the readings from ','连接中断。下面是 '))+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
+ return `${newNodes().filter(n=>!away('f:'+n.h)).map(n=>`<p class="notice found${going('f:'+n.h)}" data-note="f:${n.h}"><span>${I('plus',15)} <b>${T('New machine in your Lium account','Lium 账户里有新机器')}</b>${T(': ','：')}${e(nodeName(n))} · ${nodeLine(n)}
+ <span class="acts">${button('addn '+n.h,T('Add this machine to the dashboard','把这台机器加入看板'),T('Add to dashboard','加入看板'),'link')}${button('hiden '+n.h,T('Do not offer this machine again','不再提示这台机器'),T('Not now','不再提示'),'link')}</span></span>${shutButton('f:'+n.h)}</p>`).join('')}${failed&&!away('n:lost')?banner('n:lost',(odd?T('The service answered, but this page could not read the answer. These are the readings from ','服务有回复，但这个页面读不懂。下面是 '):T('Connection lost. These are the readings from ','连接中断。下面是 '))+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
  ${bad.length&&(!away('n:partial')||unlisted(bad))?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
 }
 // A banner: one thing to tell, and a control to close it.
@@ -927,7 +949,9 @@ const lagging=g=>!!g&&N(g.updated)&&data.hosts.some(h=>h.online)&&data.time-g.up
 // A closed notice stays closed while what it told lasts. Once that is over its key is dropped, so the next time shows again:
 // a problem that came back, the next loss of connection.
 function forget(){
- const live=new Set()
+ const live=new Set(newNodes().map(n=>'f:'+n.h))
+ // While the service has no list of the account's machines (a host not reporting), the closed ones stay closed.
+ if(!data.account)for(const k of closed)if(k.startsWith('f:'))live.add(k)
  data.hosts.forEach((h,i)=>{
   for(const p of problems(h))live.add('p:'+i+':'+p.key)
   for(const x of flagged(h))live.add(listedKey(i,x))
@@ -2657,6 +2681,18 @@ function pearlLine(h){
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
  const body=!n?`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>${n.how==='model'?`<small>${T('model average','同型号平均')}</small>`:''}`
  return `<div class="pearl"><span>${T('Pearl idle pay','Pearl 空闲补助')}${tipFor('pearlpay')}</span>${body}</div>`
+}
+// A machine added from the Lium account, on which the dashboard's programs are not installed: what Lium says of it, and only that.
+function liumCard(n){
+ const tier=n.tier&&Object.hasOwn(TIER_WORDS,n.tier)?n.tier:'none',why=nodeWhy(n)
+ return `<section class="panel host liumonly"><div class="host-title row">${chip({model:n.model,online:n.online,cards:[]})}<div><h2>${e(nodeName(n))} <span class="tierchip ${tier} m-ok">${n.tier?tierText(n.tier):T('Mode unknown','模式未知')}</span></h2>
+ <span>${n.label?e(n.label)+' · ':''}${T('From your Lium account','来自你的 Lium 账户')}${N(data.account?.at)?' · <span class="nb">'+T('read ','读于 ')+stamp(data.account.at)+'</span>':''}</span></div>${badge(nodeState(n),nodeTone(n))}</div>
+ <p class="liumnote">${T('The dashboard\'s programs are not on this machine yet, so only what Lium lists is shown. With them it gets power, electricity, GPU readings, auto pricing and the clock lock like your other hosts.','这台机器还没装看板程序，所以只显示 Lium 上的信息。装上后会和其他主机一样显示功耗、电费、显卡读数，并可开启自动调价和锁频。')}${why?`<br><small>${why}</small>`:''}</p>
+ <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${N(n.price)?price(n.price):'—'} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
+ <div><span>${T('GPUs rented','出租显卡')}</span><b>${N(n.rented)&&N(n.n)?n.rented+' / '+n.n:'—'}</b></div>
+ <div><span>${T('Idle pay','空闲奖励')}</span><b>${n.paid==='paid'?T('Paid','已发放'):n.paid==='pending_first_check'?T('Waiting for first check','等待首次检查'):n.paid?paidName(n.paid):'—'}</b></div>
+ <div><span>${T('On Lium since','加入 Lium')}</span><b>${N(n.created)?stamp(n.created,true):'—'}</b></div>
+ ${button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect')}</div></section>`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
@@ -4433,9 +4469,14 @@ function bellList(){
  const old=past.map(x=>{const i=+x.k.split(':')[1],h=data.hosts[i]
   return `<div class="bl past"><span class="sign">${I('clock',17)}</span><div class="what"><b>${e(x.t)}</b><small>${x.n?e(x.n):h?hostName(h):T('A host no longer in view','已不在视图中的主机')}</small>
   <small class="when">${T('Seen ','出现 ')+stamp(x.a,true)+(x.b>x.a?' – '+stamp(x.b,true):'')} · ${T('Cleared','已恢复')}</small></div><div class="acts"></div></div>`}).join('')
- const any=[...closed].some(k=>k.startsWith('p:')&&here.has(k))
- return `<div class="spread bellhead"><h3>${T('Now','当前')} <small>${cur.length}</small></h3>${any?button('unshut',T('Show every closed notice on the page again','把关闭的提示都重新显示在页面上'),T('Show all again','全部重新显示'),'link'):''}</div>
- ${now||`<p class="bnone">${T('Nothing needs attention now.','现在没有需要处理的事项。')}</p>`}
+ const fresh=newNodes(),any=[...closed].some(k=>k.startsWith('p:')&&here.has(k)||k.startsWith('f:')&&fresh.some(x=>'f:'+x.h===k))
+ // A machine of the Lium account that is on no dashboard yet: a notice like any other, with Add and Not now beside it.
+ const found=fresh.map(x=>{const k='f:'+x.h,off=closed.has(k)
+  return `<div class="bl found${off?' off':''}"><span class="sign">${I('plus',17)}</span><div class="what"><b>${T('New machine in your Lium account','Lium 账户里有新机器')}</b><small>${e(nodeName(x))} · ${nodeLine(x)}</small>
+  <small class="when">${N(x.created)?T('On Lium since ','加入 Lium 于 ')+stamp(x.created,true):''}${off?(N(x.created)?' · ':'')+T('Closed on the page','已从页面关闭'):''}</small></div>
+  <div class="acts">${off?button('unshut1 '+k,T('Show it on the page again','重新显示在页面上'),T('Show again','重新显示'),'link'):''}${button('addn '+x.h,T('Add this machine to the dashboard','把这台机器加入看板'),T('Add to dashboard','加入看板'),'link')}</div></div>`}).join('')
+ return `<div class="spread bellhead"><h3>${T('Now','当前')} <small>${cur.length+fresh.length}</small></h3>${any?button('unshut',T('Show every closed notice on the page again','把关闭的提示都重新显示在页面上'),T('Show all again','全部重新显示'),'link'):''}</div>
+ ${found}${now||(found?'':`<p class="bnone">${T('Nothing needs attention now.','现在没有需要处理的事项。')}</p>`)}
  <div class="spread bellhead"><h3>${T('Cleared · last 30 days','已恢复 · 最近 30 天')} <small>${past.length}</small></h3></div>
  ${old||`<p class="bnone">${privateView?T('No cleared notices kept in this browser yet.','这个浏览器还没有记录到已恢复的提示。'):T('No cleared notices in this visit.','这次访问还没有已恢复的提示。')}</p>`}`
 }
@@ -4540,7 +4581,7 @@ function heraldTell(){
 }
 // Brings back the problem lines closed on this view.
 function reveal(){
- for(const k of [...closed])if(k.startsWith('p:')&&(host<0||k.startsWith('p:'+host+':')))letGo(k)
+ for(const k of [...closed])if(k.startsWith('p:')&&(host<0||k.startsWith('p:'+host+':'))||k.startsWith('f:'))letGo(k)
  keep()
  render()
  $('.attention [data-act^="shut "]')?.focus({preventScroll:true})
@@ -6490,8 +6531,8 @@ function page(){
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[]
  let view=screen==='overview'?`${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
- <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
- <div class="pair">${visible().map(hostCard).join('')}</div>${hiddenNote()}`:
+ <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
+ <div class="pair">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
  screen==='earn'?ledger(days)+perCard(days):`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
@@ -6691,6 +6732,63 @@ function setArranged(key,st){
 // opener: the control that opened the sheet now open, by its name and place on the page.
 let closedAt=0,opener=null
 // kind: what the sheet shows, for the sheets a refresh brings up to date while they are open ('records').
+function addHostSheet(say=null,tone='green'){
+ const a=data?.account,all=acctNodes(),fresh=all.filter(n=>n.st==null),added=all.filter(n=>n.st==='added'),hid=all.filter(n=>n.st==='hidden')
+ const row=(n,acts)=>`<div class="bl"><span class="sign ${nodeTone(n)}">${I('plus',17)}</span><div class="what"><b>${e(nodeName(n))}</b><small>${nodeLine(n)}</small>
+ <small class="when">${N(n.created)?T('On Lium since ','加入 Lium 于 ')+stamp(n.created,true):''}${n.label?' · '+e(n.label):''}</small></div><div class="acts">${acts}</div></div>`
+ const head=(text,n)=>`<div class="spread bellhead"><h3>${text} <small>${n}</small></h3></div>`
+ return `${say?`<p id="nodesay" class="sheetsay ${tone}" role="status" tabindex="-1">${I(tone==='green'?'tick':'info',16)}<span>${e(say)}</span></p>`:''}<div id="addbody"><p class="explain">${T('Machines in your Lium account that are not on the dashboard. Your hosts read the account\'s list every 3 minutes with the Lium key already on them; the dashboard service keeps no Lium key.','你 Lium 账户里还没加入看板的机器。现有主机每 3 分钟用自己已有的 Lium 令牌读一次账户列表，看板服务器不保存任何 Lium 密钥。')}${a&&N(a.at)?' '+T('Read ','读于 ')+stamp(a.at,true)+T('.','。'):''}</p>
+ <div class="bells">${head(T('New','新机器'),fresh.length)}
+ ${fresh.map(n=>row(n,button('addn '+n.h,T('Add this machine to the dashboard','把这台机器加入看板'),T('Add','加入看板'),'link')+button('hiden '+n.h,T('Do not offer this machine again','不再提示这台机器'),T('Hide','忽略'),'link'))).join('')||
+  `<p class="bnone">${a?T('No new machine. Once one is registered on Lium it shows here within about 3 minutes.','没有新机器。新机器在 Lium 注册后，约 3 分钟内会出现在这里。'):T('No list from your hosts yet: it comes once their reporting program is updated.','还没有收到主机上报的账户列表：主机的上传程序更新后就会有。')}</p>`}
+ ${added.length?head(T('Added · Lium readings only','已加入 · 只显示 Lium 信息'),added.length)+added.map(n=>row(n,button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link'))).join(''):''}
+ ${hid.length?head(T('Hidden','已忽略'),hid.length)+hid.map(n=>row(n,button('undon '+n.h,T('Offer this machine again','重新提示这台机器'),T('Show again','恢复'),'link'))).join(''):''}</div>
+ <form id="nodeform" class="nodeform"><label class="field">${T('Or paste a node ID from Lium','或粘贴 Lium 上的节点 ID')}<input id="t-node" autocomplete="off" spellcheck="false" maxlength="80" placeholder="${T('Node ID','节点 ID')}"></label>
+ <button type="submit" class="doc green">${T('Add','加入看板')}</button></form>
+ <p class="footnote">${T('The ID is on the machine\'s page under Nodes on Lium. This browser turns it into a digest before sending; the ID itself is not sent.','节点 ID 在 Lium 的 Nodes 页面里。这个浏览器先把 ID 换成摘要再发送，ID 本身不会发出。')}</p></div>`
+}
+// Opened, or (again) drawn anew in place while it is open, with what was just done or refused at its top. Drawn anew, the
+// focus goes to that line, so a screen reader says it and the next Tab goes on from there.
+function openAddHost(again=false,say=null,tone='green'){
+ const el=$('#modal'),open=el.open&&el.dataset.kind==='addhost'
+ if(again&&!open){if(say)toast(say,tone);return}
+ if(!again){
+  modal(T('Add a host','添加主机'),addHostSheet(),true,'addhost')
+  return (el.querySelector('#addbody [data-act^="addn "]')||el.querySelector('[data-act="close"]'))?.focus({preventScroll:true})
+ }
+ const typed=el.querySelector('#t-node')?.value||'',head=el.querySelector('#modal-title')?.parentNode
+ if(!head)return
+ while(head.nextSibling)head.nextSibling.remove()
+ head.insertAdjacentHTML('afterend',addHostSheet(say,tone))
+ const box=el.querySelector('#t-node');if(box&&tone!=='green')box.value=typed
+ ;(el.querySelector('#nodesay')||el.querySelector('#modal-title'))?.focus({preventScroll:true})
+}
+// The owner's choice for a machine: 'added', 'hidden', or null (new again). The sample page keeps it on the page only.
+async function placeNode(h,st){
+ const n=acctNodes().find(x=>x.h===h),name=n?nodeName(n):T('The machine','这台机器')
+ const said=st==='added'?T(' is on the dashboard now.',' 已加入看板。'):st==='hidden'?T(' will not be offered again. Add a host can bring it back.',' 不再提示，可在「添加主机」里恢复。'):T(' is off the dashboard and back among the new machines.',' 已从看板移除，回到新机器列表。')
+ const done=(x='')=>{if(n){n.st=st;n.since=Math.floor(Date.now()/1000)}if(data)render();openAddHost(true,name+said+x)}
+ if(!cloud)return done(T(' Sample data: kept on this page only.','（示例数据，只保留在这个页面）'))
+ let r=null
+ try{r=await fetch('/api/hosts',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({node:h,st}),signal:within(12000)})}catch{}
+ if(r?.status===401){data=null;location.replace(signin());return}
+ if(r?.status===204){done();refresh(true);return}
+ if(r?.status===403)looker=true
+ openAddHost(true,r?.status===403?T('This sign-in can view only.','此登录只能查看。'):r?.status===404?T('This machine is not in your Lium account as your hosts last read it. Check the ID, or try again in 3 minutes.','你的 Lium 账户里没有这台机器（以主机最近一次读到的为准）。请核对 ID，或 3 分钟后再试。'):
+  r?.status===409?T('This machine is already a host of the dashboard.','这台机器已经在看板上了。'):r?.status===429?T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'):T('Not saved. Nothing changed.','没有保存成功，没有任何改动。'),'orange')
+}
+// A node ID pasted by the owner: its digest, made here as the hosts make it, is what is sent.
+async function addById(){
+ const id=($('#t-node')?.value||'').trim()
+ if(!/^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$/.test(id))return openAddHost(true,T('Paste the node ID as Lium shows it.','请粘贴 Lium 上显示的节点 ID。'),'orange')
+ let h=''
+ try{h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lium-node:'+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16)}catch{return openAddHost(true,T('This browser cannot make the digest here.','这个浏览器无法在此生成摘要。'),'orange')}
+ if(data?.hosts?.some(x=>x.node===h))return openAddHost(true,T('This machine is already a host of the dashboard.','这台机器已经在看板上了。'),'gray')
+ const n=acctNodes().find(x=>x.h===h)
+ if(n?.st==='added')return openAddHost(true,T('This machine is on the dashboard already.','这台机器已经加入看板了。'),'gray')
+ if(!cloud&&!n)return openAddHost(true,T('Sample data: no machine with this ID.','示例数据里没有这个 ID 的机器。'),'gray')
+ return placeNode(h,'added')
+}
 function modal(title,content,wide=false,kind=''){
  const el=$('#modal')
  // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it.
@@ -6739,6 +6837,10 @@ function sound(next){
   if(h.last!=null&&!thing(h.last))h.last=null
  }
  if(Array.isArray(next.orders))next.orders=things(next.orders)
+ if(next.account!=null){
+  if(!(thing(next.account)&&Array.isArray(next.account.nodes)))delete next.account
+  else next.account.nodes=things(next.account.nodes).filter(n=>typeof n.h==='string'&&/^[0-9a-f]{16}$/.test(n.h))
+ }
  // The per-GPU history needs its days. Without them it is left out, as if this answer had not carried it.
  const g=next.gpus
  if(g!=null&&!(thing(g)&&Array.isArray(g.days)))delete next.gpus
@@ -7033,6 +7135,8 @@ document.addEventListener('click',event=>{
   if(wait>0&&!busy)toast(T('The service asked for a pause. The page asks again by itself in '+wait+' s.','服务要求稍候，页面会在 '+wait+' 秒后自动重试。'))
   return askSoon(true)
  }
+ if(k==='addhost')return openAddHost()
+ if(/^(addn|hiden|undon) [0-9a-f]{16}$/.test(k)){const [a,h]=k.split(' ');if(hit.closest('#modal[data-kind="bell"]'))$('#modal').close();return placeNode(h,a==='addn'?'added':a==='hiden'?'hidden':null)}
  if(k.startsWith('shut '))return dismiss(k.slice(5))
  if(k==='bell')return modal(T('Notifications','通知'),`<div class="bells">${bellList()}</div>`,true,'bell')
  if(k.startsWith('unshut1 ')){const x=k.slice(8);if(noteKey.test(x)){letGo(x);keep();render()};return}
@@ -7169,6 +7273,7 @@ $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
  if(e.target.id==='clkform'&&data)return clkSave()
  if(e.target.id==='rangeform'&&data)return rangeApply()
+ if(e.target.id==='nodeform'&&data)return addById()
  if(e.target.id!=='tariff'||!data)return
  const v=readTariff(),wrong=tariffError(v),say=$('#t-error')
  say.textContent=wrong

@@ -290,6 +290,8 @@ h1[tabindex]:focus{outline:none;animation:none}
  .tools>button[data-act="help"]{display:none}
  .tools .langbtn{width:40px;padding:0;justify-content:center}.tools .langbtn :is(.short,.caret){display:none}
  .tools>[data-act="logout"]{display:none}#modal .settings .account{display:block}
+ /* The add button stays out of a phone's top bar, which has no room for it: the Hosts heading has it, and a new machine has its notice. */
+ header .tools>button[data-act="addhost"]{display:none}
 }
 @media(max-width:699px) and (pointer:coarse){.tools .langbtn{height:40px}}
 @media(min-width:901px) and (max-width:1024px){.tools .guide{display:none}}
@@ -1660,3 +1662,30 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* On a phone the legend puts figures under their names; the unit line and the cheapest free stay one line each. */
 .market .legend.mkkeys span,.market .legend.mkkeys b,.market .legend.mkkeys small{display:inline;margin-top:0;margin-bottom:0;font-size:inherit}
 .market .legend .cheapkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
+
+/* Machines of the Lium account (2026-12-19): the notice of a new one, the card of one added without the dashboard's programs, the ID form. */
+.notice.found{color:var(--text);border-color:#80f4d033;background:#80f4d00a}
+.notice.found svg{color:var(--green);vertical-align:-2px}
+.notice.found .acts{display:inline-flex;flex-wrap:wrap;gap:4px 16px;margin-inline-start:14px;vertical-align:baseline}
+.notice.found .acts .link{display:inline;margin:0;padding:0;white-space:nowrap}
+.bells .bl .sign.green{color:var(--green)}.bells .bl .sign.violet{color:var(--violet)}.bells .bl .sign.red{color:var(--red)}
+.host.liumonly .liumnote{margin:14px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+.host.liumonly .liumnote small{color:var(--gray)}
+.host.liumonly span.tierchip{cursor:default}
+.nodeform{display:flex;align-items:flex-end;gap:10px;margin-top:18px}
+.nodeform .field{flex:1;min-width:0}
+.nodeform input{width:100%}
+@media(max-width:520px){.nodeform{flex-direction:column;align-items:stretch}}
+.bell.addhost .bellcount{background:var(--green);color:#06231a}
+.sheetsay{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45;color:var(--green);background:#80f4d00d;border:1px solid #80f4d026;outline:none}
+.sheetsay.orange{color:var(--orange);background:#ffc9780d;border-color:#f2b97633}.sheetsay.gray{color:var(--muted);background:#ffffff06;border-color:var(--line)}
+.sheetsay svg{flex:none;margin-top:1px}.sheetsay span{color:var(--text)}
+@media(max-width:699px){header .tools>button[data-act="addhost"]{display:none}}
+.bells .bl.found .sign{color:var(--green)}.bells .bl.found.off .sign{color:var(--gray)}
+/* Long words in the phone's tab bar and in a rental's money lines (Russian, 2026-12-19): they wrap or shrink instead of
+   making the page wider than the screen. */
+@media(max-width:600px){
+ nav button{min-width:0;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+ .lease small .nb{white-space:normal}
+ .lease small{min-width:0;overflow-wrap:anywhere}
+}
