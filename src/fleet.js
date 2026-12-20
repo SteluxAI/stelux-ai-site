@@ -91,7 +91,7 @@ const icons={
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
- lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+ lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', copy:'M9 9h11v11H9zM5 15V4h11', tick:'m5 12.5 4.5 4.5L19 7',
  alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1', plus:'M12 5v14M5 12h14'}
 const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-width="1.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`
 const N=Number.isFinite
@@ -153,7 +153,7 @@ const brand=(c,model)=>c?.label&&!sameModel(c.label,model||c.name)?c.label:''
 const cardName=c=>'GPU '+num(c.index)+(brand(c)?' · '+e(brand(c)):'')
 const gpuCount=n=>T(n+' GPU'+(n===1?'':'s'),n+' 张显卡')
 // Lium's own idle-pay states, in words.
-const paidName=v=>({paid:T('Eligible','合格'),not_paid:T('Not paid','未计空闲奖励'),held:T('Held','暂缓发放'),unpaid:T('Unpaid','未发放'),pending:T('Pending','待定'),blocked:T('Blocked','被限制'),ineligible:T('Not eligible','不符合条件')})[v]||e(v)
+const paidName=v=>({paid:T('Eligible','合格'),not_paid:T('Not paid','未计空闲奖励'),held:T('Held','暂缓发放'),unpaid:T('Unpaid','未发放'),pending:T('Pending','待定'),pending_first_check:T('Waiting for first check','等待首次检查'),blocked:T('Blocked','被限制'),ineligible:T('Not eligible','不符合条件')})[v]||e(v)
 const issueName=v=>({stale:T('No update for 150s','超过 150 秒未更新'),waiting:T('Waiting for first upload','等待首次上报'),sync:T('Lium is syncing rentals','Lium 正在同步订单'),
  split:T('Per-GPU split unavailable','按卡分摊暂不可用'),allocation:T('Lium lists different rented GPUs than this host has','平台登记的出租显卡与本机不一致'),platform:T('Node status unavailable','读不到节点状态'),
  pods:T('Current rentals unavailable','读不到当前租约'),clocks:T('Clock lock does not match the workload','锁频状态与实际任务不符'),sensor:T('GPU readings failed','显卡读数失败'),
@@ -254,7 +254,11 @@ function demoCards(time,hosts){
 // fans, drives) from the owner's settings, adds the power supply's loss, and prices every hour at the time-of-use price
 // in force at its start. The page adds its figures up and shares a host's cost out between its cards. It never sets a price.
 // The service names the two hosts by tag in its energy rows: 'a' is the first host, 'b' the second.
-const TAGS=['a','b']
+// The service's host slots, in its order: a and b, then the hosts added from the dashboard (owner, 2026-12-19).
+let TAGS=['a','b','c','d','e','f']
+// With more than two hosts the answer names each one's slot (tags), in the order of its hosts: a slot handed out and never used
+// leaves a gap.
+const tagsOf=next=>Array.isArray(next.tags)&&next.tags.length>=next.hosts.length&&next.tags.every(t=>typeof t==='string'&&/^[a-f]$/.test(t))&&new Set(next.tags).size===next.tags.length?next.tags:['a','b','c','d','e','f']
 const minuteOf=v=>+v.slice(0,2)*60+ +v.slice(3)
 const tariffs=new WeakMap()
 // The price of a moment (epoch seconds) under a tariff, worked out as the service does: the first band that holds at the
@@ -656,7 +660,7 @@ let resting=0
 // readings off the screen, so the page keeps asking for the light answer (?live=1) and adds the card history it already has.
 const PACE_USED=60,PACE_IDLE=120,USED_FOR=300000,FRESH=45000,BACKOFF=[5,15,30,60,120,300]
 let touched=Date.now(),lastTry=0,notBefore=0,kept=null,hiddenOnce=false,lost=0,soonly=0
-const pace=()=>Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
+const pace=()=>installWatch()?5:Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
 const jitter=s=>s*1000*(.9+.2*Math.random())
 // The readings are too old to show at the pace plus 90 s: one poll missed, and a moment for the next one to come back.
 const tooOld=()=>(pace()+90)*1000
@@ -2684,6 +2688,8 @@ function pearlLine(h){
  return `<div class="pearl"><span>${T('Pearl idle pay','Pearl 空闲补助')}${tipFor('pearlpay')}</span>${body}</div>`
 }
 // A machine added from the Lium account, on which the dashboard's programs are not installed: what Lium says of it, and only that.
+// Every host the answer has, two at least (the power settings name one value for each).
+const hostSlots=()=>Array.from({length:Math.max(2,data?.hosts?.length||0)},(_,i)=>i)
 function liumCard(n){
  const tier=n.tier&&Object.hasOwn(TIER_WORDS,n.tier)?n.tier:'none',why=nodeWhy(n)
  return `<section class="panel host liumonly"><div class="host-title row">${chip({model:n.model,online:n.online,cards:[]})}<div><h2>${e(nodeName(n))} <span class="tierchip ${tier} m-ok">${n.tier?tierText(n.tier):T('Mode unknown','模式未知')}</span></h2>
@@ -2693,7 +2699,8 @@ function liumCard(n){
  <div><span>${T('GPUs rented','出租显卡')}</span><b>${N(n.rented)&&N(n.n)?n.rented+' / '+n.n:'—'}</b></div>
  <div><span>${T('Idle pay','空闲奖励')}</span><b>${n.paid==='paid'?T('Paid','已发放'):n.paid==='pending_first_check'?T('Waiting for first check','等待首次检查'):n.paid?paidName(n.paid):'—'}</b></div>
  <div><span>${T('On Lium since','加入 Lium')}</span><b>${N(n.created)?stamp(n.created,true):'—'}</b></div>
- ${button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect')}</div></section>`
+ ${button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect')}</div>
+ <div class="liumnext">${button('setup '+n.h,T('Install monitoring on this machine: one command to paste','在这台机器上安装监控：粘贴一行命令'),I('download',16)+T('Install monitoring','安装监控'),'inspect primary')}<small>${T('One command on the machine, about a minute. Nothing of Lium, Docker or the GPUs is changed.','在机器上运行一行命令，约 1 分钟。不会改动 Lium、Docker 或显卡。')}</small></div></section>`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
@@ -3340,8 +3347,8 @@ function cardsFile(days){
  }
  download('stelux-per-gpu-'+(monthly?'by-month':days[0].date+'-to-'+days.at(-1).date)+'.csv',out)
 }
-function reason(d){
- if(!d?.ok)return T('Check the pricing service','请检查调价服务')
+function reason(d,h=null){
+ if(!d?.ok)return watchOnly(h)?T('No pricing program on this host: the price is the one set on Lium.','这台主机没有调价程序：价格就是在 Lium 上设置的。'):T('Check the pricing service','请检查调价服务')
  // A reason that is not text is no reason the page knows: read as none, not a fault on the page.
  if(d.reason!=null&&typeof d.reason!=='string')d={...d,reason:''}
  const r=d.reason||''
@@ -3528,7 +3535,11 @@ function clockState(h,c){
 }
 // The clock lock of a host's cards in a line: how many are power-save locked, how many rented with the lock released, and the
 // rest one by one.
+// A host added from the dashboard with the monitoring programs only (2026-12-19): no auto pricing, no market sampling, no clock
+// lock, no repair orders yet. Their absence is no fault there: the page says what the host has instead of raising alarms.
+const watchOnly=h=>!!h&&h.added===true&&h.auto!==true&&h.sampling!==true
 function clockSum(h){
+ if(watchOnly(h))return {tone:'gray',text:T('Not set up · monitoring only','未开启 · 只装了监控')}
  if(!h.cards.length)return {tone:'gray',text:T('No GPU readings','没有显卡数据')}
  if(h.online!==true)return {tone:'gray',text:T('Readings out of date','数据已过期')}
  const s=h.cards.map(c=>({c,x:clockState(h,c)})),n=k=>s.filter(v=>v.x.k===k).length,eco=n('eco'),free=n('free'),parts=[]
@@ -3540,6 +3551,7 @@ function clockSum(h){
 // Auto pricing in a line: the asking price and the latest decision with its reason.
 function priceSum(h){
  const plain=x=>String(x??'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
+ if(watchOnly(h))return {tone:'gray',text:plain(price(h.price))+T(' · set on Lium',' · 在 Lium 上设置')}
  if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))}
  if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
  const d=h.last,r=d?.ok?plain(reason(d)):''
@@ -3642,7 +3654,7 @@ function liumPart(h){
   const refused=o?.state==='failed'&&o.note==='failed'?`<small class="orange">${T('Usually the host\'s Lium API key lacks this permission. Keys are made on Lium under Settings → API tokens.','多半是主机上的 Lium API 密钥没有这项权限。密钥在 Lium 的 Settings → API tokens 里创建。')}</small>`:''
   return `<div class="job"><div><b>${name}</b><small>${what}</small>${refused}</div><div class="last">${state?`<small>${state}</small>`:''}${o?badge(orderState(o)[0],orderState(o)[1]):''}</div><div class="fix">${s?fixButton(i,a,true):''}</div></div>`}
  // A host that does not report these runs an older program, which would not know the actions either: no buttons until it does.
- const now=!s?T('This host\'s program is older and cannot do this yet.','这台主机的程序是旧版，暂时不能在这里操作。')
+ const now=!s?watchOnly(h)?T('Only monitoring is installed on this host: use Lium\'s page for this.','这台主机只装了监控：请在 Lium 页面操作。'):T('This host\'s program is older and cannot do this yet.','这台主机的程序是旧版，暂时不能在这里操作。')
   :s.pending?T('Pause asked; it applies when the running rental ends','已申请暂停，当前租约结束后生效')
   :s.paused?T('Paused since ','已暂停，自 ')+stamp(s.since,true):T('Taking new rentals','正在接新租约')
  // Local times first, then the same times in UTC on a line of their own: the zone Lium's form uses.
@@ -3681,6 +3693,7 @@ function tierSwitch(h,i){
  const last=[lastOrder(i,'tosecure'),lastOrder(i,'tospot')].filter(Boolean).sort((a,b)=>b.created-a.created)[0]
  const head=`<h3>${T('Switch the mode','切换模式')}</h3>`,tail=last?`<div class="tierlast"><small>${actName(last.action,i)}</small>${progress(last)}</div>`:''
  const say=t=>head+`<p class="dnote">${t}</p>`+tail
+ if(!sw&&watchOnly(h))return say(T('Only monitoring is installed on this host, so the mode is switched on Lium\'s page, as below.','这台主机只装了监控，模式请按下面的步骤在 Lium 页面切换。'))
  if(!sw)return say(T('This host\'s program is older and cannot switch from here. Use Lium\'s page, as below.','这台主机的程序是旧版，不能在这里切换，请按下面的步骤在 Lium 网页上切换。'))
  if(!sw.pricer)return say(T('The pricing program on this host prices one mode only, so the mode is not switched from here. Switched on Lium, auto pricing would hold the price.','这台主机的调价程序只支持一种模式，所以不在这里切换。如果在 Lium 上切换，自动调价会保持价格不动。'))
  if(!sw.key)return say(T('One step left: make a Lium API key with only the tier and read scopes (Lium → Settings → API tokens) and put it on the host as /etc/stelux-fleet/lium-tier-token, readable by root only. The pricing key is not used for this.','还差一步：在 Lium → Settings → API tokens 新建一个只勾 tier 和 read 的 API 密钥，放到主机上的 /etc/stelux-fleet/lium-tier-token（只有 root 可读）。切换不用调价密钥。'))
@@ -4019,7 +4032,7 @@ function pricing(h){
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
-  <div class="reason"><strong>${verdict(d)}</strong>${reason(d)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
+  <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small></div></div>
  <div class="slot mk"><div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${mkReadings(hm,win).some(r=>r.hrs)?mkCount(mkReadings(hm,win,mkSlots(win).u<1).length):tierCounts(hm,values)}</small></div>
  ${off?`<p class="tiernote">${T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`)}</p>`:''}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
@@ -4186,7 +4199,7 @@ const silent=h=>h.issues.some(x=>x==='stale'||x==='waiting')
 const lastOrder=(i,action)=>canFix()?data.orders.find(o=>o.host===i&&o.action===action):null
 const underway=o=>o?.state==='new'||o?.state==='sent'
 // Why this host cannot be sent an order at all, or nothing.
-const shut=i=>!takes(i)?T('This host cannot take repair orders yet.','这台主机暂时不能接收修复指令。'):silent(data.hosts[i])?T('The host is not reporting, so an order would never arrive.','主机没有上报，指令送不到。'):''
+const shut=i=>!takes(i)?watchOnly(data.hosts[i])?T('Only monitoring is installed on this host, so repairs cannot be sent from here.','这台主机只装了监控，不能从这里下发修复。'):T('This host cannot take repair orders yet.','这台主机暂时不能接收修复指令。'):silent(data.hosts[i])?T('The host is not reporting, so an order would never arrive.','主机没有上报，指令送不到。'):''
 // A condition that normally puts itself right is raised only once it has lasted longer than this, in seconds. The service
 // times each condition per host (since: when it was first seen in an unbroken run), under the issue's own code, or offline,
 // pay, lock:<card>. A condition with no line here, or one the service did not time, is raised at once, as before.
@@ -4214,7 +4227,7 @@ const lasts=s=>{const m=Math.floor(s/60);return m<90?T(m+' min',m+' 分钟'):m<2
 const allOut=h=>h.cards.length>0&&h.cards.every(c=>c.mode==='rented')
 // Idle pay states that return by themselves. Any other state is the platform's decision and is raised at once.
 const softPay=v=>!v||v==='not_paid'||v==='pending'
-const payTone=h=>h.paid==='paid'?'green':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
+const payTone=h=>h.paid==='paid'?'green':h.paid==='pending_first_check'?'gray':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
 // A node the platform shows offline, for a moment so far.
 const blip=h=>h.online===false&&mending(h,'offline')
 // The timers are on and a pricing review is late, for a moment so far.
@@ -4250,7 +4263,7 @@ function conditions(h){
  // Auto-pricing switched off on purpose (a fixed price) is no fault: only a timer that should run and does not is.
  if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
  else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
- if(h.sampling===false)add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
+ if(h.sampling===false&&!watchOnly(h))add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
  // Lium moves a node to FLEX by itself when its whole GPU set is replaced by another of the same model and count (docs.lium.io,
  // node tier, read 2026-12-18). Told at once, from a reading that is not out of date, unless the host is meant to be FLEX.
  const md=modeOf(h)
@@ -4273,7 +4286,8 @@ function conditions(h){
  // Not on a host with every card rented: there no idle pay is what should happen.
  // A fully rented host earns rent, so no idle pay state is told while that lasts. It is judged again once a card is free.
  // Nor while new rentals are paused or the host is in its maintenance window: Lium pays no idle pay then (its rule).
- if(h.paid!=='paid'&&!allOut(h)&&!liumState(h)?.paused&&!liumState(h)?.live){
+ // Nor on a node Lium has not checked yet: every new node starts there.
+ if(h.paid!=='paid'&&h.paid!=='pending_first_check'&&!allOut(h)&&!liumState(h)?.paused&&!liumState(h)?.live){
   const name=h.paid?paidName(h.paid):T('unverified','待核实'),why=T('Usual causes: the node just came online or restarted and is still being verified, it dropped offline recently, or the platform is reviewing it. It normally returns by itself. If it lasts more than a day, look at the node on Lium.','常见原因：节点刚上线或刚重启、还在验证，最近掉过线，或平台正在核查。一般会自行恢复；超过一天请到 Lium 后台查看这个节点。')
   add('pay',T('Idle pay: ','空闲奖励：')+name,why,null,softPay(h.paid)?{wait:'pay',soon:T('It usually returns by itself once the node is verified again','节点重新通过验证后通常会自行恢复'),
    late:t=>T('Idle pay has not returned for '+t,'空闲奖励已 '+t+'未恢复'),stuck:T('State now: ','当前状态：')+name+T('. ','。')+why}:{})
@@ -4625,7 +4639,7 @@ function manage(h){
  const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
  <small>${modeChip(h)} ${gone?'':gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
- ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d))}</div>`}
+ ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d,h))}</div>`}
  <div class="row links">${button('earn',T('Daily ledger and per-GPU earnings of this host','这台主机的每日账单和每卡收益'),labels().earn+I('next',15),'link')}${button('pulse',T('Live GPU readings of this host','这台主机的显卡实时读数'),labels().pulse+I('next',15),'link')}${button('tune',T('Pricing details of this host','这台主机的调价详情'),labels().tune+I('next',15),'link')}</div></section>`
  const cards=`<section class="panel cards"><div class="spread"><h2>${T('GPUs','显卡')} <small>${h.cards.length}</small></h2></div>
  ${deviceHead()}${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}</section>`
@@ -4802,7 +4816,7 @@ function tariffForm(){
  <input id="t-zone-other" type="text" spellcheck="false" autocomplete="off" maxlength="40" aria-label="${T('Time zone name','时区名')}" placeholder="Area/City" value="${other?e(v.tz):''}"${other?'':' hidden'}${off}>
  <p class="line">${T('The periods are read on this zone\'s clock, as the utility bills them.','时段按这个时区的钟点计算，与电力公司计费一致。')}</p></div>
  <h3>${T('Each host','每台主机')}</h3>
- ${[0,1].map(i=>`<label class="field">${data.hosts[i]?hostName(data.hosts[i]):T('Host ','主机 ')+(i+1)} · ${notes().rest[0]} <small>W</small><input id="t-base${i}" type="number" inputmode="decimal" min="0" max="1000" step="1" value="${N(v.base[i])?v.base[i]:''}"${off}></label>`).join('')}
+ ${hostSlots().map(i=>`<label class="field">${data.hosts[i]?hostName(data.hosts[i]):T('Host ','主机 ')+(i+1)} · ${notes().rest[0]} <small>W</small><input id="t-base${i}" type="number" inputmode="decimal" min="0" max="1000" step="1" value="${N(v.base[i])?v.base[i]:''}"${off}></label>`).join('')}
  <p class="line">${T('Board, memory, fans and drives: everything but the GPUs and the CPU, which are metered. Read it once at the wall with the GPUs idle, then take away their readings.','主板、内存、风扇、硬盘等显卡和 CPU 以外的部分（显卡和 CPU 有实测）。可以在显卡空闲时用插座电表读一次整机功耗，再减去显卡和 CPU 的读数。')}</p>
  <label class="field">${T('Power supply efficiency','电源效率')} <small>%</small><input id="t-eff" type="number" inputmode="decimal" min="50" max="100" step="0.5" value="${N(v.eff)?+(v.eff*100).toFixed(1):''}"${off}></label>
  <p class="line">${T('The share of the wall\'s power that reaches the host; the rest is lost as heat: host power × (1/efficiency − 1). 80 PLUS Gold is about 90%.','从插座取的电有多少送到主机，其余变成热量损失：主机用电 × (1/效率 − 1)。80 PLUS 金牌电源约 90%。')}</p>
@@ -4829,7 +4843,7 @@ function readTariff(keep=false){
   const q=k=>el.querySelector(`[name="${k}"]`).value,months=[...el.querySelectorAll('[name="m"]:checked')].map(c=>+c.value)
   return {days:q('days'),from:q('from'),to:q('to'),...(months.length&&months.length<12?{months}:{}),rate:n(q('rate'))}
  })
- return {tz:val('t-zone')==='other'?val('t-zone-other').trim():val('t-zone'),rates:{default:n(val('t-default')),bands},base:[0,1].map(i=>n(val('t-base'+i))),eff:Math.round(n(val('t-eff'))*10)/1000,
+ return {tz:val('t-zone')==='other'?val('t-zone-other').trim():val('t-zone'),rates:{default:n(val('t-default')),bands},base:hostSlots().map(i=>n(val('t-base'+i))),eff:Math.round(n(val('t-eff'))*10)/1000,
   ...((keep||f.querySelector('[name="t-mode"]:checked')?.value==='bill')&&{bill:{usd:n(val('t-usd')),kwh:n(val('t-kwh')),...(val('t-from')&&{from:val('t-from')}),...(val('t-to')&&{to:val('t-to')})}})}
 }
 // The service's own checks, said in words. '' when the settings pass.
@@ -6742,7 +6756,7 @@ function addHostSheet(say=null,tone='green'){
  <div class="bells">${head(T('New','新机器'),fresh.length)}
  ${fresh.map(n=>row(n,button('addn '+n.h,T('Add this machine to the dashboard','把这台机器加入看板'),T('Add','加入看板'),'link')+button('hiden '+n.h,T('Do not offer this machine again','不再提示这台机器'),T('Hide','忽略'),'link'))).join('')||
   `<p class="bnone">${a?T('No new machine. Once one is registered on Lium it shows here within about 3 minutes.','没有新机器。新机器在 Lium 注册后，约 3 分钟内会出现在这里。'):T('No list from your hosts yet: it comes once their reporting program is updated.','还没有收到主机上报的账户列表：主机的上传程序更新后就会有。')}</p>`}
- ${added.length?head(T('Added · Lium readings only','已加入 · 只显示 Lium 信息'),added.length)+added.map(n=>row(n,button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link'))).join(''):''}
+ ${added.length?head(T('Added · Lium readings only','已加入 · 只显示 Lium 信息'),added.length)+added.map(n=>row(n,button('setup '+n.h,T('Install monitoring on this machine','在这台机器上安装监控'),T('Install monitoring','安装监控'),'link')+button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link'))).join(''):''}
  ${hid.length?head(T('Hidden','已忽略'),hid.length)+hid.map(n=>row(n,button('undon '+n.h,T('Offer this machine again','重新提示这台机器'),T('Show again','恢复'),'link'))).join(''):''}</div>
  <div class="idhead"><span id="t-node-name">${T('Or paste a node ID from Lium','或粘贴 Lium 上的节点 ID')}</span>${button('idhelp',T('How to find a machine\'s node ID on Lium','怎么在 Lium 上找到机器的节点 ID'),I('info',15)+T('How do I find the ID?','怎么找到节点 ID？'),'link idlink',` aria-expanded="${idHelp}" aria-controls="idhelp"`)}</div>
  ${idGuide()}
@@ -6764,6 +6778,139 @@ function idGuide(){
   <small>${T('It looks like this: 36 letters and digits in five groups (the one above is only an example).','样子像上面这样：36 个字母和数字，分五段（上面只是示例）。')}</small>`)}
  ${step(4,T('Copy the ID, or the whole address, paste it in the box below and press <b>Add</b>. The dashboard takes the ID out of an address by itself.','复制这串 ID 或整个地址，粘贴到下面的框里，点 <b>加入看板</b>。粘贴整个地址也可以，看板会自动取出 ID。'))}
  </ol><p class="idtip">${I('info',14)}<span>${T('Usually you need no ID: a machine newly registered on Lium shows under New above within about 3 minutes. If it is not under Nodes on Lium either, it is not registered there yet: register it first with Lium\'s own steps.','通常不需要手动粘贴：新机器在 Lium 注册后约 3 分钟内会自动出现在上面的「新机器」里。如果 Lium 的 Nodes 里也没有这台机器，说明它还没在 Lium 注册，请先按 Lium 的步骤注册。')} <a class="extlink" href="https://docs.lium.io/providers/nodes/quickstart" target="_blank" rel="noopener noreferrer">${T('Lium: add a node','Lium 文档：添加节点')} ${I('arrow',12)}</a></span></p></div>`
+}
+// ---- Installing monitoring on a machine (owner, 2026-12-19: 「…然后点击后添加，然后根据级简的流程添加机器监控」) ----
+// The command holds a code the service gives out once and keeps only as a digest, so it lives in this page's memory only: a
+// reload asks for a new one (the old one stops working). The machine's steps (installer fetched, registered, first readings)
+// come with each answer (install); while the sheet is open and the machine has not reported yet the page asks every 5 s.
+const FLEET='https://fleet.stelux.ai'
+let setupNow=null,setupAsk=null,setupCopied=0,setupTick=0,demoInstall=null,setupLead=''
+const setupOpen=()=>{const m=$('#modal');return !!m?.open&&m.dataset.kind==='setup'}
+const setupFor=h=>h&&data?.install?.node===h?data.install:null
+function installWatch(){return setupOpen()&&!!setupNow&&!setupFor(setupNow.h)?.done}
+const setupCmd=code=>`curl -fsSL ${FLEET}/s/${code} | sudo bash`
+const setupWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed.','这台机器不是 Linux，没有任何改动。'),
+ no_systemd:T('This machine has no systemd, which takes the readings every minute. Nothing was changed.','这台机器没有 systemd（用来每分钟读取一次），没有任何改动。'),
+ no_python:T('Python 3.9 or newer is needed: sudo apt install python3. Then run the same command again.','需要 Python 3.9 或更新版本：sudo apt install python3，然后重新运行同一条命令。'),
+ no_driver:T('nvidia-smi was not found: install the NVIDIA driver first, then run the same command again.','没找到 nvidia-smi：请先安装 NVIDIA 驱动，再重新运行同一条命令。'),
+ no_gpu:T('The NVIDIA driver lists no GPU. Check the cards and the driver.','NVIDIA 驱动没有列出显卡，请检查显卡和驱动。'),
+ full_host:T('This machine already reports to the dashboard with the full programs. Nothing was changed.','这台机器已经用完整程序在向看板上报，没有任何改动。'),
+ network:T('The machine could not reach the dashboard. Check its network and run the same command again.','这台机器连不上看板。请检查网络，再重新运行同一条命令。'),
+ answer:T('The machine could not read the dashboard\'s answer. Run the same command again in a minute.','这台机器读不懂看板的回答，请一分钟后重新运行同一条命令。'),
+ disk:T('Files could not be written on the machine (disk full or read-only).','无法在这台机器上写入文件（磁盘已满或只读）。'),
+ systemd:T('systemd did not start the timer on the machine.','这台机器上的 systemd 没有启动计时器。'),
+ first_run:T('Installed, but the first reading did not go through. The machine tries again every minute; on it, journalctl -u stelux-fleet -n 20 shows why.','已安装，但第一次上传没有成功。机器每分钟会自动重试；在机器上运行 journalctl -u stelux-fleet -n 20 可以看到原因。')})
+const setupErr=()=>({reader:T('This sign-in can view only.','此登录只能查看。'),gone:T('Your hosts have not listed this machine in the last 3 minutes. Try again shortly.','主机最近 3 分钟读到的账户列表里没有这台机器，请稍后再试。'),
+ full:T('The dashboard has room for six hosts, and they are all taken.','看板最多 6 台主机，已经满了。'),busy:T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'),
+ net:T('The command could not be made. Check the connection and try again.','没能生成命令，请检查网络后重试。')})
+function setupSheet(){
+ const h=setupNow?.h,n=acctNodes().find(x=>x.h===h)||data?.hosts?.find(x=>x.node===h)?.lium_node,s=setupFor(h),now=Date.now()/1000
+ const name=n?nodeName(n):T('This machine','这台机器'),left=setupNow?.exp?Math.max(0,Math.ceil((setupNow.exp-now)/60)):0,code=setupNow?.code
+ const done=!!s?.done,fail=s?.fail&&!done?setupWhy()[s.fail]||T('The install stopped.','安装停止了。'):null
+ const item=(state,text)=>`<li class="${state}"><span class="sdot" aria-hidden="true">${state==='ok'?I('tick',12):state==='bad'?I('alert',12):''}</span><span>${text}</span></li>`
+ const copied=setupCopied>0&&Date.now()-setupCopied<4000,uncopied=setupCopied<0&&Date.now()+setupCopied<6000
+ const first=!code?setupAsk||!setupNow?.err?`<p class="cmdwait">${T('Making the command…','正在生成安装命令…')}</p>`:`<p class="sheetsay orange">${I('info',16)}<span>${setupErr()[setupNow.err]||setupErr().net}</span></p>${button('setupnew',T('Make the command again','重新生成命令'),T('Try again','重试'),'doc')}`
+  :left<=0?`<p class="sheetsay gray">${I('info',16)}<span>${T('This command has run out. Make a new one.','这条命令已过期，请生成新的。')}</span></p>${button('setupnew',T('Make a new command','生成新命令'),T('New command','生成新命令'),'inspect primary')}`
+  :`<div class="cmdbox"><code id="setupcmd" tabindex="0" dir="ltr" translate="no">${e(setupCmd(code))}</code>${button('setupcopy',T('Copy the command','复制命令'),copied?I('tick',15)+T('Copied','已复制'):I('copy',15)+T('Copy','复制'),'inspect primary'+(copied?' done':''))}</div>
+  ${uncopied?`<p class="sheetsay orange">${I('info',16)}<span>${T('Could not copy. Select the command and copy it by hand.','没能复制，请手动选中命令再复制。')}</span></p>`:''}
+  <small class="cmdnote">${T(`Works for ${left} more minutes, on this machine only.`,`${left} 分钟内有效，只能用在这台机器上。`)} ${button('setupnew',T('Make a new command (the old one stops working)','生成新命令（旧的会失效）'),T('New command','换一条'),'link')}</small>`
+ const steps=done?'':`<ol class="setupsteps">
+  <li><span class="num">1</span><div><b>${T('Copy this command','复制这条命令')}</b>${first}</div></li>
+  <li><span class="num">2</span><div><b>${T('Run it on the machine','在这台机器上运行')}</b><small>${T('Sign in to the machine (SSH, or its own screen and keyboard), paste the command and press Enter. When it asks for a password, it is the machine\'s own sign-in password. It takes about a minute.','登录这台机器（用 SSH，或接上屏幕键盘），粘贴命令后按回车。提示输入密码时，输入这台机器自己的登录密码。大约 1 分钟完成。')}</small></div></li>
+  <li><span class="num">3</span><div><b>${T('The dashboard sees it by itself','看板会自动检测')}</b><ul class="progress" aria-live="polite">
+   ${item(s?.got?'ok':fail&&!s?.got?'bad':'now',s?.got?T('The machine fetched the installer','这台机器已下载安装程序'):T('Waiting for the machine to run the command…','等待这台机器运行命令…'))}
+   ${item(s?.enr?'ok':s?.got&&!fail?'now':'wait',T('The machine is registered with the dashboard','这台机器已在看板登记'))}
+   ${item(done?'ok':s?.enr&&!fail?'now':'wait',T('First GPU readings received','收到第一份显卡读数'))}
+   ${fail?item('bad',fail):''}</ul></div></li></ol>`
+ return `<div id="setupbody">${setupLead&&!done?`<p class="sheetsay green" role="status">${I('tick',16)}<span>${e(setupLead)} ${T('Next: install monitoring on it, for power, electricity and GPU readings.','下一步：在这台机器上安装监控，就能看到功耗、电费和显卡读数。')}</span></p>`:''}<p class="explain"><b>${e(name)}</b>${n?' · '+nodeLine(n):''}</p>
+ ${done?`<div class="setupdone" role="status">${I('tick',22)}<div><b>${T('Done.','完成。')}</b> ${e(name)}${T(' is on the dashboard now, with GPU readings every minute.',' 已加入看板，每分钟更新一次显卡读数。')}</div></div>
+  <div class="row setupacts">${button('setupshow',T('Show this host','查看这台主机'),T('Show this host','查看这台主机'),'inspect primary')}</div>`:steps}
+ <p class="footnote">${T('What it installs: two small programs and a timer that runs once a minute. They read the GPUs, the CPU and Docker\'s list of containers, and change nothing of Lium, Docker, the GPUs, their clocks or the price. To remove them, on the machine: sudo bash /opt/stelux-fleet/uninstall.sh','会安装什么：两个小程序和一个每分钟运行一次的计时器。它们只读取显卡、CPU 和 Docker 的容器列表，不会改动 Lium、Docker、显卡、频率或价格。要卸载，在这台机器上运行：sudo bash /opt/stelux-fleet/uninstall.sh')}</p></div>`
+}
+// Drawn anew in place while open: after each answer, a copy, a new command and once a minute for the time left. The focus stays on
+// the control it was on.
+function setupRedraw(){
+ if(!setupOpen())return
+ const el=$('#modal'),head=el.querySelector('#modal-title')?.parentNode
+ if(!head)return
+ const at=document.activeElement?.dataset?.act,was=el.querySelector('#setupbody')?.innerHTML,html=setupSheet()
+ const box=document.createElement('div');box.innerHTML=html
+ if(was!=null&&box.firstElementChild?.innerHTML===was)return
+ while(head.nextSibling)head.nextSibling.remove()
+ head.insertAdjacentHTML('afterend',html)
+ ;(at&&el.querySelector(`[data-act="${at}"]`)||null)?.focus({preventScroll:true})
+}
+function openSetup(h,lead=''){
+ setupLead=lead
+ const fresh=setupNow?.h!==h||!setupNow.code||setupNow.exp<=Date.now()/1000+60
+ if(fresh)setupNow={h,code:null,exp:null,err:null}
+ modal(T('Install monitoring','安装监控'),setupSheet(),true,'setup')
+ $('#modal [data-act="close"]')?.focus({preventScroll:true})
+ if(fresh)makeCode(h)
+ else copyFocus()
+ clearTimeout(setupTick)
+ const tick=()=>{if(!setupOpen())return;setupRedraw();if(!cloud)demoStep();setupTick=setTimeout(tick,cloud?30000:1000)}
+ setupTick=setTimeout(tick,cloud?30000:1000)
+ if(cloud&&!busy)arm(5000)
+}
+// The command once shown takes the focus from Close or the page, where opening the sheet left it: Copy is the next step.
+function copyFocus(){
+ const a=document.activeElement
+ if(setupOpen()&&(!a||a===document.body||a.dataset?.act==='close'))$('#modal [data-act="setupcopy"]')?.focus({preventScroll:true})
+}
+async function makeCode(h,again=false){
+ if(setupAsk)return
+ setupNow={h,code:null,exp:null,err:null}
+ setupRedraw()
+ if(!cloud){
+  // The demo: a made-up command, and the machine's steps play out over a few seconds.
+  setupNow={h,code:'demo7k2m9xq4',exp:Math.floor(Date.now()/1000)+1800,err:null}
+  demoInstall={h,at:Date.now()}
+  demoStep()
+  setupRedraw()
+  return copyFocus()
+ }
+ setupAsk=(async()=>{
+  let r=null
+  try{r=await fetch('/api/setup',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({node:h}),signal:within(12000)})}catch{}
+  if(r?.status===401){data=null;location.replace(signin());return}
+  if(r?.status===201){
+   let v=null
+   try{v=await r.json()}catch{}
+   setupNow=v&&/^[a-z2-9]{12}$/.test(v.code)&&N(v.exp)?{h,code:v.code,exp:v.exp,err:null}:{h,code:null,exp:null,err:'net'}
+   refresh(true)
+  }else{
+   if(r?.status===403)looker=true
+   setupNow={h,code:null,exp:null,err:r?.status===403?'reader':r?.status===404?'gone':r?.status===409?'full':r?.status===429?'busy':'net'}
+  }
+ })()
+ try{await setupAsk}finally{setupAsk=null}
+ setupRedraw()
+ copyFocus()
+}
+// The demo's machine: fetched after 4 s, registered after 9 s, first readings after 15 s; then it is a host of the page.
+function demoStep(){
+ if(cloud||!demoInstall||!data)return
+ const t=(Date.now()-demoInstall.at)/1000,now=Math.floor(Date.now()/1000),n=data.account?.nodes.find(x=>x.h===demoInstall.h)||data.hosts.find(x=>x.node===demoInstall.h)?.lium_node
+ const had=data.install?.done
+ data.install={node:demoInstall.h,made:Math.floor(demoInstall.at/1000),exp:Math.floor(demoInstall.at/1000)+1800,got:t>4?now:null,enr:t>9?now:null,fail:null,model:n?.model??null,n:n?.n??null,host:data.hosts.length,done:t>15}
+ if(t>15&&!had&&n&&!data.hosts.some(x=>x.node===demoInstall.h)){
+  data.install.host=data.hosts.length
+  data.hosts.push(demoAdded(n,now))
+  if(Array.isArray(data.control))data.control.push(false)
+  if(data.power?.settings?.base)data.power.settings.base[data.hosts.length-1]??=60
+  data.account.nodes=data.account.nodes.filter(x=>x.h!==demoInstall.h)
+  render()
+ }
+}
+// A host as the monitor on an added machine reports it, with what Lium lists for that machine.
+function demoAdded(n,now){
+ const card=(i,mode,w,t,load)=>({index:i,temp:t,watts:w,cap:320,mem:mode==='pearl'?810:405,core:mode==='pearl'?2400:210,fan:mode==='pearl'?52:30,load,used:mode==='pearl'?1480:0,vram:16376,
+  name:n.model,label:i?'MSI':'ASUS',id:i?'4d2a9c71':'8e15b0f3',lease:null,locked:null,guard:null,mode,guard_note:null,hold:null,meter:null,metered_est:null})
+ const {own,st,since,...lium}=n
+ return {model:n.model,at:now,price:n.price,paid:n.paid??null,online:true,floor:null,ceiling:null,auto:false,sampling:false,fixed:true,ledger:null,issues:[],history:[],market:[],events:[],
+  cards:[card(0,'pearl',248,63,99),card(1,'standby',18,38,0)],cpu:{watts:24,meter:null},added:true,node:n.h,lium_node:{...lium,state:'listed',why:[]},
+  platform:{tier:n.tier,effective:n.eff||n.tier,at:now,since:null},power_now:{gpu_w:266,cpu_w:24,rest_w:60,loss_w:38.9,wall_w:388.9,rate:.18}}
 }
 // What the owner pasted: a node ID, or an address or text that holds one. A Lium ID is five groups of hex digits; the part after
 // nodes/ in an address is taken as well, so an ID of another form still goes through.
@@ -6793,7 +6940,7 @@ function openAddHost(again=false,say=null,tone='green'){
 async function placeNode(h,st){
  const n=acctNodes().find(x=>x.h===h),name=n?nodeName(n):T('The machine','这台机器')
  const said=st==='added'?T(' is on the dashboard now.',' 已加入看板。'):st==='hidden'?T(' will not be offered again. Add a host can bring it back.',' 不再提示，可在「添加主机」里恢复。'):T(' is off the dashboard and back among the new machines.',' 已从看板移除，回到新机器列表。')
- const done=(x='')=>{if(n){n.st=st;n.since=Math.floor(Date.now()/1000)}if(data)render();openAddHost(true,name+said+x)}
+ const done=(x='')=>{if(n){n.st=st;n.since=Math.floor(Date.now()/1000)}if(data)render();if(st==='added')return openSetup(h,name+said+x);openAddHost(true,name+said+x)}
  if(!cloud)return done(T(' Sample data: kept on this page only.','（示例数据，只保留在这个页面）'))
  let r=null
  try{r=await fetch('/api/hosts',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({node:h,st}),signal:within(12000)})}catch{}
@@ -6859,7 +7006,12 @@ function sound(next){
   if(thing(h.timeline))h.timeline.cards=things(h.timeline.cards)
   else if(h.timeline!=null)h.timeline=null
   for(const d of [...h.tl_days||[],...h.timeline?.cards||[]])tidy(d)
-  // The private page lists the pricing loop's recent decisions.
+  // A host with the monitoring programs only reads nothing from Lium: its price, idle pay and listing come from the account list.
+ if(h.added===true&&thing(h.lium_node)){const n=h.lium_node
+  if(h.price==null&&N(n.price))h.price=n.price
+  if(h.paid==null&&typeof n.paid==='string')h.paid=n.paid
+  if(h.online==null)h.online=n.online===false?false:n.state==='listed'||N(n.rented)&&n.rented>0?true:n.online??null}
+ // The private page lists the pricing loop's recent decisions.
   if(thing(h.loop)&&h.loop.recent!=null)h.loop.recent=things(h.loop.recent)
   if(h.last!=null&&!thing(h.last))h.last=null
  }
@@ -6936,6 +7088,7 @@ async function refresh(more=false){
   // So do the 48-hour timelines, which only the full answer carries.
   if(known)next.hosts.forEach((h,i)=>{if(!h.timeline&&known.hosts[i]?.timeline){h.timeline=known.hosts[i].timeline;if(known.hosts[i].tl_days)h.tl_days=known.hosts[i].tl_days}})
   data=next
+  TAGS=tagsOf(next)
   kept=next
   odd=false
   fetched=Date.now()
@@ -6959,6 +7112,7 @@ async function refresh(more=false){
   else render()
   // A mode check under way: its line in the open panel follows the new readings.
   if(data&&!failed)tierRedraw()
+  if(data&&!failed)setupRedraw()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
@@ -7164,6 +7318,14 @@ document.addEventListener('click',event=>{
  }
  if(k==='addhost')return openAddHost()
  // The node ID guide opens and closes in place: no redraw, so what was typed and where the reader is stay as they are.
+ if(/^setup [0-9a-f]{16}$/.test(k))return openSetup(k.slice(6))
+ if(k==='setupnew'&&setupNow)return makeCode(setupNow.h,true)
+ if(k==='setupcopy'){
+  const line=setupNow?.code?setupCmd(setupNow.code):''
+  if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>{setupCopied=Date.now();setupRedraw()},()=>{setupCopied=-Date.now();setupRedraw()})
+  return
+ }
+ if(k==='setupshow'){const i=setupFor(setupNow?.h)?.host;$('#modal').close();if(Number.isInteger(i)&&data?.hosts[i]){screen='overview';render();requestAnimationFrame(()=>document.querySelectorAll('#app section.host')[i]?.scrollIntoView({block:'start',behavior:'smooth'}))}return}
  if(k==='idhelp'){idHelp=!idHelp;hit.setAttribute('aria-expanded',String(idHelp));const g=$('#idhelp');if(g){g.hidden=!idHelp;if(idHelp)g.scrollIntoView({block:'nearest',behavior:'smooth'})}return}
  if(/^(addn|hiden|undon) [0-9a-f]{16}$/.test(k)){const [a,h]=k.split(' ');if(hit.closest('#modal[data-kind="bell"]'))$('#modal').close();return placeNode(h,a==='addn'?'added':a==='hiden'?'hidden':null)}
  if(k.startsWith('shut '))return dismiss(k.slice(5))
