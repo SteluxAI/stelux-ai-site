@@ -4239,7 +4239,7 @@ function activity(h){
  ${c.lease?.relocked?'<p class="orange">'+T('A re-lock occurred during handoff.','交接时记录到重新设锁。')+'</p>':''}</article>`).join('')}</details>
  <details class="readings"><summary>${notes().handoff[0]}<small>${T('raw handoff log','原始切换记录')}</small></summary>
  <p class="dnote">${notes().handoff[1]+(archived?T(' Capture archived. Open the local report to review the timings.','已归档，请打开本地切换报告核对耗时。'):'')}</p>
- ${archived?'':`<p>${h.observer!=='running'?T('Recorder unavailable','记录器不可用'):h.order?T('Recording a rental from ','正在记录租约，开始于 ')+stamp(h.order,true):T('Waiting for the next confirmed rental','等待下一笔已确认的真实租约')}</p>`}
+ ${archived?'':`<p>${h.observer==='none'?T('Not set up on this machine. It is optional: rentals and the clock lock do not need it.','这台机器没有安装。它是可选的：出租和锁频都不需要它。'):h.observer!=='running'?T('Recorder unavailable','记录器不可用'):h.order?T('Recording a rental from ','正在记录租约，开始于 ')+stamp(h.order,true):T('Waiting for the next confirmed rental','等待下一笔已确认的真实租约')}</p>`}
  ${table([T('Time','时间'),'GPU',T('Observed event','观测记录')],runs(h.events,['event','check','id','label']).map(({v:x,n,a,b})=>[stamp(b,true)+(n>1&&N(a)&&a!==b?`<small class="since">${T('since ','起于 ')}${stamp(a,true)}</small>`:''),eventCard(h,x),
   ((x.event==='lock'&&x.check&&({read:T('810 MHz confirmed','已读回 810 MHz'),short:T('Released before readback','读回前已解锁'),unknown:T('Lock not verified','设锁未核实')})[x.check])||ev[x.event]||'—')+again(n)]),['','lt','lt'],'handoff'+data.hosts.indexOf(h))}</details></section>`
 }
