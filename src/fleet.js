@@ -370,8 +370,9 @@ const FEE=.05,feeOf=c=>c>0?Math.round(c*FEE):0,afterFee=v=>v*(1-FEE)
 // the cent and each is within a cent of its own 5% (owner, 2026-12-19: the numbers must be right under every filter; before,
 // each card's day was rounded on its own and a week's fee could come out a cent or two off 5% of the week's income).
 // rows: {income, cost, fee, net} in cents (changed in place: fee, and net where the cost is known). want: the total's fee.
+// Own-pool mining (pool, part of idle income) is paid by the pool, not by Lium: no Lium fee is taken from it.
 function fitFees(rows,want){
- const x=rows.map(r=>N(r.income)&&r.income>0?r.income*FEE:0),f=x.map(v=>Math.floor(v+1e-9))
+ const x=rows.map(r=>N(r.income)&&r.income-(r.pool||0)>0?(r.income-(r.pool||0))*FEE:0),f=x.map(v=>Math.floor(v+1e-9))
  let left=want-f.reduce((a,b)=>a+b,0)
  const by=x.map((v,j)=>j).sort((a,b)=>(x[b]-f[b])-(x[a]-f[a])||x[b]-x[a])
  for(let k=0;left>0&&rows.length;k=(k+1)%rows.length){f[by[k]]++;left--}
@@ -1226,7 +1227,7 @@ function cardDays(){
  const g=cardHistory(),today=day(data.time),out=[]
  data.hosts.forEach((h,i)=>{
   const mine=new Map()
-  for(const r of g?.days||[])if(r.host===i&&typeof r.date==='string'&&[r.rent,r.idle,r.extra,r.adj].some(N))(mine.get(r.date)||mine.set(r.date,[]).get(r.date)).push(r)
+  for(const r of g?.days||[])if(r.host===i&&typeof r.date==='string'&&[r.rent,r.idle,r.extra,r.adj,r.pool].some(N))(mine.get(r.date)||mine.set(r.date,[]).get(r.date)).push(r)
   // A host's day is counted when its ledger has it (a host without a ledger list: from its cards' rows).
   const led=Array.isArray(h.ledger)?new Map():null
   if(led)for(const r of h.ledger){
@@ -1263,10 +1264,13 @@ function cardDays(){
    for(const {id,r,j} of each){
     const val=k=>L?(N(L[k])?(n?L[k]*sh[k][j]:L[k]):null):(N(r?.[k])?r[k]:null)
     const u={i,h,id,key:i+'/'+(id??''),r,date,start,end,today:isToday,pending,open:pending||isToday,
-     name:r?.name||h.model,label:r?.label??null,rent:val('rent'),idle:val('idle'),extra:val('extra'),adj:val('adj')}
+     name:r?.name||h.model,label:r?.label??null,rent:val('rent'),idle:val('idle'),extra:val('extra'),adj:val('adj'),pool:N(r?.pool)&&r.pool>0?r.pool:0}
     placeDay(u)
     if(u.open&&!dark)guess(u)
     else u.est={rent:0,idle:0,extra:0}
+    // Own-pool mining counts as idle income (owner, 2026-12-20). The service adds the pool's estimate up per card and day (pool):
+    // an estimate on every day, settled or not, so it goes with the estimated idle pay.
+    u.est.idle+=u.pool
     out.push(u)
    }
   }
@@ -1441,9 +1445,9 @@ function unitCents(u){
   const r=recs.map(x=>x[f]),e=mates.map(x=>x.est?.[f]||0),R=cent(sum(r,x=>x)),A=share(R,r),E=share(cent(sum(r,x=>x)+sum(e,x=>x))-R,e)
   out.forEach((v,j)=>{v['r'+f]=A[j];v[f]=A[j]+E[j]})
  }
- const adj=share(cent(sum(recs,x=>x.adj)),recs.map(x=>x.adj))
+ const adj=share(cent(sum(recs,x=>x.adj)),recs.map(x=>x.adj)),pool=share(cent(sum(mates,x=>x.pool||0)),mates.map(x=>x.pool||0))
  mates.forEach((x,j)=>{
-  const c=unitCost(x),v=Object.assign(out[j],{adj:adj[j],radj:adj[j],cost:c.out?0:N(c.cost)?hostCents(x):null})
+  const c=unitCost(x),v=Object.assign(out[j],{adj:adj[j],radj:adj[j],pool:Math.min(pool[j],out[j].idle),cost:c.out?0:N(c.cost)?hostCents(x):null})
   v.costEst=N(v.cost)&&c.cost>0?Math.min(v.cost,Math.max(0,Math.round(v.cost*c.costEst/c.cost))):0
   b.memo.set('c'+x.key+' '+x.date+' '+rate,v)
  })
@@ -1476,7 +1480,7 @@ function slices(u,at=[]){
  const ps=[]
  for(let j=0;j+1<cuts.length;j++)if(cuts[j+1]>cuts[j])ps.push({u,date:localDate(cuts[j]),from:cuts[j],to:cuts[j+1],p:piece(u,cuts[j],cuts[j+1]),cs:costShare(u,cuts[j],cuts[j+1])})
  const C=unitCents(u),fr=x=>x.p.f.r,fi=x=>x.p.f.i,fe=x=>x.p.f.e
- const cols={rent:[C.rent,fr],idle:[C.idle,fi],extra:[C.extra,fr],adj:[C.adj,fe],rrent:[C.rrent,fr],ridle:[C.ridle,fi],rextra:[C.rextra,fr],radj:[C.radj,fe],cost:[C.cost,x=>x.cs],costEst:[C.costEst,x=>x.cs]}
+ const cols={rent:[C.rent,fr],idle:[C.idle,fi],pool:[C.pool,fi],extra:[C.extra,fr],adj:[C.adj,fe],rrent:[C.rrent,fr],ridle:[C.ridle,fi],rextra:[C.rextra,fr],radj:[C.radj,fe],cost:[C.cost,x=>x.cs],costEst:[C.costEst,x=>x.cs]}
  for(const x of ps)x.c={}
  for(const [name,[c,w]] of Object.entries(cols)){const v=N(c)?spread(c,ps.map(w)):null;ps.forEach((x,j)=>x.c[name]=v?v[j]:null)}
  // Settled: the income of a day Lium has settled (owner: keep settled and still settling apart).
@@ -1498,7 +1502,7 @@ function lines(wins,every=false){
     let l=by.get(u.key)
     if(!l)by.set(u.key,l={key:u.key,i:u.i,h:u.h,id:u.id,name:u.name,label:u.label,date:w.date,win:w,units:[],slices:[],rent:0,idle:0,extra:0,adj:0,erent:0,eidle:0,eextra:0,
      cost:0,wh:0,costKnown:true,costWhole:true,costOut:false,costMissing:false,costOwn:false,rs:0,is:0,span:0,open:false,pending:false,today:false,spread:false,how:{},touched:true,
-     c:{rent:0,idle:0,extra:0,adj:0,rrent:0,ridle:0,rextra:0,radj:0,cost:0,costEst:0,settled:0}})
+     c:{rent:0,idle:0,extra:0,adj:0,pool:0,rrent:0,ridle:0,rextra:0,radj:0,cost:0,costEst:0,settled:0}})
     if(!l.units.includes(u))l.units.push(u)
     l.slices.push(x)
     const p=x.p
@@ -1525,8 +1529,8 @@ function round(l){
  c.erent=c.rent-c.rrent;c.eidle=c.idle-c.ridle;c.eextra=c.extra-c.rextra
  if(!l.costKnown||!N(c.cost))c.cost=c.costEst=null
  c.pend=c.income-c.settled
- // Net: income less Lium's 5% payout fee and the electricity.
- c.fee=feeOf(c.income)
+ // Net: income less Lium's 5% payout fee (not on own-pool mining) and the electricity.
+ c.fee=feeOf(c.income-(c.pool||0))
  c.net=N(c.cost)?c.income-c.fee-c.cost:null
  // A host with no power reading at all: its electricity is left out of the sums (counted 0), and its lines show none.
  l.noCost=l.costOut&&!c.cost&&!l.wh
@@ -1536,9 +1540,9 @@ function round(l){
 // The sum of lines' cents, field by field (a field any line lacks stays null).
 // Its fee is 5% of its own income (fitFees() above) and its net its income less that fee and the electricity, to the cent.
 function tot(list){
- const t={rent:0,idle:0,extra:0,adj:0,rec:0,income:0,est:0,erent:0,eidle:0,eextra:0,cost:0,costEst:0,settled:0,pend:0,fee:0,net:0,wh:0,rs:0,is:0}
+ const t={rent:0,idle:0,extra:0,adj:0,pool:0,rec:0,income:0,est:0,erent:0,eidle:0,eextra:0,cost:0,costEst:0,settled:0,pend:0,fee:0,net:0,wh:0,rs:0,is:0}
  for(const l of list){for(const k of Object.keys(t))if(k==='wh'||k==='rs'||k==='is')t[k]+=l[k];else if(N(t[k]))t[k]=N(l.c[k])?t[k]+l.c[k]:null}
- if(N(t.income)){t.fee=feeOf(t.income);t.net=N(t.net)&&N(t.cost)?t.income-t.fee-t.cost:null}
+ if(N(t.income)){t.fee=feeOf(t.income-(t.pool||0));t.net=N(t.net)&&N(t.cost)?t.income-t.fee-t.cost:null}
  return t
 }
 // ---- Electricity over past days: metered where the service metered, filled in where it did not ----
@@ -1638,16 +1642,16 @@ function monthDays(m){
 }
 // Adds up day rows or month rows for one card or several. Month rows arrive with pending rewards already left out.
 function tally(rows,monthly=false){
- const t={rent:0,idle:0,extra:0,adj:0,rented:0,free:0,wh:0,metered:0,span:0,pending:0,even:0,days:0}
+ const t={rent:0,idle:0,extra:0,adj:0,pool:0,rented:0,free:0,wh:0,metered:0,span:0,pending:0,even:0,days:0}
  let money=false
  for(const r of rows){
   const open=!monthly&&r.pending
-  t.rent+=r.rent||0;t.adj+=r.adj||0;t.idle+=open?0:r.idle||0;t.extra+=open?0:r.extra||0
+  t.rent+=r.rent||0;t.adj+=r.adj||0;t.idle+=(open?0:r.idle||0)+(r.pool>0?r.pool:0);t.extra+=open?0:r.extra||0;t.pool+=r.pool>0?r.pool:0
   for(const f of ['rented','free','wh','metered','span'])t[f]+=r[f]||0
   t.pending+=monthly?r.pending||0:r.pending?1:0
   t.even+=monthly?r.even||0:r.basis==='even'?1:0
   t.days+=monthly?r.days||0:1
-  money||=[r.rent,r.idle,r.extra,r.adj].some(N)
+  money||=[r.rent,r.idle,r.extra,r.adj,r.pool].some(N)
  }
  t.recorded=money?t.rent+t.idle+t.extra+t.adj:null
  // The GPU's own energy for the whole span. Time with no power reading is filled at the average of the metered time.
@@ -1674,7 +1678,7 @@ function tally(rows,monthly=false){
  if(rows.length&&!guessed){t.kwh=wall/1000;t.cost=cost;t.measured=full===days;t.partial=!t.measured;t.basis=t.measured?'metered':'partly'}
  else if(days){t.kwh=N(own)?wall/1000+own:null;t.cost=N(own)&&N(price)?cost+own*price:null;t.partial=true;t.basis='partly';t.gpuOnly=true}
  else{t.cost=N(t.kwh)&&N(price)?t.kwh*price:null;t.basis=N(t.cost)?'estimate':null;t.gpuOnly=N(t.cost)}
- t.fee=N(t.recorded)?feeOf(Math.round(t.recorded*100))/100:null
+ t.fee=N(t.recorded)?feeOf(Math.round((t.recorded-t.pool)*100))/100:null
  t.net=N(t.recorded)&&N(t.cost)?cents(cents(t.recorded)-t.fee-cents(t.cost)):null
  return t
 }
@@ -2208,7 +2212,7 @@ function periodHosts(days){
   return [{name:`<b>${hostName(h)}</b>${modeUnder(h)}`,ls:now},...old.map(id=>{const ls=all.filter(l=>l.id===id),c=ls[0];return {name:`<b>${e(c.name||h.model)}</b><small class="under">${T('swapped out · ','已换下 · ')}${T('to ','至 ')}${e((eraDate(i)||'').slice(5))}</small>`,ls}})]
  })
  const ts=list.map(({ls})=>tot(ls))
- fitFees(ts,feeOf(sum(ts,t=>t.income)))
+ fitFees(ts,feeOf(sum(ts,t=>t.income-(t.pool||0))))
  const lines=list.map(({name,ls},j)=>{
   const t=ts[j],has=ls.length>0,est=has&&(t.est!==0||ls.some(l=>l.how.norate)),filled=ls.some(l=>estOf.cost(l)),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
   const left=known?t.net/100:null
@@ -3197,8 +3201,8 @@ function gpuLedger(days,gone){
   if(noIdle(l))return none()
   const t=idleTime(l),r=idleRateShown(l)
   // No settled pay anywhere to estimate from: it is settling, with no figure (never "≈$0.00").
-  const v=!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),{dates:l.date,i:l.i},l.idle)
-  return `<div class="v idle">${v}</div><small>${t.guess?'≈ ':''}${hrs(t.s)}${N(r)?' · '+price(r)+T('/idle h','/空闲小时'):l.open&&l.how.norate?' · '+T('no rate yet','暂无单价'):''}</small>`
+  const v=!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),l.c.pool>0&&l.c.idle-l.c.ridle<=l.c.pool?false:{dates:l.date,i:l.i},l.idle)
+  return `<div class="v idle">${v}</div><small>${t.guess?'≈ ':''}${hrs(t.s)}${N(r)?' · '+price(r)+T('/idle h','/空闲小时'):l.open&&l.how.norate?' · '+T('no rate yet','暂无单价'):''}${l.c.pool>0?' · '+T('own pool ≈','矿池 ≈')+usd(l.c.pool/100):''}</small>`
  }
  const costCell=l=>N(l.c.cost)&&!l.noCost?`<div class="v">${money(-l.c.cost,estOf.cost(l),'est')}</div><small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}${l.c.costEst>0&&l.c.costEst<l.c.cost?' · '+T('est. ','估算 ')+usd(l.c.costEst/100):''}</small>`:none()
  const netCell=l=>N(fit.get(l).net)&&!l.noCost?`<div class="v">${money(fit.get(l).net,estOf.net(l))}</div>`:none()
@@ -3258,8 +3262,8 @@ function gpuLedger(days,gone){
 const lineFit=new WeakMap()
 function cardFees(all){
  const m=new Map(),days=all.map(d=>tot(d.ls))
- fitFees(days,feeOf(sum(days,t=>t.income)))
- all.forEach((d,j)=>{m.set(d,days[j]);const rows=d.ls.map(l=>({income:l.c.income,cost:l.c.cost,net:l.c.net,fee:l.c.fee}));fitFees(rows,days[j].fee);d.ls.forEach((l,k)=>{m.set(l,rows[k]);lineFit.set(l,rows[k])})})
+ fitFees(days,feeOf(sum(days,t=>t.income-(t.pool||0))))
+ all.forEach((d,j)=>{m.set(d,days[j]);const rows=d.ls.map(l=>({income:l.c.income,pool:l.c.pool,cost:l.c.cost,net:l.c.net,fee:l.c.fee}));fitFees(rows,days[j].fee);d.ls.forEach((l,k)=>{m.set(l,rows[k]);lineFit.set(l,rows[k])})})
  return m
 }
 // The sheet behind one card's billing day: every figure of it, with what Lium has booked and how each estimate was made.
@@ -3307,8 +3311,8 @@ function perCard(days){
   const basis=mine.every(l=>l.costWhole&&!l.costOwn)?'metered':mine.some(l=>!l.costOwn)?'partly':'estimate'
   const index=c.h.cards.find(x=>x.id===c.id)?.index
   const parts=[['rent',heads()[0],t.rent-t.erent,rentNote()],['rent est',heads()[0]+T(' (est.)','（估算）'),t.erent],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle-t.eidle,notes().pearlday[1]],
-   ['idle est',T('Pearl idle pay','Pearl 空闲补助')+T(' (est.)','（估算）'),t.eidle],['extra',heads()[2],t.extra-t.eextra,notes().extra[1]],['extra est',heads()[2]+T(' (est.)','（估算）'),t.eextra]]
-  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,key:k.includes('est')?parts.find(q=>q[0]===k.split(' ')[0])[1]:'',v:v/100,text:(k.includes('est')?'≈ ':'')+usd(v/100),note:note||T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'),act:`cs${c.i}.${k.split(' ')[0]}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
+   ['idle est',T('Pearl idle pay','Pearl 空闲补助')+T(' (est.)','（估算）'),t.eidle-t.pool],['pool',notes().ownjob[0],t.pool,notes().ownjob[1]],['extra',heads()[2],t.extra-t.eextra,notes().extra[1]],['extra est',heads()[2]+T(' (est.)','（估算）'),t.eextra]]
+  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+(k==='pool'?'idle est':k),name,key:k.includes('est')?parts.find(q=>q[0]===k.split(' ')[0])[1]:'',v:v/100,text:(k.includes('est')||k==='pool'?'≈ ':'')+usd(v/100),note:note||T('Not settled yet: an estimate, replaced by Lium\'s figure once the day settles.','尚未结算：这是估算，结算后换成 Lium 的实际金额。'),act:`cs${c.i}.${k==='pool'?'idle':k.split(' ')[0]}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
   return `<article class="gcard"><div class="spread"><div><b title="${e(plain(cardTitle(c)))}">${cardTitle(c)}</b><small>#${e(c.id)}${N(index)?' · GPU '+num(index):''}</small></div>${badge(shared(c)?T('Split','分摊'):T('Whole host','整机'),'gray')}</div>
   <div class="value" data-n>${approx?'≈ ':''}${usd(t.income/100)}</div>
   ${bar||`<div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`}
@@ -3365,8 +3369,8 @@ function monthCards(days){
  const sums=cards.map(c=>tally(rows.filter(r=>key(r)===key(c)&&(!monthly||r.month===month)),monthly))
  // Where one card's income came from: a bar in the source colours (rent violet, Pearl idle pay mint, rented extra blue) and each with its share.
  const mix=(t,c)=>{
-  const parts=[['rent',heads()[0],t.rent,rentNote()],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle,notes().pearlday[1]],['extra',heads()[2],t.extra,notes().extra[1]]]
-  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,v,text:usd(v),note,act:`cs${c.host}.${k}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
+  const parts=[['rent',heads()[0],t.rent,rentNote()],['idle',T('Pearl idle pay','Pearl 空闲补助'),t.idle-t.pool,notes().pearlday[1]],['pool',notes().ownjob[0],t.pool,notes().ownjob[1]],['extra',heads()[2],t.extra,notes().extra[1]]]
+  const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+(k==='pool'?'idle est':k),name,v,text:(k==='pool'?'≈ ':'')+usd(v),note,act:`cs${c.host}.${k==='pool'?'idle':k}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
   return bar||`<div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`
  }
  const tiles=cards.map((c,i)=>{
@@ -3382,7 +3386,9 @@ function monthCards(days){
  // Every line in two decimals, as all money on the page. A line's net is its two figures as shown (whole cents), recorded less
  // power, so they read true.
  const p=2
- const money=(r,t)=>[usd(r.rent,p),...(r.pending&&!monthly?[N(r.idle)?`<span class="orange">≈${usd(r.idle,p)}</span> <small class="orange">${settlingWord(r.date,r.host)}</small>`:pendingBadge(r.date,r.host),'—']:[usd(r.idle,p)+(N(r.idle)&&t.free>=3600?`<small class="rate">${price(r.idle/(t.free/3600))}${T('/h idle','/空闲小时')}</small>`:''),usd(r.extra,p)]),...(adj?[usd(r.adj,p)]:[]),usd(t.recorded,p)]
+ // Idle income with the own-pool estimate in it (pool), as the daily view counts it.
+ const idleOf=r=>r.pool>0?(N(r.idle)?r.idle:0)+r.pool:r.idle
+ const money=(r,t)=>[usd(r.rent,p),...(r.pending&&!monthly?[N(idleOf(r))?`<span class="orange">≈${usd(idleOf(r),p)}</span> <small class="orange">${settlingWord(r.date,r.host)}</small>`:pendingBadge(r.date,r.host),'—']:[usd(idleOf(r),p)+(N(idleOf(r))&&t.free>=3600?`<small class="rate">${price(idleOf(r)/(t.free/3600))}${T('/h idle','/空闲小时')}</small>`:''),usd(r.extra,p)]),...(adj?[usd(r.adj,p)]:[]),usd(t.recorded,p)]
  const line=(r,t=tally([r],monthly))=>{
   const seen=t.rented+t.free,even=r.basis==='even'||r.even
   // A month's marks sit on their own line under the card's name: days split equally, days whose rewards are still settling.
@@ -3396,7 +3402,7 @@ function monthCards(days){
   const set=rows.filter(r=>(monthly?r.month:r.date)===k).sort(order),ts=set.map(r=>tally([r],monthly))
   // A month of several cards: its total's fee shared out over the cards (fitFees), so they add up to the 「全部显卡」 line.
   if(monthly&&set.length>1){
-   const whole=tally(set,true),c=v=>N(v)?Math.round(v*100):null,rs=ts.map(t=>({income:c(t.recorded),cost:c(t.cost),net:t.net,fee:0}))
+   const whole=tally(set,true),c=v=>N(v)?Math.round(v*100):null,rs=ts.map(t=>({income:c(t.recorded),pool:c(t.pool),cost:c(t.cost),net:t.net,fee:0}))
    fitFees(rs,c(whole.fee)||0)
    ts.forEach((t,j)=>{if(N(t.fee)){t.fee=rs[j].fee/100;t.net=N(t.recorded)&&N(t.cost)?cents(cents(t.recorded)-t.fee-cents(t.cost)):null}})
   }
