@@ -2420,10 +2420,11 @@ function gpuDraw(maker,kind){
  gpuDrawn.set(key,body)
  return body
 }
-// The fans turn while a card of the host is rented (running), and stand still while it is idle or offline (the owner, 2026-12-18).
+// The fans turn while a card of the host is working for its owner: rented, or mining for the owner's own pool (the owner,
+// 2026-12-18 and 2026-12-20), and stand still while it is idle (Lium's default job included) or offline.
 // A redraw starts the spin at the phase the clock gives, so a refresh never makes the fans jump.
 function chip(h){
- const {maker,kind}=gpuKind(h?.model),run=!!h&&h.online!==false&&h.cards.some(c=>c.mode==='rented')
+ const {maker,kind}=gpuKind(h?.model),run=!!h&&h.online!==false&&h.cards.some(c=>c.mode==='rented'||c.mode==='pearl'&&ownJob(h))
  const t=performance.now()/1000,phase=run?` style="--fan:-${(t%1.6).toFixed(2)}s;--blow:-${(t%.8).toFixed(2)}s"`:''
  return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
 }
