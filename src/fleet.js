@@ -3414,8 +3414,21 @@ function cardsFile(days){
  }
  download('stelux-per-gpu-'+(monthly?'by-month':days[0].date+'-to-'+days.at(-1).date)+'.csv',out)
 }
+// Why the pricing program stopped (the price is kept, nothing written): its own code from the host.
+function stopWhy(w){
+ const say={thin_market:['Too few of this model are listed on Lium (fewer than 10 GPUs) to price by: the price is kept.','这款显卡在 Lium 上挂牌太少（不到 10 张），无法按市场调价：保持现价。'],
+  platform_cap_below_configured_floor:['Lium\'s own price limits for this model do not fit your price range: the price is kept.','Lium 对这款显卡的价格限制和你的价格区间不重合：保持现价。'],
+  market_model_not_unique:['Lium\'s market does not list this model under one clear name: the price is kept.','Lium 市场上找不到唯一对应的型号名称：保持现价。'],
+  node_identity_mismatch:['This machine\'s GPUs no longer match the pricing settings (a card added or swapped): the price is kept. Run the PRO command again.','这台机器的显卡和调价设置不一致（加卡或换卡）：保持现价，请重新运行 PRO 命令。'],
+  gpu_count_changed:['This machine\'s GPUs no longer match the pricing settings (a card added or swapped): the price is kept. Run the PRO command again.','这台机器的显卡和调价设置不一致（加卡或换卡）：保持现价，请重新运行 PRO 命令。'],
+  rental_tier_changed:['The rental mode on Lium differs from the pricing settings: the price is kept.','Lium 上的出租模式和调价设置不一致：保持现价。'],
+  invalid_pricing_config:['The pricing settings on this machine are not valid: the price is kept.','这台机器上的调价设置无效：保持现价。'],
+  price_outside_configured_band:['The price on Lium is outside your price range: it is kept, not changed back.','Lium 上的价格不在你的价格区间内：保持现价，不会改回。'],
+  program_error:['The pricing program stopped on an error: the price is kept.','调价程序出错停止：保持现价。']}[w]
+ return say?T(...say):T('Check the pricing service','请检查调价服务')+(typeof w==='string'&&/^[a-z0-9_]{2,90}$/.test(w)?' ('+w+')':'')
+}
 function reason(d,h=null){
- if(!d?.ok)return watchOnly(h)?T('No pricing program on this host: the price is the one set on Lium.','这台主机没有调价程序：价格就是在 Lium 上设置的。'):T('Check the pricing service','请检查调价服务')
+ if(!d?.ok)return watchOnly(h)?T('No pricing program on this host: the price is the one set on Lium.','这台主机没有调价程序：价格就是在 Lium 上设置的。'):stopWhy(d?.why)
  // A reason that is not text is no reason the page knows: read as none, not a fault on the page.
  if(d.reason!=null&&typeof d.reason!=='string')d={...d,reason:''}
  const r=d.reason||''
@@ -3442,7 +3455,9 @@ function reason(d,h=null){
   low_occupancy_but_no_available_undercut:['Low occupancy, but no available listing is cheaper','出租率低，但没有更便宜的可租同款'],
   low_occupancy_undercut_and_small_break_even:['Cheaper listing and low occupancy: lowered one step','有更便宜的同款且出租率低：降一档'],
   occupancy_between_thresholds:['Occupancy in the normal range','出租率在正常范围'],
-  strong_demand_short_relets_and_peer_support:['Strong demand and short waits: raised one step','需求强、等租短：提一档']}
+  strong_demand_short_relets_and_peer_support:['Strong demand and short waits: raised one step','需求强、等租短：提一档'],
+  no_comparable_free_listings:['No comparable listing of this model is free right now','现在没有可比的同款空闲挂牌'],
+  no_paid_median:['Lium has no 30-day paid median for this model yet','Lium 还没有这款显卡的 30 天成交中位价']}
  if(daily[r])return T(...daily[r])
  if(r.startsWith('high_occupancy_but_'))return T('High occupancy, but a raise is not supported yet','出租率高，但暂不满足提价条件')
  if(r==='collecting_seven_days_at_current_price')return T('Fewer than 7 days at this price','当前价格运行未满 7 天')
@@ -3489,7 +3504,8 @@ function reviewOn(t){
 // (13:00 New York time), not before a full day in a new tier, and on Secure not while a card is rented.
 function nextStep(h){
  const L=h.loop,ask=h.price
- if(!h.auto||h.fixed||!L||!N(L.target)||!N(ask))return ''
+ // Nothing is said of a next step while the pricing program is stopped: its own reason says why (stopWhy).
+ if(!h.auto||h.fixed||!L||!N(L.target)||!N(ask)||h.last?.ok===false)return ''
  const now=Math.floor(Date.now()/1000),c=x=>Math.round(x*100),t=c(L.target),a=c(ask)
  const what=t>a?T('raise to ','提到 ')+price((a+1)/100)+(t>a+1?T(`, then a cent a day toward ${price(t/100)}`,`，之后每天一分，直到 ${price(t/100)}`):''):
   t<a?T(`lower to ${price((a-1)/100)} only on a day rented under half the time`,`只在当天出租率低于 50% 时降到 ${price((a-1)/100)}`):
@@ -5217,7 +5233,7 @@ function openClk(i,k){
  ${field('k-off',T('Core clock offset','核心频率偏移'),'MHz',s.off,sh[0],sh[1])}
  <p class="line">${sh[0]===sh[1]?T('This card\'s driver does not say which offsets it takes: only 0 is possible.','这张卡的驱动没有给出可用的偏移范围：只能设为 0。'):T(`From ${sh[0]} to +${sh[1]} MHz.`,`范围 ${sh[0]} 到 +${sh[1]} MHz。`)}</p>
  ${field('k-temp',T('Temperature limit','温度上限'),'°C',s.temp,CLK_TEMP[0],CLK_TEMP[1])}
- <p class="line">${T('From 60 to 85 °C. At this temperature the lock is let go, and the guard locks again once the card has cooled.','范围 60–85 °C。达到这个温度时解除锁频，显卡降温后锁频程序再重新锁定。')}</p>
+ <p class="line">${x.heat==='oc'?T('From 60 to 85 °C. At this temperature only an overclock (a core offset above 0) is let go, and set again once the card has cooled. The memory clock lock stays on: it keeps the card cooler.','范围 60–85 °C。达到这个温度时只解除超频（核心偏移大于 0），显卡降温后再恢复；显存锁频保持开启，因为它让显卡更凉。'):T('From 60 to 85 °C. At this temperature the lock is let go, and the guard locks again once the card has cooled.','范围 60–85 °C。达到这个温度时解除锁频，显卡降温后锁频程序再重新锁定。')}</p>
  <h3>${T('Shown only','只显示')}</h3>
  <p class="line">${T('Power limit: set by Lium\'s Pearl job itself, now ','功耗上限：由 Lium 的 Pearl 任务自己设定，当前 ')}${num(c.cap,0,' W')}${T('.','。')}</p>
  <p class="line">${T('Fan: automatic, by the driver, now ','风扇：由驱动自动调节，当前 ')}${num(c.fan,0,'%')}${T('.','。')}</p>
@@ -7051,9 +7067,14 @@ const proFor=i=>Number.isInteger(i)&&data?.pro?.host===i?data.pro:null
 function proWatch(){return proOpen()&&!!proNow?.code&&!proFor(proNow.i)?.done}
 const proCmd=code=>`curl -fsSL ${FLEET}/p/${code} | sudo bash`
 const PRO_ORDER=['key','node','files','lease','lock','price','done']
+// The lock on a host where some cards cannot lower their memory clock (HBM cards): how many it covers (skip, of: from the machine).
+const lockSay=s=>!s?.skip?T('Clock lock on','锁频已开启'):s.skip>=s.of?T('No GPU here can lower its memory clock: the clock lock is not used','这台机器的显卡显存频率都不可调：不使用锁频'):
+ T(`Clock lock on for ${s.of-s.skip} of ${s.of} GPUs (the others cannot lower their memory clock)`,`${s.of} 张显卡中 ${s.of-s.skip} 张已锁频（其余显存频率不可调）`)
+const lockDone=s=>!s?.skip?T('The clock lock runs now. ','锁频已在运行。'):s.skip>=s.of?T('These GPUs cannot lower their memory clock, so the clock lock is not used. ','这些显卡的显存频率不可调，所以不使用锁频。'):
+ T(`The clock lock runs on ${s.of-s.skip} of ${s.of} GPUs. `,`${s.of} 张显卡中 ${s.of-s.skip} 张在锁频。`)
 // Shown once the machine programs have passed the test round across GPU models (owner, 2026-12-20: PRO is sold by the month, so
 // auto pricing and the clock lock must work on every owner's GPUs). Until then the button is not offered.
-const PRO_OPEN=false
+const PRO_OPEN=true
 const canPro=h=>PRO_OPEN&&watchOnly(h)&&!looker
 const proWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed.','这台机器不是 Linux，没有任何改动。'),
  no_systemd:T('This machine has no systemd. Nothing was changed.','这台机器没有 systemd，没有任何改动。'),
@@ -7075,6 +7096,8 @@ const proWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed.'
  root:T('Run it with sudo, as the command shows.','请按命令里写的用 sudo 运行。'),
  command:T('A program on the machine did not run. Nothing was changed.','机器上有一个程序没能运行，没有任何改动。'),
  lock_check:T('The clock lock check did not pass for a card, so everything was put back as it was.','有一张卡没有通过锁频检查，所有改动都已复原。'),
+ pricing_config:T('The pricing settings for this machine did not pass the pricing program\'s own check, so nothing was changed.','这台机器的调价设置没有通过调价程序自己的检查，没有任何改动。'),
+ lock_none:T('None of these GPUs can lower its memory clock (HBM cards such as A100 or H100 have one memory clock), and auto pricing is off: there was nothing to set up. Nothing was changed.','这些显卡的显存频率都不可调（A100、H100 等 HBM 显卡只有一个显存频率），而自动调价没有开启，所以没有可设置的内容，没有任何改动。'),
  start:T('A program did not start, so everything was put back as it was.','有一个程序没能启动，所有改动都已复原。')})
 const proErr=()=>({reader:T('This sign-in can view only.','此登录只能查看。'),host:T('PRO is for hosts added from the dashboard.','PRO 用于从看板添加的主机。'),
  offline:T('This host has not reported in the last 10 minutes. Check it first.','这台主机最近 10 分钟没有上报，请先检查。'),busy:T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'),
@@ -7106,7 +7129,7 @@ function proSheet(){
  const lock=proNow?.lock!==false,priced=proNow?.price!==false
  if(!code)return `<div id="probody"><p class="dnote">${T('PRO runs two things on this machine by itself, also after a network cut or a restart. Set it up once here; one command does the rest on the machine.','PRO 在这台机器上自动运行两项功能，断网或重启后也会自己恢复。在这里设置一次，机器上运行一行命令就完成。')}</p>
  <div class="proopts">
- <label class="proopt"><input type="checkbox" id="pro-lock"${lock?' checked':''}><span><b>${T('Auto clock lock','自动锁频')}</b><small>${T('While a card mines Pearl on idle, its memory clock goes down to save power; when it is rented it goes back to stock at once. Renters are never affected.','卡空闲挖 Pearl 时把显存频率降到省电档；一被租用立刻恢复默认，不影响租客。')}</small></span></label>
+ <label class="proopt"><input type="checkbox" id="pro-lock"${lock?' checked':''}><span><b>${T('Auto clock lock','自动锁频')}</b><small>${T('While a card mines Pearl on idle, its memory clock goes down to save power; when it is rented it goes back to stock at once. Renters are never affected.','卡空闲挖 Pearl 时把显存频率降到省电档；一被租用立刻恢复默认，不影响租客。')} ${T('Each card is checked against its own Pearl output, unlocked and locked: one that would lose output gets a higher memory clock; one with a single memory clock (HBM: A100, H100) stays at stock.','每张卡都按自己锁频前后的 Pearl 产出核对：降频会掉产出的卡自动改用更高一档显存频率；只有一个显存频率的卡（HBM：A100、H100）保持默认。')}</small></span></label>
  <label class="proopt"><input type="checkbox" id="pro-price"${priced?' checked':''}><span><b>${T('Auto pricing','自动调价')}</b><small>${T('Once a day at 13:00 (New York) it follows the suggested price up, a cent at a time; it lowers a cent only on a day rented under half the time with a cheaper listing free. The first day only collects readings.','每天纽约时间 13:00 评估一次：跟着建议价每次最多提一分；只有当天出租率低于 50% 且有更便宜的空闲同款时才降一分。第一天只收集数据。')}</small></span></label></div>
  <div class="proband"><label class="field">${T('Floor','底价')} <small>${T('USD / GPU·h','USD / 卡·小时')}</small><input id="pro-floor" type="number" inputmode="decimal" min="0.01" max="10" step="0.01" value="${e(proNow?.floor??'')}"></label>
  <label class="field">${T('Ceiling','上限')} <small>${T('USD / GPU·h','USD / 卡·小时')}</small><input id="pro-ceiling" type="number" inputmode="decimal" min="0.01" max="10" step="0.01" value="${e(proNow?.ceiling??'')}"></label></div>
@@ -7126,10 +7149,10 @@ function proSheet(){
    ${item(at>=1?'ok':at===0&&!fail?'now':'wait',T('Key accepted; this machine found on your Lium account','key 已通过；在你的 Lium 账户里找到了这台机器'))}
    ${item(at>=2?'ok':at===1&&!fail?'now':'wait',T('Programs installed (anything replaced is backed up first)','程序已安装（替换前先备份）'))}
    ${item(at>=3?'ok':at===2&&!fail?'now':'wait',T('Rental readings started','开始读取租约'))}
-   ${s?.lock??lock?item(at>=4?'ok':at===3&&!fail?'now':'wait',T('Clock lock on','锁频已开启')):''}
+   ${s?.lock??lock?item(at>=4?'ok':at===3&&!fail?'now':'wait',lockSay(s)):''}
    ${s?.price??priced?item(at>=5?'ok':at>=3&&at<5&&!fail?'now':'wait',T('Auto pricing started (the first day collects readings)','自动调价已启动（第一天只收集数据）')):''}
    ${fail?item('bad',fail):''}</ul></div></li></ol>`
- return `<div id="probody">${done?`<div class="setupdone" role="status">${I('tick',22)}<div><b>${T('Done.','完成。')}</b> ${T(`PRO is on for ${name}.`,`${name} 已开启 PRO。`)} ${s?.lock?T('The clock lock runs now. ','锁频已在运行。'):''}${s?.price?T('Auto pricing collects a day of readings, then reviews the price every day at 13:00 New York time.','自动调价先收集一天数据，之后每天纽约时间 13:00 评估价格。'):''}</div></div>
+ return `<div id="probody">${done?`<div class="setupdone" role="status">${I('tick',22)}<div><b>${T('Done.','完成。')}</b> ${T(`PRO is on for ${name}.`,`${name} 已开启 PRO。`)} ${s?.lock?lockDone(s):''}${s?.price?T('Auto pricing collects a day of readings, then reviews the price every day at 13:00 New York time.','自动调价先收集一天数据，之后每天纽约时间 13:00 评估价格。'):''}</div></div>
   <div class="row setupacts">${button('manage'+i,T('Show this host','查看这台主机'),T('Show this host','查看这台主机'),'inspect primary')}</div>`:steps}
  <p class="footnote">${T('What it installs: a clock guard for each card, the rental and market readers and the pricing program, with their timers; the dashboard\'s readings get pricing and lock details. Every file it replaces is backed up first. The key stays on the machine, readable by root only. To turn PRO off, on the machine: sudo bash /opt/stelux-pro/uninstall.sh','安装内容：每张卡一个锁频守护、租约和市场读取程序、调价程序及其计时器；看板读数会带上调价和锁频信息。替换的文件都会先备份。key 只留在这台机器上，只有 root 能读。关闭 PRO：在机器上运行 sudo bash /opt/stelux-pro/uninstall.sh')}</p></div>`
 }
