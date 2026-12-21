@@ -7103,13 +7103,13 @@ function sshOut(code){
 function sshBlock(code){
  const f=(id,label,v,ph,more='')=>`<label><span>${label}</span><input id="${id}" value="${e(v)}" placeholder="${e(ph)}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"${more}></label>`
  return `<details class="sshrun"${sshAt.host?' open':''}><summary>${I('bolt',15)}<span>${T('Quicker: run it from my own computer','更简单：从我自己的电脑一键运行')}</span></summary>
- <div id="sshform" class="sshform">${f('ssh-host',T('Machine address','机器地址'),sshAt.host,'192.168.1.50',' inputmode="url"')}${f('ssh-user',T('Sign-in name','登录名'),sshAt.user,'ubuntu')}${f('ssh-port',T('SSH port','SSH 端口'),sshAt.port,'22',' inputmode="numeric" class="port"')}</div>
+ <div id="sshform" class="sshform">${f('ssh-host',T('Machine address','机器地址'),sshAt.host,'10.0.0.25',' inputmode="url"')}${f('ssh-user',T('Sign-in name','登录名'),sshAt.user,'ubuntu')}${f('ssh-port',T('SSH port','SSH 端口'),sshAt.port,'22',' inputmode="numeric" class="port"')}</div>
  <div id="sshout">${sshOut(code)}</div></details>`
 }
 const HOW_CMD='curl -fsSL https://fleet.stelux.ai/s/abcd2345 | sudo bash'
 function howTerm(){
- const pc=howMode==='pc',line=pc?'ssh -t ubuntu@192.168.1.50 "'+HOW_CMD+'"':HOW_CMD,prompt=pc?'PS C:\\Users\\you>':'ubuntu@rig:~$'
- const rows=[[prompt,line,'type'],['',pc?"ubuntu@192.168.1.50's password: ":'[sudo] password for ubuntu: ','pw'],...pc?[['','[sudo] password for ubuntu: ','pw']]:[],
+ const pc=howMode==='pc',line=pc?'ssh -t ubuntu@10.0.0.25 "'+HOW_CMD+'"':HOW_CMD,prompt=pc?'PS C:\\>':'ubuntu@rig:~$'
+ const rows=[[prompt,line,'type'],['',pc?"ubuntu@10.0.0.25's password: ":'[sudo] password for ubuntu: ','pw'],...pc?[['','[sudo] password for ubuntu: ','pw']]:[],
   ['','Stelux AI · installing the dashboard\'s monitoring…','out'],['','✓ registered with the dashboard','ok'],['','✓ first GPU readings sent · done','ok']]
  return `<div class="howterm${pc?' pc':''}" role="img" aria-label="${e(T('An example of the terminal while it runs (made-up address and code)','运行时终端的样子（地址和代码为示例）'))}"><div class="tbar"><i></i><i></i><i></i><span>${pc?T('Terminal on your computer','你电脑上的终端'):T('Terminal on the machine','机器上的终端')}</span></div>
  <div class="tbody">${rows.map(([p,t,k],n)=>`<div class="trow ${k}" style="--n:${n}">${p?`<b>${e(p)}</b> `:''}<span>${e(t)}</span>${k==='pw'?'<i class="key" aria-hidden="true"></i>':''}</div>`).join('')}</div></div>`
@@ -7117,7 +7117,7 @@ function howTerm(){
 function howGuide(){
  const pc=howMode==='pc',step=(n,b,t)=>`<li><span class="hn">${n}</span><div><b>${b}</b>${t?`<small>${t}</small>`:''}</div></li>`
  const pcSteps=[
-  step(1,T('Find the machine\'s address and sign-in name','找到机器地址和登录名'),T('The address is the IP you use to reach the machine (on a home network usually 192.168.x.x; on the machine, hostname -I shows it). The sign-in name is the user you log in with, for example ubuntu or root.','地址就是你平时连这台机器用的 IP（家里局域网一般是 192.168.x.x；在机器上运行 hostname -I 可以看到）。登录名是你登录这台机器的用户名，比如 ubuntu 或 root。')),
+  step(1,T('Find the machine\'s address and sign-in name','找到机器地址和登录名'),T('The address is the IP you use to reach the machine (on a home network it usually starts with 10, 172 or 192.168; on the machine, hostname -I shows it). The sign-in name is the user you log in with, for example ubuntu or root.','地址就是你平时连这台机器用的 IP（家里局域网一般以 10、172 或 192.168 开头；在机器上运行 hostname -I 可以看到）。登录名是你登录这台机器的用户名，比如 ubuntu 或 root。')),
   step(2,T('Fill them in below and press Copy','在下面填好，点「复制」'),T('The page puts step 1\'s command inside one line for your own computer.','页面会把第 1 步的命令放进一行，给你自己的电脑用。')),
   step(3,T('Open Terminal on your computer','在你的电脑上打开终端'),T('Windows: press Win+X and choose Terminal (or PowerShell). Mac: press ⌘+Space, type Terminal, press Enter.','Windows：按 Win+X，选「终端」（或 PowerShell）。Mac：按 ⌘+空格，输入「终端」后回车。')),
   step(4,T('Paste and press Enter','粘贴并回车'),T('Windows: right-click in the window. Mac: ⌘V. The first time it may ask "Are you sure you want to continue connecting?": type yes and press Enter.','Windows：在窗口里点右键就是粘贴。Mac：⌘V。第一次连接可能问 "Are you sure you want to continue connecting?"，输入 yes 回车。')),
