@@ -838,7 +838,8 @@ const dayText=t=>new Date(t*1000).toLocaleDateString(lng,{year:'numeric',month:'
 const SWATCH=['#80f4d0','#b7acff','#f2b976','#7cc4ff','#ff9fb2','#c8e27a']
 // The name shown: the nickname, else the masked address; an old owner session and a test key have their own words.
 const meName=()=>me?.user?me.user.name||me.user.email:me?.kind==='reader'?T('Test viewer','测试查看'):T('Fleet owner','看板所有者')
-// The picture: the initials of the name (owner, 2026-12-21: JW for John Wu), else the first letter of the nickname, else of the e-mail address (all the service sends of it). A sign-in without an account
+// The picture: the initials of the name (owner, 2026-12-21: JW for John Wu), else the first letter
+// of the e-mail address (all the service sends of it). A sign-in without an account
 // has neither, so it shows a person.
 const meInitials=()=>{
  const name=(me?.user?.name||'').trim(),words=name.split(/\s+/).filter(Boolean),first=w=>[...w][0]
