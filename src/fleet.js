@@ -801,6 +801,327 @@ function openSettings(){
  ${cloud?`<div class="account"><h3>${T('Account','账户')}</h3><div class="row">${button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc')}</div></div>`:''}
  </div>`)
 }
+// ---- The account menu (account batch 1, 2026-12-20; LOCAL ONLY until the owner says otherwise) ----
+// Who is signed in, the workspace open, the role there and its plan come from the service (/api/me) before the first drawing, so
+// the page never shows a button the role does not allow and then takes it back. Only the private page has it; the demo and the
+// local viewer keep their bar as it was. An older service without /api/me (a rolled-back Worker) leaves the page as before.
+// me: the answer, or null. meState: 'wait' (asking), 'ok', 'old' (no /api/me there) or 'error' (not read; the service decides).
+icons.user='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'
+let me=null,meState=cloud?'wait':'old',meAt=0
+const can=cap=>!cloud||(me?me.caps.includes(cap):!looker)
+const ROLE_TAG={owner:'Owner',admin:'Admin',operator:'Operator',viewer:'Viewer'}
+const roleSay=r=>({owner:T('Owner: members, billing, hosts and automation','所有者：管理成员、账单、主机和自动化'),
+ admin:T('Admin: day-to-day management, invites, settings; no billing','管理员：日常管理、邀请成员、修改工作区设置；不含账单'),
+ operator:T('Operator: sees this workspace and runs repairs; no settings, pricing or clocks','运维：查看本工作区并执行修复；不能改设置、改价或改频'),
+ viewer:T('Viewer: sees all monitoring and history; changes nothing shared','查看者：可查看全部监控和历史，不能修改共享设置或操作主机')})[r]||T('No role in this workspace','在这个工作区没有角色')
+// A plan as its tag and its words: the plan is the workspace's, never the person's role.
+function planOf(p){
+ if(!p)return null
+ const tag=p.internal?'PRO':p.tier==='pro'?'PRO':p.tier==='trial'?'PRO Trial':'Free'
+ const state=p.internal?T('Internal allowance','内部额度'):p.tier!=='free'&&p.state==='expired'?T('Expired','已过期'):p.state==='past_due'?T('Payment pending','付款待处理'):
+  p.state==='canceled'?T('Renewal off','已取消续费'):p.tier==='trial'&&N(p.until)?T('Trial until '+dayText(p.until),'试用至 '+dayText(p.until)):''
+ return {tag,state,live:!!p.live,tone:p.tier==='free'?'gray':p.live?'green':'orange'}
+}
+const dayText=t=>new Date(t*1000).toLocaleDateString(lng,{year:'numeric',month:'short',day:'numeric'})
+const SWATCH=['#80f4d0','#b7acff','#f2b976','#7cc4ff','#ff9fb2','#c8e27a']
+// The name shown: the nickname, else the masked address; an old owner session and a test key have their own words.
+const meName=()=>me?.user?me.user.name||me.user.email:me?.kind==='reader'?T('Test viewer','测试查看'):T('Fleet owner','看板所有者')
+const meInitial=()=>{const s=me?.user?.name||me?.user?.email||meName();return [...s.trim()][0]?.toUpperCase()||'?'}
+const wsName=w=>w?.name||T('My GPU fleet','我的 GPU 主机')
+const ptagOf=(text,tone,say)=>`<span class="ptag ${tone}"${say?` title="${e(say)}"`:''}>${e(text)}</span>`
+function roleTags(){
+ const r=me?.workspace?.role,p=planOf(me?.workspace?.plan)
+ return (r?ptagOf(ROLE_TAG[r],'role',roleSay(r)):ptagOf(T('No role','无角色'),'gray'))+(p?ptagOf(p.tag,p.tone,p.state||null):'')
+}
+async function loadMe(){
+ if(!cloud)return
+ try{
+  const r=await fetch('/api/me',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:within(8000)})
+  if(r.status===401){signedOut||signedOutHere(null);return}
+  if(r.status===404){meState='old';return}
+  if(!r.ok)throw Error()
+  const v=await r.json()
+  if(v?.v!==1||!Array.isArray(v.caps))throw Error()
+  me=v;meState='ok';meAt=Date.now()
+  await usePrefs()
+ }catch{if(meState!=='ok')meState='error'}
+ finally{if(!signedOut){bar();profileRedraw()}}
+}
+// The person's own settings: the account's copy wins; one this browser kept before there was an account is taken up once.
+const storedLang=()=>{try{return normLang(decodeURIComponent((document.cookie.match(/(?:^|;\s*)stelux_lang=([^;]*)/)||[])[1]||''))||normLang(localStorage.getItem('stelux-lang'))}catch{return ''}}
+async function usePrefs(){
+ if(me?.kind!=='user'||!me.prefs)return
+ const p=me.prefs,up={}
+ if(p.lang){if(p.lang!==lng&&!new URLSearchParams(location.search).has('lang')){try{await useLang(p.lang);keepLang(p.lang)}catch{}}}
+ else if(storedLang())up.lang=storedLang()
+ let localHide=null
+ try{const s=localStorage.getItem('stelux-hide');if(s!==null&&HIDE.includes(+s))localHide=+s}catch{}
+ if(N(p.hide)&&HIDE.includes(p.hide)){if(p.hide!==hideAfter){hideAfter=p.hide;try{localStorage.setItem('stelux-hide',String(p.hide))}catch{}}}
+ else if(localHide!==null)up.hide=localHide
+ if(Object.keys(up).length)savePref(up,true)
+}
+// Kept for the home page too, as the language menu does.
+function keepLang(c){
+ try{localStorage.setItem('stelux-lang',c);localStorage.setItem('cb-lang-choice',c)}catch{}
+ const host=location.hostname,domain=host==='stelux.ai'||host.endsWith('.stelux.ai')?'; Domain=stelux.ai':'',secure=location.protocol==='https:'?'; Secure':''
+ try{document.cookie=`stelux_lang=${encodeURIComponent(c)}${domain}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`}catch{}
+}
+async function savePref(v,quiet=false){
+ if(me?.kind!=='user')return
+ try{
+  const r=await fetch('/api/me/prefs',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify(v),signal:within(12000)})
+  if(r.status===401)return signedOutHere(null)
+  if(!r.ok)throw Error()
+  me.prefs=await r.json()
+ }catch{if(!quiet)toast(T('Not saved to your account. Kept in this browser.','没有同步到账户，只保存在这个浏览器。'),'orange')}
+}
+// A change the service refused (403): the role, the plan or the workspace, as it says. The page asks who it is again, so every
+// button follows at once; one refusal never turns the whole page look-only. Without /api/me (an older service) the old rule.
+function refusedNow(){if(me)loadMe().then(()=>{if(data)answer(false)});else looker=true}
+// ---- the button and the menu ----
+function profileButton(){
+ if(!cloud)return ''
+ if(meState==='wait')return `<span class="pfbtn wait" aria-hidden="true"><span class="ava"></span></span>`
+ if(!me)return button('profile',T('Account','账户'),`<span class="ava">${I('user',16)}</span>`,'pfbtn',` aria-haspopup="menu" aria-expanded="${!!profileOpen()}"`)
+ const r=me.workspace?.role,p=planOf(me.workspace?.plan),name=meName()
+ const label=T('Account','账户')+': '+name+' · '+(r?ROLE_TAG[r]:T('No role','无角色'))+(p?' · '+p.tag:'')
+ return button('profile',e(label),`<span class="ava" style="--ava:${SWATCH[me.user?.color|0]||SWATCH[0]}">${e(meInitial())}</span><span class="pfname" dir="auto">${e(name)}</span><span class="pftags">${roleTags()}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'pfbtn',` aria-haspopup="menu" aria-expanded="${!!profileOpen()}"`)
+}
+const profileOpen=()=>{const m=$('#acctmenu');return m&&!m.hidden?m:null}
+const pitemOf=(act,name,hint='',cls='')=>`<button type="button" role="menuitem" data-act="${act}" class="pitem ${cls}"><b>${name}</b>${hint?`<small>${hint}</small>`:''}</button>`
+function profileMenu(){
+ if(!me)return `<div class="phead"><p>${meState==='error'?T('Your account could not be read just now. The service still checks every change.','暂时没读到账户信息。每一次修改仍由服务检查。'):T('Loading your account…','正在读取账户…')}</p>
+  ${meState==='error'?pitemOf('meretry',T('Try again','重试')):''}</div><div class="psep"></div>${pitemOf('help',T('Help and feedback','帮助与反馈'))}${pitemOf('logout',T('Sign out','退出登录'),'','signoff')}`
+ const u=me.user,w=me.workspace,many=me.workspaces.length>1,p=planOf(w.plan)
+ const mail=u?`<span dir="ltr">${e(u.email)}</span> · ${u.verified?T('Verified','已验证'):T('Not verified','未验证')}`:me.kind==='reader'?T('Test sign-in · view only','测试登录 · 只读'):T('Signed in with the owner key · no account yet','用所有者密钥登录 · 尚未建立账户')
+ const seats=data?.hosts?data.hosts.filter(proRuns).length:null
+ return `<div class="phead"><div class="pwho"><span class="ava big" style="--ava:${SWATCH[u?.color|0]||SWATCH[0]}">${e(meInitial())}</span><div><strong dir="auto">${e(meName())}</strong><span class="pmail">${mail}</span></div></div>
+ <div class="ptags">${roleTags()}${p?.state?`<span class="pstate">${e(p.state)}</span>`:''}</div>
+ <p class="prole">${roleSay(w.role)}</p>
+ ${many?`<button type="button" role="menuitem" class="pws" data-act="pws"><span><small>${T('Workspace','工作区')}</small><b dir="auto">${e(wsName(w))}</b></span><span class="pswitch">${T('Switch','切换')}</span></button>`:`<div class="pws one"><span><small>${T('Workspace','工作区')}</small><b dir="auto">${e(wsName(w))}</b></span></div>`}
+ ${me.migration?.needed?`<p class="pnote">${T('Sign in once with your e-mail code to set up your account: your name, preferences on every device, and your sessions.','用邮箱验证码登录一次即可建立账户：昵称、跨设备偏好和登录设备管理。')}</p>`:''}</div>
+ <div class="psep"></div>
+ ${pitemOf('pme',T('My profile','我的资料'),T('Name, picture, e-mail','昵称、头像、邮箱'))}
+ ${pitemOf('pprefs',T('Preferences and notices','偏好与通知'),T('Language, time zone, notices','语言、时区、提醒'))}
+ ${pitemOf('psec',T('Sign-in and security','登录与安全'),T('This device, other sessions','当前设备、其他会话'))}
+ <div class="psep"></div>
+ ${pitemOf('pws-set',T('Workspace settings','工作区设置'),T('Electricity, metering, hosts','电价、计量、主机'))}
+ ${pitemOf('pteam',T('Team and permissions','团队与权限'),me.caps.includes('members')?T('Members, roles','成员、角色'):T('Your permissions','你的权限'))}
+ ${pitemOf('pbill',T('Plan and billing','订阅与账单'),p?(p.tag+(seats!=null&&p.live?' · '+T(seats+(seats===1?' host':' hosts'),seats+' 台'):'')):'')}
+ ${me.platform?`<div class="psep"></div>${pitemOf('padmin',T('Platform admin','平台管理中心'),'Platform Admin','plat')}`:''}
+ <div class="psep"></div>
+ ${pitemOf('help',T('Help and feedback','帮助与反馈'))}
+ ${pitemOf('logout',T('Sign out','退出登录'),'','signoff')}`
+}
+function openProfile(focus){
+ const b=$('#bar [data-act="profile"]'),head=$('header')
+ if(!b||!head)return
+ closeLangs(false)
+ let m=$('#acctmenu')
+ if(!m){
+  m=head.appendChild(Object.assign(document.createElement('div'),{id:'acctmenu',hidden:true}))
+  m.setAttribute('role','menu');m.setAttribute('aria-label',T('Account','账户'))
+  head.appendChild(Object.assign(document.createElement('div'),{id:'acctshade',hidden:true}))
+ }
+ m.innerHTML=profileMenu()
+ m.hidden=false;$('#acctshade').hidden=false
+ placeMenu(m,b,head)
+ b.setAttribute('aria-expanded','true')
+ if(focus)m.querySelector('button')?.focus()
+}
+// Under its button on a wide screen; a sheet from the bottom on a phone (the style sheet), which needs no place.
+function placeMenu(m,b,head){
+ m.style.top=m.style.left=m.style.right=''
+ if(matchMedia('(max-width:699px)').matches)return
+ const r=b.getBoundingClientRect(),h=head.getBoundingClientRect()
+ m.style.top=(r.bottom-h.top+10)+'px'
+ if(lng==='ar')m.style.left=Math.max(16,r.left-h.left)+'px';else m.style.right=Math.max(16,h.right-r.right)+'px'
+}
+function closeProfile(refocus){
+ const m=profileOpen()
+ if(!m)return
+ m.hidden=true;$('#acctshade').hidden=true
+ const b=$('#bar [data-act="profile"]')
+ b?.setAttribute('aria-expanded','false')
+ if(refocus)b?.focus()
+}
+// A new answer redraws the open menu's words in place (the plan's host count) and leaves the focus where it was.
+function profileRedraw(){
+ const m=profileOpen()
+ if(!m)return
+ const at=document.activeElement,act=m.contains(at)?at.dataset.act:null
+ m.innerHTML=profileMenu()
+ if(act)m.querySelector(`[data-act="${act}"]`)?.focus()
+}
+document.addEventListener('keydown',event=>{
+ const m=profileOpen()
+ if(!m)return
+ if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeProfile(true);return}
+ if(!m.contains(event.target))return
+ const items=[...m.querySelectorAll('button')],i=items.indexOf(event.target)
+ let j=-1
+ if(event.key==='ArrowDown')j=(i+1)%items.length
+ else if(event.key==='ArrowUp')j=(i-1+items.length)%items.length
+ else if(event.key==='Home')j=0
+ else if(event.key==='End')j=items.length-1
+ else if(event.key==='Tab'){closeProfile(false);return}
+ else return
+ event.preventDefault();items[j]?.focus()
+},true)
+document.addEventListener('pointerdown',event=>{if(profileOpen()&&!event.target.closest('#acctmenu,[data-act="profile"]'))closeProfile(false)})
+addEventListener('resize',()=>{const m=profileOpen();if(m)placeMenu(m,$('#bar [data-act="profile"]'),$('header'))})
+// ---- the panels ----
+// A host's PRO state, as far as this dashboard knows it: first-day sampling, running, not installed, or paused with the plan over.
+const proRuns=h=>!watchOnly(h)||h.auto===true||h.sampling===true
+const proState=h=>{const p=me?.workspace?.plan
+ if(proRuns(h)&&p&&!p.live)return [T('Paused: plan run out','已暂停：套餐已过期'),'orange']
+ return h.sampling===true?[T('First-day sampling','首日采样'),'violet']:proRuns(h)?[T('Running','运行中'),'green']:[T('Not installed','未安装'),'gray']}
+function panelMe(){
+ const u=me?.user
+ if(!u)return modal(T('My profile','我的资料'),`<div class="pp"><p>${me?.kind==='reader'?T('A test sign-in has no profile.','测试登录没有个人资料。'):T('You are signed in with the owner key, which has no account. Sign out, then sign in with your e-mail code once: your account is set up from it, and this dashboard stays yours.','你是用所有者密钥登录的，这种登录没有账户。退出后用邮箱验证码登录一次即可建立账户，看板仍归你所有。')}</p></div>`)
+ modal(T('My profile','我的资料'),`<form class="pp" id="pmeform">
+ <label class="pfield"><span>${T('Name','昵称')}</span><input name="pname" maxlength="40" dir="auto" value="${e(u.name||'')}" placeholder="${e(u.email)}" autocomplete="nickname"></label>
+ <p class="muted">${T('Shown in the top bar and to your team. Empty: your masked e-mail is shown.','显示在顶栏和团队里。留空则显示脱敏邮箱。')}</p>
+ <fieldset class="pcolors"><legend>${T('Picture','头像')}</legend>${SWATCH.map((c,i)=>`<label><input type="radio" name="pcolor" value="${i}"${(u.color|0)===i?' checked':''}><span class="ava" style="--ava:${c}" aria-label="${T('Colour','颜色')} ${i+1}">${e(meInitial())}</span></label>`).join('')}</fieldset>
+ <p class="muted">${T('Your initial on a colour. Uploading a photo is not offered yet.','用首字母加颜色表示。暂不支持上传照片。')}</p>
+ <h3>${T('Sign-in e-mail','登录邮箱')}</h3>
+ <p><span dir="ltr">${e(u.email)}</span> ${badge(u.verified?T('Verified','已验证'):T('Not verified','未验证'),u.verified?'green':'orange')}</p>
+ <p class="muted">${T('Changing it needs your identity confirmed again and the new address verified, and keeps this one until then. It is not offered in this version.','更改需要重新验证身份并验证新地址，验证成功前保留原地址。此版本暂不提供。')}</p>
+ <div class="row"><button type="submit" class="doc green">${T('Save','保存')}</button><span id="pmsaid" class="muted" role="status"></span></div></form>`)
+}
+async function saveMe(f){
+ const name=f.pname.value.trim(),color=+(f.querySelector('[name=pcolor]:checked')?.value??0),say=$('#pmsaid')
+ say.textContent=T('Saving…','正在保存…')
+ try{
+  const r=await fetch('/api/me/profile',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify({name:name||null,color}),signal:within(12000)})
+  if(r.status===401)return signedOutHere(null)
+  if(r.status===422){say.textContent=T('Use 1 to 40 characters.','请使用 1–40 个字符。');return}
+  if(!r.ok)throw Error()
+  me.user.name=name||null;me.user.color=color;say.textContent=T('Saved','已保存');bar()
+ }catch{say.textContent=T('Not saved. Try again.','没有保存，请重试。')}
+}
+function panelPrefs(){
+ const acct=me?.kind==='user',where=s=>`<span class="pwhere">${s?T('On every device','跨设备同步'):T('This browser only','仅此浏览器')}</span>`,n=closedCount()
+ modal(T('Preferences and notices','偏好与通知'),`<div class="pp settings">
+ <h3>${T('Language','语言')} ${where(acct)}</h3>
+ <label class="hiderow"><span>${T('Language','语言')}</span><select name="p-lang">${LANGS.map(([c,name])=>`<option value="${c}" lang="${c}"${c===lng?' selected':''}>${name}</option>`).join('')}</select></label>
+ <h3>${T('Time zone and formats','时区与格式')} ${where(false)}</h3>
+ <p class="muted">${T('Times follow this device: '+zone()+'. Numbers and dates follow the language. Ledger days stay in UTC.','时间跟随此设备：'+zone()+'。数字和日期格式跟随语言。账单日仍按 UTC。')}</p>
+ <h3>${T('Offline hosts and GPUs','不在线的主机和显卡')} ${where(acct)}</h3>
+ <label class="hiderow"><span>${T('Hide them after','离线多久后隐藏')}</span><select name="s-hide">${HIDE.map(v=>`<option value="${v}"${v===hideAfter?' selected':''}>${hideName(v)}</option>`).join('')}</select></label>
+ <h3>${T('Notices','提醒')} ${where(false)}</h3>
+ <div class="row">${n?button('reopen',T('Show the notices you closed again','重新显示已关闭的提醒'),T('Show '+n+' closed '+(n>1?'notices':'notice')+' again','重新显示已关闭的 '+n+' 条提醒'),'doc'):`<span class="muted">${T('No closed notices','没有已关闭的提醒')}</span>`}</div>
+ <p class="muted">${T('Notices show on the bell in this dashboard. E-mail and push are not connected yet.','提醒显示在看板的铃铛里。邮件和推送渠道尚未接入。')}</p>
+ ${acct?'':`<p class="pnote">${T('Without an account these are kept in this browser. Sign in once with your e-mail code to keep them on every device.','没有账户时只保存在这个浏览器。用邮箱验证码登录一次后可跨设备同步。')}</p>`}</div>`)
+}
+async function panelSec(){
+ modal(T('Sign-in and security','登录与安全'),`<div class="pp" id="psecbody"><p class="muted">${T('Loading…','正在读取…')}</p></div>`)
+ let v=null
+ try{const r=await fetch('/api/me/sessions',{cache:'no-store',signal:within(12000)});if(r.status===401)return signedOutHere(null);if(!r.ok)throw Error();v=await r.json()}catch{}
+ const box=$('#psecbody')
+ if(!box)return
+ const when=t=>N(t)?stamp(t,true):'—'
+ const rows=v?.account?[...v.sessions].sort((a,b)=>b.current-a.current).map(s=>`<li class="psess"><div><b>${e(s.agent)}</b>${s.current?' '+badge(T('This device','当前设备')):''}<small>${T('Signed in','登录于')} ${when(s.created)} · ${T('last seen','最近活动')} ${when(s.seen)}</small></div>${s.current?'':button('revoke '+s.id,T('Sign this session out','退出这个会话'),T('Sign out','退出'),'doc')}</li>`).join(''):''
+ fill(box,`${v?v.account?`<ul class="psessions">${rows}</ul>`:`<p>${me?.kind==='reader'?T('A test sign-in lasts five minutes and has no other sessions.','测试登录 5 分钟后失效，没有其他会话。'):T('Signed in with the owner key. Other owner-key and older sessions: '+v.others+'. They are counted, not listed: they carry no device name.','用所有者密钥登录。其他用密钥或旧方式登录的会话：'+v.others+' 个。它们没有设备名，只能计数。')}</p>`:`<p class="orange">${T('The sessions could not be read. Try again.','没有读到会话列表，请重试。')}</p>`}
+ <h3>${T('Sign out','退出登录')}</h3>
+ <div class="row">${button('logout',T('Sign out of this device','退出当前设备'),T('Sign out of this device','退出当前设备'),'doc')}${me?.kind!=='reader'?button('logoutall',T('Sign out everywhere','退出全部设备'),T('Sign out everywhere','退出全部设备'),'doc orange'):''}</div>
+ <p class="muted">${T('Signing out stops this page, clears what it kept here and closes the dashboard in your other tabs.','退出会停止刷新、清除本页保存的私有数据，并关闭其他标签页中的看板。')}</p>`)
+}
+function panelWs(){
+ const set=can('settings'),hosts=data?.hosts?.length??0
+ modal(T('Workspace settings','工作区设置'),`<div class="pp settings">
+ <p class="muted">${T('Shared by everyone in '+wsName(me?.workspace)+': a change here changes the earnings and costs your whole team sees.','由「'+wsName(me?.workspace)+'」所有成员共用：这里的修改会改变整个团队看到的收益和成本。')}</p>
+ <h3>${T('Electricity and metering','电价与计量')}</h3>
+ ${data?`<div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>`:`<p class="muted">${T('Shown once the readings are in.','读数到达后显示。')}</p>`}
+ <p class="muted">${T('Time-of-use rates, the power supply\'s efficiency and each host\'s base draw are set there.','分时电价、电源效率和每台主机的基础功耗都在这里设置。')}</p>
+ <h3>${T('Hosts','主机')}</h3>
+ <p>${T(hosts+(hosts===1?' host reports':' hosts report')+' to this workspace.',hosts+' 台主机在这个工作区上报。')}</p>
+ ${can('hosts')?`<div class="row">${button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'doc')}</div>`:''}
+ ${set?'':`<p class="orange">${T('Your role ('+(ROLE_TAG[me?.workspace?.role]||'—')+') can view these settings but not change them. Ask the workspace owner.','你的角色（'+(ROLE_TAG[me?.workspace?.role]||'—')+'）可以查看但不能修改这些设置，请联系工作区所有者。')}</p>`}</div>`)
+}
+function panelTeam(){
+ const r=me?.workspace?.role,caps=me?.caps||[]
+ const line=(ok,text)=>`<li class="${ok?'yes':'no'}"><span aria-hidden="true">${ok?'✓':'—'}</span>${text}<span class="sr">${ok?T(' (allowed)','（允许）'):T(' (not allowed)','（不允许）')}</span></li>`
+ modal(T('Team and permissions','团队与权限'),`<div class="pp">
+ <h3>${T('Your role','你的角色')} ${r?ptagOf(ROLE_TAG[r],'role'):''}</h3><p>${roleSay(r)}</p>
+ <ul class="pcaps">${line(true,T('See the hosts, earnings, GPUs and history','查看主机、收益、显卡和历史'))}
+ ${line(caps.includes('orders'),T('Run repairs on hosts','对主机执行修复'))}
+ ${line(caps.includes('settings'),T('Change the electricity price and shared settings','修改电价等共享设置'))}
+ ${line(caps.includes('hosts'),T('Add hosts','添加主机'))}
+ ${line(caps.includes('pro'),T('Turn on auto pricing and the clock lock (PRO)','开启自动调价和锁频（PRO）'))}
+ ${line(caps.includes('pro_off'),T('Turn automation off and restore defaults, also with the plan run out','关闭自动化、恢复默认（套餐过期后也可以）'))}
+ ${line(caps.includes('billing'),T('See and change the plan and billing','查看和更改订阅与账单'))}
+ ${line(caps.includes('members'),T('Invite and manage members','邀请和管理成员'))}</ul>
+ <p class="muted">${T('A renter\'s rental always unlocks its GPUs at once, whatever the plan or who is online.','租客接单时显卡会立即解锁，与套餐和是否有人在线无关。')}</p>
+ ${caps.includes('members')?`<p class="pnote">${T('Inviting and managing members comes in a later version. Until then this dashboard has one owner.','邀请和管理成员将在后续版本提供。在此之前这个看板只有一位所有者。')}</p>`:`<p class="pnote">${T('Need more? Ask the owner of this workspace.','需要更多权限请联系这个工作区的所有者。')}</p>`}</div>`)
+}
+function panelBill(){
+ const p=planOf(me?.workspace?.plan),own=can('billing'),hosts=data?.hosts||[]
+ modal(T('Plan and billing','订阅与账单'),`<div class="pp">
+ <h3>${T('Plan','套餐')} ${p?ptagOf(p.tag,p.tone):''}${p?.state?`<span class="pstate">${e(p.state)}</span>`:''}</h3>
+ <p>${!p?T('The plan is not known on this service yet.','服务上还没有套餐信息。'):me.workspace.plan.internal?T('PRO on an internal allowance: written down, can be withdrawn, and never counted as paid.','PRO 内部额度：有记录、可撤销，不计入付费。'):p.live?T('PRO runs on the hosts it is assigned to.','PRO 在分配到的主机上运行。'):T('PRO is off: monitoring and suggestions stay. Turning automation off and restoring defaults still works.','PRO 未生效：监控和建议照常。关闭自动化和恢复默认仍然可用。')}</p>
+ ${hosts.length?`<h3>${T('PRO on each host','各主机的 PRO 状态')}</h3><ul class="pcaps phosts">${hosts.map(h=>{const [s,tone]=proState(h);return `<li><span dir="auto">${e(hostText(h))}</span> ${badge(s,tone)}</li>`}).join('')}</ul>`:''}
+ <h3>${T('Payments','付款')}</h3>
+ <p>${own?T('Paying for Stelux is not connected to this dashboard yet: nothing is charged here.','Stelux 订阅付款尚未接入此看板：这里不会扣任何费用。'):T('Only the workspace owner sees billing.','账单仅工作区所有者可见。')}</p>
+ <p class="muted">${T('Lium rent is the renters\' payment to you, on the Earnings page. A Stelux plan is a separate payment, kept here.','Lium 租金是租客付给你的收入，在「收益」页；Stelux 订阅是另一笔付款，在这里。')}</p></div>`)
+}
+function panelAdmin(){
+ modal(T('Platform admin','平台管理中心'),`<div class="pp"><p>${T('The platform overview (sign-ups, plans, automation quality, system health) is not available yet. It will be read-only and show totals only. Nothing of another customer is shown here.','平台汇总（注册、套餐、自动化质量、系统健康）尚未开放。开放后只读，只显示汇总。这里不显示任何客户的数据。')}</p>
+ <p class="muted">${T('Being a platform admin gives no control of other people\'s hosts, payments or private data.','平台管理员身份不包含对其他用户主机、付款或私有数据的控制权。')}</p></div>`)
+}
+function panelWsPick(){
+ modal(T('Switch workspace','切换工作区'),`<div class="pp"><ul class="pwslist">${me.workspaces.map(w=>{const p=planOf(w.plan);return `<li>${button('wspick '+w.id,e(wsName(w)),`<span><b dir="auto">${e(wsName(w))}</b><small>${ptagOf(ROLE_TAG[w.role]||'—','role')}${p?ptagOf(p.tag,p.tone):''}${p?.state?`<span class="pstate">${e(p.state)}</span>`:''}</small></span>${w.current?badge(T('Open','当前')):''}`,'pwsrow'+(w.current?' on':''))}</li>`}).join('')}</ul>
+ <p class="muted">${T('Each workspace has its own hosts, roles and plan. Switching reloads the page.','每个工作区的主机、角色和套餐各自独立。切换后页面会重新加载。')}</p></div>`)
+}
+async function pickWs(id){
+ if(id===me?.workspace?.id)return $('#modal').close()
+ try{
+  const r=await fetch('/api/me/workspace',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify({ws:id}),signal:within(12000)})
+  if(r.status===401)return signedOutHere(null)
+  if(!r.ok)throw Error()
+  signedOutHere(T('Opening the workspace…','正在打开工作区…'),false);location.reload()
+ }catch{toast(T('Could not switch. Try again.','没有切换成功，请重试。'),'orange')}
+}
+async function revoke(id){
+ try{
+  const r=await fetch('/api/me/sessions/revoke',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify({id}),signal:within(12000)})
+  if(r.status===401)return signedOutHere(null)
+  if(!r.ok&&r.status!==404)throw Error()
+  toast(T('That session is signed out','该会话已退出'),'green');panelSec()
+ }catch{toast(T('Not signed out. Try again.','没有退出成功，请重试。'),'orange')}
+}
+// ---- signing out: this tab, the others, and Back ----
+// The page stops asking, forgets the readings and the person, closes what is open and clears what it kept of the fleet here.
+const SIGNAL='stelux-fleet-session'
+const channel=cloud&&'BroadcastChannel' in window?new BroadcastChannel(SIGNAL):null
+function signedOutHere(text,go=true){
+ data=null;kept=null;me=null;signedOut=true
+ clearTimeout(poll);clearTimeout(retry)
+ closeProfile(false);closeLangs(false);$('#modal')?.close()
+ try{localStorage.removeItem('stelux-notes-log');sessionStorage.removeItem('viewer')}catch{}
+ document.body.textContent=text??T('Signed out','已退出')
+ if(go)location.replace(signin())
+}
+function signOut(all){
+ if(signedOut)return
+ const text=T('Signing out…','正在退出…')
+ signedOutHere(text,false)
+ try{channel?.postMessage('out')}catch{}
+ try{localStorage.setItem('stelux-out',String(Date.now()))}catch{}
+ settleGaps();Promise.race([feelSend(),new Promise(r=>setTimeout(r,1000))])
+  .then(()=>fetch('/api/logout'+(all?'?all=1':''),{method:'POST',headers:{'X-Stelux':'1'},signal:within(15000)})).then(r=>{if(!r.ok)throw Error();location.replace(signin())})
+  .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
+}
+if(cloud){
+ channel?.addEventListener('message',m=>{if(m.data==='out'&&!signedOut)signedOutHere(T('Signed out in another tab','已在其他标签页退出'))})
+ addEventListener('storage',event=>{if(event.key==='stelux-out'&&!signedOut)signedOutHere(T('Signed out in another tab','已在其他标签页退出'))})
+ // A page brought back by Back after signing out (the browser's page cache) asks who it is before it shows anything again.
+ addEventListener('pageshow',event=>{if(event.persisted&&!signedOut)loadMe()})
+ // Permissions follow role and plan changes: asked again every five minutes, and when the tab is shown again after that.
+ setInterval(()=>{if(!document.hidden&&!signedOut)loadMe()},300000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!signedOut&&Date.now()-meAt>300000)loadMe()})
+}
+
 const cost=watts=>N(watts)&&N(rate)?price(watts/1000*rate):'—'
 // The price of electricity now, per kWh: the service's, at this moment's time of use. Without one, the answer's single rate.
 function priceNow(){
@@ -840,6 +1161,7 @@ const nodeWhy=n=>(Array.isArray(n.why)?n.why:[]).map(c=>c==='NOT_ACTIVE'?T('Lium
 const nodeLine=n=>[n.tier?tierText(n.tier):null,N(n.price)?price(n.price)+T(' / GPU·h',' / 卡·小时'):null,nodeState(n)].filter(Boolean).join(' · ')
 function addHostButton(){
  if(!cloud&&!sample)return ''
+ if(cloud&&me&&!can('hosts'))return ''
  const n=newNodes().length,name=T('Add a host','添加主机')+(n?T(` · ${n} new in your Lium account`,` · Lium 账户里有 ${n} 台新机器`):'')
  return button('addhost',name,I('plus',19)+(n?`<span class="bellcount" aria-hidden="true">${n>9?'9+':n}</span>`:''),'square bell addhost',` aria-label="${e(name)}" aria-haspopup="dialog"`)
 }
@@ -858,9 +1180,9 @@ function bar(){
  const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Dashboard','GPU 看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
  <div class="row tools">${button('language',T('Language','语言')+': '+(LANGS.find(x=>x[0]===lng)||LANGS[0])[1],I('globe')+`<span class="short">${(LANGS.find(x=>x[0]===lng)||LANGS[0])[3]}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'langbtn',` aria-haspopup="menu" aria-expanded="${!!langsOpen()}"`)}
  ${addHostButton()}${bellButton()}
- ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
+ ${cloud?profileButton():`${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
  ${button('settings',T('Settings','设置'),I('gear',19),'square')}
- ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}</div>`
+ ${cloud?button('logout',T('Sign out','退出'),T('Sign out','退出'),'doc'):!privateView?loginLink():''}`}</div>`
  if(html===barred&&$('#bar nav'))return
  barred=html
  fill($('#bar'),html)
@@ -900,6 +1222,7 @@ async function pickLang(code){
  closeLangs(true)
  if(!c)return
  try{localStorage.setItem('stelux-lang',c);localStorage.setItem('cb-lang-choice',c)}catch{}
+ if(c!==me?.prefs?.lang)savePref({lang:c})
  const host=location.hostname,domain=host==='stelux.ai'||host.endsWith('.stelux.ai')?'; Domain=stelux.ai':'',secure=location.protocol==='https:'?'; Secure':''
  try{document.cookie=`stelux_lang=${encodeURIComponent(c)}${domain}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`}catch{}
  if(c===lng)return
@@ -4619,7 +4942,7 @@ const repairs=()=>repairCache[lng]??=({
  recover:[T('Run the recovery check now','立即运行恢复检查'),T('Runs the host\'s own recovery check once, without waiting for its schedule.','马上运行一次主机自带的恢复检查，不用等它的定时。')],
  relock:[T('Restart the idle clock lock','重启空闲锁频'),T('Restarts the clock-limit guard on idle cards. The host refuses while any of its cards is rented.','在空闲的卡上重启锁频服务。这台主机有显卡在租时，主机会拒绝执行。')]})
 // Repairs can be ordered only when the service says which hosts take orders and lists the orders so far.
-const canFix=()=>!!data&&Array.isArray(data.control)&&Array.isArray(data.orders)&&!(data.hosts.length&&data.hosts.every(unsaid))
+const canFix=()=>!!data&&Array.isArray(data.control)&&Array.isArray(data.orders)&&can('orders')&&!(data.hosts.length&&data.hosts.every(unsaid))
 const takes=i=>canFix()&&data.control[i]===true
 const renting=h=>h.cards.some(c=>c.mode==='rented')
 const silent=h=>h.issues.some(x=>x==='stale'||x==='waiting')
@@ -5207,7 +5530,7 @@ function ask(i,action){
 // looker: this sign-in was refused an order or a change as look-only. draft: the settings being edited. offer: the price this
 // browser once kept, offered once as the default price.
 let looker=false,draft=null,offer=null,saving=false,mode='tou'
-const readOnly=()=>looker||privateView&&!cloud
+const readOnly=()=>cloud?!can('settings'):privateView
 const ZONES=['America/New_York','America/Detroit','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu','Europe/London','Europe/Berlin','Asia/Shanghai','Asia/Tokyo','UTC']
 const quarters=Array.from({length:96},(_,q)=>pad(q>>2)+':'+pad(q%4*15))
 const zoneOk=tz=>{if(typeof tz!=='string'||tz.length>40||!/^[A-Za-z][A-Za-z0-9_+\-\/]*$/.test(tz))return false;try{new Intl.DateTimeFormat('en-US',{timeZone:tz});return true}catch{return false}}
@@ -5341,7 +5664,7 @@ async function saveTariff(v){
   refresh(true)
   return
  }
- if(r?.status===403)looker=true
+ if(r?.status===403)refusedNow()
  const say=r?.status===403?T('This sign-in can view only. Nothing was changed.','此登录只能查看，设置没有修改。'):r?.status===422?T('The service did not accept these settings. Check them and try again.','服务没有接受这些设置，请检查后再试。'):
   r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。')
  // A toast would sit under the open sheet, behind its backdrop. The form says it on its own message line, beside Save, and Save
@@ -5602,7 +5925,7 @@ async function send({host:i,action}){
   refresh(true)
   return
  }
- if(r?.status===403)looker=true
+ if(r?.status===403)refusedNow()
  toast(r?.status===403?T('This sign-in can view only','此登录只能查看，不能下发修复动作'):r?.status===503?T('Repairs are not available right now. Nothing was run.','修复功能暂时不可用，主机上没有执行任何操作。'):name+(r?.status===409?T(': not sent. The same repair is already pending or was ordered in the last 5 minutes, or this host cannot take orders right now.','：没有提交。同一个操作已在进行、5 分钟内刚下发过，或这台主机暂时不能接收指令。'):
   r?.status===429?T(': too many requests. Try again in a minute.','：操作太频繁，请一分钟后再试。'):
   r?.status===422?T(': the service refused this order.','：服务拒绝了这个操作。'):T(': could not be sent. Nothing was run.','：没有提交成功，主机上没有执行任何操作。')),'orange')
@@ -7394,7 +7717,7 @@ async function makeCode(h,again=false){
    setupNow=v&&/^[a-z2-9]{12}$/.test(v.code)&&N(v.exp)?{h,code:v.code,exp:v.exp,err:null}:{h,code:null,exp:null,err:'net'}
    refresh(true)
   }else{
-   if(r?.status===403)looker=true
+   if(r?.status===403)refusedNow()
    setupNow={h,code:null,exp:null,err:r?.status===403?'reader':r?.status===404?'gone':r?.status===409?'full':r?.status===429?'busy':'net'}
   }
  })()
@@ -7445,7 +7768,7 @@ const lockDone=s=>!s?.skip?T('The clock lock runs now. ','锁频已在运行。'
 // Shown once the machine programs have passed the test round across GPU models (owner, 2026-12-20: PRO is sold by the month, so
 // auto pricing and the clock lock must work on every owner's GPUs). Until then the button is not offered.
 const PRO_OPEN=true
-const canPro=h=>PRO_OPEN&&watchOnly(h)&&!looker
+const canPro=h=>PRO_OPEN&&watchOnly(h)&&can('pro')
 const proWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed.','这台机器不是 Linux，没有任何改动。'),
  no_systemd:T('This machine has no systemd. Nothing was changed.','这台机器没有 systemd，没有任何改动。'),
  no_python:T('Python 3.10 or newer is needed: sudo apt install python3. Then run the same command again.','需要 Python 3.10 或更新版本：sudo apt install python3，然后重新运行同一条命令。'),
@@ -7575,7 +7898,7 @@ async function makeProCode(){
   try{v=await r?.json()}catch{}
   if(r?.status===201&&v&&/^[a-z2-9]{12}$/.test(v.code)&&N(v.exp)){proNow={...proNow,code:v.code,exp:v.exp,err:null};refresh(true);if(cloud&&!busy)arm(5000)}
   else{
-   if(r?.status===403)looker=true
+   if(r?.status===403)refusedNow()
    proNow.err=r?.status===403?'reader':r?.status===409?(v?.why==='offline'?'offline':'host'):r?.status===422?'band':r?.status===429?'busy':'net'
   }
  })()
@@ -7679,7 +8002,7 @@ async function placeNode(h,st){
  try{r=await fetch('/api/hosts',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({node:h,st}),signal:within(12000)})}catch{}
  if(r?.status===401){data=null;location.replace(signin());return}
  if(r?.status===204){done();refresh(true);return}
- if(r?.status===403)looker=true
+ if(r?.status===403)refusedNow()
  openAddHost(true,r?.status===403?T('This sign-in can view only.','此登录只能查看。'):r?.status===404?T('This machine is not in your Lium account as your hosts last read it. Check the ID, or try again in 3 minutes.','你的 Lium 账户里没有这台机器（以主机最近一次读到的为准）。请核对 ID，或 3 分钟后再试。'):
   r?.status===409?T('This machine is already a host of the dashboard.','这台机器已经在看板上了。'):r?.status===429?T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'):T('Not saved. Nothing changed.','没有保存成功，没有任何改动。'),'orange')
 }
@@ -7778,9 +8101,16 @@ function sound(next){
  }
  return true
 }
+function noFleet(){
+ bar()
+ const w=me.workspace,r=w?.role
+ fill($('#app'),`<section class="panel nofleet"><h1>${e(wsName(w))}</h1><p>${r?T('This workspace has no hosts on this dashboard yet.','这个工作区在此看板里还没有主机。'):T('You are no longer a member of this workspace.','你已不再是这个工作区的成员。')}</p>
+ <p class="muted">${me.workspaces.length>1?T('Open another workspace from your account menu.','可以从账户菜单切换到其他工作区。'):T('Ask the owner of the workspace to add you again.','请联系工作区所有者重新添加你。')}</p></section>`)
+}
 // more: ask once again as soon as the running request ends, for a repair order placed meanwhile.
 async function refresh(more=false){
  if(!privateView||signedOut)return
+ if(cloud&&me&&!me.workspace?.fleet)return noFleet()
  if(busy){owing||=more;return}
  busy=true
  // A retry and a poll are never both armed: this ask stands for either, and its end arms the next one.
@@ -8111,18 +8441,21 @@ document.addEventListener('click',event=>{
  if(k.startsWith('unshut1 ')){const x=k.slice(8);if(noteKey.test(x)){letGo(x);keep();render()};return}
  if(/^manage\d+$/.test(k)&&hit.closest('#modal[data-kind="bell"],#modal[data-kind="pro"]'))$('#modal').close()
  if(k==='unshut'){reveal();return}
- if(k==='logout'&&cloud){
-  data=null
-  kept=null
-  signedOut=true
-  try{localStorage.removeItem('stelux-notes-log')}catch{}
-  document.body.textContent=T('Signing out…','正在退出…')
-  // The last timings go first, while the session still holds (a second at most).
-  settleGaps();Promise.race([feelSend(),new Promise(r=>setTimeout(r,1000))])
-   .then(()=>fetch('/api/logout',{method:'POST',headers:{'X-Stelux':'1'},signal:within(15000)})).then(r=>{if(!r.ok)throw Error();location.replace(signin())})
-   .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
-  return
- }
+ if(hit?.closest('#acctmenu')&&k!=='profile')closeProfile(false)
+ if(k==='logout'&&cloud)return signOut(false)
+ if(k==='logoutall'&&cloud)return signOut(true)
+ if(k==='profile'){event.preventDefault();return profileOpen()?closeProfile(true):openProfile(event.detail===0)}
+ if(k==='meretry')return loadMe()
+ if(k==='pme')return panelMe()
+ if(k==='pprefs')return panelPrefs()
+ if(k==='psec')return panelSec()
+ if(k==='pws-set')return panelWs()
+ if(k==='pteam')return panelTeam()
+ if(k==='pbill')return panelBill()
+ if(k==='padmin')return panelAdmin()
+ if(k==='pws')return panelWsPick()
+ if(k?.startsWith('wspick '))return pickWs(k.slice(7))
+ if(k?.startsWith('revoke '))return revoke(k.slice(7))
  if(k==='showhidden')showAll=!showAll
  else if(k==='paston'||k==='pastoff'||k==='pasttoggle'){withGone=k==='pasttoggle'?!withGone:k==='paston';try{localStorage.setItem('stelux-past',withGone?'1':'0')}catch{}}
  else if(k==='reopen'){for(const x of [...closed])letGo(x);keep();$('#modal').close()}
@@ -8236,7 +8569,8 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  if(e.target.name==='t-mode'){mode=e.target.value;const f=$('#tariff');if(f){f.querySelector('.billform').hidden=mode!=='bill';f.querySelector('.tou').hidden=mode!=='tou'}return}
  if(e.target.id==='tf-all'){for(const x of document.querySelectorAll('.tf-list label:not([hidden]) input'))x.checked=e.target.checked;return}
- if(e.target.name==='s-hide'){hideAfter=+e.target.value;showAll=false;try{localStorage.setItem('stelux-hide',String(hideAfter))}catch{};answer(false);return}
+ if(e.target.name==='s-hide'){hideAfter=+e.target.value;showAll=false;try{localStorage.setItem('stelux-hide',String(hideAfter))}catch{};savePref({hide:hideAfter});answer(false);return}
+ if(e.target.name==='p-lang'){pickLang(e.target.value).then(()=>{if($('#modal').open&&$('#modal [name=p-lang]'))panelPrefs()});return}
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
  if(/^k-(mem|cap-none|eco-none)$/.test(e.target.id))return clkHints()
  if(e.target.id==='r-a'||e.target.id==='r-b')return rangeTyped()
@@ -8254,6 +8588,7 @@ document.addEventListener('change',e=>{
 addEventListener('popstate',()=>{if(signedOut)return;readAddress();history.replaceState(null,'',address());$('#modal').close();render();finish()})
 $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
+ if(e.target.id==='pmeform')return saveMe(e.target)
  if(e.target.id==='clkform'&&data)return clkSave()
  if(e.target.id==='rangeform'&&data)return rangeApply()
  if(e.target.id==='nodeform'&&data)return addById()
@@ -8268,7 +8603,7 @@ const langReady=lng==='en'||zh?null:useLang(lng).catch(()=>{lng='en';zh=false})
 if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).has('demo')){
  location.replace('https://fleet.stelux.ai/'+(new URLSearchParams(location.search).has('lang')?'?lang='+lang():''))
 }else if(privateView){
- if(langReady)langReady.then(()=>refresh());else refresh()
+ Promise.resolve(langReady).then(loadMe).then(()=>refresh())
  // Back on the tab: an answer under 45 s old is still fresh, so nothing is asked and the poll is armed for the rest of its
  // cycle; an older one is renewed at once. (Only a return counts: a "visible" with no hidden before it asks as it always did.)
  // (Shown is not used: a window uncovered but not touched keeps the slower pace. Coming back to a tab focuses its window,

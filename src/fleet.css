@@ -2073,3 +2073,69 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .sshacts>button{justify-self:start;display:inline-flex;align-items:center;gap:6px}
 .sshacts small{font-size:12px;color:var(--muted);line-height:1.55}
 @media(max-width:600px){.sshform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sshform label:first-child{grid-column:1/-1}.howguide{padding:11px}.howterm .tbody{font-size:11px}}
+
+/* The account menu (account batch 1, 2026-12-20). The person's button in the private page's bar, its menu (a sheet from the
+   bottom on a phone) and its panels. Role and plan are tags with words, never a colour alone. */
+.pfbtn{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;max-width:340px;padding:0 10px 0 4px;border-radius:22px;border:1px solid #ffffff1a;background:#ffffff06;color:var(--text)}
+.pfbtn:hover{background:#ffffff0d;color:var(--text)}
+.pfbtn.wait{width:132px}
+.ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:700;font-size:13px;line-height:1}
+.pfbtn.wait .ava{background:#ffffff14}
+.ava.big{width:44px;height:44px;font-size:18px}
+.pfname{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+.pftags{display:inline-flex;gap:4px;flex:none}
+.pfbtn .caret{flex:none;color:var(--muted)}
+.ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap;background:#78ffd214;color:var(--mint)}
+.ptag.role{background:#ffffff12;color:#e3e9ec}.ptag.gray{background:#ffffff0b;color:var(--muted)}.ptag.orange{background:#ffc97814;color:var(--orange)}
+#acctmenu{position:absolute;z-index:61;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:8px;
+ border-radius:18px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ box-shadow:0 30px 80px -20px #000000d9,0 0 0 1px #00000066;animation:langin .16s ease-out}
+#acctshade{display:none}
+.phead{padding:10px 10px 6px}.phead p{margin:0 0 8px}
+.pwho{display:flex;gap:12px;align-items:center}.pwho>div{min-width:0}
+.pwho strong{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.pmail{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.ptags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 4px}
+.pstate{font-size:12px;color:var(--muted)}
+.prole{margin:4px 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.pws{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:48px;padding:7px 12px;border-radius:12px;background:#ffffff07;border:1px solid #ffffff14;color:var(--text);text-align:start}
+.pws small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}.pws b{font-weight:600;overflow-wrap:anywhere}.pws>span:first-child{min-width:0}
+.pswitch{flex:none;color:var(--mint);font-size:13px}
+.pnote{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:#f2b97612;color:#f3cf9f;font-size:12.5px;line-height:1.45}
+.psep{height:1px;background:var(--line);margin:6px 4px}
+.pitem{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:6px 12px;border-radius:10px;background:none;border:0;color:var(--text);text-align:start}
+.pitem b{font-weight:500;font-size:14px}.pitem small{color:var(--muted);font-size:12px;text-align:end}
+.pitem:hover,.pitem:focus-visible{background:#80f4d014;color:#bff9e7;outline:none}
+.pitem.signoff b{color:#ffb4ab}.pitem.plat small{color:var(--violet)}
+@keyframes sheetin{from{opacity:0;transform:translateY(28px)}}
+@media(max-width:699px){
+ .pfbtn{width:44px;height:44px;padding:0;justify-content:center;border:0;background:none}
+ .pfbtn .pfname,.pfbtn .caret,.pfbtn .ptag.role{display:none}
+ .pfbtn .pftags{position:absolute;inset-inline-end:-6px;bottom:-2px}.pfbtn .ptag{height:16px;padding:0 4px;font-size:9.5px;box-shadow:0 0 0 2px #0b0f12}
+ .pfbtn .ava{width:34px;height:34px}
+ #acctmenu{position:fixed;inset:auto 0 0 0;width:auto;max-height:86vh;border-radius:20px 20px 0 0;padding:6px 8px calc(14px + env(safe-area-inset-bottom));animation:sheetin .2s ease-out}
+ #acctmenu::before{content:"";display:block;width:40px;height:4px;margin:4px auto 6px;border-radius:2px;background:#ffffff30}
+ #acctshade{display:block;position:fixed;inset:0;z-index:60;background:#000000a0}#acctshade[hidden]{display:none}
+ .pitem{min-height:48px}
+}
+@media(prefers-reduced-motion:reduce){#acctmenu{animation:none}}
+.pp .pfield{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pp .pfield input{height:44px;padding:0 12px;border-radius:10px;border:1px solid #ffffff24;background:#0b0f12;color:var(--text);font:inherit}
+.pcolors{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0 6px;padding:0;border:0}
+.pcolors legend{margin-bottom:8px;font-size:13px;color:var(--muted)}
+.pcolors label{position:relative;display:inline-flex}
+.pcolors input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.pcolors .ava{width:44px;height:44px;font-size:17px;box-shadow:0 0 0 2px transparent}
+.pcolors input:checked+.ava{box-shadow:0 0 0 2px #11161b,0 0 0 4px var(--mint)}
+.pcolors input:focus-visible+.ava{outline:2px solid var(--mint);outline-offset:5px}
+.pwhere{padding:2px 7px;border-radius:6px;background:#ffffff0b;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:0}
+.psessions,.pcaps,.pwslist{list-style:none;margin:0;padding:0}
+.psess{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.psess small{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
+.pcaps li{display:flex;gap:10px;align-items:baseline;padding:6px 0}
+.pcaps li.no{color:var(--muted)}.pcaps li.yes>span:first-child{color:var(--mint)}
+.phosts li{justify-content:space-between;align-items:center;border-top:1px solid var(--line)}
+.pwsrow{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:58px;margin-bottom:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--text);text-align:start}
+.pwsrow small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px}
+.pwsrow.on{border-color:#80f4d055}
+.nofleet{max-width:560px;margin:48px auto;padding:28px}
