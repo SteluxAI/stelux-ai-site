@@ -2267,7 +2267,7 @@ function openCardSource(i,id,k){
 // it is marked ≈, and so is the net that takes it; the recorded part is under the income.
 function periodHosts(days){
  const {lines}=hostLines(days)
- // (Owner, 2026-12-20: the card must not grow with every host added.) Beside the GPU card the table has two rows' room, single
+ // (Owner, 2026-12-20: the card must not grow with every host added.) Beside the GPU card the table has five rows' room, single
  // lines, and scrolls for the rest, with a link in its head that opens every host in a sheet; a phone shows the first three and
  // has that link as a button under them.
  const n=lines.length,html=table(hostCols(),lines,['lt','','opt','',''],'today')
@@ -2275,7 +2275,7 @@ function periodHosts(days){
  const said=T('All hosts','全部主机')+' · '+n,name=lng==='en'?`All ${n} hosts, in a table`:zh?`在弹窗里查看全部 ${n} 台主机`:said
  const all=n>2?button('hostsall',name,(lng==='en'?`All ${n}`:zh?`全部 ${n} 台`:said)+I('expand',12),'link thall'):''
  const below=n>3?button('hostsall',name,(lng==='en'?`All ${n} hosts`:zh?`查看全部 ${n} 台主机`:said)+I('expand',13),'link thmore'):''
- return `<div class="todayhosts${n>2?' many':''}${n>3?' more3':''}">${all?html.replace('</th>',' '+all+'</th>'):html}${below}</div>`
+ return `<div class="todayhosts${n>5?' many':''}${n>3?' more3':''}">${all?html.replace('</th>',' '+all+'</th>'):html}${below}</div>`
 }
 function hostLines(days){
  // A host that changed cards in these days has a row for its present cards and one for each card it had before (owner, 2026-12-18:
@@ -5841,7 +5841,7 @@ const SLOTS=['none','note','cap0','cap1','inckey']
 function fillChart(){
  const root=document.documentElement.style
  if(screen!=='overview'||!data){
-  if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h');for(const k of SLOTS)root.removeProperty('--slot-'+k)}
+  if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h');root.removeProperty('--air');for(const k of SLOTS)root.removeProperty('--slot-'+k)}
   return
  }
  const inc=$('#app .duo>.income'),other=inc?.nextElementSibling
@@ -5854,7 +5854,7 @@ function fillChart(){
  box.className='duo measure'
  box.inert=true
  box.setAttribute('aria-hidden','true')
- box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
+ box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;--air:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
  try{box.innerHTML=[...[1,7,14,30].map(p=>[p,null,0]),[1,null,8],[1,null,24],...kept?[[keep,kept,0]]:[]].map(([p,r,h])=>{period=p;dayRange=r;dayHrs=h;return earnings(r||h?series():series(p))+fleet()}).join('')}finally{period=keep;dayRange=kept;dayHrs=keptH}
  document.body.append(box)
  fitBars(box)
@@ -5879,6 +5879,11 @@ function fillChart(){
   // GPU card's blocks keep their places at its top, the room left over going above its footer, which so sits on its bottom (2a).
   incH=gpuH=Math.max(gpu,...incs.map(([h,p])=>h+(p?grow:0)))
  }else filled=innerWidth
+ // Past the first 56 px of spare room (two small gaps) the GPU card takes the rest into its parts (--air in fleet.css: a larger
+ // ring, wider rows), so a host table of five rows beside it leaves no empty bands in it.
+ const air=side?Math.min(160,Math.max(0,gpuH-gpu-56)):0
+ if(air&&slot.none)slot.none+=air*.09
+ root.setProperty('--air',air.toFixed(1)+'px')
  outlined=key
  outlinedData=data
  root.setProperty('--inc-h',incH.toFixed(1)+'px')

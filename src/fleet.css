@@ -64,15 +64,22 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
    of its four periods, which the page measures (fillChart: --inc-h, --gpu-h, on the overview only). What a period leaves free
    stays above the income card's footnote, whose "Details" so never moves. In the GPU card (2a) the parts that change with the days
    keep their tallest period's room (data-slot, --slot-…), so each of its blocks stands at the same height for every period, and
-   side by side the room left over is shared above its power block and above its footer (owner, 2026-12-20: no empty band at the
-   card's bottom; the ring does not grow), the footer so sitting on the card's bottom.
+   side by side the room left over goes into its parts and above its power block and its footer (owner, 2026-12-20: no empty band
+   at the card's bottom), the footer so sitting on the card's bottom.
    The income card is a column for that; two of its gaps, where block margins used to meet, keep their old size. */
 .duo>.income{display:flex;flex-direction:column;min-height:var(--inc-h,0)}
 .duo>.income>.footnote{margin-top:auto}
 .duo>.income>.sum{margin-bottom:0}
 .duo>.income>.plot+.todayhosts{margin-top:0}
 .duo>.fleet{min-height:var(--gpu-h,0)}
-@media(min-width:921px){.duo>.fleet>.distribution{flex:none}.duo>.fleet>:is(.power,.footnote){margin-top:auto}}
+@media(min-width:921px){.duo>.fleet>.distribution{flex:none}.duo>.fleet>:is(.power,.footnote){margin-top:auto}
+ /* Beside a taller income card (a host table of up to five rows) the card's parts take the spare room (--air, fillChart()): the
+    ring grows as far as its rows leave it the width, the rows and the energy figures stand wider apart. */
+ .duo>.fleet .ring{width:max(min(49%,174px),min(174px + var(--air,0px)*.3,100% - 176px))}
+ .duo>.fleet .ring strong{font-size:calc(38px + var(--air,0px)*.05)}
+ .duo>.fleet .modes .spread:not(.empty){padding-block:calc(10px + var(--air,0px)*.045)}
+ .duo>.fleet>.power.wall{row-gap:calc(12px + var(--air,0px)*.12)}
+}
 .duo>.fleet [data-slot=none]{min-height:var(--slot-none,0)}.duo>.fleet [data-slot=note]{min-height:var(--slot-note,0)}
 .duo>.fleet [data-slot=cap0]{min-height:var(--slot-cap0,0)}.duo>.fleet [data-slot=cap1]{min-height:var(--slot-cap1,0)}
 .modes .spread.empty{visibility:hidden;padding:0;height:0;overflow:hidden}
@@ -1014,7 +1021,7 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
 @media(max-width:480px){:is(.todayhosts,.hostsall) .opt{display:none}}
 /* The income card's host table (owner, 2026-12-20: the card must not grow with every host added, and neither card may end in an
    empty band). Beside the GPU card its rows are single lines (a host's mode after its name, the second lines left to the sheet),
-   the head stays and two rows show, the rest scrolls; .thall in the head opens every host in a sheet (hostsSheet()). Stacked (a
+   the head stays and five rows show (owner, 2026-12-20: two were too few), the rest scrolls; .thall in the head opens every host in a sheet (hostsSheet()). Stacked (a
    phone) the first three rows show whole, and past three a button under them (.thmore) opens the sheet. */
 .todayhosts .thall{display:inline-flex;min-height:24px;margin-inline-start:8px;font-size:12.5px;vertical-align:middle;white-space:nowrap}
 .todayhosts th:first-child{white-space:nowrap}
@@ -1025,7 +1032,7 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
  .duo>.income>.todayhosts th{padding-block:0;height:40px}
  .duo>.income>.todayhosts td small.under{display:none}
  .duo>.income>.todayhosts td.lt small.under{display:inline;margin:0;margin-inline-start:9px}
- .duo>.income>.todayhosts.many>.scroll{max-height:133px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+ .duo>.income>.todayhosts.many>.scroll{max-height:271px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
  .duo>.income>.todayhosts.many thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:0 1px 0 var(--line)}
  .duo>.income>.todayhosts.many::after{content:"";position:absolute;inset:auto 0 0 0;height:12px;background:linear-gradient(transparent,var(--panel));pointer-events:none}
 }
