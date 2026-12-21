@@ -1205,7 +1205,7 @@ function idleStats(h,ids,skip=null,any=false){
  // A host that changed mode is paid by other rules from then on (Spot's idle pay is at most 80% of Secure's): its idle pay is
  // estimated from its whole days in the present mode only. Until one has settled, from its earlier days, and marked estimated.
  if(hours<1)return first?idleStats(h,ids,skip,true):null
- return {pay:pay/hours,guess:guess||any&&!!tierFrom(h),older:any&&!!tierFrom(h)}
+ return {pay:pay/hours,guess:guess||any&&!!tierFrom(h),older:any&&!!tierFrom(h),got:pay,hours}
 }
 // The rate a card's idle minutes are estimated at: its own; else its host's; else the average of cards of the same model on the
 // other hosts. how: 'own', 'host' or 'model'. null: nothing settled to go by yet.
@@ -2016,7 +2016,7 @@ function pmPlace(){
  if(!m)return
  if(!b){closePm(false);return}
  const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,rtl=lng==='ar',low=innerHeight-r.bottom-18,high=r.top-18
- // The pool's details hang from their item's start edge instead: they open inside the card it stands in.
+ // The Pearl details hang from their item's start edge instead: they open inside the card it stands in.
  let x=rtl!==(pmAt.kind==='pool')?r.left:r.right-w
  x=Math.max(12,Math.min(x,document.documentElement.clientWidth-12-w))
  const up=h>low&&high>low
@@ -2036,9 +2036,9 @@ document.addEventListener('keydown',event=>{
  if(!m)return
  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePm(true);return}
  if(!event.target.closest?.('#pmenu'))return
- // The pool's details are read, not chosen from: Tab walks its links and leaves at either end, back to the button.
+ // These details are read, not chosen from: Tab walks their links and leaves at either end, back to the button.
  if(pmAt?.kind==='pool'){
-  const links=[...m.querySelectorAll('a')],i=links.indexOf(event.target)
+  const links=[...m.querySelectorAll('a,button')],i=links.indexOf(event.target)
   if(event.key==='Tab'&&(event.shiftKey?i<=0:i===links.length-1)){event.preventDefault();closePm(true)}
   return
  }
@@ -2790,7 +2790,25 @@ function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
  const body=!n?`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>${n.how==='model'?`<small>${T('model average','同型号平均')}</small>`:''}`
- return `<div class="pearl"><span>${T('Pearl idle pay','Pearl 空闲补助')}${tipFor('pearlpay')}</span>${body}</div>`
+ // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: 「和 Kryptex Pearl 一样的点击后的弹窗效果」).
+ return `<button type="button" class="pearl poolfoot" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Pearl idle pay','Pearl 空闲补助')}</i>${CARET}</span>${body}</button>`
+}
+// The idle pay's details: a day of it for the GPUs mining now, what is left of the rate after Lium's fee and electricity, today's
+// part, the settled days the rate comes from, and what it is.
+function idlePop(h){
+ const p=pearlNow(h),s=idleStats(h,new Set(h.cards.map(c=>c.id))),n=h.cards.filter(c=>c.mode==='pearl').length,unit=T('/ GPU·h','/ 卡·小时'),long=s=>num(s/3600,1)+' '+unit.replace(/^\/\s*/,'')
+ const mine=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&!noIdle(l)),today=sum(mine,l=>l.c.idle)/100,time=sum(mine,l=>idleTime(l).s)
+ const est=mine.some(l=>estOf.idle(l)||l.open),name=T('Pearl idle pay','Pearl 空闲补助')
+ const help=!p?T('Settling: the rate shows once Lium has settled this host\'s first idle day.','待结算：Lium 结算完这台主机的第一个空闲日后，这里会显示单价。'):
+  p.how==='model'?T('This host has no settled idle day yet, so the average of your other hosts of this model is used.','这台主机还没有已结算的空闲日，先按你同型号主机的平均值估算。'):
+  T('With no renter, Lium runs its default job (Pearl) and pays for the idle hours. The rate is what this host received on its latest settled days.','没有租客时，Lium 跑默认任务（Pearl），并按空闲小时付补助。单价按这台主机最近结算日实际拿到的补助计算。')
+ return `<div class="ipop"><div class="iptop"><strong>${name}</strong><small>${payName(h)} ${stamp(h.at)}</small></div>
+ <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="mint">${p&&n?'≈ '+usd(p.pay*24*n):'—'}</strong><small>${n?gpuCount(n)+' × '+lasts(86400):T('Not mining now','暂未挖矿')}</small></div>
+ <div><small>${T('After fee and power','扣费和电费后')}</small><strong${p&&N(p.net)&&p.net<0?' class="orange"':''}>${p&&N(p.net)?'≈ '+(p.net<0?'−':'')+price(Math.abs(p.net)):'—'}</strong><small>${unit}</small></div></div>
+ <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length?`${p?(est?'≈ ':'')+usd(today):T('Settling','待结算')} · ${long(time)}`:'—'}</b></div>
+ <div class="ipline"><span>${T('Latest settled days','最近结算日')}</span><b>${s?`${usd(s.got)} · ${s.guess?'≈ ':''}${long(s.hours*3600)}`:'—'}</b></div>
+ <small>${help}</small>
+ <div class="ipline"><a href="${LIUM_JOBS}" target="_blank" rel="noopener noreferrer">${T('Lium\'s guide','Lium 的说明')} ↗</a>${button('earn',T('View ledger','查看明细'),T('View ledger','查看明细')+I('next',14),'link')}</div></div>`
 }
 // A machine added from the Lium account, on which the dashboard's programs are not installed: what Lium says of it, and only that.
 // Every host the answer has, two at least (the power settings name one value for each).
@@ -2828,7 +2846,12 @@ function poolFoot(h){
  const r=poolRate(h)
  return `<button type="button" class="poolfoot" data-act="pmpool" aria-haspopup="dialog" aria-expanded="false"><span><i>${ownName()}</i>${CARET}</span><b${N(r)?'':' class="gray"'}>${N(r)?`≈ ${price(r)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:allOut(h)?T('Rented','出租中'):'—'}</b></button>`
 }
-const poolPop=b=>{const s=b.closest('.host')?.querySelector('.kp');return `<div class="poolpop" role="dialog" tabindex="-1" aria-label="${e(s?.querySelector('.kp-top strong')?.textContent||ownName())}">${s?s.outerHTML:''}</div>`}
+function poolPop(b){
+ const box=b.closest('.host'),h=data.hosts[+box?.dataset.host],frame=(name,body)=>`<div class="poolpop" role="dialog" tabindex="-1" aria-label="${e(name)}">${body}</div>`
+ if(b.dataset.k==='idle')return frame(T('Pearl idle pay','Pearl 空闲补助'),h?idlePop(h):'')
+ const s=box?.querySelector('.kp')
+ return frame(s?.querySelector('.kp-top strong')?.textContent||ownName(),s?s.outerHTML:'')
+}
 // A host's GPU rows (owner, 2026-12-20: every host card the size of a two-GPU one): past two GPUs the rows scroll inside the
 // height of two, and a button shows them all (kept while the page is open, by the host's name).
 const hostOpen=new Set()
@@ -2841,7 +2864,7 @@ function hostRows(h,idx){
 const evenHosts=()=>!hostOpen.size
 // After a draw: the footer's pool button takes the pool's name from the box, and a folded list of GPU rows is as tall as its first two rows.
 function hostParts(){
- for(const b of document.querySelectorAll('#app .host .poolfoot')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
+ for(const b of document.querySelectorAll('#app .host .poolfoot:not([data-k])')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
  for(const r of document.querySelectorAll('#app .hrows.many:not(.open)')){const [a,b]=r.children;if(a&&b)r.style.setProperty('--h2',a.offsetHeight+b.offsetHeight+'px')}
 }
 // On a host's card: what it draws at the wall now and what its electricity has cost today (the viewer's day).

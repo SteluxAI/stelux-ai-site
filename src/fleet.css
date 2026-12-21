@@ -1954,6 +1954,15 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .poolfoot:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
 .poolpop{width:min(340px,calc(100vw - 38px));outline:none}
 .poolpop .kp{margin:0;padding:10px 12px;border:0;background:none}
+/* Lium's idle pay in the same dress as the pool's box. */
+.ipop{display:grid;gap:10px;min-width:0;padding:10px 12px;font-size:13px;font-variant-numeric:tabular-nums}
+.iptop,.ipline,.ipstat{display:flex;align-items:baseline;justify-content:space-between;gap:5px 10px;flex-wrap:wrap}
+.iptop strong{font-size:15px}
+.ipop small,.ipline span{color:var(--muted);line-height:1.5;font-size:12px}
+.ipstat>div{display:grid;gap:3px;min-width:0}
+.ipstat strong{font-size:clamp(15px,1.2vw,19px);letter-spacing:-.02em}
+.ipstat .mint,.ipline a,.ipline .link{color:var(--mint)}.ipstat .orange{color:var(--orange)}
+.ipline a,.ipline .link{padding-block:5px;font-size:13px;gap:5px}
 /* The footer's figures stand apart (owner, 2026-12-20: 「这两个信息块连到一起了」): room and a thin line between them, and what an
    idle card earns in Pearl's own green, so it never reads as part of the asking price. */
 .host .host-foot{justify-content:flex-start;column-gap:36px}
