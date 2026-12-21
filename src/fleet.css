@@ -306,7 +306,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 @media(max-width:699px) and (pointer:coarse){.tools .langbtn{height:40px}}
 @media(min-width:901px) and (max-width:1024px){.tools .guide{display:none}}
 
-.percard{margin-top:18px}
+.percard,.payouts{margin-top:18px}
 .gcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:14px;margin:16px 0 4px}
 .gcard{margin:0;min-width:0}
 .gcard>.spread{align-items:flex-start;gap:8px}
@@ -2176,8 +2176,13 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pick{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--line);border-radius:20px;color:var(--muted);font-size:13px}
 .pick small{color:var(--gray);font-size:12px}.pick.on{color:var(--text);background:#ffffff12;border-color:#ffffff30}.pick .dot{width:6px;height:6px}
 .dot.yellow{color:var(--yellow);background:var(--yellow)}.dot.blue{color:var(--blue);background:var(--blue)}.dot.red{color:var(--red);background:var(--red)}
-.pay td{vertical-align:top}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
-.pay td .bk{font-weight:600;color:var(--mint)}
+.pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
+.pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
+.pay .amts{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}.pay .amts .badge{margin:-2px 0}
+.pay .uday td{white-space:nowrap}.pay .uday .hostsbtn{font-size:inherit;min-height:0;color:var(--text)}.pay .uday .dstate{margin-left:0;margin-inline-start:9px}
+.hostsbtn{display:inline-flex;align-items:center;gap:6px}.hostsbtn .caret{color:var(--muted);transition:transform .2s}.hostsbtn.up .caret{transform:rotate(180deg)}
+.pay .payread{margin:2px 0 0;gap:4px 18px;flex-wrap:wrap;align-items:baseline}.pay .payread .settled{margin:0}.pay.payouts .paysum{margin:12px 0 4px}.pay.payouts .figfoot{margin-top:16px}
+.figall[hidden]{display:none}
 .pay .pst{display:block;margin:3px 0 0;font-size:12px}.pay .pst.green{color:#80f4d0a8}
 .pay .st{text-align:left;padding-inline-start:26px}
 .pstat{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:330px}
@@ -2207,6 +2212,9 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .hist>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}.hist>div:first-child{border-top:0}.hist small{color:var(--muted)}
 @media(max-width:1000px){.figs,.figs.more{grid-template-columns:1fr 1fr}.figs.more{grid-template-columns:repeat(3,1fr)}.figs .fig:nth-child(odd){border-inline-start:0}.figs.more .fig:nth-child(n){border-inline-start:1px solid var(--line)}.figs.more .fig:nth-child(3n+1){border-inline-start:0}.figs:not(.more) .fig:nth-child(n+3),.figs.more .fig:nth-child(n+4){border-top:1px solid var(--line)}.pay .st{padding-inline-start:14px}.pstat{max-width:230px}
  .payalert{grid-template-columns:auto minmax(0,1fr)}.payalert .acts{grid-column:2;justify-content:flex-start}}
+/* On a tablet the table keeps to its panel: a mark beside an amount is its coloured dot alone (the day's own mark says it in words),
+   and a long name or a total's days may take a second line. */
+@media(min-width:601px) and (max-width:1100px){.pay .uday td:nth-child(2){white-space:normal}.pay .uday .hostsbtn,.pay .uday .dstate{white-space:nowrap}.pay .uday .amts{gap:6px}.pay .uday .amts .badge{font-size:0;padding:0;background:none}.pay .uday .amts .badge .dot{margin:0}.pay :is(th,.prow td){white-space:normal}.pay .scroll :is(th,td):not(:first-child,:nth-child(2)){padding-left:8px;padding-right:8px}.pay .scroll :is(th,td):last-child{padding-right:var(--px)}}
 /* A phone reads each line of the two tables as a card of its own: name and state first, then the amounts with their names. */
 @media(max-width:600px){
  .paytabs{width:100%}.paytabs button{flex:1;padding:0 6px}
@@ -2224,6 +2232,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  /* The names over a line's amounts may take two lines in some languages: names, amounts and states each keep their own row. */
  .pay tbody tr:not(.tmore) td:is(td):nth-child(n+3):not(.st,.opt){display:grid;grid-template-rows:subgrid;grid-row:2/span 3;row-gap:0;align-items:end;justify-items:start}.pay tbody tr{grid-auto-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto;row-gap:0}.pay tbody td.st:is(td){margin-top:8px}.pay tbody .only6.lab{margin:7px 0 2px;white-space:normal;line-height:1.25;overflow-wrap:anywhere;hyphens:auto}
  .pay tbody tr.total td:is(td){border:0!important}
+ .pay .uday .amts{flex-direction:column-reverse;align-self:start;align-items:flex-start;gap:2px}.pay .uday td>.dash{align-self:start}.pay .uday .amts .badge{margin:0;padding:1px 6px;font-size:11px}.pay .uday td:is(td):nth-child(2) .when{font-size:14px}.pay .uday.sub1 td:is(td):nth-child(n+3) .lab:is(small){display:none}.pay tbody tr.uday.many td:last-child::after{display:none}.pay .payread{gap:4px 12px}.pay.payouts>.spread>.row{margin-left:0}
  .pay tr.tmore:is(tr){display:block;padding:4px 0}.pay tr.tmore td:is(td):first-child{display:block}
  form.two,.two{grid-template-columns:1fr}.two.four{grid-template-columns:1fr 1fr}
  .payalert{padding:12px 13px}.chk{grid-template-columns:auto minmax(0,1fr)}.chk .row{grid-column:2}
