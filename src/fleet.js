@@ -4424,7 +4424,7 @@ function openMarketSpan(i,from,end){
 function automation(h){
  const on=h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):''
  if(h.fixed)return badge(T('Fixed price · auto-pricing off','固定价格 · 自动调价已关闭'),'gray')
- if(on||unsaid(h)&&h.auto)return ''
+ if(on||unsaid(h)&&h.auto!==false)return ''
  if(behind(h))return badge(T('Review running late','调价评估稍有延迟'),'gray')
  const p=conditions(h).find(x=>x.key==='auto'||x.key==='sampling'||x.key==='pricing')
  if(!p)return badge(T('Check timer','检查定时任务'),'orange')
