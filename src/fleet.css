@@ -285,6 +285,24 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}
 .lease>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .lease>div:last-child{justify-content:flex-end}
+/* A rental's own clock: the time rented so far beside a second hand that goes round, and under it when the lease ends, with the time
+   left and a ring that empties. */
+.lease .lrun{gap:6px 12px}
+.lease .lclock,.lease .lend{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.lease .lclock b{font-weight:600;color:var(--text)}
+.lease .lend{flex-basis:100%;flex-wrap:wrap;gap:2px 10px;color:var(--muted)}
+.lease .lend .left{display:inline-flex;align-items:center;gap:5px;color:var(--violet)}
+.lease .lend.soon .left{color:var(--orange)}
+.lease .lend b{font-weight:600}
+.lhand,.lring{flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.lhand{color:var(--violet)}
+.lhand .hand{transform-origin:10px 10px;animation:lhand 60s steps(60) infinite}
+.lring{transform:rotate(-90deg)}
+.lring .track{opacity:.25}
+.lring .rest{transition:stroke-dashoffset 1s linear}
+@keyframes lhand{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}.lring .rest{transition:none}}
+@media(max-width:900px){.lease .lend{flex-basis:auto}}
 @media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
 @media(max-width:520px){.lease{font-size:13px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:11px}.lease .badge{padding:3px 7px;font-size:12px}.lease>div:nth-child(2){align-items:center}}
 /* Below 700 px the header keeps to what is needed (UX-08): no breadcrumb, the tab's name kept for screen readers only (the tab
