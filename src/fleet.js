@@ -79,7 +79,7 @@ const icons={
  help:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3v.1',
  bolt:'M13 2 4 14h7l-1 8L20 9h-8z',
  gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
- next:'M5 12h14m-6-6 6 6-6 6', back:'M19 12H5m6-6-6 6 6 6', chev:'M9 6l6 6-6 6',
+ next:'M5 12h14m-6-6 6 6-6 6', expand:'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', back:'M19 12H5m6-6-6 6 6 6', chev:'M9 6l6 6-6 6',
  globe:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
  cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
  clock:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6l4 2',
@@ -198,6 +198,8 @@ const notes=()=>noteCache[lng]??=({
  est:[T('Earned so far (est.)','本次已赚（估算）'),T('Your share of this lease\'s rent up to the latest reading: elapsed time × the lease rate × 95% (Lium keeps 5% of rent). It is a guide only and is never added to the ledger totals, so nothing is counted twice.','这笔租约到最近一次读数为止你分到的租金：已运行时长 × 租约单价 × 95%（Lium 收取租金的 5%）。只作参考，不加进账单合计，所以不会重复计算。')],
  pearl:[T('Pearl mining','Pearl 挖矿'),T('With no renter, the GPU runs Lium\'s official Pearl mining job.','没有租客时，显卡运行 Lium 官方的 Pearl 挖矿任务。')],
  standby:[T('Standby','待机'),T('Neither rented nor mining Pearl.','既没有出租，也没有在挖 Pearl。')],
+ mining:[T('Mining','挖矿'),T('The time a GPU had no renter and was mining: Lium\'s default Pearl job (with idle pay) and a job on your own pool alike. Any other project mined later counts here too.','显卡没有租客、在挖矿的时间：Lium 默认的 Pearl 任务（有空闲补助）和你自己矿池的任务都算在这里。以后挖别的项目也归到这一类。')],
+ norecord:[T('No record','无记录'),T('Time with no readings from a card after its first one: the machine was off, offline, or its monitoring was not running. The hours before a newly added machine\'s first reading are not counted.','显卡有了第一次读数之后、没有读数的时间：机器关机、断网，或监控没有运行。新加入的机器在第一次读数之前的时间不算在内。')],
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
  nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at 95% of its lease rate (Lium keeps 5% of rent), each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价的 95%（Lium 收取租金的 5%），其余的卡按 Pearl 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 Pearl 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
@@ -2232,6 +2234,18 @@ function openCardSource(i,id,k){
 // every host the head counts is listed, a hidden one too while it has money in those days. An income or cost with an estimate in
 // it is marked ≈, and so is the net that takes it; the recorded part is under the income.
 function periodHosts(days){
+ const {lines}=hostLines(days)
+ // (Owner, 2026-12-20: the card must not grow with every host added.) Beside the GPU card the table has two rows' room, single
+ // lines, and scrolls for the rest, with a link in its head that opens every host in a sheet; a phone shows the first three and
+ // has that link as a button under them.
+ const n=lines.length,html=table(hostCols(),lines,['lt','','opt','',''],'today')
+ // (The other languages have "All hosts" and take the count after it: a pattern "All {0}" would catch other texts.)
+ const said=T('All hosts','全部主机')+' · '+n,name=lng==='en'?`All ${n} hosts, in a table`:zh?`在弹窗里查看全部 ${n} 台主机`:said
+ const all=n>2?button('hostsall',name,(lng==='en'?`All ${n}`:zh?`全部 ${n} 台`:said)+I('expand',12),'link thall'):''
+ const below=n>3?button('hostsall',name,(lng==='en'?`All ${n} hosts`:zh?`查看全部 ${n} 台主机`:said)+I('expand',13),'link thmore'):''
+ return `<div class="todayhosts${n>2?' many':''}${n>3?' more3':''}">${all?html.replace('</th>',' '+all+'</th>'):html}${below}</div>`
+}
+function hostLines(days){
  // A host that changed cards in these days has a row for its present cards and one for each card it had before (owner, 2026-12-18:
  // the income and electricity before and after a card swap apart). The rows still add up to the head.
  const list=hosts().filter(h=>!hidden(h)||days.some(d=>d.lines.some(l=>l.h===h))).flatMap(h=>{
@@ -2248,7 +2262,17 @@ function periodHosts(days){
    has&&t.fee?usd(-t.fee/100):'—',
    known?(filled?'≈ ':'')+usd(-t.cost/100)+(t.costEst>0?`<small class="under">${t.costEst<t.cost?T('est. ','估算 ')+usd(t.costEst/100):T('all estimated','全部估算')}</small>`:''):'—',`<b${N(left)&&left<0?' class="orange"':''}>${(est||filled)&&N(left)?'≈ ':''}${usd(left)}</b>`]
  })
- return `<div class="todayhosts">${table([T('Host','主机'),T('Income','收入'),T('Fee 5%','手续费 5%'),T('Electricity','电费'),T('Net','净收益')],lines,['lt','','opt','',''],'today')}</div>`
+ return {list,ts,lines}
+}
+const hostCols=()=>[T('Host','主机'),T('Income','收入'),T('Fee 5%','手续费 5%'),T('Electricity','电费'),T('Net','净收益')]
+// Every host of the income card's table in a sheet: the same lines with their second lines, and their sum (the card's head).
+function hostsSheet(){
+ const rows=hostLines(series()),ts=rows.ts,k=['lt','','opt','','']
+ const any=ts.some((t,j)=>rows.list[j].ls.length),known=ts.every((t,j)=>!rows.list[j].ls.length||N(t.net)),approx=rows.lines.some(r=>/≈/.test(r[4]))
+ const sumOf=f=>sum(ts.filter((t,j)=>rows.list[j].ls.length),f)
+ const total=any?`<tr class="total"><td class="lt"><b>${T('All hosts','全部主机')}</b></td><td>${rows.lines.some(r=>/≈/.test(r[1]))?'≈ ':''}${usd(sumOf(t=>t.income)/100)}</td><td class="opt">${sumOf(t=>t.fee)?usd(-sumOf(t=>t.fee)/100):'—'}</td><td>${known?(rows.lines.some(r=>/≈/.test(r[3]))?'≈ ':'')+usd(-sumOf(t=>t.cost)/100):'—'}</td><td><b>${known?(approx?'≈ ':'')+usd(sumOf(t=>t.net)/100):'—'}</b></td></tr>`:''
+ modal(T('Earnings by host','各主机收益')+` <small class="span">${daysName()}</small>`,`<div class="scroll hostsall"><table><thead><tr>${hostCols().map((c,i)=>`<th scope="col"${k[i]?` class="${k[i]}"`:''}>${c}</th>`).join('')}</tr></thead><tbody>${rows.lines.map(r=>`<tr>${r.map((c,i)=>`<td${k[i]?` class="${k[i]}"`:''}>${c}</td>`).join('')}</tr>`).join('')}${total}</tbody></table></div>
+ <p class="line">${T('The same period and the same figures as the earnings card. Fee: Lium keeps 5% of rent and rewards; a host\'s own-pool income carries none.','与收益卡片同一时间范围、同一组数字。手续费：Lium 从租金和奖励里收 5%；自有矿池的收入不收。')}</p>`,true,'hostsall')
 }
 // The UTC date a host's present cards took over (eraStart), or null.
 const eraDate=i=>{const t=eraStart(i);return N(t)?day(t-1):null}
@@ -2275,15 +2299,22 @@ const dayRule=()=>[T('Days on your clock','按本地时间计天'),T('Lium settl
 const zoneName=()=>{const m=Math.round(zoneOffset(data?.time??Math.floor(Date.now()/1000))/60),a=Math.abs(m);return 'UTC'+(m<0?'−':'+')+Math.floor(a/60)+(a%60?':'+pad(a%60):'')}
 // The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today on the viewer's clock, so far.
 const daysName=()=>dayRange?rangeText(dayRange):dayHrs?T(`last ${dayHrs} hours`,`近 ${dayHrs} 小时`):period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
-// How the visible cards' time went over those days (the viewer's days), from their lines: rented, idle (Pearl mining with idle
-// pay), and time with no record (a card or host off, or before the records began). null when there are no per-card rows (the local
-// viewer's first look).
+// How the visible cards' time went over those days (the viewer's days), from their lines: rented, not rented (mining: Lium's
+// default job or the owner's own pool), and time with no record (a card or host off or away, after the card's first reading).
+// null when there are no per-card rows (the local viewer's first look).
 function cardTime(a){
  if(!cardHistory())return null
  const keep=new Set(a),days=series(),mine=d=>d.lines.filter(l=>keep.has(l.h)&&l.id!==null),L=days.flatMap(mine)
  if(!L.length)return null
+ // A card's time starts with its first reading on record (owner, 2026-12-20: 「为什么无记录的占比这么大」: two cards of a machine
+ // added that day had counted every hour before their first reading as "no record"). Hours with no reading after it (the machine
+ // off or away) still count as no record. A card with no minute readings at all keeps its whole days (its lease samples).
+ const seen=new Map(),first=l=>{const k=l.i+'|'+l.id;if(!seen.has(k))seen.set(k,cardRuns(l.h,l.id)[0]?.[0]??null);return seen.get(k)}
  let rented=0,free=0,span=0
- for(const l of L){rented+=l.rs;free+=l.is;span+=Math.max(l.rs+l.is,l.span)}
+ for(const l of L){
+  const f=first(l),own=f===null?l.span:l.slices.reduce((s,x)=>s+Math.max(0,x.to-Math.max(x.from,f)),0)
+  rented+=l.rs;free+=l.is;span+=Math.max(l.rs+l.is,own)
+ }
  return span>0?{rented,free,none:Math.max(0,span-rented-free),span,days:days.filter(d=>mine(d).length).length}:null
 }
 // Whole units that add up to a whole: each part's exact share of it rounded down, then the largest remainders rounded up.
@@ -2305,26 +2336,29 @@ function fleet(){
   arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${tone})" pathLength="100" stroke-dasharray="${len>=99.95?100:Math.max(.4,len-1.5).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}" />`
   start+=len
  }
- const owned=a.reduce((n,h)=>n+(ownJob(h)?h.cards.filter(c=>c.mode==='pearl').length:0),0)
- const now=['rented','pearl','own','standby','unknown'].map(k=>[k,k==='own'?owned:cards.filter(g=>g.mode===k).length-(k==='pearl'?owned:0)]).filter(([k,n])=>n||(k!=='unknown'&&k!=='own'))
+ // Mining is one kind here (owner, 2026-12-20: 「统一成挖矿，这样如果今后挖矿了其他项目也会归类成挖矿」): Lium's default Pearl job and a
+ // job on the owner's own pool together, now and over the days. Which job each card runs is on its own tile (GPU monitor).
+ const mine=k=>k==='pearl'?T('Mining','挖矿'):modes()[k],mineTip=k=>k==='pearl'?tipFor('mining'):''
+ const now=['rented','pearl','standby','unknown'].map(k=>[k,cards.filter(g=>g.mode===k).length]).filter(([k,n])=>n||k!=='unknown')
  let list,center
  if(t){
   // Over the chosen days: the share of the cards' time in each state, one line each, as the rows read before. What they do now, below.
   // The same three arcs, rows and notes for every choice of days (one that does not apply is empty or hidden), so a change of
   // days moves the arcs and rolls the figures where they are. The shares are rounded together, so they add up to 100.
-  const none=t.none>=60?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
+  // No record under half a percent of the time (the minute before the latest reading, say) is no line of its own.
+  const none=t.none>=60&&t.none/(t.rented+t.free+t.none)>=.005?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
   const pct=shares(parts.map(([,v])=>v/whole*100))
   parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${k==='none'?'gray':tones[k]})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
   // (Batch 2, 2a: every part of the card stands at the same height whatever the days. The 无记录 row, the note on the days on
   // record and both energy captions are slots: each keeps the room of its tallest period (fillChart(), data-slot), a row with
   // nothing to say stays as an empty slot, and 现在 comes first so it never moves.)
-  list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录'):modes()[k]}${k==='pearl'?tipFor(k):''} <b>${pct[i]}%</b></div>`).join('')
-   +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${k==='own'?ownName():modes()[k]} ${n}</span>`).join(' · ')}</p>`
+  list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录')+tipFor('norecord'):mine(k)+mineTip(k)} <b>${pct[i]}%</b></div>`).join('')
+   +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${mine(k)} ${n}</span>`).join(' · ')}</p>`
    +`<p class="now" data-slot="note">${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
  }else{
   for(const [k,n] of now)arc(tones[k],n/cards.length*100)
-  list=now.map(([k,n])=>`<div class="spread">${point(tones[k])} ${modes()[k]}${k==='pearl'?tipFor(k):''} <b>${n}</b></div>`).join('')
+  list=now.map(([k,n])=>`<div class="spread">${point(tones[k])} ${mine(k)}${mineTip(k)} <b>${n}</b></div>`).join('')
   center=`<strong data-n>${cards.length}</strong><small>${T('GPUs','张显卡')}</small>`
  }
  return `<section class="panel fleet"><div class="spread"><h2>${T('GPU status','显卡状态')}${t?` <small class="span">${daysName()}</small>`:''}</h2>${button('pulse',labels().pulse,labels().pulse+I('next',15),'link')}</div>
@@ -8021,6 +8055,8 @@ document.addEventListener('click',event=>{
   showTariff()
   if(k==='bandadd')$('#tariff .band:last-of-type select')?.focus()
   return
+ }else if(k==='hostsall'){
+  return hostsSheet()
  }else if(k==='csvledger'){
   return ledgerFile(series())
  }else if(k==='csvcards'){

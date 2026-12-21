@@ -64,14 +64,15 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
    of its four periods, which the page measures (fillChart: --inc-h, --gpu-h, on the overview only). What a period leaves free
    stays above the income card's footnote, whose "Details" so never moves. In the GPU card (2a) the parts that change with the days
    keep their tallest period's room (data-slot, --slot-…), so each of its blocks stands at the same height for every period, and
-   side by side the room left over goes above its footer alone (the ring no longer grows), which so sits on the card's bottom.
+   side by side the room left over is shared above its power block and above its footer (owner, 2026-12-20: no empty band at the
+   card's bottom; the ring does not grow), the footer so sitting on the card's bottom.
    The income card is a column for that; two of its gaps, where block margins used to meet, keep their old size. */
 .duo>.income{display:flex;flex-direction:column;min-height:var(--inc-h,0)}
 .duo>.income>.footnote{margin-top:auto}
 .duo>.income>.sum{margin-bottom:0}
 .duo>.income>.plot+.todayhosts{margin-top:0}
 .duo>.fleet{min-height:var(--gpu-h,0)}
-@media(min-width:921px){.duo>.fleet>.distribution{flex:none}.duo>.fleet>.footnote{margin-top:auto}}
+@media(min-width:921px){.duo>.fleet>.distribution{flex:none}.duo>.fleet>:is(.power,.footnote){margin-top:auto}}
 .duo>.fleet [data-slot=none]{min-height:var(--slot-none,0)}.duo>.fleet [data-slot=note]{min-height:var(--slot-note,0)}
 .duo>.fleet [data-slot=cap0]{min-height:var(--slot-cap0,0)}.duo>.fleet [data-slot=cap1]{min-height:var(--slot-cap1,0)}
 .modes .spread.empty{visibility:hidden;padding:0;height:0;overflow:hidden}
@@ -1005,10 +1006,31 @@ details.readings>summary{cursor:pointer;padding:12px 0;font-size:14px;font-weigh
 details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:400;font-size:12px}
 /* A phone: a disclosure's description goes on its own line under the title, so the title never breaks mid-word. */
 @media(max-width:600px){summary:has(>small){flex-wrap:wrap;row-gap:2px}summary>small{flex:1 1 100%;margin-left:0!important;margin-inline-start:21px!important}}
-.todayhosts{margin-top:18px}
+.todayhosts{margin-top:18px;position:relative}
 /* A narrow phone: the income card's host table leaves the 5% fee per host to wider screens (its total is in the card's head), so it
    fits without scrolling sideways. */
-@media(max-width:480px){.todayhosts .opt{display:none}}
+@media(max-width:480px){:is(.todayhosts,.hostsall) .opt{display:none}}
+/* The income card's host table (owner, 2026-12-20: the card must not grow with every host added, and neither card may end in an
+   empty band). Beside the GPU card its rows are single lines (a host's mode after its name, the second lines left to the sheet),
+   the head stays and two rows show, the rest scrolls; .thall in the head opens every host in a sheet (hostsSheet()). Stacked (a
+   phone) the first three rows show whole, and past three a button under them (.thmore) opens the sheet. */
+.todayhosts .thall{display:inline-flex;min-height:24px;margin-inline-start:8px;font-size:12.5px;vertical-align:middle;white-space:nowrap}
+.todayhosts th:first-child{white-space:nowrap}
+.todayhosts .thmore{display:none}
+@media(max-width:920px){.todayhosts .thall{display:none}.todayhosts .thmore{display:flex;width:100%;min-height:44px;justify-content:center;border-top:1px solid var(--line);font-size:13px}}
+@media(min-width:921px){
+ .duo>.income>.todayhosts td{padding-block:0;height:46px}
+ .duo>.income>.todayhosts th{padding-block:0;height:40px}
+ .duo>.income>.todayhosts td small.under{display:none}
+ .duo>.income>.todayhosts td.lt small.under{display:inline;margin:0;margin-inline-start:9px}
+ .duo>.income>.todayhosts.many>.scroll{max-height:133px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+ .duo>.income>.todayhosts.many thead th{position:sticky;top:0;z-index:2;background:var(--panel);box-shadow:0 1px 0 var(--line)}
+ .duo>.income>.todayhosts.many::after{content:"";position:absolute;inset:auto 0 0 0;height:12px;background:linear-gradient(transparent,var(--panel));pointer-events:none}
+}
+@media(max-width:920px){.todayhosts.more3 tbody tr:nth-child(n+4){display:none}}
+dialog[data-kind=hostsall]{width:min(760px,94vw)}
+dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.hostsall tr.total td{border-top:1px solid #ffffff30;color:var(--text)}
 .gputile .stats b i{font-style:normal}.gputile .stats b i.orange{color:var(--orange)}
 /* Earnings head: the income's sources as one bar, each in its colour, with shares. */
 .mixbar{margin:16px 0 0;height:10px}
