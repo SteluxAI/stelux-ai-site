@@ -2177,7 +2177,12 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .fig>small{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.4}.fig>small .link{font-size:12px;min-height:0;display:inline}
 .figs.more .fig{padding:12px 14px}.figs.more .fig>b{font-size:16px}
 .unv{color:var(--gray);font-size:.82em;font-weight:500}
-.figfoot{margin:12px 0 0;gap:18px}
+.figfoot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:10px 18px;margin:14px 0 0}.figfoot .stagebar{grid-column:1/-1}.figfoot .stagebar[hidden]{display:none}.figfoot>.link{grid-column:2}
+/* The bar in words: a dot of each part's colour, its state, amount and share, and when it is expected. */
+.stagekey{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px 24px;color:var(--muted);font-size:13px;line-height:1.5}
+.stagekey li:is(li){color:var(--muted);position:relative;padding-inline-start:15px;min-width:0}.stagekey li::before{content:"";position:absolute;inset-inline-start:0;top:.75em;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--pane,#a1acb6)}
+.stagekey .mint{--pane:var(--mint)}.stagekey .yellow{--pane:var(--yellow)}.stagekey .orange{--pane:var(--orange)}
+.stagekey b{color:var(--text);font-weight:600;margin-inline-start:3px}.stagekey small{font-size:12.5px;color:var(--muted)}.stagekey .on::before{content:"· "}
 .figfoot .link{white-space:nowrap;font-size:13px}.figfoot .link .caret{transition:transform .2s}.figfoot .link.up .caret{transform:rotate(180deg)}
 /* Tinted glass, as the GPU tiles (owner, 2026-12-21: 「类似于这些卡牌的毛玻璃特效，不要弄的现在这么醒目」): each part a pane in its
    state's colour, clearest at its start, with a fine edge and light along its top. */
@@ -2258,7 +2263,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .paytabs{width:100%}.paytabs button{flex:1;padding:0 6px}
  .fig{padding:12px 13px}.fig>b{font-size:19px}.figs.more,.profits{grid-template-columns:1fr 1fr}.figs.more .fig:nth-child(n){border-inline-start:1px solid var(--line);border-top:1px solid var(--line)}.figs.more .fig:nth-child(odd){border-inline-start:0}.figs.more .fig:nth-child(-n+2){border-top:0}
  .profits{grid-template-columns:1fr;gap:12px}.pro3{display:grid;grid-template-columns:1fr auto;gap:2px 12px}.pro3>b{margin:0;text-align:end}.pro3>small{grid-column:1/-1}
- .figfoot{gap:12px}.picks{flex-wrap:nowrap;overflow-x:auto;margin:0 -13px;padding:2px 13px;scrollbar-width:none}.pick{flex:none;min-height:36px}
+ .figfoot{grid-template-columns:minmax(0,1fr);gap:12px}.figfoot>.link{grid-column:1;justify-self:start}.stagekey{flex-direction:column;gap:7px}.picks{flex-wrap:nowrap;overflow-x:auto;margin:0 -13px;padding:2px 13px;scrollbar-width:none}.pick{flex:none;min-height:36px}
  .pay .scroll{overflow:visible;margin:0;padding:0}.pay table,.pay tbody{display:block}.pay thead{display:none}
  .pay tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;padding:13px 0;border-top:1px solid var(--line)}
  .pay tbody td:is(td),.pay .sumrow td:is(td){display:block;position:static;padding:0;border:0;text-align:start;background:none;white-space:normal;font-size:13px}

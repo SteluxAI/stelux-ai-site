@@ -3832,7 +3832,7 @@ function dayNotes(x){
  if(x.today)out.push(T('Day still running','当天未结束'))
  else{
   if(x.parts.rent.state==='pending')out.push(T(`Rent ${about(x.parts.rent.usd)} pending`,`租金 ${about(x.parts.rent.usd)} 待结算`))
-  if(x.parts.idle.state==='pending'||x.parts.extra.state==='pending')out.push(T(`Idle ${about(idle)} pending`,`空闲补助 ${about(idle)} 待结算`)+(dueLate(x)&&R.bookBy(x.date)>=day(data.time)?' · '+T(`expected about ${dword(R.bookBy(x.date))}`,`预计${dword(R.bookBy(x.date))}前后入账`):''))
+  if(x.parts.idle.state==='pending'||x.parts.extra.state==='pending')out.push(T(`Idle ${about(idle)} pending`,`空闲补助 ${about(idle)} 待结算`)+(dueLate(x)&&R.bookBy(x.date)>=day(data.time)?' · '+T(`expected around ${dword(R.bookBy(x.date))}`,`预计${dword(R.bookBy(x.date))}前后入账`):''))
   if(['rent','idle','extra'].some(k=>x.parts[k].why==='nobook'))out.push(T('Lium\'s account ledger names no booked entry for this day','Lium 账户账本里没有这一天的入账记录'))
   if(['rent','idle','extra'].some(k=>x.parts[k].why==='dropped'))out.push(T('Off Lium\'s pending list, no booked entry seen','已不在 Lium 待结算清单，但没看到入账记录'))
   for(const w of x.wrong)out.push(T(`Account ${um(w.book)}, nodes ${um(w.node)}`,`账户 ${um(w.book)}，节点 ${um(w.node)}`))
@@ -3846,7 +3846,7 @@ function dayNotes(x){
 const dayMark=x=>{
  if(!x.today&&(x.status==='settled'||x.status==='unverified'&&!PK.some(k=>x.parts[k].state==='unverified'&&!done(x.parts[k]))))return null
  const w=x.wrong?.[0],late=!x.today&&dueLate(x)&&(x.parts.idle.state==='pending'||x.parts.extra.state==='pending')&&R.bookBy(x.date)>=day(data.time)
- const why=w?T(`Account ${um(w.book)}, nodes ${um(w.node)}`,`账户 ${um(w.book)}，节点 ${um(w.node)}`):late?T(`expected about ${dword(R.bookBy(x.date))}`,`预计${dword(R.bookBy(x.date))}前后入账`):''
+ const why=w?T(`Account ${um(w.book)}, nodes ${um(w.node)}`,`账户 ${um(w.book)}，节点 ${um(w.node)}`):late?T(`expected around ${dword(R.bookBy(x.date))}`,`预计${dword(R.bookBy(x.date))}前后入账`):''
  return x.today?{k:'pending',word:T('Day still running','当天未结束'),why}:{k:x.status==='partial'&&dueLate(x)&&!x.booked?'delayed':x.status,word:'',why}
 }
 const stateMark=x=>{const w=dayMark(x);return w?` <small class="mark dstate"${w.why?` title="${e(w.why)}"`:''}>${stateBadge(w.k,w.word)}</small>`:''}
@@ -3923,14 +3923,22 @@ function payFigures(days,list){
  <div class="figall"${payMore?'':' hidden'}>${head(T('Earnings of the chosen hosts','所选主机的收益'),e(who)+' · '+span)}<div class="figs three">${main.join('')}</div><div class="figs three more">${kinds.join('')}</div>${payMore?profits(days,list,t):''}
  ${head(T('Payouts of the whole account','整个账户的付款'),T('not filtered by host','不随主机筛选')+' · '+span)}<div class="figs acct">${acct.join('')}</div></div>`
 }
-// One thin bar: how far the chosen days' money has come. Each part says its state, amount and share under the pointer, and what
-// the state means (owner, 2026-12-21).
+// How far the chosen days' money has come: one thin bar, and under it each part in words, so the reader need not open the figures
+// (owner, 2026-12-21): its state, amount and share, and for what still waits the days it is expected to book. The page's "pending"
+// has the delayed part in it, so beside a delayed part the rest is named "on schedule". A date is given only when each day of a part
+// has one: 26-34 hours after a day ends, or bookBy() for a late one whose usual date has not passed.
 function mixBar(list){
- const a=sum(list,d=>d.all.booked),p=sum(list,d=>dueLate(d.all)?0:d.all.pending),l=sum(list,d=>dueLate(d.all)?d.all.pending:0),o=sum(list,d=>d.all.open),w=a+p+l+o
+ const late=d=>dueLate(d.all),a=sum(list,d=>d.all.booked),p=sum(list,d=>late(d)?0:d.all.pending),l=sum(list,d=>late(d)?d.all.pending:0),o=sum(list,d=>d.all.open),w=a+p+l+o
  if(!(w>0))return '<div class="stagebar" hidden></div>'
- const pcs=shares([a,p,l,o]),mean={mint:T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。'),yellow:T('Earned, but Lium has not settled it yet. It is in no booked, paid or settled figure.','已产生、但 Lium 还没结算的部分，不计入已记账、已付款或已结算的任何数字。'),orange:T(...settleDelay())}
- const seg=(v,c,n,k)=>v>0?`<i class="${c}" style="flex-grow:${(v/w*1000).toFixed(1)}" data-name="${n}" data-hint="${e((c==='mint'?'':'≈ ')+um(v)+' · '+pcs[k]+'%'+(mean[c]?'\n'+mean[c].trim():''))}"></i>`:''
- return `<div class="stagebar" role="img" aria-label="${e([[a,stateName('settled')],[p,stateName('pending')],[l,stateName('delayed')],[o,stateName('unverified')]].filter(x=>x[0]>0).map(x=>x[1]+' '+um(x[0])).join(', '))}">${seg(a,'mint',stateName('settled'),0)}${seg(p,'yellow',stateName('pending'),1)}${seg(l,'orange',stateName('delayed'),2)}${seg(o,'gray',stateName('unverified'),3)}</div>`
+ const now=day(data.time),slow=list.filter(late),told=d=>(d.all.parts.idle.state==='pending'||d.all.parts.extra.state==='pending')&&R.bookBy(d.date)>=now
+ const when=ds=>ds.length?T(`expected around ${dspan(ds)}`,`预计${dspan(ds)}前后入账`):'',days=(ds,f)=>[...new Set(ds.map(d=>f(d.date)))].sort()
+ const pcs=shares([a,p,l,o]),parts=[
+  [a,'mint',stateName('settled'),T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。'),''],
+  [p,'yellow',l>0?T('Pending, on schedule','正常待结算'):stateName('pending'),T('Earned, but Lium has not settled it yet. It is in no booked, paid or settled figure.','已产生、但 Lium 还没结算的部分，不计入已记账、已付款或已结算的任何数字。'),when(days(list.filter(d=>!late(d)&&d.all.pending>0),d=>R.shift(d,2)))],
+  [l,'orange',stateName('delayed'),T(...settleDelay()),slow.every(told)?when(days(slow,R.bookBy)):''],
+  [o,'gray',stateName('unverified'),'','']].map((x,k)=>[...x,(x[1]==='mint'?'':'≈ ')+um(x[0]),pcs[k]+'%']).filter(x=>x[0]>0)
+ return `<div class="stagebar" aria-hidden="true">${parts.map(([v,c,n,mean,on,sum,pc])=>`<i class="${c}" style="flex-grow:${(v/w*1000).toFixed(1)}" data-name="${n}" data-hint="${e([sum+' · '+pc,on,mean.trim()].filter(Boolean).join('\n'))}"></i>`).join('')}</div>
+ <ul class="stagekey">${parts.map(([,c,n,,on,sum,pc])=>`<li class="${c}"><span class="nb">${n} <b>${sum}</b> <small>${pc}</small></span>${on?` <small class="on">${on}</small>`:''}</li>`).join('')}</ul>`
 }
 // Two results of the chosen hosts and days that are never mixed: what the days should leave, and what the settled days left. What really
 // arrived is the account's, and stands with its payments (payFigures()).
@@ -4046,7 +4054,7 @@ function findWords(f){
  // Money of a day that is not booked is not final, here as anywhere (≈).
  const v=(['open','dropped'].includes(f.type)&&f.usd?'≈ ':'')+um(Math.abs(f.usd??0)),d=f.day?dword(f.day):''
  if(f.type==='open')return [f.part==='idle'?T(`Idle reward of ${d} still pending`,`${d}的空闲补助仍待结算`):T(`Rent of ${d} still pending`,`${d}的租金仍待结算`),
-  [v,T(`${Math.floor(f.age)} h since the day ended`,`账单日结束已 ${Math.floor(f.age)} 小时`),f.after?T(`${dword(f.after)} has settled`,`${dword(f.after)}已结算`):'',f.reasons.includes('rent_first')?T('its rent has settled','当天租金已结算'):'',f.reasons.includes('node_settled')?T('the node ledger already says settled','节点账本已标为结算'):'',f.by?T(`expected about ${dword(f.by)}`,`预计${dword(f.by)}前后入账`):''].filter(Boolean).join(' · ')]
+  [v,T(`${Math.floor(f.age)} h since the day ended`,`账单日结束已 ${Math.floor(f.age)} 小时`),f.after?T(`${dword(f.after)} has settled`,`${dword(f.after)}已结算`):'',f.reasons.includes('rent_first')?T('its rent has settled','当天租金已结算'):'',f.reasons.includes('node_settled')?T('the node ledger already says settled','节点账本已标为结算'):'',f.by?T(`expected around ${dword(f.by)}`,`预计${dword(f.by)}前后入账`):''].filter(Boolean).join(' · ')]
  if(f.type==='dropped')return [f.part==='rent'?T(`Rent of ${d}: left Lium's pending list`,`${d}的租金：已离开 Lium 待结算清单`):T(`Idle reward of ${d}: left Lium's pending list`,`${d}的空闲补助：已离开 Lium 待结算清单`),v+' · '+T('no booked entry seen yet, so it is not counted as settled','还没看到入账记录，所以不算已结算')]
  if(f.type==='differs')return [T(`${d}: account and node ledgers differ`,`${d}：账户账本和节点账本不一致`),T(`account ${um(f.book)}, nodes ${um(f.node)}`,`账户 ${um(f.book)}，节点 ${um(f.node)}`)]
  if(f.type==='unseen')return [T(`Payout of ${d} not confirmed as received`,`${d}的付款还没确认到账`),v+' · '+T(`${Math.floor(f.age/24)} days since it was sent`,`发出已 ${Math.floor(f.age/24)} 天`)]
