@@ -85,6 +85,7 @@ const icons={
  clock:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6l4 2',
  close:'M5 5l14 14M5 19 19 5', tick:'M4 12l5 5L20 6',
  line:'M2 17l7-7 5 4 8-9', bars:'M5 20v-5m7 5V5m7 15V9',
+ vtiles:'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z', vgrid:'M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4zM3 17h4v4H3zM10 17h4v4h-4zM17 17h4v4h-4z', vlist:'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01',
  arrow:'M6 18 18 6M7 6h11v11', edit:'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',
  funnel:'M3 5h18l-7 8v6l-4 2v-8z',
  info:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 11v6m0-9.1v.1',
@@ -704,8 +705,15 @@ const rangeText=r=>r.a===r.b?mmdd(r.a):mmdd(r.a)+' – '+mmdd(r.b)
 // The hour choices of the day filters, as the address writes them.
 const HOURS={'8h':8,'24h':24}
 // The GPU monitor's filter (pickCard() below): read from the address, so declared before it is read.
-const pick={mode:new Set(),model:new Set()}
+const pick={mode:new Set(),model:new Set(),host:new Set(),warn:false}
 const PICK_MODES=['rented','pearl','standby','unknown']
+// The GPU monitor's views (owner, 2026-12-20: with many GPUs the big tiles take too much room): big tiles, small tiles, a list.
+// Kept in this browser; none chosen, big tiles up to 8 GPUs and small tiles above. The order the cards are shown in (each view,
+// and the activity rows under them) is kept likewise: as the hosts report them, or by what a card earns an hour, earns after
+// fee and power, its temperature, its draw or its name.
+const GVIEWS=['tiles','compact','list'],GSORTS=['','earn','net','temp','watts','name']
+let gview=(()=>{try{const v=localStorage.getItem('stelux-gview');return GVIEWS.includes(v)?v:''}catch{return ''}})()
+let gsort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-gsort')||'').split(':');return GSORTS.includes(k)?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
 function readAddress(){
  const q=new URLSearchParams(location.search)
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
@@ -727,6 +735,8 @@ function readAddress(){
  if(screen==='manage'&&host<0)screen='overview'
  pick.mode=new Set((q.get('show')||'').split('.').filter(m=>PICK_MODES.includes(m)))
  pick.model=new Set((q.get('model')||'').split('|').filter(Boolean).slice(0,40))
+ pick.host=new Set((q.get('gpuhost')||'').split('|').filter(Boolean).slice(0,200))
+ pick.warn=q.get('warn')==='1'
 }
 function address(){
  const q=new URLSearchParams()
@@ -744,7 +754,7 @@ function address(){
  else if(tlSpan!==48)q.set('tl',tlSpan)
  if(reachRange){q.set('energy','range');q.set('efrom',reachRange.a);q.set('eto',reachRange.b)}
  else if(reachHrs!==24)q.set('energy',reachHrs?reachHrs+'h':reach)
- if(screen==='pulse'){if(pick.mode.size)q.set('show',[...pick.mode].join('.'));if(pick.model.size)q.set('model',[...pick.model].join('|'))}
+ if(screen==='pulse'){if(pick.mode.size)q.set('show',[...pick.mode].join('.'));if(pick.model.size)q.set('model',[...pick.model].join('|'));if(pick.host.size)q.set('gpuhost',[...pick.host].join('|'));if(pick.warn)q.set('warn','1')}
  return location.pathname+'?'+q
 }
 readAddress()
@@ -992,7 +1002,7 @@ const menu=()=>lng+'|'+data.hosts.map(hostText).join('|')
 function top(){
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> ${T('AI RENTALS','AI 出租')}</div>
  <div class="row heading">${heading()}</div></div><div class="row controls">
- ${status()}<div class="pmslot">${pmSlot()}</div>
+ ${status()}<div class="pmslot${screen==='pulse'||screen==='overview'?' wide':''}">${pmSlot()}</div>
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter" data-menu="${e(menu())}" class="${host>-1?'on':''}"${screen==='pulse'?' hidden':''}><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${hostName(h)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
  <div id="notices">${notices()}</div>`
@@ -1942,29 +1952,38 @@ const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill=
 const pmButton=kind=>{const c=pmChoices(kind),name=T('Time shown','显示的时间')+': '+c.now
  return button('pm'+kind,name,I('calendar',14)+`<span>${c.now}</span>`+CARET,'pmbtn'+(c.range?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)}
 // The pricing header's slot: the day filter on the auto-pricing page, nothing elsewhere (drawn again on every choice).
-const pmSlot=()=>screen==='tune'&&data?.hosts?.length?pmButton('days'):screen==='pulse'&&data?.hosts?.length?pickButton():''
+// 2026-12-20 (owner): the overview's days and the GPU monitor's activity time are chosen here too, at the top of the page, in place of
+// the row of choices spread across the earnings panel and the time menu in the activity panel's header.
+const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'||screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
 // ---- The GPU monitor's filter (owner, 2026-12-19: several choices at once, in place of the host menu on that page) ----
 // What a card is doing now (AI rental, Pearl mining, standby, not verified) and its model, each model of the fleet listed by itself.
 // Any chosen one of a group shows a card; with both groups chosen a card matches one of each. Nothing chosen: every card.
 // The address keeps it (show=rented.pearl, model=RTX 3090|…).
 const doing=c=>c.mode in tones?c.mode:'unknown'
-const picked=()=>pick.mode.size+pick.model.size
-const pickCard=(h,c)=>screen!=='pulse'||(!pick.mode.size||pick.mode.has(doing(c)))&&(!pick.model.size||pick.model.has(h.model))
+// 2026-12-20 (owner: many GPUs need filters of their own): also by host, and the cards that need a look (hot, the idle clock lock
+// not holding while mining, or not verified). The groups combine: a card shows when it matches one choice of every group in use.
+const needsLook=c=>c.temp>=78||doing(c)==='pearl'&&c.locked===false||doing(c)==='unknown'
+const picked=()=>pick.mode.size+pick.model.size+pick.host.size+(pick.warn?1:0)
+const pickCard=(h,c)=>screen!=='pulse'||(!pick.mode.size||pick.mode.has(doing(c)))&&(!pick.model.size||pick.model.has(h.model))&&(!pick.host.size||pick.host.has(hostText(h)))&&(!pick.warn||needsLook(c))
+const pickHosts=()=>visible().filter(h=>h.cards.length).map(hostText)
 const pickModels=()=>[...new Set(visible().map(h=>h.model))]
 function pickName(){
  if(!picked())return T('All GPUs','全部显卡')
- const names=[...PICK_MODES.filter(m=>pick.mode.has(m)).map(m=>modes()[m]),...pick.model]
+ const names=[...PICK_MODES.filter(m=>pick.mode.has(m)).map(m=>modes()[m]),...pick.model,...pick.host,...pick.warn?[T('Needs a look','需要注意')]:[]]
  return names.length<=2?names.map(e).join(' · '):T(`${names.length} filters`,`${names.length} 项筛选`)
 }
 const pickButton=()=>{const name=T('GPUs shown','显示的显卡')+': '+pickName()
  return button('pmgpus',name,`<span>${pickName()}</span>`+CARET,'pmbtn pick'+(picked()?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind==='gpus'}"`)}
 function pickMenu(){
  const cards=visible().flatMap(h=>h.cards.map(c=>({h,c}))),count=f=>cards.filter(f).length
- const ms=PICK_MODES.filter(m=>pick.mode.has(m)||count(({c})=>doing(c)===m))
+ const ms=PICK_MODES.filter(m=>pick.mode.has(m)||count(({c})=>doing(c)===m)),hs=pickHosts(),warn=count(({c})=>needsLook(c))
  const box=(act,on,body,n)=>`<button type="button" role="menuitemcheckbox" aria-checked="${on}" tabindex="-1" data-act="${act}"><span>${body}</span><small>${num(n)}</small></button>`
  return `<div class="pmlist pick" role="menu" aria-label="${e(T('GPUs shown','显示的显卡'))}"><button type="button" role="menuitemradio" aria-checked="${!picked()}" tabindex="0" data-act="pickall"><span>${T('All GPUs','全部显卡')}</span><small>${num(cards.length)}</small></button>
  <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-s"><small class="pmhead" id="pkh-s">${T('Status','状态')}</small>${ms.map(m=>box('pickm'+m,pick.mode.has(m),`<i class="dot ${tones[m]||'orange'}" aria-hidden="true"></i>${modes()[m]}`,count(({c})=>doing(c)===m))).join('')}</div>
- <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-m"><small class="pmhead" id="pkh-m">${T('Model','型号')}</small>${pickModels().map((md,j)=>box('pickg'+j,pick.model.has(md),e(md),count(({h})=>h.model===md))).join('')}</div></div>`
+ <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-m"><small class="pmhead" id="pkh-m">${T('Model','型号')}</small>${pickModels().map((md,j)=>box('pickg'+j,pick.model.has(md),e(md),count(({h})=>h.model===md))).join('')}</div>
+ ${hs.length>1?`<i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-h"><small class="pmhead" id="pkh-h">${T('Host','主机')}</small>${hs.map((n,j)=>box('pickh'+j,pick.host.has(n),e(n),count(({h})=>hostText(h)===n))).join('')}</div>`:''}
+ ${warn||pick.warn?`<i class="pmsep" aria-hidden="true"></i>${box('pickw',pick.warn,`<i class="dot orange" aria-hidden="true"></i>${T('Needs a look','需要注意')}`,warn)}`:''}
+ <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-o"><small class="pmhead" id="pkh-o">${T('Sort','排序')}</small>${GSORTS.map(k=>`<button type="button" role="menuitemradio" aria-checked="${gsort.k===k}" tabindex="-1" data-act="gs${k||'none'}"><span>${sortName(k)}</span></button>`).join('')}</div></div>`
 }
 let pmAt=null
 const pmOpen=()=>{const m=$('#pmenu');return m&&!m.hidden?m:null}
@@ -2234,7 +2253,7 @@ function earnings(days){
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
   note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (cjk()?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&cjk()?'':' ')}).join('')
  return `<section class="panel income">
- <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods('income')}${graphs()}</div></div>
+ <div class="spread"><h2>${labels().earn}</h2><div class="row">${graphs()}</div></div>
  ${headline(days)}
  ${days.length===1?hs?plot(hs,true):`<div class="plot nohours"><p>${T('Today\'s hours show here once there are minute-by-minute readings for today','今天有分钟级读数后，这里会显示逐小时收入')}</p></div>`:plot(days)}${periodHosts(days)}
  <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
@@ -2657,8 +2676,10 @@ function tlMarks({from,to}){
  return marks.join('')
 }
 function activityStrip(){
- const list=tlList().filter(({h,c})=>pickCard(h,c))
+ const order=shownCards(),place=new Map(order.map(({h,c},i)=>[data.hosts.indexOf(h)+':'+c.id,i]))
+ const list=tlList().filter(({h,c})=>pickCard(h,c)).map((x,i)=>({x,i,o:place.get(data.hosts.indexOf(x.h)+':'+x.c.id)??1e9+i})).sort((a,b)=>a.o-b.o).map(r=>r.x)
  if(!list.length)return ''
+ const slim=viewOf(visible().reduce((a,h)=>a+h.cards.length,0))!=='tiles'
  const win=tlWindow(list),first=Math.min(...list.map(x=>x.card.first)),short=first>win.from+3600
  const rows=list.map(({h,c,card})=>{
   const i=data.hosts.indexOf(h),last=card.seg.at(-1),now=last&&last[1]>=card.end-600?last:null,len=now?Math.round((now[1]-now[0])/60):0
@@ -2670,35 +2691,87 @@ function activityStrip(){
    <li class="quiet"${n?'':' hidden'}><i class="dot gray"></i><span>${!n?'':past?T(`Brief unlocks in these days: ${n} (the lock service re-checking; locked again within minutes)`,`这几天短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`):T(`Brief unlocks in the last 24 h: ${n} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`)}</span></li>
    <li class="quiet"${!ch.length&&!n?'':' hidden'}>${T('No change in this time','这段时间内没有变化')}</li></ul></div></div>`
  }).join('')
- return `<section class="panel full tl"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。'))}</h2>
+ return `<section class="panel full tl${slim?' slim':''}"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。'))}</h2>
  <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
- ${pmButton('tl')}</div></div>
+ </div></div>
  <p class="tl-note"${short?'':' hidden'}>${short?T('Kept since ','记录从 ')+clockText(first)+T(': earlier days are not kept yet.',' 开始保存，更早的还没有。'):''}</p>
  <div class="tl-axis"><div></div><div class="tl-marks">${tlMarks(win)}<span class="end">${tlEnd(win)}</span></div></div>${rows}</section>`
 }
 // The GPU monitor's first panel: one tile per card with what it does, whether its idle clock lock holds, its clocks, draw and
 // temperature, what it earns an hour now (the lease rate, or its Pearl idle pay) and that less its electricity, and its day so far on the viewer's clock.
-function liveCards(){
- const every=visible().flatMap(h=>h.cards.map(c=>({h,c}))),list=every.filter(({h,c})=>pickCard(h,c))
- if(!every.length)return ''
- if(!list.length)return `<section class="panel full livecards"><div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>0</small></h2></div><p class="hidden-note">${T('No GPU matches the filter','没有符合筛选的显卡')} · ${button('pickall',T('Show all GPUs','显示全部显卡'),T('Show all','显示全部'),'link')}</p></section>`
- const tiles=list.map(({h,c})=>{
-  const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),own=m==='pearl'&&ownJob(h),idle=m==='pearl'&&!own?idleRate(h,c):null
-  // A card mining for the owner's own pool is counted at the pool's estimate: no Lium fee comes off it.
-  const pool=own?poolRate(h):null,earn=m==='rented'?c.lease?.rate:own?pool:idle?idle.pay:null
-  const net=N(earn)&&N(cost)?(own?earn:afterFee(m==='rented'?earn*SHARE:earn))-cost:null
-  // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
-  const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助')+avgName(idle):T('Earnings','收益')
-  const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
-  const lock=m==='pearl'?c.locked===true?`<small class="green">${I('shield',12)} ${T('Locked','已锁频')}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
-  return `<div class="gputile ${tones[m]||'orange'}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),tones[m]||'orange')}</div>
-  <div class="earn"><span>${what}${own?tipFor('ownjob'):m==='pearl'?tipFor('pearlcard'):''}</span><strong>${value}</strong>${N(net)?`<small${net<0?' class="orange"':''}>${own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${net<0?'−':''}${price(Math.abs(net))}</small>`:N(cost)?`<small>${T('power ','电费 ')}${price(cost)}${T(' / h',' / 小时')}</small>`:''}</div>
-  <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${lock}</div>
+const viewOf=n=>gview||(n>8?'compact':'tiles')
+const sortName=k=>({'':T('As reported','默认顺序'),earn:T('Earnings per hour','每小时收入'),net:T('After fee and power','扣费后'),temp:T('Temperature','温度'),watts:T('Power draw','功耗'),name:T('Name','名称')})[k]
+// A header pressed again turns its order round; a new one starts highest first (a name: A to Z).
+function setSort(k){
+ if(k==='none')k=''
+ gsort=gsort.k===k&&k?{k,d:-gsort.d}:{k,d:k==='name'?1:-1}
+ try{localStorage.setItem('stelux-gsort',gsort.k?gsort.k+':'+gsort.d:'')}catch{}
+}
+// What one card does and earns now: the tile, the small tile and the list row all read it from here.
+function cardNow(h,c){
+ const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),own=m==='pearl'&&ownJob(h),idle=m==='pearl'&&!own?idleRate(h,c):null
+ // A card mining for the owner's own pool is counted at the pool's estimate: no Lium fee comes off it.
+ const pool=own?poolRate(h):null,earn=m==='rented'?c.lease?.rate:own?pool:idle?idle.pay:null
+ const net=N(earn)&&N(cost)?(own?earn:afterFee(m==='rented'?earn*SHARE:earn))-cost:null
+ // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
+ const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Pearl idle pay','Pearl 空闲补助')+avgName(idle):T('Earnings','收益')
+ const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
+ const lock=m==='pearl'?c.locked===true?`<small class="green">${I('shield',12)} ${T('Locked','已锁频')}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
+ return {m,tone:tones[m]||'orange',cost,own,idle,earn,net,what,value,lock}
+}
+const netText=(x,short)=>N(x.net)?`<small${x.net<0?' class="orange"':''}>${short?'':x.own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:N(x.cost)&&!short?`<small>${T('power ','电费 ')}${price(x.cost)}${T(' / h',' / 小时')}</small>`:''
+// The cards the GPU monitor shows, in the order chosen; a card with no figure for the order goes last either way.
+function shownCards(){
+ const list=visible().flatMap(h=>h.cards.map(c=>({h,c}))).filter(({h,c})=>pickCard(h,c))
+ if(!gsort.k)return list
+ const key=({h,c})=>{const x=gsort.k==='earn'||gsort.k==='net'?cardNow(h,c):null
+  return gsort.k==='earn'?x.earn:gsort.k==='net'?x.net:gsort.k==='temp'?c.temp:gsort.k==='watts'?c.watts:null}
+ if(gsort.k==='name')return list.map((x,i)=>({x,i,n:hostText(x.h)})).sort((a,b)=>a.n.localeCompare(b.n,lng,{numeric:true})*gsort.d||a.x.c.index-b.x.c.index||a.i-b.i).map(r=>r.x)
+ return list.map((x,i)=>({x,i,v:key(x)})).sort((a,b)=>(N(a.v)?N(b.v)?(a.v-b.v)*gsort.d:-1:N(b.v)?1:0)||a.i-b.i).map(r=>r.x)
+}
+function gpuTile({h,c}){
+ const x=cardNow(h,c)
+ return `<div class="gputile ${x.tone}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
+  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}</div>
+  <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b></div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b></div></div>
   ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
+}
+// A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
+function gpuMini({h,c}){
+ const x=cardNow(h,c),lk=x.m==='pearl'?c.locked===true?`<span class="green" title="${e(T('Locked','已锁频'))}">${I('shield',12)}</span>`:c.locked===false?`<span class="orange">${T('Not locked','未锁频')}</span>`:'':''
+ return `<div class="gmini ${x.tone}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>
+  <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
+  <div class="gm-stats"><span${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
+}
+// The list: one row a card, the columns its headers sort by.
+function gpuTable(list){
+ const th=(k,label,first)=>{const on=gsort.k===k,dir=on?gsort.d>0?'ascending':'descending':''
+  return `<th${first?' class="gname"':''}${on?` aria-sort="${dir}"`:''}><button type="button" class="gsort${on?' on':''}" data-act="gs${k}" title="${e(T('Sort by ','按此排序：')+sortName(k))}">${label}${on?`<i aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}</button></th>`}
+ const rows=list.map(({h,c})=>{
+  const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.est!==0||l.how.norate)
+  return `<tr><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
+  <td class="gmode">${point(x.tone)}${modeName(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
+  <td><span${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green" title="${e(T('Locked','已锁频'))}">${I('shield',12)}</span>`:''}</td>
+  <td>${unit(c.watts,'W')}</td><td${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
  }).join('')
- const at=Math.max(...visible().map(h=>N(h.at)?h.at:0))
- return `<section class="panel full livecards"><div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${list.length}</small></h2>${at?`<small>${T('reported ','上报于 ')}${stamp(at)}</small>`:''}</div><div class="tiles" style="--n:${Math.min(every.length,4)}">${tiles}</div></section>`
+ return `<div class="scroll glistwrap"><table class="glist"><thead><tr>${th('name',T('GPU','显卡'),1)}<th class="gmode">${T('Status','状态')}</th>${th('earn',T('Per hour','每小时'))}${th('net',T('After fee & power','扣费后'))}<th>${T('Memory / core','显存 / 核心')}</th>${th('watts',T('Power','功耗'))}${th('temp',T('Temp','温度'))}<th>${T('Today','今天收入')}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+}
+function viewToggle(v){
+ const names={tiles:T('Large cards','大卡片'),compact:T('Small cards','小卡片'),list:T('List','列表')},ic={tiles:'vtiles',compact:'vgrid',list:'vlist'}
+ return `<div class="toggle gview" role="group" aria-label="${T('View','视图')}">${GVIEWS.map(k=>button('gv'+k,names[k],I(ic[k],16),v===k?'on':'',pressed(v===k)+` title="${e(names[k])}"`)).join('')}</div>`
+}
+// The GPU monitor's first panel: every card with what it does, whether its idle clock lock holds, its clocks, draw and
+// temperature, what it earns an hour now (the lease rate, or its Pearl idle pay) and that less its electricity, and its day so
+// far on the viewer's clock, in the view chosen.
+function liveCards(){
+ const every=visible().flatMap(h=>h.cards.map(c=>({h,c}))),list=shownCards()
+ if(!every.length)return ''
+ const v=viewOf(every.length),at=Math.max(...visible().map(h=>N(h.at)?h.at:0))
+ const head=n=>`<div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${n<every.length?num(n)+' / '+num(every.length):num(n)}</small></h2><div class="row">${at?`<small class="gat">${T('reported ','上报于 ')}${stamp(at)}</small>`:''}${viewToggle(v)}</div></div>`
+ if(!list.length)return `<section class="panel full livecards">${head(0)}<p class="hidden-note">${T('No GPU matches the filter','没有符合筛选的显卡')} · ${button('pickall',T('Show all GPUs','显示全部显卡'),T('Show all','显示全部'),'link')}</p></section>`
+ const body=v==='list'?gpuTable(list):v==='compact'?`<div class="gminis">${list.map(gpuMini).join('')}</div>`:`<div class="tiles" style="--n:${Math.min(every.length,4)}">${list.map(gpuTile).join('')}</div>`
+ return `<section class="panel full livecards v-${v}">${head(list.length)}${body}</section>`
 }
 const avgName=n=>n?.how==='host'?T(' · host average',' · 主机平均'):n?.how==='model'?T(' · model average',' · 同型号平均'):''
 const pearlText=n=>n?`${n.approx?'≈ ':''}${price(n.pay)} <small>${T('/ h','/ 小时')}${avgName(n)}</small>`+(N(n.net)?`<small class="after${n.net<0?' orange':''}">${T('after fee and power ','扣费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:''):`<span class="muted">${T('Settling','待结算')}</span>`
@@ -6743,7 +6816,8 @@ function draw(){
   // The host page needs a host that exists.
   if(screen==='manage'&&host<0){screen='overview';history.replaceState(null,'',address())}
   // The GPU monitor filters by model in place of the host menu: a host chosen on another page comes in as its model.
-  if(screen==='pulse'&&host>-1){pick.model=new Set([data.hosts[host].model]);host=-1;history.replaceState(null,'',address())}
+  if(screen==='pulse'&&host>-1){pick.host=new Set([hostText(data.hosts[host])]);host=-1;history.replaceState(null,'',address())}
+  for(const n of pick.host)if(!data.hosts.some(h=>hostText(h)===n))pick.host.delete(n)
   // A model no host has any more is dropped.
   for(const md of pick.model)if(!data.hosts.some(h=>h.model===md))pick.model.delete(md)
   rate=priceNow()
@@ -6796,7 +6870,7 @@ function draw(){
   // What a choice puts in whole, new → old (morph()), the title's chips too.
   const moved=choice?[]:null
   fill($('.heading'),heading(),moved)
-  const slot=$('.title .pmslot');if(slot)fill(slot,pmSlot(),moved)
+  const slot=$('.title .pmslot');if(slot){fill(slot,pmSlot(),moved);slot.classList.toggle('wide',screen==='pulse'||screen==='overview')}
   filter.hidden=screen==='pulse'
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
@@ -7691,12 +7765,15 @@ document.addEventListener('click',event=>{
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
  if(/^pm(days|reach|tl|cards|ledger|gpus)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter keeps its menu open (several can be chosen), the page following each one.
- if(/^pick(all|m[a-z]+|g\d+)$/.test(k)){
-  if(k==='pickall'){pick.mode.clear();pick.model.clear()}
+ if(/^pick(all|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|temp|watts|name|none)$/.test(k)){
+  if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
+  else if(k.startsWith('gs'))setSort(k.slice(2))
+  else if(k==='pickw')pick.warn=!pick.warn
+  else if(k.startsWith('pickh')){const n=pickHosts()[+k.slice(5)];if(n)pick.host.has(n)?pick.host.delete(n):pick.host.add(n)}
   else if(k.startsWith('pickm')){const m=k.slice(5);if(PICK_MODES.includes(m))pick.mode.has(m)?pick.mode.delete(m):pick.mode.add(m)}
   else{const md=pickModels()[+k.slice(5)];if(md)pick.model.has(md)?pick.model.delete(md):pick.model.add(md)}
   history.replaceState(null,'',address())
-  return answer(false,()=>{const b=pmAnchor(),m=pmOpen();if(!b||!m)return;m.innerHTML=pickMenu();pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
+  return answer(false,()=>{const b=pmAnchor(),m=pmOpen();if(!b||!m||pmAt?.kind!=='gpus')return;m.innerHTML=pickMenu();pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
  }
  if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
@@ -7831,6 +7908,7 @@ document.addEventListener('click',event=>{
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
+ else if(/^gv(tiles|compact|list)$/.test(k)){gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
  // The marker of a row of choices starts to glide to the one just chosen at once. The page drawn after it leaves that choice

@@ -1858,3 +1858,81 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
  [dir=rtl] .gcarrow.prev{left:auto;right:-10px}[dir=rtl] .gcarrow.next{right:auto;left:-10px}
 }
 @media(prefers-reduced-motion:reduce){.gcwrap>.gcards{scroll-behavior:auto}.gcwrap.enter>.gcards>.gcard,.gcwrap.enter~*{animation:none}}
+/* The GPU monitor with many GPUs (owner, 2026-12-20): a view switch beside the panel's title (big tiles, small tiles, a list),
+   the list's headers sort it, and the activity rows under a small view keep only their bars. */
+.livecards>.spread>.row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;justify-content:flex-end}
+.livecards>.spread .gat{white-space:nowrap}
+.gminis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,196px),1fr));gap:10px;margin-top:14px}
+.gmini{display:flex;flex-direction:column;gap:3px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 13px 10px}
+.gmini>b{font-size:13.5px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gmini .gm-mode{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gmini .gm-mode .dot{flex:none}
+.gmini .gm-mode .dot.green{color:var(--mint)}.gmini .gm-mode .dot.violet{color:var(--violet)}.gmini .gm-mode .dot.orange{color:var(--orange)}.gmini .gm-mode .dot.gray{color:var(--gray)}
+.gmini .gm-earn{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-top:6px}
+.gmini .gm-earn strong{font-size:19px;line-height:1.25;letter-spacing:-.02em}
+.gmini .gm-earn strong small{font-size:12px;color:var(--muted);font-weight:500;margin-left:2px}
+.gmini .gm-earn>small{font-size:12px;color:var(--muted)}
+.gmini .gm-stats{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:6px;padding-top:7px;border-top:1px solid var(--line);font-size:12.5px;color:var(--text)}
+.gmini .gm-stats .green{color:var(--mint);display:inline-flex}
+.gmini .gm-stats .orange{color:var(--orange)}
+.glistwrap{margin-top:8px}
+.glist td,.glist th{padding:11px 10px;vertical-align:middle}
+.glist .gname,.glist .gmode{text-align:left}
+.glist td.gname b{display:block;font-size:14px}
+.glist td.gname small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.glist td.gmode{color:var(--muted);font-size:13px}
+.glist td.gmode .dot{margin-right:7px;vertical-align:1px}
+.glist td.gmode .dot.green{color:var(--mint)}.glist td.gmode .dot.violet{color:var(--violet)}.glist td.gmode .dot.orange{color:var(--orange)}.glist td.gmode .dot.gray{color:var(--gray)}
+.glist td.gearn{font-weight:600}
+.glist td.gearn small{font-size:12px;color:var(--muted);font-weight:400;margin-left:2px}
+.glist td .green{color:var(--mint)}.glist td .orange,.glist td.orange{color:var(--orange)}
+.glist td svg{vertical-align:-2px}
+.glist tbody tr:hover td{background:#ffffff06}
+.glist th .gsort{all:unset;cursor:pointer;color:inherit;font:inherit;border-radius:6px;padding:2px 4px;margin:-2px -4px;white-space:nowrap}
+.glist th .gsort:hover,.glist th .gsort.on{color:var(--text)}
+.glist th .gsort:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.glist th .gsort i{font-style:normal;margin-left:4px;color:var(--mint)}
+/* The name column stays in view while a narrow window scrolls the list sideways. */
+.glist .gname{position:sticky;left:0;z-index:1;background:var(--panel)}
+.glist tbody tr:hover td.gname{background:#161b20}
+.tl.slim .tl-row{padding:8px 0;align-items:center}
+.tl.slim .tl-list,.tl.slim .tl-name small{display:none}
+.tl.slim .tl-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.tl.slim .tl-name b{display:inline}
+.tl.slim .tl-now{margin:0;padding:1px 8px}
+/* The top of the page: the time and the GPU filter side by side, as tall as each other; on a phone on a line of their own. */
+.controls .pmslot{gap:10px}
+.controls .pmslot.wide .pmbtn:not(.pick){height:var(--ctl-h,44px);padding-inline:13px 12px;font-size:15px;font-weight:500;border-radius:12px;gap:9px}
+@media(max-width:600px){
+ .controls:has(.pmslot.wide:not(:empty)){flex-wrap:wrap;row-gap:10px}
+ .controls .pmslot.wide{order:9;flex:1 1 100%;gap:8px}
+ .controls .pmslot.wide .pmbtn{flex:1 1 0;min-width:0;justify-content:space-between}
+ .controls .pmslot.wide .pmbtn>span{overflow:hidden;text-overflow:ellipsis}
+ .gminis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .gmini{padding:10px 11px 9px}
+ .gmini .gm-earn strong{font-size:17px}
+}
+.gmini .gm-earn strong .gray,.glist td.gearn .gray{font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
+.glist td.gearn .gray{font-size:13px;font-weight:400}
+/* The GPU filter's menu, with many hosts, scrolls inside itself rather than run past the window. */
+#pmenu .pmlist.pick{max-height:min(72vh,620px);overflow-y:auto;overscroll-behavior:contain}
+/* A phone: each GPU of the list on three short lines (name and its hour; what it does and after costs; temperature, draw and
+   clocks), sorted from the GPU filter's menu. */
+@media(max-width:600px){
+ .glistwrap{overflow:visible}
+ .glist,.glist tbody{display:block}
+ .glist thead{display:none}
+ .glist tr{display:grid;grid-template-columns:max-content max-content minmax(0,1fr) auto;gap:3px 12px;padding:11px var(--px);border-top:1px solid var(--line)}
+ .glist tbody tr:first-child{border-top:0}
+ .glist td{display:block;padding:0!important;border:0;text-align:left;position:static;background:none!important;white-space:nowrap}
+ .glist td:nth-child(1){grid-column:1/4;grid-row:1;min-width:0}
+ .glist td:nth-child(1) b{display:inline;font-size:14px}.glist td:nth-child(1) small{display:inline;margin-left:6px}
+ .glist td:nth-child(3){grid-column:4;grid-row:1;text-align:right}
+ .glist td:nth-child(2){grid-column:1/4;grid-row:2}
+ .glist td:nth-child(4){grid-column:4;grid-row:2;text-align:right;font-size:12.5px;color:var(--muted)}
+ .glist td:nth-child(7){grid-column:1;grid-row:3;font-size:12.5px}
+ .glist td:nth-child(6){grid-column:2;grid-row:3;font-size:12.5px}
+ .glist td:nth-child(5){grid-column:3/5;grid-row:3;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+ .glist td:nth-child(8){display:none}
+ .livecards>.spread{flex-wrap:wrap}
+}
