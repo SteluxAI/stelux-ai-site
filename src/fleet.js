@@ -3577,18 +3577,22 @@ function sealed(x,{wrong=[],level='normal',today=false}={}){
 // One host's UTC day: Lium's own figures for the node with the account's word on what is settled. What Lium has no figure for yet
 // (today's rent beyond its last count, idle pay it has not worked out) is estimated as everywhere on the page, and marked ≈.
 function hostPay(b,h,date,ls){
- const rs=(h.ledger||[]).filter(r=>r.date===date),t=tot(ls),acc=accountFor(b,h),a=acc?.a??null,now=acc?.now??data.time,today=date===day(data.time)
+ const rs=(h.ledger||[]).filter(r=>r.date===date),t=tot(ls),acc=accountFor(b,h),a=acc?.a??null,now=acc?.now??(N(h.bookAt)?R.asOf({at:h.bookAt},data.time):data.time),today=date===day(data.time)
  if(!rs.length&&!(t.income-(t.pool||0)>0))return null
  // Without the account's ledger at hand the service's own correction of the node flags (node:false, rentOpen) is the word to go by.
  const node=rs.some(r=>r.pending&&(!acc||r.node!==false)),rentOpen=!acc&&rs.some(r=>r.rentOpen),val=k=>{const v=rs.filter(r=>N(r[k]));return v.length?sum(v,r=>R.micro(r[k])):null},parts={}
+ // A service without payment records sends the account ledger's word with the rows: rentBooked and idleBooked say whether that ledger
+ // is done with the day. No such field: that ledger was not read, and the node's word alone settles nothing.
+ const told=k=>{const v=acc?[]:rs.map(r=>k==='rent'?r.rentBooked:r.idleBooked).filter(x=>typeof x==='boolean');return v.length?v.every(Boolean):null}
+ const word=(k,s)=>s.state!=='unverified'||s.why!=='node'||told(k)===null?s:told(k)?{state:'settled',why:''}:{state:'unverified',why:'nobook'}
  for(const k of ['rent','idle','extra']){
-  const v=val(k),s=k==='rent'&&rentOpen&&N(v)?{state:'pending',why:'account'}:R.partState(a,date,k,v,node,now),guess=(t['e'+k]||0)*1e4-(k==='idle'?(t.pool||0)*1e4:0)
+  const v=val(k),s=k==='rent'&&rentOpen&&N(v)?{state:'pending',why:'account'}:word(k,R.partState(a,date,k,v,node,now)),guess=(t['e'+k]||0)*1e4-(k==='idle'?(t.pool||0)*1e4:0)
   // The page's estimate holds Lium's preliminary figure already, where there is one: it is used only where that is missing.
   const more=s.state==='pending'&&(k==='rent'?today&&guess>(v||0)+5000:!(v>0)&&guess>5000)
   parts[k]={usd:more?guess:v,est:more,...s,...(more&&{state:'pending'})}
  }
  const adj=val('adj')
- parts.adj={usd:adj||null,est:false,state:!adj?'none':today||parts.rent.state==='pending'?'pending':parts.rent.state==='none'?a?'settled':'unverified':parts.rent.state,why:parts.rent.state==='unverified'?parts.rent.why:parts.rent.state==='none'&&!a?'node':''}
+ parts.adj={usd:adj||null,est:false,state:!adj?'none':today||parts.rent.state==='pending'?'pending':parts.rent.state==='none'?a||told('rent')?'settled':'unverified':parts.rent.state,why:parts.rent.state==='unverified'?parts.rent.why:parts.rent.state==='none'&&!a&&!told('rent')?'node':''}
  return sealed({date,h,acc,parts,node,conflict:!today&&R.conflicted(a,date,node),ls},{level:R.levelOf(date,now,b.rules),today})
 }
 // The chosen UTC days, newest first: a line per host, what else the account earned that day (machines that are not on this dashboard,
@@ -3693,8 +3697,9 @@ const ledgerWait=()=>cashFail?T('Lium\'s ledger could not be read. Trying again 
 function readLine(){
  const b=payBook()
  if(!b.known)return `<small class="readat${cashFail?' orange':''}">${ledgerWait()}</small>`
- if(!b.accounts.length)return `<small class="readat">${T('Account ledger not read yet: states come from the node ledger only','还没读到账户账本：状态只来自节点账本')}${hint(T('Account ledger','账户账本'),T('The host programs send the account\'s own list of open days once they are updated. Until then a reward the node ledger calls settled is shown as unverified.','主机上的程序更新后，会带上账户账本的待结算清单。在那之前，节点账本标为已结算的奖励显示为「未核实」。'))}</small>`
- const at=Math.min(...b.accounts.map(x=>x.a.at)),old=data.time-at>3*3600
+ const told=b.accounts.length?[]:hosts().map(h=>h.bookAt).filter(N)
+ if(!b.accounts.length&&!told.length)return `<small class="readat">${T('Account ledger not read yet: states come from the node ledger only','还没读到账户账本：状态只来自节点账本')}${hint(T('Account ledger','账户账本'),T('The host programs send the account\'s own list of open days once they are updated. Until then a reward the node ledger calls settled is shown as unverified.','主机上的程序更新后，会带上账户账本的待结算清单。在那之前，节点账本标为已结算的奖励显示为「未核实」。'))}</small>`
+ const at=Math.min(...told,...b.accounts.map(x=>x.a.at)),old=data.time-at>3*3600
  return `<small class="readat${old?' orange':''}">${T(`Lium ledger read ${stamp(at,old)}`,`Lium 账本读取于 ${stamp(at,old)}`)}</small>`
 }
 // The sums of the chosen days, and of the payments dated in them.
@@ -3746,7 +3751,7 @@ function profits(days,list,t){
  const show=(v,ap)=>N(v)?(ap?'≈ ':'')+um(v):null
  return `<div class="profits">${line(T('Estimated net profit','预计净利润'),show(est,true),`${feeWord} · ${T('power','电费')} ${um(every.usd)}${partly(every)}${every.pool>0?' · '+T(`own pool ≈ ${um(every.pool)}`,`自己矿池 ≈ ${um(every.pool)}`):''}${apart>0?' · '+T(`without ${um(apart)} from other machines of the account`,`不含账户其他机器的 ${um(apart)}`):''}`,
   T('All earnings of these days, pending ones too, less the payout fee and the electricity of the same days. Mining on your own pool is counted here as the estimate it is, apart from Lium\'s money and without Lium\'s fee.','这些天的全部收益（含待结算）减去付款手续费和同一段时间的电费。自己矿池的挖矿按估算计入这里，与 Lium 的钱分开，也不扣 Lium 手续费。'))}
- ${line(T('Settled net profit','已结算净利润'),full.length?show(set,some.part||fr.from!=='records'):null,full.length?T(`${full.length} of ${list.length} days fully settled`,`${list.length} 天里有 ${full.length} 天已全部结算`)+partly(some):b.known&&!b.accounts.length?T('needs Lium\'s account ledger','需要 Lium 账户账本'):T('no day fully settled yet','还没有全部结算的日子'),
+ ${line(T('Settled net profit','已结算净利润'),full.length?show(set,some.part||fr.from!=='records'):null,full.length?T(`${full.length} of ${list.length} days fully settled`,`${list.length} 天里有 ${full.length} 天已全部结算`)+partly(some):b.known&&!b.accounts.length&&!hosts().some(h=>N(h.bookAt))?T('needs Lium\'s account ledger','需要 Lium 账户账本'):T('no day fully settled yet','还没有全部结算的日子'),
   T('Only days on which nothing is pending: what Lium booked on them, less the payout fee and the electricity of exactly those days. Your own pool\'s estimate is not in it.','只算没有任何待结算金额的日子：Lium 在这些天的记账金额，减去付款手续费和这几天的电费。不含自己矿池的估算。'))}
  ${payless?'':line(T('Net payout received','实际到账净额'),t.evidence?um(t.p.received):noProof(),t.evidence?T('confirmed payouts dated in this period','这段时间内确认到账的付款'):T('needs a payout record','需要付款记录'),
   T('Money that arrived, by its own dates. It is after Lium\'s fee and before your electricity, and usually belongs to earnings of about two days earlier.','真正到账的钱，按到账日期统计。已扣 Lium 手续费，未扣你的电费；通常对应大约两天前的收益。'))}</div>`
