@@ -2835,7 +2835,7 @@ function hostCard(h){
  <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  ${pearlLine(h)}
  ${poolFoot(h)}
- ${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${allOut(h)&&softPay(h.paid)?T('Rented · none','出租中 · 不计'):payName(h)||'—'}</b></div>`}
+ ${allOut(h)&&restPay(h.paid)?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}
  ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></section>`
 }
 // The host's own pool in the footer, beside the asking price (owner, 2026-12-20: 「和 Pearl 空闲补助的显示方向类似，点击后下拉弹出」):
@@ -4533,6 +4533,9 @@ const lasts=s=>{const m=Math.floor(s/60);return m<90?T(m+' min',m+' 分钟'):m<2
 const allOut=h=>h.cards.length>0&&h.cards.every(c=>c.mode==='rented')
 // Idle pay states that return by themselves. Any other state is the platform's decision and is raised at once.
 const softPay=v=>!v||v==='not_paid'||v==='pending'
+// With every card rented these say nothing worth a place on the card (owner, 2026-12-20: hidden while rented); a decision of the
+// platform (held, blocked, not eligible, unpaid) is shown even then.
+const restPay=v=>softPay(v)||v==='pending_first_check'
 const payTone=h=>h.paid==='paid'?'green':h.paid==='pending_first_check'?'gray':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
 // A node the platform shows offline, for a moment so far.
 const blip=h=>h.online===false&&mending(h,'offline')
