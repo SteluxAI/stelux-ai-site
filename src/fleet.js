@@ -5233,8 +5233,9 @@ const modeChip=h=>{const m=modeOf(h),tier=m.k==='pending'?m.set:m.tier;return bu
 function modeUnder(h){
  const m=modeOf(h)
  if(m.k==='none')return ''
- const what=m.k==='config'?T('pricing set to ','定价配置 ')+tierText(m.cfg):tierText(m.tier)+(m.k==='ok'?'':T(' · to confirm',' · 待核实'))
- return `<small class="under">${what}${m.since?T(' · since ',' · 自 ')+e(day(m.since).slice(5)):''}</small>`
+ const tier=tierText(m.tier),what=m.k==='config'?T('pricing set to ','定价配置 ')+tierText(m.cfg):T(`${tier} mode`,`${tier} 模式`)+(m.k==='ok'?'':T(' · to confirm',' · 待核实'))
+ const from=m.since?e(day(m.since).slice(5)):''
+ return `<small class="under">${from?T(`${what} · from ${from}`,`${what} · ${from} 起`):what}</small>`
 }
 // A sample's tier: its own word where the host sends one; else, where the host reports when its present tier began, the present
 // tier after then and 'before' until then; else, on a host priced in Spot, Spot (the sampler's own rule for a sample from before
