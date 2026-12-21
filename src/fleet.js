@@ -1,3 +1,4 @@
+import * as R from './recon.js'
 // Keep live requests on the same origin. Public demo sessions cannot request live data.
 const cloud=location.origin==='https://fleet.stelux.ai'
 const local=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('local')
@@ -228,7 +229,7 @@ const notes=()=>noteCache[lng]??=({
  alltime:[T('Lium all-time settled','Lium 累计已结算'),T('Lium\'s own running total of rental fees and idle pay for the whole account. It only counts days Lium has finished settling, so it is usually a day or two behind the day-by-day figures on this page. Payouts do not reduce it, and it is not a balance.','Lium 自己统计的整个账户的租金和空闲奖励累计。只包含 Lium 已经结算完的日子，所以通常比本页按天的数字晚一两天。它不会因为提现而减少，也不是账户余额。')],
  waits:[T('Completed waits','再出租次数'),T('How many times the host was rented again after a rental ended, within the window.','这段时间内，退租后再次租出的次数。')]})
 const hint=(name,text)=>`<button type="button" class="hint" data-hint="${e(text)}" data-name="${e(name)}" aria-label="${e(name+(cjk()?'：':': ')+text)}">${I('info',14)}</button>`
-const tipFor=k=>hint(...notes()[k])
+const tipFor=k=>hint(...notes()[k].map(s=>k==='pearlcard'?feeWords(s):s))
 // A term's note with today's figures on its first lines (the tip keeps line breaks): what a card would otherwise say in small print.
 const tipWith=(k,lines)=>{const [name,text]=notes()[k],top=lines.filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1));return hint(name,(top.length?top.join('\n')+'\n\n':'')+text)}
 const fields=['rent','idle','extra','adj']
@@ -238,7 +239,7 @@ const total=(rows,k)=>sum(rows,r=>r.pending&&['idle','extra'].includes(k)?0:r[k]
 // so just after UTC midnight a few minutes do not carry most of a day's rent (the 1-day chart put about $6 on its first hour).
 const demoDay=(time,i,k)=>({date:day(time-86400*k),
  rent:((i?2:4)+[.9,3.2,1.8,2.65,.55,1.34,.24,2.1][(k+i)%8])*(k===0?(((time%86400)+86400)%86400)/86400:1),
- adj:0,idle:k===0?null:.52+.15*((k+i)%4),extra:k===0?null:.13,pending:k<2})
+ adj:0,idle:k===0?null:.52+.15*((k+i)%4),extra:k===0?null:.13,pending:k<2||k===4||k===5,...((k===4||k===5)&&{node:false})})
 // Fictional per-card history in the shape the private service returns: a month by day, and every month in total.
 function demoCards(time,hosts){
  const days=[],months=new Map()
@@ -368,7 +369,8 @@ const insideWh=d=>sum(d.parts,p=>p.wh)+d.rest_wh
 const wallWh=d=>insideWh(d)+d.loss_wh
 // Lium pays out in USDT less a 5% conversion fee (its payout rules; the owner's received amounts match it to the cent). Every net
 // on this page is after it: income − fee − electricity. The fee is taken from what is paid out, so an amount below zero has none.
-const FEE=.05,feeOf=c=>c>0?Math.round(c*FEE):0,afterFee=v=>v*(1-FEE)
+let FEE=.05,feeKnown=true
+const feeTag=()=>feeKnown?+(FEE*100).toFixed(2)+'%':T('not known','未知'),feeOf=c=>c>0?Math.round(c*FEE):0,afterFee=v=>v*(1-FEE)
 // The fee comes off a payout, not off each card's day: every total's fee is 5% of its own income (half up, tot()). Rows shown
 // under a total take the total's fee shared out by the largest remainder of each one's own 5% (fitFees), so they add up to it to
 // the cent and each is within a cent of its own 5% (owner, 2026-12-19: the numbers must be right under every filter; before,
@@ -711,6 +713,8 @@ const rangeText=r=>r.a===r.b?mmdd(r.a):mmdd(r.a)+' – '+mmdd(r.b)
 const HOURS={'8h':8,'24h':24}
 // The GPU monitor's filter (pickCard() below): read from the address, so declared before it is read.
 const pick={mode:new Set(),model:new Set(),host:new Set(),warn:false}
+// The earnings page's part, its day filter and whether all its figures show: read from the address too, so declared before it is read.
+let payTab='overview',dayPick='all',payMore=false
 const PICK_MODES=['rented','pearl','standby','unknown']
 // The GPU monitor's views (owner, 2026-12-20: with many GPUs the big tiles take too much room): big tiles, small tiles, a list.
 // Kept in this browser; none chosen, big tiles up to 8 GPUs and small tiles above. The order the cards are shown in (each view,
@@ -730,6 +734,7 @@ function readAddress(){
  period=dayRange?dayCount(dayRange):dayHrs?1:[7,14,30].includes(+dq)?+dq:7
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
+ payTab=['daily','payouts'].includes(q.get('part'))?q.get('part'):'overview'
  tlRange=q.get('tl')==='range'?rangeOf(q.get('tfrom'),q.get('tto')):null
  tlSpan=[8,24,48,168,720].includes(+q.get('tl'))?+q.get('tl'):48
  reachRange=q.get('energy')==='range'?rangeOf(q.get('efrom'),q.get('eto')):null
@@ -755,6 +760,7 @@ function address(){
  else if(period!==7)q.set('days',period)
  if(style!=='area')q.set('chart',style)
  if(by!=='day')q.set('by',by)
+ if(screen==='earn'&&payTab!=='overview')q.set('part',payTab)
  if(tlRange){q.set('tl','range');q.set('tfrom',tlRange.a);q.set('tto',tlRange.b)}
  else if(tlSpan!==48)q.set('tl',tlSpan)
  if(reachRange){q.set('energy','range');q.set('efrom',reachRange.a);q.set('eto',reachRange.b)}
@@ -1095,7 +1101,7 @@ async function revoke(id){
 const SIGNAL='stelux-fleet-session'
 const channel=cloud&&'BroadcastChannel' in window?new BroadcastChannel(SIGNAL):null
 function signedOutHere(text,go=true){
- data=null;kept=null;me=null;signedOut=true
+ data=null;kept=null;me=null;signedOut=true;cash=null;payDraft=null
  clearTimeout(poll);clearTimeout(retry)
  closeProfile(false);closeLangs(false);$('#modal')?.close()
  try{localStorage.removeItem('stelux-notes-log');sessionStorage.removeItem('viewer')}catch{}
@@ -1631,10 +1637,12 @@ function cardDays(){
    for(const {id,r,j} of each){
     const val=k=>L?(N(L[k])?(n?L[k]*sh[k][j]:L[k]):null):(N(r?.[k])?r[k]:null)
     const u={i,h,id,key:i+'/'+(id??''),r,date,start,end,today:isToday,pending,open:pending||isToday,
-     name:r?.name||h.model,label:r?.label??null,rent:val('rent'),idle:val('idle'),extra:val('extra'),adj:val('adj'),pool:N(r?.pool)&&r.pool>0?r.pool:0}
+     name:r?.name||h.model,label:r?.label??null,rentOpen:isToday||L?.rentOpen===true,rent:val('rent'),idle:val('idle'),extra:val('extra'),adj:val('adj'),pool:N(r?.pool)&&r.pool>0?r.pool:0}
     placeDay(u)
     if(u.open&&!dark)guess(u)
     else u.est={rent:0,idle:0,extra:0}
+    // Lium's figure for rent it has not settled is earned, not booked: it goes with the estimated part.
+    if(u.rentOpen&&N(u.rent))u.est.rent+=u.rent
     // Own-pool mining counts as idle income (owner, 2026-12-20). The service adds the pool's estimate up per card and day (pool):
     // an estimate on every day, settled or not, so it goes with the estimated idle pay.
     u.est.idle+=u.pool
@@ -1714,7 +1722,7 @@ function guess(u){
  u.how=how
 }
 // What is recorded of a card day: rent and adjustments always, idle pay and the rented extra once settled.
-const recOf=u=>({rent:N(u.rent)?u.rent:0,idle:!u.pending&&N(u.idle)?u.idle:0,extra:!u.pending&&N(u.extra)?u.extra:0,adj:N(u.adj)?u.adj:0})
+const recOf=u=>({rent:!u.rentOpen&&N(u.rent)?u.rent:0,idle:!u.pending&&N(u.idle)?u.idle:0,extra:!u.pending&&N(u.extra)?u.extra:0,adj:N(u.adj)?u.adj:0})
 // The shares of a card day's rented, idle and even parts that fall in [a, b). Rent goes over the rented minutes as far as their
 // leases' rate × time accounts for it, and the rest over the time with no readings (a rental before the first readings); idle pay goes
 // over the idle minutes and the time with no readings alike; adjustments evenly. Money with no minute of its kind and no gap (rent
@@ -1895,7 +1903,7 @@ function round(l){
  c.est=c.income-c.rec
  c.erent=c.rent-c.rrent;c.eidle=c.idle-c.ridle;c.eextra=c.extra-c.rextra
  if(!l.costKnown||!N(c.cost))c.cost=c.costEst=null
- c.pend=c.income-c.settled
+ c.settled=c.rec;c.pend=c.income-c.settled
  // Net: income less Lium's 5% payout fee (not on own-pool mining) and the electricity.
  c.fee=feeOf(c.income-(c.pool||0))
  c.net=N(c.cost)?c.income-c.fee-c.cost:null
@@ -2164,12 +2172,14 @@ function income(n,gross,days,stack=''){
  const split=[open?`${t.settled?`${T('Settled ','已结算 ')}<b>${usd(t.settled/100)}</b> · `:''}${T('settling ','待结算 ')}<b>${approx?'≈ ':''}${usd(open/100)}</b>${hint(T('Settling','待结算'),estNote(days))}`:'',
   cest?`${T('Power: metered ','电费：实测 ')}<b>${usd((t.cost-cest)/100)}</b> · ${T('estimated ','估算 ')}<b>≈ ${usd(cest/100)}</b>${hint(T('Estimated power','估算电费'),costNote())}`:''].filter(Boolean).join('<span class="gap"></span>')
   +(late?`${open||cest?' · ':''}<span class="orange">${overdueWord(late)}</span>${hint(overdueWord(late),lateWhy(late)+T(...settleDelay()))}`:'')
- const fee=N(n.left)&&t.fee?`<span class="fee">${T('Lium fee 5%','手续费 5%')} <b>${usd(-t.fee/100)}</b>${hint(T('Lium fee 5%','手续费 5%'),feeNote())}</span>`:''
+ const fee=N(n.left)&&(t.fee||!feeKnown)?`<span class="fee">${T('Lium fee '+feeTag(),'手续费 '+feeTag())} <b>${feeKnown?usd(-t.fee/100):'—'}</b>${hint(T('Lium fee '+feeTag(),'手续费 '+feeTag()),feeNote())}</span>`:''
  return `<div class="sum${stack}"><strong data-n>${approx?'≈ ':''}${usd(gross)}</strong>${N(n.left)?`<div class="side"><span class="cost">${n.name} <b>${usd(-n.spend)}</b>${hint(n.name,n.basis)}${rateButton()}</span>${fee}<span class="left">${n.label||notes().net[0]} <b data-n${n.left<0?' class="orange"':''}>${approx||cest?'≈ ':''}${usd(n.left)}</b>${tipFor('net')}</span></div>`:''}
  <small class="cap"${quietHosts().length?'':' hidden'}>${partialNote()}</small><small class="recsplit"${split?'':' hidden'}>${split}</small></div>`
 }
 // The fee, in words, for its ⓘ.
-const feeNote=()=>T('Lium pays out in USDT less a 5% conversion fee on each payout, so it is 5% of the income shown. Every net here is after it: income − fee − electricity.','Lium 以 USDT 付款时，每笔付款收 5% 转换手续费，即显示收入的 5%。这里的净收益都已扣除：收入 − 手续费 − 电费。')
+const noFee=()=>T('Lium\'s fee is not known for your payout method, so none is taken off.','你的付款方式没有已知的手续费，所以没有扣除。')
+const feeWords=s=>FEE===.05&&feeKnown?s:s.replace(/(^|[^\d])(?:5[\s\u00a0\u202f]?%|%\s?5(?!\d))/g,(m,x)=>x+(feeKnown?feeTag():'0%'))+(feeKnown?'':(cjk()?'':' ')+noFee())
+const feeNote=()=>!feeKnown?noFee():FEE!==.05?T(`Payout fee: ${feeTag()} of the income shown, by your payout settings and records. Every net here is after it: income − fee − electricity.`,`付款手续费：显示收入的 ${feeTag()}，按你的付款设置和记录。这里的净收益都已扣除：收入 − 手续费 − 电费。`):T('Lium pays out in USDT less a 5% conversion fee on each payout, so it is 5% of the income shown. Every net here is after it: income − fee − electricity.','Lium 以 USDT 付款时，每笔付款收 5% 转换手续费，即显示收入的 5%。这里的净收益都已扣除：收入 − 手续费 − 电费。')
 // The estimated part of the electricity, in words.
 const costNote=()=>T('Hours with no meter reading: before metering began, or on cards a host has had since swapped out (from those cards\' own GPU readings, with the rest of the host at its metered average). Metered hours: GPU and CPU from their counters, the rest of the host from the settings.','没有电表读数的时段：开始计量之前，或主机换卡之前的旧显卡（按旧卡自己的显卡读数，主机其他部分按实测平均）。实测时段：显卡和 CPU 来自计数器，主机其他部分按设置。')
 // What the estimate in these days is made of, in words, for its ⓘ.
@@ -2619,7 +2629,7 @@ function hostLines(days){
  })
  return {list,ts,lines}
 }
-const hostCols=()=>[T('Host','主机'),T('Income','收入'),T('Fee 5%','手续费 5%'),T('Electricity','电费'),T('Net','净收益')]
+const hostCols=()=>[T('Host','主机'),T('Income','收入'),T('Fee '+feeTag(),'手续费 '+feeTag()),T('Electricity','电费'),T('Net','净收益')]
 // Every host of the income card's table in a sheet: the same lines with their second lines, and their sum (the card's head).
 function hostsSheet(){
  const rows=hostLines(series()),ts=rows.ts,k=['lt','','opt','','']
@@ -2627,7 +2637,7 @@ function hostsSheet(){
  const sumOf=f=>sum(ts.filter((t,j)=>rows.list[j].ls.length),f)
  const total=any?`<tr class="total"><td class="lt"><b>${T('All hosts','全部主机')}</b></td><td>${rows.lines.some(r=>/≈/.test(r[1]))?'≈ ':''}${usd(sumOf(t=>t.income)/100)}</td><td class="opt">${sumOf(t=>t.fee)?usd(-sumOf(t=>t.fee)/100):'—'}</td><td>${known?(rows.lines.some(r=>/≈/.test(r[3]))?'≈ ':'')+usd(-sumOf(t=>t.cost)/100):'—'}</td><td><b>${known?(approx?'≈ ':'')+usd(sumOf(t=>t.net)/100):'—'}</b></td></tr>`:''
  modal(T('Earnings by host','各主机收益')+` <small class="span">${daysName()}</small>`,`<div class="scroll hostsall"><table><thead><tr>${hostCols().map((c,i)=>`<th scope="col"${k[i]?` class="${k[i]}"`:''}>${c}</th>`).join('')}</tr></thead><tbody>${rows.lines.map(r=>`<tr>${r.map((c,i)=>`<td${k[i]?` class="${k[i]}"`:''}>${c}</td>`).join('')}</tr>`).join('')}${total}</tbody></table></div>
- <p class="line">${T('The same period and the same figures as the earnings card. Fee: Lium keeps 5% of rent and rewards; a host\'s own-pool income carries none.','与收益卡片同一时间范围、同一组数字。手续费：Lium 从租金和奖励里收 5%；自有矿池的收入不收。')}</p>`,true,'hostsall')
+ <p class="line">${feeWords(T('The same period and the same figures as the earnings card. Fee: Lium keeps 5% of rent and rewards; a host\'s own-pool income carries none.','与收益卡片同一时间范围、同一组数字。手续费：Lium 从租金和奖励里收 5%；自有矿池的收入不收。'))}</p>`,true,'hostsall')
 }
 // The UTC date a host's present cards took over (eraStart), or null.
 const eraDate=i=>{const t=eraStart(i);return N(t)?day(t-1):null}
@@ -3458,82 +3468,635 @@ const none=()=>`<span class="dash" role="img" aria-label="${T('none','无')}">�
 const estTag=(tag=true)=>{
  if(tag==='est')return `<span class="esttag est">${T('est.','估算')}</span>`
  const n=tag&&tag.dates!==undefined?lateOn(tag.dates,tag.i??null):0
- return n?`<span class="esttag" title="${e(lateWhy(n))}">${T('Overdue','逾期')}</span>`:`<span class="esttag">${T('Pending','待结算')}</span>`
+ return n?`<span class="esttag" title="${e(lateWhy(n))}">${T('Delayed','延迟')}</span>`:`<span class="esttag">${T('Pending','待结算')}</span>`
 }
 // raw: the amount before rounding to the cent, so one under half a cent that is not zero still reads "< $0.01" (it counts 0 in the sums).
 const money=(c,est=false,tag=false,raw)=>N(c)?`${est&&tag?estTag(tag):''}${est?'<span class="ap">≈</span>':''}${usd(c===0&&N(raw)&&raw&&Math.abs(raw)<.005?raw:c/100)}`:none()
 const hrs=s=>T(num(s/3600,1)+' h',num(s/3600,1)+' 小时')
 // The moment a UTC day starts, as the viewer's clock reads it.
 const utcMidnight=()=>hhmm(Date.parse(day(data.time)+'T00:00:00Z')/1000)
-function ledgerFile(days){
- const rows=[['utc_day','host','rental_fees_usd','idle_pay_usd','rented_extra_usd','adjustments_usd','income_usd','of_which_estimated_usd','booked_by_lium_usd','settled']]
- for(const x of tableLines('ledger')??hostDays(days).flatMap(d=>d.set)){
-  const t=tot(x.ls)
-  rows.push([x.date,hostText(x.h),t.rent/100,t.idle/100,t.extra/100,t.adj/100,t.income/100,t.est/100,t.rec/100,x.state==='settled'?'yes':x.state==='today'?'today':'no'])
- }
- download('stelux-daily-earnings-'+days[0].date+'-to-'+days.at(-1).date+'.csv',rows)
-}
-// The billing days of the chosen days, newest first, each with a line per host: its cards' lines and its ledger rows.
-function hostDays(days){
- const list=hosts()
- return billLines(days).slice().reverse().map(w=>({w,date:w.date,state:dayState(w.date),set:list.map(h=>({h,date:w.date,ls:w.lines.filter(l=>l.h===h&&onPage(l)),r:(h.ledger||[]).filter(r=>r.date===w.date)}))
-  .filter(x=>x.r.length||x.ls.length).map(x=>({...x,state:dayState(w.date,[x.h])}))})).filter(d=>d.set.length)
-}
 // The earnings page's 更多 menu (owner, 2026-12-19: the CSV beside the days like the per-GPU heading's, with the choice to count
 // the offline GPUs, off by default as there): a card no host reports any more (swapped out, pastCard) is left out of the head,
 // the bar and the daily table unless chosen (withGone, shared with the per-GPU table). What is left out is said under the head.
 // The overview keeps every card.
 const onPage=l=>screen!=='earn'||withGone||!pastCard(l.i,l.id)
 const keptDays=days=>withGone?days:days.map(d=>({...d,lines:d.lines.filter(onPage)}))
-// The offline GPUs in these days (local and billing days), and their income, in cents, when left out.
-function goneIn(days){
- const ls=[...days.flatMap(d=>d.lines),...billLines(days).flatMap(w=>w.lines)].filter(l=>pastCard(l.i,l.id))
- return {n:new Set(ls.map(l=>l.i+'/'+l.id)).size,c:sum(days.flatMap(d=>d.lines).filter(l=>pastCard(l.i,l.id)),l=>l.c.income)}
+// ---- Earnings & payouts (owner, 2026-12-20) ----
+// Lium keeps two ledgers of the same money: one per node, one for the account. A day's reward counts as settled only when the
+// account's list of open days says so (recon.js holds the rules, the service keeps the days); the node's own flag alone never
+// settles it. What was earned, what Lium booked, what it sent and what arrived are four different things here, and the last two
+// are only ever shown from a payment on record. All amounts of this part are whole micro-dollars until they are printed.
+let cash=null,cashAt=0,cashBusy=false,cashFail=false,cashTurn=0,cashSending=false,payDraft=null
+// A view without the payment service (the beta, a viewer on this computer) shows what the ledgers say and nothing about payments.
+const payless=privateView&&!cloud,PAYTABS=payless?['overview','daily']:['overview','daily','payouts'],DAYPICKS=['all','settled','pending','delayed','discrepancy']
+const LIUM_LEDGER='https://provider.lium.io/provider-earnings'
+const cashNow=()=>cash??=privateView||!data?null:demoCash()
+const um=v=>N(v)?usd(v===0?0:Math.abs(v)<5000?v/1e6:Math.round(v/1e4)/100):'—'
+// A UTC date in the reader's language: Dec 16, 12月16日.
+const dword=d=>{try{return new Intl.DateTimeFormat((zh?'zh-CN':lng)+'-u-nu-latn',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))}catch{return R.enDay(d)}}
+const dspan=ds=>ds.length<4?ds.map(dword).join(cjk()?'、':', '):dword(ds[0])+' – '+dword(ds.at(-1))
+const longTime=secs=>{const h=Math.floor(secs/3600),m=Math.round(secs%3600/60);return h?T(h+' h'+(m?' '+m+' min':''),h+' 小时'+(m?' '+m+' 分':'')):T(m+' min',m+' 分钟')}
+// Asks for the account's ledger, payments and findings: with the first readings, then about every four minutes (Lium's ledger moves
+// slowly), and at once after a change. A failed ask keeps what is on screen, with the time it was read.
+async function askCash(force=false){
+ if(!cloud||signedOut||cashBusy||!data||!force&&Date.now()-cashAt<240000)return
+ cashBusy=true
+ // An answer that was on its way while the owner changed something is older than that change: it is let go.
+ const turn=cashTurn
+ try{
+  const r=await fetch('/api/money',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:within(12000)})
+  if(r.status===401){data=null;location.replace(signin());return}
+  if(!r.ok)throw Error()
+  const v=await r.json()
+  if(turn===cashTurn){takeCash(v);cashAt=Date.now()}
+  cashFail=false
+ }catch{cashFail=true;cashAt=Date.now()-180000}
+ finally{cashBusy=false}
+ if(data&&!signedOut){if(inMotion())afterMotion();else render()}
 }
-function ledger(days){
- const g=goneIn(days)
- days=keptDays(days)
- // The adjustments column shows when Lium recorded any adjustment in the period (a tiny one reads $0.00, never −$0.00).
- // So does rented extra (owner, 2026-12-19: most days have none): its column only when there is some in the period.
- const ds=hostDays(days),all=ds.flatMap(d=>d.set.flatMap(x=>x.ls)),rows=ds.flatMap(d=>d.set.flatMap(x=>x.r)),adj=all.some(l=>l.c.adj)||rows.some(r=>N(r.adj)&&r.adj!==0)
- const extra=all.some(l=>l.c.extra||l.extra)||rows.some(r=>N(r.extra)&&r.extra!==0)
- const cols=[T('UTC day','账单日（UTC）'),T('Host','主机'),...heads().map((h,i)=>h+(i?tipFor(fields[i]):'')).filter((_,i)=>i<2||i===2&&extra||i===3&&adj),notes().recorded[0]+tipFor('recorded')],cls=['','','','opt',...extra?['opt']:[]]
- // One line of money cells: each source in full, ≈ with the dashed tag where part of it is estimated (not settled yet); what Lium has
- // booked so far in the last column, ledger only (P3).
- // An amount the ledger did not report, with nothing estimated for it, is a dash ("none"); idle pay not settled yet with no
- // settled pay anywhere to estimate it from says it is settling, with no figure.
- const cells=(ls,rs)=>{
-  const t=tot(ls),est=k=>t['e'+k]!==0
-  const cell=k=>t[k]===0&&!est(k)&&k==='idle'&&ls.some(l=>l.open&&l.how.norate)?`<span class="muted">${settlingWord(lineDates(ls),lineHost(ls),true)}</span>`
-   :t[k]===0&&!est(k)&&rs.length&&rs.every(r=>!N(r[k]))?none():money(t[k],est(k),{dates:lineDates(ls),i:lineHost(ls)},sum(ls,l=>l[k]))
-  return [cell('rent'),cell('idle'),...(extra?[cell('extra')]:[]),...(adj?[money(t.adj,false,false,sum(ls,l=>l.adj))]:[]),usd(t.rec/100)]
+function takeCash(v){
+ if(!thing(v)||v.ready===true&&!(Array.isArray(v.accounts)&&Array.isArray(v.payouts)&&Array.isArray(v.allocations)&&thing(v.prefs)))throw Error()
+ cash=v
+ takeFee(v)
+}
+// The payout fee every net on the page takes off: from the owner's records or settings, else what Lium publishes for the method.
+function takeFee(v){
+ const rate=v.ready?R.feeRate(v.payouts,v.prefs.method,v.prefs.fees?.[v.prefs.method]).rate:.05
+ feeKnown=rate!==null
+ if(FEE!==(rate??0)){FEE=rate??0;books.delete(data)}
+}
+// One change by the owner. The service checks who may do what; the demo keeps it for the visit. Answers with what came back, or null.
+async function cashSend(body){
+ if(!privateView){const r=demoAct(body);render();return r}
+ // A second press while the first is on its way is the same press.
+ if(readOnly()||cashSending)return null
+ let r=null
+ cashTurn++
+ cashSending=true
+ try{r=await fetch('/api/money',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(body),signal:within(12000)})}catch{}finally{cashSending=false}
+ if(r?.status===401){data=null;location.replace(signin());return null}
+ if(!r?.ok){
+  if(r?.status===403){refusedNow();render()}
+  toast(!r?T('Not sent: the service did not answer. Try again.','没有发出：服务没有回应，请重试。'):r.status===402?T('This is part of PRO.','这是 PRO 功能。'):r.status===403?T('Not allowed for this sign-in.','当前登录没有这个权限。'):
+   r.status===409?T('That changed meanwhile or does not fit. Look at the current figures and try again.','数据刚有变化或对不上，请按现在的数字再试一次。'):r.status===424?T('Notices are not set up on the service yet.','服务端还没有配置通知。'):T('Not accepted. Check what you entered.','没有通过，请检查填写的内容。'),'orange')
+  return null
  }
- // A day Lium has not settled (today too) keeps its badge beside the name, as the idle pay cell shows an estimate now (P3). A phone
- // hides the date and reward columns, so the name cell carries the date there, and "Today (UTC)".
- // The badge sits in a "mark" (left out of the column's filter values, so a host is one value whatever its days' state).
- const mark=(s,date,i=null)=>s==='pending'||s==='today'?` <small class="mark dstate">${pendingBadge(date,i)}</small>`+(s==='today'?`<small class="only6">${T('Today (UTC)','今天（UTC）')}</small>`:''):''
- const named=(name,when,s,date,i=null)=>`${name}${when?`<small class="when">${when}</small>`:''}${mark(s,date,i)}`
- const lines=ds.flatMap(d=>{
-  const group=d.set.length>1,act='detailu'+d.date
-  const out=d.set.map(x=>Object.assign([group?'':d.date,named(hostName(x.h),group?'':d.date,group&&x.state===d.state?'':x.state,d.date,data.hosts.indexOf(x.h)),...cells(x.ls,x.r)],{keys:{0:d.date},src:x,day:d.date}))
-  // On a phone a tap on the day's line opens its breakdown.
-  if(!group&&out[0])out[0].act=act
-  // Several hosts on one day: the day's total leads as its bold line, and the date is printed once.
-  if(group)out.unshift(Object.assign([d.date,named(`<b>${T('All hosts','全部主机')}</b>`,d.date,d.state,d.date),...cells(d.set.flatMap(x=>x.ls),d.set.flatMap(x=>x.r))],{cls:'sumrow',act,day:d.date}))
+ const v=await r.json().catch(()=>null)
+ cashTurn++
+ if(v?.money){try{takeCash(v.money);cashAt=Date.now();render()}catch{}}
+ return v
+}
+// ---- What the ledgers say ----
+let payKept=null
+function payBook(){
+ const c=cashNow()
+ if(payKept&&payKept.c===c&&payKept.d===data)return payKept
+ const ok=c?.ready===true,rules=ok?c.prefs.rules:R.RULES,rate=ok?R.rates(c.payouts,c.prefs.fees):()=>null,of=(l,id)=>l.filter(x=>x.account===id)
+ const accounts=(ok?c.accounts:[]).map(x=>{const a=R.account(x);return a&&{id:x.id,raw:x,a,now:R.asOf(a,data.time),days:new Map(R.accountDays(a,R.asOf(a,data.time),rules).map(d=>[d.day,d]))}}).filter(Boolean)
+ const kept=new Map((ok?c.alerts:[]).filter(x=>x.closed===null).map(x=>[x.account+' '+x.key,x]))
+ const finds=accounts.flatMap(x=>R.findings(x.a,of(c.payouts,x.id),of(c.allocations,x.id),data.time,rules,rate).map(f=>{const k=kept.get(x.id+' '+f.key);return {...f,account:x.id,read:k?.read??null,snooze:k?.snooze??null,ignored:k?.ignored??null,first:k?.first??null}}))
+ return payKept={c,d:data,ok,known:!!c||payless,rules,rate,accounts,finds,checks:finds.filter(f=>f.sev!=='info')}
+}
+// The account a host's node belongs to; a service that does not name it yet has only one.
+const accountFor=(b,h)=>b.accounts.find(x=>x.id===h.lacct)??(h.lacct?null:b.accounts.length===1&&Array.isArray(h.ledger)&&!h.added?b.accounts[0]:null)
+const PSTATE={settled:3,unverified:2,pending:1,none:0}
+// Several parts of one kind added up: pending as long as one of them is, settled only when all are.
+function mix(list){
+ const real=list.filter(p=>p.state!=='none'),v=list.filter(p=>N(p.usd))
+ const state=!real.length?'none':real.some(p=>p.state==='pending')?'pending':real.some(p=>p.state==='unverified')?'unverified':'settled'
+ return {usd:v.length?sum(v,p=>p.usd):null,state,why:real.find(p=>p.state===state)?.why||'',est:list.some(p=>p.est)}
+}
+// Booked by Lium: settled by the account's ledger; or, as long as that ledger was never read, no longer open at the node.
+const done=p=>p.state==='settled'||p.state==='unverified'&&p.why==='node'
+const PK=['rent','idle','extra','adj']
+// A line's sums and its state, from its parts.
+function sealed(x,{wrong=[],level='normal',today=false}={}){
+ const add=t=>sum(PK,k=>t(x.parts[k])?x.parts[k].usd||0:0)
+ return Object.assign(x,{total:add(()=>true),booked:add(done),pending:add(p=>p.state==='pending'),open:add(p=>p.state==='unverified'&&!done(p)),wrong,level,today,est:PK.some(k=>x.parts[k].est),status:R.dayStatus(PK.map(k=>x.parts[k].state),{today,wrong:wrong.length>0,level})})
+}
+// One host's UTC day: Lium's own figures for the node with the account's word on what is settled. What Lium has no figure for yet
+// (today's rent beyond its last count, idle pay it has not worked out) is estimated as everywhere on the page, and marked ≈.
+function hostPay(b,h,date,ls){
+ const rs=(h.ledger||[]).filter(r=>r.date===date),t=tot(ls),acc=accountFor(b,h),a=acc?.a??null,now=acc?.now??data.time,today=date===day(data.time)
+ if(!rs.length&&!(t.income-(t.pool||0)>0))return null
+ // Without the account's ledger at hand the service's own correction of the node flags (node:false, rentOpen) is the word to go by.
+ const node=rs.some(r=>r.pending&&(!acc||r.node!==false)),rentOpen=!acc&&rs.some(r=>r.rentOpen),val=k=>{const v=rs.filter(r=>N(r[k]));return v.length?sum(v,r=>R.micro(r[k])):null},parts={}
+ for(const k of ['rent','idle','extra']){
+  const v=val(k),s=k==='rent'&&rentOpen&&N(v)?{state:'pending',why:'account'}:R.partState(a,date,k,v,node,now),guess=(t['e'+k]||0)*1e4-(k==='idle'?(t.pool||0)*1e4:0)
+  // The page's estimate holds Lium's preliminary figure already, where there is one: it is used only where that is missing.
+  const more=s.state==='pending'&&(k==='rent'?today&&guess>(v||0)+5000:!(v>0)&&guess>5000)
+  parts[k]={usd:more?guess:v,est:more,...s,...(more&&{state:'pending'})}
+ }
+ const adj=val('adj')
+ parts.adj={usd:adj||null,est:false,state:!adj?'none':today||parts.rent.state==='pending'?'pending':parts.rent.state==='none'?a?'settled':'unverified':parts.rent.state,why:parts.rent.state==='unverified'?parts.rent.why:parts.rent.state==='none'&&!a?'node':''}
+ return sealed({date,h,acc,parts,node,conflict:!today&&R.conflicted(a,date,node),ls},{level:R.levelOf(date,now,b.rules),today})
+}
+// The chosen UTC days, newest first: a line per host, what else the account earned that day (machines that are not on this dashboard,
+// the account's own adjustments), and the day's sum. Every figure of this part is one of these lines or their sum.
+// one: just this UTC day, whatever range is chosen.
+function payDays(days,one=false){
+ const b=payBook(),key=[one,host,days[0]?.date,days.at(-1)?.date,days.length,dayRange?.a,dayHrs,period,rate].join()
+ b.memo??=new Map()
+ if(b.memo.has(key))return b.memo.get(key)
+ // Lium's days are UTC days: "7 days" are its latest seven, a chosen range its days of those dates.
+ const list=hosts(),out=[],wins=billLines(days).slice().reverse().filter(w=>one||!dayRange||w.date>=dayRange.a&&w.date<=dayRange.b)
+ for(const w of one||dayRange||dayHrs?wins:wins.slice(0,period)){
+  const date=w.date,today=date===day(data.time),set=list.map(h=>hostPay(b,h,date,w.lines.filter(l=>l.h===h))).filter(Boolean)
+  const accs=b.accounts.map(x=>({x,d:x.days.get(date)})).filter(y=>y.d),wrong=host===-1?accs.flatMap(y=>y.d.wrong):[],level=R.levelOf(date,accs[0]?.x.now??data.time,b.rules)
+  if(host===-1&&!today)for(const {x,d} of accs){
+   const mine=set.filter(s=>s.acc===x),own=x.a.adj.get(date)?.usd||0,parts={}
+   for(const k of ['rent','idle','extra']){const v=(d.parts[k].usd||0)-sum(mine,s=>s.parts[k].usd||0);parts[k]=v>Math.max(20000,Math.abs(d.parts[k].usd||0)*.01)?{...d.parts[k],usd:v}:{usd:null,state:'none',why:''}}
+   const adj=d.parts.adj.usd-sum(mine,s=>s.parts.adj.usd||0)
+   parts.adj=Math.abs(adj)>=5000?{...d.parts.adj,usd:adj}:{usd:null,state:'none',why:''}
+   // Where Lium's two ledgers differ, the day counts what the account booked: the difference stands on this line, and the hosts keep
+   // the nodes' figures.
+   for(const w of d.wrong)parts[w.part]={...d.parts[w.part],usd:(parts[w.part].usd||0)+w.book-w.node,state:'settled',why:''}
+   if(PK.some(k=>parts[k].usd))set.push(sealed({date,h:null,acc:x,parts,own,conflict:false,ls:[]},{level}))
+  }
+  if(!set.length)continue
+  // The day is the sum of its lines, state by state: with one host settled and one waiting, both are said.
+  const all=sealed({date,parts:Object.fromEntries(PK.map(k=>[k,mix(set.map(s=>s.parts[k]))])),conflict:set.some(s=>s.conflict)||host===-1&&accs.some(y=>y.d.conflict),ls:w.lines},{wrong,level,today})
+  for(const k of ['booked','pending','open'])all[k]=sum(set,s=>s[k])
+  if(all.booked>0&&['pending','delayed'].includes(all.status)&&!today)all.status='partial'
+  out.push({date,today,set,all,accs,gap:R.gapIn(date,(b.c?.notices||[]).filter(g=>g.kind==='no_reports'))})
+ }
+ b.memo.set(key,out)
+ return out
+}
+// One UTC day by its date, whatever days are chosen above; of the whole account when the chosen host has nothing on it.
+// account: a finding or a payment of another account than the chosen host's is shown with all hosts as well.
+function payDay(date,account=null){
+ const ask=()=>payDays([{date,utc:[date]}],true).find(d=>d.date===date)??null,was=host,b=payBook()
+ let d=account&&host>-1&&hosts().every(h=>accountFor(b,h)?.id!==account)?null:ask()
+ if(!d&&host>-1){host=-1;try{d=ask()}finally{host=was}if(d)d={...d,whole:true}}
+ return d
+}
+// The accounts by name, where there is more than one: a number, and the hosts on this dashboard that belong to it.
+const accName=x=>{const b=payBook(),i=b.accounts.indexOf(x),hs=data.hosts.filter(h=>accountFor(b,h)===x).map(h=>hostText(h));return T(`Lium account ${i+1}`,`Lium 账户 ${i+1}`)+(hs.length?' ('+hs.join(', ')+')':'')}
+const accTag=id=>{const b=payBook(),x=b.accounts.find(a=>a.id===id);return b.accounts.length>1&&x?e(accName(x)):''}
+// What a day's hours without validator reports probably cost: the idle hours in them at the card's usual idle pay, and never more than
+// the day falls short of that. A guide for reading: it is in no total.
+function gapLoss(date,secs){
+ let want=0,less=0
+ for(const u of book().units){
+  if(u.date!==date||host>-1&&u.i!==host)continue
+  const r=idleRateOf(u.h,u.id,date),idle=settledIdle(u)
+  if(!r||!(idle>0))continue
+  const usual=idle/3600*r.pay
+  want+=usual
+  less+=Math.max(0,Math.min(usual-(N(u.idle)?u.idle:0),Math.min(idle,secs)/3600*r.pay))
+ }
+ return less>=.1&&less>=want*.1?less*1e6:null
+}
+// ---- Words and marks ----
+const TONE={settled:'green',pending:'yellow',partial:'blue',delayed:'orange',discrepancy:'red',unverified:'gray'}
+const stateName=k=>({settled:T('Settled','已结算'),pending:T('Pending','待结算'),partial:T('Partially settled','部分结算'),delayed:T('Delayed','延迟'),discrepancy:T('Discrepancy','账目不符'),unverified:T('Unverified','未核实')})[k]
+const kindName=k=>({rent:T('Rental fees','租金'),idle:T('Idle rewards','空闲奖励'),extra:T('Rented extra','出租奖励'),adj:T('Adjustments','调整项')})[k]
+const stateBadge=(k,word)=>`<span class="badge ${TONE[k]}">${point(TONE[k])}${word||stateName(k)}</span>`
+const dueLate=x=>x.pending!==0&&!x.today&&x.level!=='normal'
+// A part's own mark: its state in words under the amount.
+const partMark=(p,x)=>{const k=p.state==='pending'&&!x.today&&x.level!=='normal'?'delayed':p.state;return k==='none'?'':`<small class="pst ${TONE[k]}">${stateName(k)}</small>`}
+const partCell=(p,x,name)=>{
+ const lead=name?`<small class="only6 lab">${name}</small>`:''
+ if(p.state==='none'&&!p.usd)return lead+none()
+ return lead+(N(p.usd)?`<span class="amt">${p.est?'<span class="ap">≈</span>':''}${um(p.usd)}</span>`:`<span class="muted">—</span>`)+partMark(p,x)
+}
+// The lines under a day's state: what is still open, when Lium is expected to book it, and where its two ledgers disagree.
+function dayNotes(x,gap=0){
+ const out=[],idle=(x.parts.idle.state==='pending'?x.parts.idle.usd||0:0)+(x.parts.extra.state==='pending'?x.parts.extra.usd||0:0)
+ if(x.today)out.push(T('Day still running','当天未结束'))
+ else{
+  if(x.parts.rent.state==='pending')out.push(T(`Rent ${um(x.parts.rent.usd)} pending`,`租金 ${um(x.parts.rent.usd)} 待结算`))
+  if(x.parts.idle.state==='pending'||x.parts.extra.state==='pending')out.push(T(`Idle ${um(idle)} pending`,`空闲奖励 ${um(idle)} 待结算`)+(dueLate(x)&&R.bookBy(x.date)>=day(data.time)?' · '+T(`expected about ${dword(R.bookBy(x.date))}`,`预计${dword(R.bookBy(x.date))}前后入账`):''))
+  if(['rent','idle','extra'].some(k=>x.parts[k].why==='nobook'))out.push(T('Lium\'s account ledger names no booked entry for this day','Lium 账户账本里没有这一天的入账记录'))
+  if(['rent','idle','extra'].some(k=>x.parts[k].why==='dropped'))out.push(T('Off Lium\'s pending list, no booked entry seen','已不在 Lium 待结算清单，但没看到入账记录'))
+  for(const w of x.wrong)out.push(T(`Account ${um(w.book)}, nodes ${um(w.node)}`,`账户 ${um(w.book)}，节点 ${um(w.node)}`))
+  if(x.conflict)out.push(T('Node ledger: settled · account ledger: pending','节点账本：已结算 · 账户账本：待结算'))
+ }
+ if(gap>0)out.push(T(`${longTime(gap)} without reports, not paid`,`${longTime(gap)}没有上报，不计奖励`))
+ return out
+}
+const statusCell=(x,gap)=>`<div class="pstat">${stateBadge(x.status==='partial'&&dueLate(x)&&!x.booked?'delayed':x.status)}${dayNotes(x,gap).map(n=>`<small class="under">${n}</small>`).join('')}</div>`
+const inPick=(x,k)=>k==='all'||(k==='pending'?x.pending!==0||['pending','partial','delayed'].includes(x.status):k==='delayed'?dueLate(x):x.status===k)
+// ---- The panel with its three tabs ----
+const tabName=k=>({overview:T('Overview','总览'),daily:T('Daily earnings','每日收益'),payouts:T('Payout history','付款记录')})[k]
+function payPanel(days){
+ const tabs=`<div class="toggle view paytabs" role="group" aria-label="${T('Earnings & payouts','收益与付款')}">${PAYTABS.map(k=>button('mxtab-'+k,tabName(k),tabName(k),payTab===k?'on':'',pressed(payTab===k))).join('')}</div>`
+ const list=payDays(days),about=T(`Lium's UTC billing days (a day starts at ${utcMidnight()} your time). Rent, idle rewards and rented extra settle apart, so a day can be partly settled. A reward counts as settled only once Lium's account ledger says so. Booked by Lium is not a payment: see Payout history for what was sent and what arrived.`,
+  `按 Lium 的 UTC 账单日统计（本地 ${utcMidnight()} 换日）。租金、空闲奖励和出租奖励分别结算，所以一天可能只结算一部分。只有 Lium 的账户账本确认后，奖励才算已结算。「Lium 已记账」不等于已付款；发出和到账的金额见「付款记录」。`)
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Earnings & payouts','收益与付款')}${hint(T('Earnings & payouts','收益与付款'),about)}</h2><div class="row">${payTab==='payouts'?'':periods('ledger')}${moreButton(0,'ledger')}</div></div>
+ <div class="spread payhead">${tabs}${readLine()}</div>
+ ${payTab==='overview'?payOverview(days,list):payTab==='daily'?payDaily(days,list):payPayouts()}</section>`
+}
+// When the account's ledger was last read, and what it means when it never was.
+const ledgerWait=()=>cashFail?T('Lium\'s ledger could not be read. Trying again in a minute.','没读到 Lium 账本，一分钟后重试。'):T('Reading Lium\'s ledger…','正在读取 Lium 账本…')
+function readLine(){
+ const b=payBook()
+ if(!b.known)return `<small class="readat${cashFail?' orange':''}">${ledgerWait()}</small>`
+ if(!b.accounts.length)return `<small class="readat">${T('Account ledger not read yet: states come from the node ledger only','还没读到账户账本：状态只来自节点账本')}${hint(T('Account ledger','账户账本'),T('The host programs send the account\'s own list of open days once they are updated. Until then a reward the node ledger calls settled is shown as unverified.','主机上的程序更新后，会带上账户账本的待结算清单。在那之前，节点账本标为已结算的奖励显示为「未核实」。'))}</small>`
+ const at=Math.min(...b.accounts.map(x=>x.a.at)),old=data.time-at>3*3600
+ return `<small class="readat${old?' orange':''}">${T(`Lium ledger read ${stamp(at,old)}`,`Lium 账本读取于 ${stamp(at,old)}`)}</small>`
+}
+// The sums of the chosen days, and of the payments dated in them.
+function paySums(list){
+ const b=payBook(),all=list.map(d=>d.all),pick=k=>sum(all,x=>x.parts[k].usd||0),t={rent:pick('rent'),idle:pick('idle'),extra:pick('extra'),adj:pick('adj')}
+ Object.assign(t,{total:sum(all,x=>x.total),booked:sum(all,x=>x.booked),pending:sum(all,x=>x.pending),open:sum(all,x=>x.open),est:all.some(x=>x.est),late:list.filter(d=>dueLate(d.all)).length})
+ const from=list.at(-1)?.date,to=list[0]?.date,p=b.ok&&from?R.stages([],b.c.payouts,b.c.allocations,{from,to,rate:b.rate}):{evidence:false,sent:0,received:0,fees:0,feesEst:0}
+ // Payments are for an account, not for a host: what no payment is matched to yet is always the account's, whichever host is chosen.
+ const unmatched=b.accounts.length&&from?sum(b.accounts,x=>R.stages([...x.days.values()].filter(d=>d.day>=from&&d.day<=to),[],b.c.allocations.filter(l=>l.account===x.id)).open):t.booked
+ return {...t,from,to,p,unmatched,evidence:p.evidence}
+}
+const figTile=(name,value,note,cls='',tip='')=>`<div class="fig${cls?' '+cls:''}"><span>${name}${tip?hint(name,tip):''}</span><b>${value}</b>${note?`<small>${note}</small>`:''}</div>`
+const noProof=()=>`<span class="unv">${T('Unverified','未核实')}</span>`
+function payOverview(days,list){
+ if(!list.length)return payAlert(true)+`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`
+ const t=paySums(list),ap=t.est?'≈ ':'',span=dword(t.from)+(t.from===t.to?'':' – '+dword(t.to)),whole=host>-1?T('whole account','整个账户'):''
+ const pct=v=>t.total>0?T(`${Math.round(v/t.total*100)}% of earnings`,`占总收益 ${Math.round(v/t.total*100)}%`):''
+ const main=[figTile(T('Total earnings','总收益'),ap+um(t.total),T(`${span}, UTC`,`${span}（UTC）`),'lead',T('Everything the chosen days earned at Lium: booked, plus what is still pending. Before the payout fee and electricity.','所选日子在 Lium 的全部收益：已记账的加上还在等结算的。未扣付款手续费和电费。')+' '+T('These are UTC billing days. The overview counts days in your own time zone, so its total can differ.','这里按 UTC 账单日计算；总览按你本地的日子计算，所以两处合计会略有不同。')),
+  figTile(T('Pending settlement','待结算'),ap+um(t.pending),t.late?`<span class="orange">${T(`${t.late} day${t.late>1?'s':''} delayed`,`${t.late} 天延迟`)}</span>`:pct(t.pending),'yellow',T('Earned, but Lium has not settled it yet. It is in no booked, paid or settled figure.','已产生、但 Lium 还没结算的部分，不计入已记账、已付款或已结算的任何数字。')),
+  figTile(T('Booked by Lium','Lium 已记账'),um(t.booked),t.open>0?T(`${um(t.open)} unverified`,`${um(t.open)} 未核实`):pct(t.booked),'mint',T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。')),
+  payless?'':figTile(T('Confirmed received','确认到账'),t.evidence?um(t.p.received):noProof(),t.evidence?whole||T('from your payout records','来自你的付款记录'):button('mxadd',T('Add a payout','添加付款'),T('Add a payout','添加付款'),'link'),'',T('Only what you confirmed as arrived, or imported from a statement. Lium\'s ledger alone never counts as received.','只算你确认到账、或从账单导入的金额。仅凭 Lium 的账本，绝不算到账。'))]
+ const more=[figTile(T('Rental income','租金收入'),um(t.rent),pct(t.rent)),figTile(T('Idle rewards','空闲奖励'),um(t.idle),pct(t.idle)),figTile(T('Rented extra','出租奖励'),um(t.extra),t.adj?T(`Adjustments ${um(t.adj)}`,`调整项 ${um(t.adj)}`):pct(t.extra)),
+  ...payless?[]:[figTile(T('Payouts sent','已发出付款'),t.evidence?(t.p.sentEst?'≈ ':'')+um(t.p.sent):noProof(),whole||T('before fees','扣手续费前')),
+  figTile(T('Payout fees','付款手续费'),t.evidence?(t.p.feesEst?'≈ ':'')+um(t.p.fees+t.p.feesEst):noProof(),t.p.feesEst?T('partly estimated','部分为估算'):''),
+  figTile(T('Unreconciled balance','未对账余额'),um(t.unmatched),whole||(t.evidence?T('booked, no payout matched','已记账，还没对上付款'):T('no payout on record yet','还没有付款记录')),'',T('Booked by Lium on these days and not yet matched to a payout. The latest days are normally still here: Lium pays about two days later.','这些天 Lium 已记账、但还没有对上任何一笔付款的金额。最近几天通常都在这里：Lium 大约两天后付款。'))]]
+ return `${payAlert(true)}<div class="figs${payless?' three':''}">${main.join('')}</div>
+ <div class="figs more${payless?' three':''}"${payMore?'':' hidden'}>${more.join('')}</div>
+ <div class="spread figfoot">${mixBar(list)}${button('mxmore',payMore?T('Show less','收起'):T('Show all figures','展开全部数字'),(payMore?T('Show less','收起'):T('Show all figures','展开全部数字'))+CARET,'link'+(payMore?' up':''),` aria-expanded="${payMore}"`)}</div>
+ ${profits(days,list,t)}`
+}
+// One thin bar: how far the chosen days' money has come.
+function mixBar(list){
+ const a=sum(list,d=>d.all.booked),p=sum(list,d=>dueLate(d.all)?0:d.all.pending),l=sum(list,d=>dueLate(d.all)?d.all.pending:0),o=sum(list,d=>d.all.open),w=a+p+l+o
+ if(!(w>0))return '<div class="stagebar" hidden></div>'
+ const seg=(v,c,n)=>v>0?`<i class="${c}" style="flex-grow:${(v/w*1000).toFixed(1)}" title="${n} ${um(v)}"></i>`:''
+ return `<div class="stagebar" role="img" aria-label="${e([[a,stateName('settled')],[p,stateName('pending')],[l,stateName('delayed')],[o,stateName('unverified')]].filter(x=>x[0]>0).map(x=>x[1]+' '+um(x[0])).join(', '))}">${seg(a,'mint',stateName('settled'))}${seg(p,'yellow',stateName('pending'))}${seg(l,'orange',stateName('delayed'))}${seg(o,'gray',stateName('unverified'))}</div>`
+}
+// Three results that are never mixed: what the days should leave, what the settled days left, and what really arrived.
+function profits(days,list,t){
+ const b=payBook(),ls=billLines(days),cost=ds=>{const c=tot(ls.filter(w=>ds.has(w.date)).flatMap(w=>w.lines)),part=ls.filter(w=>ds.has(w.date)).some(w=>w.lines.some(l=>!l.costWhole||l.costOwn));return {usd:N(c.cost)?c.cost*1e4:null,part,pool:(c.pool||0)*1e4}}
+ const every=cost(new Set(list.map(d=>d.date))),full=list.filter(d=>!d.today&&d.all.status==='settled'),some=cost(new Set(full.map(d=>d.date)))
+ const method=b.c?.prefs?.method,fr=b.ok?R.feeRate(b.c.payouts,method,b.c.prefs.fees?.[method]):{rate:.05,from:'published'},fee=v=>v>0?Math.round(v*(fr.rate||0)):0,pct=+((fr.rate||0)*100).toFixed(2)
+ // Machines of the account that are not on this dashboard: their electricity is not known here, so their earnings are in no net.
+ const other=ds=>sum(ds,d=>sum(d.set.filter(s=>!s.h),s=>s.total-(s.parts.adj.usd||0))),apart=other(list)
+ const gross=sum(full,d=>d.all.booked)-other(full),mine=t.total-apart,est=N(every.usd)?mine+every.pool-fee(mine)-every.usd:null,set=N(some.usd)?gross-fee(gross)-some.usd:null
+ const feeWord=fr.from==='records'?T(`payout fee ${pct}% (from your records)`,`付款手续费 ${pct}%（按你的记录）`):fr.rate===null?T('payout fee not known','付款手续费未知'):T(`payout fee ${pct}%`,`付款手续费 ${pct}%`)
+ const partly=x=>x.part?' · '+T('partly estimated power','电费部分为估算'):''
+ const line=(name,v,note,tip)=>`<div class="pro3"><span>${name}${hint(name,tip)}</span><b${N(v)&&v<0?' class="orange"':''}>${v===null?'—':v}</b><small>${note}</small></div>`
+ const show=(v,ap)=>N(v)?(ap?'≈ ':'')+um(v):null
+ return `<div class="profits">${line(T('Estimated net profit','预计净利润'),show(est,true),`${feeWord} · ${T('power','电费')} ${um(every.usd)}${partly(every)}${every.pool>0?' · '+T(`own pool ≈ ${um(every.pool)}`,`自己矿池 ≈ ${um(every.pool)}`):''}${apart>0?' · '+T(`without ${um(apart)} from other machines of the account`,`不含账户其他机器的 ${um(apart)}`):''}`,
+  T('All earnings of these days, pending ones too, less the payout fee and the electricity of the same days. Mining on your own pool is counted here as the estimate it is, apart from Lium\'s money and without Lium\'s fee.','这些天的全部收益（含待结算）减去付款手续费和同一段时间的电费。自己矿池的挖矿按估算计入这里，与 Lium 的钱分开，也不扣 Lium 手续费。'))}
+ ${line(T('Settled net profit','已结算净利润'),full.length?show(set,some.part||fr.from!=='records'):null,full.length?T(`${full.length} of ${list.length} days fully settled`,`${list.length} 天里有 ${full.length} 天已全部结算`)+partly(some):b.known&&!b.accounts.length?T('needs Lium\'s account ledger','需要 Lium 账户账本'):T('no day fully settled yet','还没有全部结算的日子'),
+  T('Only days on which nothing is pending: what Lium booked on them, less the payout fee and the electricity of exactly those days. Your own pool\'s estimate is not in it.','只算没有任何待结算金额的日子：Lium 在这些天的记账金额，减去付款手续费和这几天的电费。不含自己矿池的估算。'))}
+ ${payless?'':line(T('Net payout received','实际到账净额'),t.evidence?um(t.p.received):noProof(),t.evidence?T('confirmed payouts dated in this period','这段时间内确认到账的付款'):T('needs a payout record','需要付款记录'),
+  T('Money that arrived, by its own dates. It is after Lium\'s fee and before your electricity, and usually belongs to earnings of about two days earlier.','真正到账的钱，按到账日期统计。已扣 Lium 手续费，未扣你的电费；通常对应大约两天前的收益。'))}</div>`
+}
+// ---- The daily table ----
+function payDaily(days,list){
+ const count=k=>list.filter(d=>inPick(d.all,k)).length,pickName=k=>k==='all'?T('All','全部'):k==='discrepancy'?T('Discrepancies','账目不符'):stateName(k)
+ const chips=`<div class="picks" role="group" aria-label="${T('Filter by settlement','按结算状态筛选')}">${DAYPICKS.map(k=>button('mxpick-'+k,pickName(k),`${k==='all'?'':point(TONE[k])}${pickName(k)} <small>${count(k)}</small>`,'pick'+(dayPick===k?' on':''),pressed(dayPick===k))).join('')}</div>`
+ const shown=list.filter(d=>inPick(d.all,dayPick)),extra=shown.some(d=>d.all.parts.extra.usd),adj=shown.some(d=>d.all.parts.adj.usd)
+ const cols=[T('UTC day','账单日（UTC）'),T('Host','主机'),kindName('rent'),kindName('idle')+tipFor('idle'),...(extra?[kindName('extra')+tipFor('extra')]:[]),...(adj?[kindName('adj')+tipFor('adj')]:[]),T('Booked by Lium','Lium 已记账')+tipFor('recorded'),T('Settlement status','结算状态')],cls=['','','','',...(extra?['']:[]),...(adj?['']:[]),'','st']
+ const cells=(x,gap)=>[partCell(x.parts.rent,x,kindName('rent')),partCell(x.parts.idle,x,kindName('idle')),...(extra?[partCell(x.parts.extra,x,kindName('extra'))]:[]),...(adj?[partCell(x.parts.adj,x,kindName('adj'))]:[]),
+  `<small class="only6 lab">${T('Booked by Lium','Lium 已记账')}</small><b class="bk">${um(x.booked)}</b>`,statusCell(x,gap)]
+ const dlink=d=>button('mxday-'+d,T('How this day was settled','查看这天的结算依据'),dword(d)+I('next',12),'link dlink')
+ const lines=shown.flatMap(d=>{
+  const group=d.set.length>1,name=x=>x.h?hostName(x.h):T('Rest of the account','账户其他部分')+(accTag(x.acc?.id)?' · '+accTag(x.acc.id):'')+hint(T('Rest of the account','账户其他部分'),T('What Lium\'s account ledger has for this day beyond the hosts on this dashboard: other machines of the account, and corrections made on the account itself.','Lium 账户账本里这一天在看板主机之外的部分：账户的其他机器，以及直接记在账户上的更正。'))
+  const when=`<small class="when">${dlink(d.date)}</small>`
+  const out=d.set.map(x=>Object.assign([group?'':dlink(d.date),(group?'<i class="twig"></i>':'')+name(x)+(group?'':when),...cells(group?x:Object.assign(Object.create(null),x,{wrong:d.all.wrong,status:d.all.status}),group?0:d.gap)],{keys:{0:d.date},src:{date:d.date,x,state:d.all.status},day:d.date,cls:group?'sub1':''}))
+  if(group)out.unshift(Object.assign([dlink(d.date),`<b>${T('All hosts','全部主机')}</b>${when}`,...cells(d.all,d.gap)],{cls:'sumrow',act:'mxday-'+d.date,day:d.date}))
+  else if(out[0])out[0].act='mxday-'+d.date
   return out
  })
- // Over more than a week the table opens on the latest 7 days, and one line shows the rest.
- const week=new Set(ds.slice(0,7).map(d=>d.date)),first=ds.length>7?lines.filter(r=>week.has(r.day)).length:0
- const range=ds.length?ds.at(-1).date.slice(5)+(ds.length>1?' – '+ds[0].date.slice(5):''):''
- if(all.length)lines.push(Object.assign([T('Total','合计'),named(`<b>${T('Billing days ','账单日 ')+range}</b>`,T('Total','合计')),...cells(all,rows)],{cls:'sumrow total'}))
- more(cols,lines,cls)
- const about=T(`Lium's UTC billing days (a day starts at ${utcMidnight()} your time), so the first and last of them reach a few hours past the days above, which are your own. Each line is its cards' lines added up; what Lium has not settled yet is estimated (≈). "Booked by Lium" is the ledger alone. Totals include node adjustments. This is not a payout balance.`,
-  `Lium 的 UTC 账单日（本地 ${utcMidnight()} 换日），所以首尾两天与上面按本地时间计的日子错开几小时。每行是各张卡的数字相加；Lium 尚未结算的部分为估算（≈）。「Lium 已记账」只算账单已记下的金额。合计含节点调整项。实际到账以平台付款记录为准。`)
- return `<section class="panel full ledger"><div class="spread"><h2>${T('Daily earnings','每日收益')}${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${periods('ledger')}${all.length||g.n?moreButton(g.n,'ledger'):''}</div></div>
- ${headline(days)}
- ${g.n&&!withGone&&g.c?`<p class="hidden-note gone">${T(`Not counted: ${g.n} offline GPU${g.n>1?'s':''} (no longer in a host), ${usd(g.c/100)} in these days`,`未计入 ${g.n} 张已下线的显卡（已不在主机里）：这段时间 ${usd(g.c/100)}`)} · ${button('paston',T('Include offline GPUs','包括已下线的显卡'),T('Include','包括'),'link')}</p>`:''}
- ${reconcile()}
- ${all.length?table(cols,lines,cls,'ledger'+(extra?'/x':'')+(adj?'/adj':''),first):`<div class="empty slim">${T('No ledger entries in this period','这段时间没有账单')}</div>`}</section>`
+ const t={parts:Object.fromEntries(PK.map(k=>[k,mix(shown.map(d=>d.all.parts[k]))]))},week=new Set(shown.slice(0,7).map(d=>d.date)),first=shown.length>7?lines.filter(r=>week.has(r.day)).length:0
+ if(shown.length>1){
+  const flat=(k,n)=>`<small class="only6 lab">${n}</small><span class="amt">${t.parts[k].est?'<span class="ap">≈</span>':''}${um(t.parts[k].usd||0)}</span>`,pend=sum(shown,d=>d.all.pending)
+  lines.push(Object.assign([T('Total','合计'),`<b>${T(`${shown.length} days`,`${shown.length} 天`)}</b>`,flat('rent',kindName('rent')),flat('idle',kindName('idle')),...(extra?[flat('extra',kindName('extra'))]:[]),...(adj?[flat('adj',kindName('adj'))]:[]),
+   `<small class="only6 lab">${T('Booked by Lium','Lium 已记账')}</small><b class="bk">${um(sum(shown,d=>d.all.booked))}</b>`,pend?`<small class="under">${T(`${um(pend)} pending`,`${um(pend)} 待结算`)}</small>`:''],{cls:'sumrow total'}))
+ }
+ return `<div class="spread pickrow">${chips}</div>
+ ${lines.length?table(cols,lines,cls,'ledger/p'+(extra?'x':'')+(adj?'a':''),first):`<div class="empty slim">${dayPick==='all'?T('No ledger entries in this period','这段时间没有账单'):T('No day in this state','没有这种状态的日子')}</div>`}
+ ${reconcile()}`
+}
+function ledgerFile(days){
+ if(payTab==='payouts'){
+  const c=cashNow(),v=x=>N(x)?(x/1e6).toFixed(6):''
+  return download('stelux-payouts-'+day(data.time)+'.csv',[['received','sent','method','status','gross_usd','fee_usd','net_usd','transaction_id','matched_days','matched_usd','note'],...(c?.payouts||[]).map(p=>{const l=c.allocations.filter(l=>l.payout===p.id);return [p.received,p.sent,p.method,p.status,v(p.gross),v(p.fee),v(p.net),p.tx,[...new Set(l.map(q=>q.day))].sort().join(' '),v(sum(l,q=>q.usd)),p.note]})])
+ }
+ const rows=[['utc_day','host','rental_fees_usd','rental_state','idle_rewards_usd','idle_state','rented_extra_usd','extra_state','adjustments_usd','total_usd','has_estimate','booked_by_lium_usd','pending_usd','settlement_status','account_day_status']],v=x=>N(x)?(x/1e6).toFixed(6):''
+ // The daily table's file has the days on the table; a state no day is in gives an empty file, not all of them.
+ for(const {date,x,state} of tableLines('ledger')??payDays(days).filter(d=>payTab!=='daily'||inPick(d.all,dayPick)).flatMap(d=>d.set.map(x=>({date:d.date,x,state:d.all.status}))))rows.push([date,x.h?hostText(x.h):'Rest of the account',v(x.parts.rent.usd),x.parts.rent.state,v(x.parts.idle.usd),x.parts.idle.state,v(x.parts.extra.usd),x.parts.extra.state,v(x.parts.adj.usd),v(x.total),x.est?'yes':'no',v(x.booked),v(x.pending),x.status,state])
+ download('stelux-daily-earnings-'+days[0].date+'-to-'+days.at(-1).date+'.csv',rows)
+}
+// ---- One day, and what its state rests on ----
+const utcStamp=t=>stamp(t,true)
+function openBillDay(date,account=null){
+ const d=payDay(date,account),b=payBook()
+ if(!d)return modal(dword(date)+' · '+T('UTC day','UTC 日'),`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
+ // The ledgers of the accounts this day is about: the chosen host's own, or every one of them, each by its name.
+ const x=d.all,accs=d.accs.filter(y=>d.set.some(s=>s.acc===y.x)),end=R.startOf(date)+86400
+ const kinds=PK.filter(k=>x.parts[k].usd||x.parts[k].state!=='none').map(k=>`<div class="kv part"><span>${kindName(k)}</span><b>${x.parts[k].est?'≈ ':''}${um(x.parts[k].usd)} ${partMark(x.parts[k],x)}</b></div>`).join('')
+ const perHost=d.set.length>1?`<h4>${T('By host','按主机')}</h4>`+d.set.map(s=>`<div class="kv"><span>${s.h?hostName(s.h):T('Rest of the account','账户其他部分')+(accTag(s.acc?.id)?' · '+accTag(s.acc.id):'')}</span><b>${s.est?'≈ ':''}${um(s.total)} <small class="muted">${T(`booked ${um(s.booked)}`,`已记账 ${um(s.booked)}`)}</small></b></div>`).join(''):''
+ // The evidence: what each ledger says, and when it was read.
+ const node=d.set.some(s=>s.h&&s.node),ev=[]
+ ev.push([T('Node ledger','节点账本'),d.today?T('day still running','当天未结束'):node?stateBadge('pending',T('Still settling','结算中')):stateBadge('settled')])
+ if(!accs.length)ev.push([T('Account ledger, rewards','账户账本 · 奖励'),stateBadge('unverified',T('Not read yet','尚未读到'))])
+ for(const acc of accs){
+ const r=acc.x.a.row.get(date),who=accs.length>1?' · '+e(accName(acc.x)):'',listed=acc.d.parts.idle.why==='account'||acc.d.parts.extra.why==='account'?1:r?.idleOpen
+ ev.push([T('Account ledger, rewards','账户账本 · 奖励')+who,d.today?T('day still running','当天未结束'):listed===1?stateBadge(dueLate(x)?'delayed':'pending',T('On Lium\'s pending list','在 Lium 待结算清单上')):listed===2?stateBadge('unverified',T('Left the list, not seen booked','已离开清单，未见入账')):listed===0?stateBadge('settled'):stateBadge('unverified')])
+ if(!d.today)ev.push([T('Account ledger, rent','账户账本 · 租金')+who,r?.rentOpen===1?stateBadge('pending'):r?.rentOpen===0?stateBadge('settled'):stateBadge('unverified')])
+ const bk=acc.x.a.book.get(date)
+ if(bk)for(const [k,n] of [['rent',T('Booked line, rent','入账记录 · 租金')],['reward',T('Booked line, rewards','入账记录 · 奖励')],['adj',T('Booked line, adjustment','入账记录 · 调整')]])if(N(bk[k]))ev.push([n+who,um(bk[k])])
+ }
+ ev.push([d.today?T('Day ends','账单日将结束于'):T('Day ended','账单日结束于'),utcStamp(end)+(d.today?'':` · ${T(`${Math.max(0,Math.floor((data.time-end)/3600))} h ago`,`${Math.max(0,Math.floor((data.time-end)/3600))} 小时前`)}`)])
+ if(!d.today&&x.pending)ev.push([T('Lium usually settles','Lium 通常结算于'),T('26–34 h after the day ends','账单日结束后 26–34 小时')])
+ if(dueLate(x)&&R.bookBy(date)>=day(data.time)&&(x.parts.idle.state==='pending'||x.parts.extra.state==='pending'))ev.push([T('Expected to book','预计入账')+hint(T('Expected to book','预计入账'),lateRule()),T(`about ${dword(R.bookBy(date))}`,`${dword(R.bookBy(date))}前后`)])
+ if(accs.length)ev.push([T('Account ledger read','账户账本读取于'),utcStamp(Math.min(...accs.map(y=>y.x.a.at)))])
+ // Hours without reports, as Lium explained them.
+ let gap=''
+ if(d.gap>0){
+  const g=b.c.notices.find(g=>g.kind==='no_reports'&&R.gapIn(date,[g])>0),loss=gapLoss(date,d.gap)
+  gap=`<div class="gapbox"><b>${T(`${longTime(d.gap)} without validator reports`,`${longTime(d.gap)}没有验证者上报`)}</b><p>${T('Lium pays idle hours that were reported. These hours count as zero and are not paid later, so they are not part of the pending amount.','Lium 只为有上报的空闲时间付奖励。这段时间按零计算，之后也不会补发，所以不包含在待结算金额里。')}</p>
+  ${loss?kv(T('Probably not recoverable','可能无法追回')+hint(T('Probably not recoverable','可能无法追回'),T('Your idle time in those hours at the cards\' usual idle pay, and at most what the day falls short. An estimate, in no total.','按这段时间内的空闲时长乘以显卡平时的空闲奖励估算，最多不超过当天比平时少的部分。只是估算，不计入任何合计。')),'≈ '+um(loss)):''}
+  <small>${T(`Source: ${e(g.source)}`,`来源：${e(g.source)}`)} · ${utcStamp(g.told)} · ${T('not in Lium\'s published documentation','Lium 公开文档中没有这一条')}</small></div>`
+ }
+ const paid=b.ok?b.c.allocations.filter(l=>l.day===date):[],byPay=[...new Set(paid.map(l=>l.payout))].map(id=>({p:b.c.payouts.find(p=>p.id===id),usd:sum(paid.filter(l=>l.payout===id),l=>l.usd)})).filter(y=>y.p)
+ const pays=x.booked?`<h4>${T('Payouts for this day','对应的付款')}</h4>`+(byPay.length?byPay.map(({p,usd:v})=>`<div class="kv"><span>${button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+' · '+methodName(p.method),'link')}</span><b>${um(v)} ${payBadge(p)}</b></div>`).join(''):`<p class="dnote">${T('No payout matched yet. That Lium booked the day does not prove a payment.','还没有对上付款。Lium 已记账不代表已经付款。')}</p>`):''
+ const t=tot(x.ls||[]),rest=sum(d.set.filter(s=>!s.h),s=>s.total),mine=b.checks.filter(f=>f.day===date)
+ modal(dword(date)+' · '+T('UTC day','UTC 日'),`<div class="dstate2">${stateBadge(x.status)}${d.whole?`<small>${T('whole account','整个账户')}</small>`:''}${dayNotes(x).map(n=>`<small>${n}</small>`).join('')}</div>
+  <h4>${T('What the day earned','当天收益')}</h4>${kinds}<div class="kv sumline"><span>${T('Booked by Lium','Lium 已记账')}</span><b>${um(x.booked)}</b></div>${x.pending?`<div class="kv"><span>${T('Pending settlement','待结算')}</span><b>${x.est?'≈ ':''}${um(x.pending)}</b></div>`:''}
+  ${N(t.net)?kv(T('Net after fee and power','扣手续费和电费后净收益'),'≈ '+usd((t.net-(t.pool||0))/100)+(Math.abs(rest)>=5000?` <small class="muted">${T(`without ${um(rest)} from other machines of the account`,`不含账户其他机器的 ${um(rest)}`)}</small>`:'')):''}${t.pool>0?kv(T('Own pool estimate','矿池预估'),'≈ '+usd(t.pool/100)):''}
+  ${perHost}${gap}<h4>${T('What this rests on','结算依据')}</h4>${ev.map(([a,c])=>`<div class="kv"><span>${a}</span><b>${c}</b></div>`).join('')}${pays}
+  <div class="row acts">${mine.length?button('mxchecks',T('What needs a check','需要核对的项目'),T('What needs a check','需要核对的项目'),'inspect'):''}<a class="inspect" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('Open Lium\'s ledger','打开 Lium 账本')} <span aria-hidden="true">↗</span></a></div>`,true,'billday')
+}
+const lateRule=()=>T('What Lium\'s support told providers in December 2026: a day whose reports are missing is closed after 7 days, and is booked then with the hours that were reported. It is not in Lium\'s published documentation, so it is an expectation, not a promise.','这是 Lium 客服在 2026 年 12 月对服务商的说明：缺少上报的日子在 7 天后关闭，届时按已上报的小时入账。Lium 公开文档中没有这一条，所以这是预期，不是承诺。')
+// ---- What needs a check ----
+const openFinds=()=>payBook().checks.filter(f=>!f.ignored)
+const newFinds=()=>openFinds().filter(f=>!f.read&&!(f.snooze>data.time))
+// The findings as one thing to read: open days of one kind together, everything else one by one.
+function findWords(f){
+ const v=um(Math.abs(f.usd??0)),d=f.day?dword(f.day):''
+ if(f.type==='open')return [f.part==='idle'?T(`Idle reward of ${d} still pending`,`${d}的空闲奖励仍待结算`):T(`Rent of ${d} still pending`,`${d}的租金仍待结算`),
+  [v,T(`${Math.floor(f.age)} h since the day ended`,`账单日结束已 ${Math.floor(f.age)} 小时`),f.after?T(`${dword(f.after)} has settled`,`${dword(f.after)}已结算`):'',f.reasons.includes('rent_first')?T('its rent has settled','当天租金已结算'):'',f.reasons.includes('node_settled')?T('the node ledger already says settled','节点账本已标为结算'):'',f.by?T(`expected about ${dword(f.by)}`,`预计${dword(f.by)}前后入账`):''].filter(Boolean).join(' · ')]
+ if(f.type==='dropped')return [f.part==='rent'?T(`Rent of ${d}: left Lium's pending list`,`${d}的租金：已离开 Lium 待结算清单`):T(`Idle reward of ${d}: left Lium's pending list`,`${d}的空闲奖励：已离开 Lium 待结算清单`),v+' · '+T('no booked entry seen yet, so it is not counted as settled','还没看到入账记录，所以不算已结算')]
+ if(f.type==='differs')return [T(`${d}: account and node ledgers differ`,`${d}：账户账本和节点账本不一致`),T(`account ${um(f.book)}, nodes ${um(f.node)}`,`账户 ${um(f.book)}，节点 ${um(f.node)}`)]
+ if(f.type==='unseen')return [T(`Payout of ${d} not confirmed as received`,`${d}的付款还没确认到账`),v+' · '+T(`${Math.floor(f.age/24)} days since it was sent`,`发出已 ${Math.floor(f.age/24)} 天`)]
+ if(f.type==='failed')return [T(`Payout of ${d} failed`,`${d}的付款失败`),v]
+ if(f.type==='short')return [T(`Payout of ${d}: ${f.usd<0?'less':'more'} than expected`,`${d}的付款比预期${f.usd<0?'少':'多'}`),T(`${v} apart from ${um(f.want)} after fees`,`与扣费后应到的 ${um(f.want)} 相差 ${v}`)]
+ if(f.type==='twice')return [T(`Two records look like one payout (${d})`,`有两条记录像是同一笔付款（${d}）`),v]
+ return [T(`${d}: matched to more than was booked`,`${d}：对上的付款多于已记账金额`),v]
+}
+function payAlert(inside=false){
+ const all=inside?openFinds():newFinds(),gone=inside?'<div class="payalert" hidden></div>':'<div class="nopay" hidden></div>'
+ if(!all.length||data.demoCalm)return gone
+ const groups=R.openGroups(all),g=groups[0],rest=all.length-(g?g.set.length:0)
+ let title,body
+ if(g){
+  const n=g.days.length,v=um(g.usd)
+  title=g.part==='idle'?T(`${n} idle reward settlement${n>1?'s need':' needs'} attention`,`发现 ${n} 笔空闲奖励需要核对`):T(`${n} rental settlement${n>1?'s need':' needs'} attention`,`发现 ${n} 笔租金需要核对`)
+  body=g.after?g.part==='idle'?T(`${v} in idle rewards from ${dspan(g.days)} is still pending, although ${dword(g.after)} has settled.`,`${dspan(g.days)}仍有 ${v} 空闲奖励待结算，但 ${dword(g.after)}的收益已经结算。`):T(`${v} in rent from ${dspan(g.days)} is still pending, although ${dword(g.after)} has settled.`,`${dspan(g.days)}仍有 ${v} 租金待结算，但 ${dword(g.after)}已经结算。`):
+   T(`${v} from ${dspan(g.days)} has been pending for ${Math.floor(g.age/24)} days.`,`${dspan(g.days)}的 ${v} 已等待结算 ${Math.floor(g.age/24)} 天。`)
+  if(g.by&&g.by.at(-1)>=day(data.time))body+=gapSp()+T(`Expected to book about ${dspan([...new Set(g.by)])}: late, not lost.`,`预计${dspan([...new Set(g.by)])}前后入账：是延迟，不是丢失。`)+hint(T('Expected to book','预计入账'),lateRule())
+  if(rest)body+=gapSp()+T(`${rest} more to check.`,`另有 ${rest} 项需要核对。`)
+ }else{const w=findWords(all[0]);title=w[0];body=w[1]+(rest>1?' · '+T(`${rest-1} more to check`,`另有 ${rest-1} 项需要核对`):'')}
+ const keys=!inside&&!readOnly()
+ return `<div class="payalert${all.some(f=>f.sev==='high')?' high':''}"><span class="sign">${I('alert',18)}</span><div class="what"><b>${title}</b><p>${body}</p></div>
+ <div class="row acts">${button('mxchecks',T('Review details','查看详情'),T('Review details','查看详情'),'inspect primary')}<a class="link" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('View Lium ledger','查看 Lium 账本')} <span aria-hidden="true">↗</span></a>${keys?button('mxsnooze',T('Remind me in 3 days','3 天后再提醒'),T('Later','稍后'),'link quiet')+button('mxread',T('Mark as read','标记已读'),I('close',14),'square slimx'):''}</div></div>`
+}
+const gapSp=()=>cjk()?'':' '
+const proTag='<span class="protag">PRO</span>'
+function openChecks(){
+ const b=payBook(),list=b.checks.slice().sort((x,y)=>!!x.ignored-!!y.ignored||(x.sev==='high'?0:1)-(y.sev==='high'?0:1)||(x.day<y.day?-1:1)),pro=b.c?.plan==='pro',past=pro?(b.c.alerts||[]).filter(a=>a.closed!==null).slice(0,20):[]
+ const row=f=>{const [t,s]=findWords(f),k=e(f.account+' '+f.key),acc=accTag(f.account),acts=readOnly()?'':f.ignored?button('mxf-restore '+k,T('Remind me of this again','恢复提醒'),T('Restore','恢复'),'link'):button('mxf-ignore '+k,T('Stop reminding me of this','不再提醒这一项'),T('Ignore','忽略'),'link quiet')
+  return `<div class="chk${f.ignored?' off':''}"><i class="dot ${f.sev==='high'?'red':'orange'}"></i><div class="what"><b>${t}</b><small>${acc?acc+' · ':''}${s}${f.first?' · '+T(`seen ${stamp(f.first,true)}`,`发现于 ${stamp(f.first,true)}`):''}${f.read&&!f.ignored?' · '+T('read','已读'):''}${f.snooze>data.time?' · '+T(`snoozed until ${stamp(f.snooze,true)}`,`暂停提醒到 ${stamp(f.snooze,true)}`):''}</small></div><div class="row">${f.payout?button('mxpay-'+f.payout,T('Open this payout','查看这笔付款'),T('Open','查看'),'link'):button('mxday-'+f.day+' '+f.account,T('How this day was settled','查看这天的结算依据'),T('Open','查看'),'link')}${acts}</div></div>`}
+ const support=list.some(f=>!f.ignored)?`<div class="row acts">${button('mxticket',T('Write a message to Lium\'s support from these figures','按这些数字生成给 Lium 客服的消息'),T('Generate support request','生成客服消息')+proTag,'inspect')}${pro?button('mxhistory',T('Settlement history','结算记录'),T('Settlement history','结算记录'),'link'):''}</div>`:''
+ modal(T('To check','需要核对'),`${list.length?list.map(row).join(''):`<p>${T('Nothing needs a check.','没有需要核对的项目。')}</p>`}${support}
+  ${past.length?`<h4>${T('Resolved by themselves','已自行恢复')}</h4>`+past.map(a=>{const [t]=findWords({...a.data,type:a.type,day:a.day,usd:a.usd,part:a.data?.part||'idle',age:a.data?.age||0,reasons:a.data?.reasons||[]});return `<div class="chk off"><i class="dot green"></i><div class="what"><b>${t}</b><small>${stamp(a.first,true)} – ${stamp(a.closed,true)}</small></div></div>`}).join(''):''}
+  <p class="dnote">${T(`These are this dashboard's own reminders: up to ${b.rules.long} hours is normal, over ${b.rules.check} hours is worth a look, over ${b.rules.alert} hours you are reminded again. They are not Lium's promise, and a delay is not a missed payment.`,`这是看板自己的提醒规则：${b.rules.long} 小时内属正常，超过 ${b.rules.check} 小时建议看一下，超过 ${b.rules.alert} 小时会再次提醒。这不是 Lium 的承诺，延迟也不等于漏付款。`)} ${readOnly()||!b.c?.prefs?'':button('mxprefs',T('Reminder settings','提醒设置'),T('Reminder settings','提醒设置'),'link')}</p>`,true,'checks')
+}
+// ---- Payout history ----
+const methodName=m=>({usdt_eth:T('USDT (Ethereum)','USDT（以太坊）'),alpha:T('Alpha (Bittensor)','Alpha（Bittensor）'),bank:T('Bank transfer','银行转账'),other:T('Other','其他')})[m]||e(m)
+const payBadge=p=>p.status==='received'?stateBadge('settled',T('Received','已到账')):p.status==='failed'?stateBadge('discrepancy',T('Failed','失败')):stateBadge('pending',T('Sent, not confirmed','已发出，未确认'))
+const shortTx=t=>t.length>14?t.slice(0,6)+'…'+t.slice(-4):t
+function payPayouts(){
+ const b=payBook(),list=b.ok?b.c.payouts:[],own=b.ok&&!readOnly()
+ if(!b.known)return `<div class="empty pays"><p>${ledgerWait()}</p></div>`
+ const acts=own?`<div class="row">${button('mxadd',T('Add a payout','添加付款'),I('plus',14)+T('Add a payout','添加付款'),'inspect primary')}${button('mximport',T('Import a CSV statement','导入 CSV 账单'),T('Import CSV','导入 CSV'),'inspect')}${button('mxprefs',T('Payout settings','付款设置'),T('Settings','设置'),'link')}</div>`:''
+ const why=`<p class="dnote">${T('Lium gives no payout history to the read-only key this dashboard uses, so payouts are entered by you or imported from a statement. Never enter a wallet key, a seed phrase, a password or an exchange key here: none is ever needed.','Lium 不会把付款历史提供给看板使用的只读密钥，所以付款由你手动添加或从账单导入。这里永远不需要私钥、助记词、密码或交易所密钥，请不要填写。')}</p>`
+ if(!list.length)return `<div class="empty pays"><b>${T('No payout on record','还没有付款记录')}</b><p>${T('Until a payout is recorded, sent and received amounts stay unverified.','在有付款记录之前，发出和到账金额一律显示为未核实。')}</p>${acts}</div>${why}`
+ const cols=[T('Payment date','付款日期'),T('Method','方式'),T('Gross','毛额'),T('Fees','手续费'),T('Net','净额'),T('Transaction ID','交易号'),T('Status','状态'),T('Matched earnings','对应收益')],cls=['','','','','','opt','st','st']
+ const lab=(n,v)=>`<small class="only6 lab">${n}</small>${v}`
+ const lines=list.map(p=>{
+  const g=R.grossOf(p,b.rate(p)),mine=b.c.allocations.filter(l=>l.payout===p.id),ds=[...new Set(mine.map(l=>l.day))].sort(),put=sum(mine,l=>l.usd),fee=N(p.fee)?um(p.fee):N(g.usd)&&N(p.net)?'≈ '+um(g.usd-p.net):'—'
+  return Object.assign([button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+I('next',12),'link dlink'),methodName(p.method)+(accTag(p.account)?`<small class="under">${accTag(p.account)}</small>`:'')+`<small class="when">${dword(p.received||p.sent)}</small>`,lab(cols[2],N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'),lab(cols[3],fee),lab(cols[4],`<b class="bk">${um(p.net)}</b>`),p.tx?`<code title="${e(p.tx)}">${e(shortTx(p.tx))}</code>`:'—',payBadge(p),
+   ds.length?`<div class="pstat"><span>${dspan(ds)}</span><small class="under">${um(put)}${mine.some(l=>l.made==='auto')?' · '+T('matched by amount','按金额自动对上'):''}</small></div>`:p.status==='failed'?'—':button('mxpay-'+p.id,T('Choose the days this payout is for','选择这笔付款对应的日子'),T('Choose days','选择日期'),'link')],{act:'mxpay-'+p.id,cls:'prow'})
+ })
+ const t=R.stages([],list,b.c.allocations,{rate:b.rate})
+ return `<div class="spread pickrow"><p class="paysum">${T('Received in all:','累计到账')} <b>${um(t.received)}</b> · ${T('fees:','手续费')} <b>${t.feesEst?'≈ ':''}${um(t.fees+t.feesEst)}</b></p>${acts}</div>${table(cols,lines,cls,'payouts',12)}${why}`
+}
+const optList=(list,v)=>list.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${n}</option>`).join('')
+const METHODS=()=>['usdt_eth','alpha','bank','other'].map(k=>[k,methodName(k)])
+function payForm(p=null){
+ const b=payBook(),v=p||{method:b.c?.prefs?.method||'usdt_eth',status:'received',received:day(data.time)},amt=x=>N(x)?String(x/1e6):'',field=(id,name,html)=>`<label for="${id}">${name}${html}</label>`
+ const money=(id,name,x)=>field(id,name,`<input id="${id}" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${amt(x)}">`),date=(id,name,x)=>field(id,name,`<input id="${id}" type="date" max="${day(data.time+86400)}" value="${x||''}">`)
+ payDraft={id:p?.id||null}
+ modal(p?T('Change this payout','修改这笔付款'):T('Add a payout','添加付款'),`<form id="payform" class="two">
+  ${accField(p?.account)}
+  ${field('mx-status',T('Status','状态'),`<select id="mx-status">${optList([['received',T('Received: I checked it arrived','已到账：我已核对')],['sent',T('Sent, not arrived yet','已发出，还没到账')],['failed',T('Failed','失败')]],v.status)}</select>`)}
+  ${field('mx-method',T('Method','方式'),`<select id="mx-method">${optList(METHODS(),v.method)}</select>`)}
+  ${money('mx-net',T('Amount that arrived (net, USD)','实际到账金额（净额，美元）'),v.net)}${date('mx-received',T('Date it arrived','到账日期'),v.received)}
+  <details${p&&(v.gross!==null||v.fee!==null||v.tx||v.note||v.sent)?' open':''}><summary>${T('Fee, transaction ID and more','手续费、交易号等')}</summary><div class="two">${money('mx-fee',T('Fee (USD)','手续费（美元）'),v.fee)}${money('mx-gross',T('Before the fee (USD)','扣费前金额（美元）'),v.gross)}${date('mx-sent',T('Date it was sent','发出日期'),v.sent)}
+  ${field('mx-tx',T('Transaction ID','交易号'),`<input id="mx-tx" autocomplete="off" spellcheck="false" maxlength="100" value="${v.tx?e(v.tx):''}">`)}${field('mx-note',T('Note','备注'),`<input id="mx-note" autocomplete="off" maxlength="200" value="${v.note?e(v.note):''}">`)}</div></details>
+  <p id="mx-error" class="orange" hidden></p><p class="dnote">${T('Which days it pays for is worked out from the amount. When several fit, you choose.','系统会按金额找出对应的日子；有多种可能时由你选择。')}</p>
+  <div class="row acts"><button type="submit" class="inspect primary">${T('Save','保存')}</button></div></form>`,false,'payform')
+}
+// Which Lium account a payment is of: asked only where there is more than one.
+const accField=(mine=null)=>{const b=payBook();return b.accounts.length>1?`<label for="mx-acc">${T('Lium account','Lium 账户')}<select id="mx-acc">${b.accounts.map(x=>`<option value="${e(x.id)}"${x.id===mine?' selected':''}>${e(accName(x))}</option>`).join('')}</select></label>`:''}
+const accSent=()=>{const v=$('#mx-acc')?.value;return v?{account:v}:{}}
+const say2=(text)=>{const s=$('#mx-error');if(s){s.textContent=text;s.hidden=!text}}
+async function paySave(){
+ const val=id=>$('#'+id)?.value.trim()||'',cashIn=id=>{const s=val(id);return s?R.micro(s):null},row={status:val('mx-status'),method:val('mx-method'),received:val('mx-received')||null,sent:val('mx-sent')||null,net:cashIn('mx-net'),fee:cashIn('mx-fee'),gross:cashIn('mx-gross'),tx:val('mx-tx').replace(/\s/g,'')||null,note:val('mx-note')||null}
+ if(row.status!=='received'&&!row.sent){row.sent=row.received;row.received=null}
+ if(['mx-net','mx-fee','mx-gross'].some(id=>val(id)&&!N(cashIn(id))))return say2(T('An amount is a number, for example 12.34.','金额请填数字，例如 12.34。'))
+ if(!(row.net>0)&&!(row.gross>0))return say2(T('Enter the amount.','请填写金额。'))
+ // Received is what arrived: a gross alone would be counted nowhere.
+ if(row.status==='received'&&!N(row.net)&&!(N(row.gross)&&N(row.fee)))return say2(T('Enter the amount that arrived.','请填写实际到账的金额。'))
+ if(row.status==='received'&&!row.received||row.status==='sent'&&!row.sent)return say2(T('Enter the date.','请填写日期。'))
+ if(row.tx&&!/^[\w:-]{6,100}$/.test(row.tx))return say2(T('A transaction ID has letters and digits only.','交易号只包含字母和数字。'))
+ if(N(row.net)&&N(row.gross)&&row.net>row.gross+20000)return say2(T('The net cannot be more than the amount before the fee.','净额不能大于扣费前金额。'))
+ const id=payDraft?.id,to=accSent(),r=await cashSend(id?{op:'edit',payout:id,row,...to}:{op:'add',row,...to})
+ if(!r)return
+ $('#modal').close()
+ if(r.same)return toast(T('That payout is on record already.','这笔付款已经有记录了。'),'orange')
+ const p=id?cash.payouts.find(x=>x.id===id):cash.payouts.filter(x=>(x.net??null)===(row.net??(N(row.gross)&&N(row.fee)?row.gross-row.fee:null))&&x.received===row.received&&x.sent===row.sent&&x.method===row.method&&(!to.account||x.account===to.account)).sort((x,y)=>(y.created||0)-(x.created||0))[0]
+ const n=p?cash.allocations.filter(l=>l.payout===p.id).length:0
+ toast(n?T('Saved and matched to its days.','已保存，并对上了对应的日子。'):T('Saved.','已保存。'))
+ if(p&&!n&&p.status!=='failed'){openPayout(p.id);refocus()}
+}
+function openPayout(id){
+ const b=payBook(),p=b.ok&&b.c.payouts.find(x=>x.id===id)
+ if(!p)return
+ const acc=b.accounts.find(x=>x.id===p.account),g=R.grossOf(p,b.rate(p)),mine=b.c.allocations.filter(l=>l.payout===id),days=[...new Set(mine.map(l=>l.day))].sort(),own=!readOnly()
+ const lines=[[T('Status','状态'),payBadge(p)],[T('Method','方式'),methodName(p.method)],p.sent&&[T('Sent','发出'),dword(p.sent)],p.received&&[T('Received','到账'),dword(p.received)],[T('Gross','毛额'),N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'],[T('Fees','手续费'),N(p.fee)?um(p.fee):N(g.usd)&&N(p.net)?'≈ '+um(g.usd-p.net):'—'],[T('Net','净额'),um(p.net)],
+  p.tx&&[T('Transaction ID','交易号'),`<code class="wrap">${e(p.tx)}</code>`],p.note&&[T('Note','备注'),e(p.note)],accTag(p.account)&&[T('Lium account','Lium 账户'),accTag(p.account)],[T('Source','来源'),p.source==='csv'?T('CSV import','CSV 导入'):T('Entered by hand','手动添加')]].filter(Boolean)
+ let match=''
+ if(p.status!=='failed'&&acc){
+  if(days.length)match=`<h4>${T('Matched earnings','对应收益')}</h4>${days.map(d=>`<div class="kv"><span>${button('mxday-'+d+' '+p.account,T('How this day was settled','查看这天的结算依据'),dword(d),'link')} <small class="muted">${mine.filter(l=>l.day===d).map(l=>kindName(l.part)).join(cjk()?'、':', ')}</small></span><b>${um(sum(mine.filter(l=>l.day===d),l=>l.usd))}</b></div>`).join('')}${own?`<div class="row">${button('mxunmatch '+id,T('Undo this match','取消对应关系'),T('Undo this match','取消对应关系'),'link quiet')}</div>`:''}`
+  else if(own){
+   const all=[...acc.days.values()],s=R.suggest(p,all,b.c.allocations.filter(l=>l.account===acc.id),b.rate(p)),by=R.allocated(b.c.allocations.filter(l=>l.payout!==id)),when=p.sent||p.received
+   const left=(x,k)=>{const v=['settled','unverified'].includes(x.parts[k].state)?(x.parts[k].usd||0)-(by.get(x.day+' '+k)||0):0;return k==='adj'?v:Math.max(0,v)},pool=all.filter(x=>!x.today&&x.day<when).slice(-21).reverse().map(x=>({x,rent:left(x,'rent')+left(x,'adj'),rew:left(x,'idle')+left(x,'extra')})).filter(y=>y.rent>0||y.rew>0)
+   payDraft={id,cands:s.list,want:s.gross.usd}
+   const name=c=>({all:T('everything booked','全部已记账'),rent:T('rent','租金'),rewards:T('idle rewards','空闲奖励')})[c.name]
+   match=`<h4>${T('Which days is it for?','这笔付款对应哪几天？')}</h4><p class="dnote">${s.list.length?T('More than one choice fits the amount. Nothing is matched until you choose.','有不止一种组合符合这个金额，在你选择之前不会自动对应。'):T('No run of days adds up to this amount by itself. Tick what it pays for, or leave it open.','没有连续的日子正好等于这个金额。请勾选它对应的部分，或先留着。')}</p>
+   ${s.list.map((c,i)=>button('mxcand '+i,T('Match to these days','对应到这些日子'),`<span>${c.from===c.to?dword(c.from):dword(c.from)+' – '+dword(c.to)} · ${name(c)}</span><b>${um(c.usd)}</b>`,'cand')).join('')}
+   ${pool.length?`<details${s.list.length?'':' open'}><summary>${T('Choose by hand','手动选择')}</summary><form id="matchform">${pool.map(({x,rent,rew})=>`<div class="mrow"><span>${dword(x.day)}</span>${rent>0?`<label><input type="checkbox" name="mx-m" value="${x.day} rent" data-v="${rent}">${T('Rent','租金')} ${um(rent)}</label>`:'<i></i>'}${rew>0?`<label><input type="checkbox" name="mx-m" value="${x.day} rewards" data-v="${rew}">${T('Rewards','奖励')} ${um(rew)}</label>`:'<i></i>'}</div>`).join('')}
+   <p class="msum">${T('Chosen:','已选')} <b id="mx-msum">$0.00</b>${N(s.gross.usd)?' / '+(s.gross.est?'≈ ':'')+um(s.gross.usd):''}</p><p id="mx-mover" class="dnote" hidden>${T('More than the payment: only its amount is matched, the oldest days first. The rest stays open.','超过了付款金额：只对应到付款金额为止，从最早的日子开始，其余保持未对账。')}</p><div class="row acts"><button type="submit" class="inspect primary">${T('Match these','对应到所选')}</button></div></form></details>`:''}`
+  }
+ }
+ modal(T(`Payout of ${dword(p.received||p.sent)}`,`付款 · ${dword(p.received||p.sent)}`),`${lines.map(([a,c])=>`<div class="kv"><span>${a}</span><b>${c}</b></div>`).join('')}${match}
+ ${own?`<div class="row acts">${p.status==='sent'?button('mxgot '+id,T('Confirm that it arrived','确认已到账'),T('It arrived','确认到账'),'inspect primary'):''}${button('mxedit '+id,T('Change this payout','修改这笔付款'),T('Change','修改'),'inspect')}${button('mxdrop '+id,T('Remove this record','删除这条记录'),T('Remove','删除'),'link quiet')}</div>`:''}`,true,'payout')
+}
+// A CSV statement: read on this device, shown first, sent only on Import.
+const SKIP=()=>({date:T('no date','没有日期'),date_order:T('day and month unclear','日月顺序不明'),amount:T('no amount','没有金额'),kind:T('not a deposit','不是入账'),status:T('not completed','未完成'),limit:T('over 500 lines','超过 500 行')})
+function payImport(){
+ const d=payDraft?.csv?payDraft:null,r=d?R.readCsv(d.csv,{monthFirst:d.mf??null}):null
+ const view=!r?'':!r.columns?`<p class="orange">${T('No heading with a date and an amount was found in this file.','这个文件里没有找到包含日期和金额的表头。')}</p>`:`${r.ambiguous?`<fieldset class="mf"><legend>${T('Dates such as 03/04 in this file mean','这个文件里 03/04 这样的日期是指')}</legend><label><input type="radio" name="mx-mf" value="1"${d.mf===true?' checked':''}>${T('month/day','月/日')}</label><label><input type="radio" name="mx-mf" value="0"${d.mf===false?' checked':''}>${T('day/month','日/月')}</label></fieldset>`:''}
+  <h4>${T(`${r.rows.length} payouts found`,`找到 ${r.rows.length} 笔付款`)}</h4>${r.rows.slice(0,6).map(x=>`<div class="kv"><span>${dword(x.date)}${x.tx?` <code>${e(shortTx(x.tx))}</code>`:''}</span><b>${um(x.net??x.gross)}${N(x.fee)?` <small class="muted">${T(`fee ${um(x.fee)}`,`手续费 ${um(x.fee)}`)}</small>`:''}</b></div>`).join('')}${r.rows.length>6?`<p class="dnote">${T(`and ${r.rows.length-6} more`,`另有 ${r.rows.length-6} 笔`)}</p>`:''}
+  ${r.skipped.length?`<p class="dnote">${T(`${r.skipped.length} lines left out: `,`跳过 ${r.skipped.length} 行：`)}${[...new Set(r.skipped.map(s=>SKIP()[s.why]))].join(cjk()?'、':', ')}</p>`:''}`
+ if(d)d.rows=r.rows
+ modal(T('Import a CSV statement','导入 CSV 账单'),`<p>${T('A statement from your wallet, your exchange or Lium, with a date and an amount in each line. It is read on this device. A payout already on record is not added twice.','钱包、交易所或 Lium 的账单，每行有日期和金额即可。文件只在这台设备上读取；已有记录的付款不会重复添加。')}</p>
+ <form id="payimport">${accField(d?.account)}<label for="mx-file">${T('CSV file','CSV 文件')}<input id="mx-file" type="file" accept=".csv,text/csv,text/plain"></label><label for="mx-imethod">${T('Method','方式')}<select id="mx-imethod">${optList(METHODS(),d?.method||payBook().c?.prefs?.method||'usdt_eth')}</select></label>${view}
+ <div class="row acts"><button type="submit" class="inspect primary"${r?.rows.length?'':' disabled'}>${r?.rows.length?T(`Import ${r.rows.length} payouts`,`导入 ${r.rows.length} 笔付款`):T('Import','导入')}</button></div></form>`,true,'payimport')
+}
+async function importSend(){
+ // A line that names only the amount before the fee says what was sent, not what arrived.
+ const to=accSent(),rows=(payDraft?.rows||[]).map(r=>({method:$('#mx-imethod').value,...(N(r.net)||N(r.gross)&&N(r.fee)?{status:'received',sent:null,received:r.date}:{status:'sent',sent:r.date,received:null}),gross:r.gross,fee:r.fee,net:r.net,tx:r.tx,note:null}))
+ let added=0,same=0
+ for(let i=0;i<rows.length;i+=50){const r=await cashSend({op:'import',rows:rows.slice(i,i+50),...to});if(!r){if(added+same)toast(T('Not every line went in. Import the file again: what is on record already is left out.','有些行没有导入。请再导入一次同一个文件，已有记录的会自动跳过。'),'orange');return}added+=r.added||0;same+=r.same||0}
+ payDraft=null
+ $('#modal').close()
+ toast(T(`${added} payouts added${same?', '+same+' were on record already':''}`,`已添加 ${added} 笔付款${same?'，'+same+' 笔已有记录':''}`))
+}
+// ---- Settings, and PRO's notices, history, support text and report ----
+function payPrefs(){
+ const b=payBook(),p=b.c?.prefs,pro=b.c?.plan==='pro'
+ if(!p)return
+ const fee=p.fees?.[p.method],fr=R.feeRate(b.c.payouts,p.method,fee),n=(id,name,v)=>`<label for="${id}">${name}<input id="${id}" inputmode="numeric" value="${v}"></label>`
+ const chan=(k,name,ph,tip)=>{const c=b.c.channels?.[k];return `<div class="chan"><b>${name}</b>${c?`<span class="muted">${e(c.hint)}</span>${button('mxchoff '+k,T('Turn this off','关闭'),T('Turn off','关闭'),'link quiet')}`:`<input id="mx-ch-${k}" autocomplete="off" spellcheck="false" placeholder="${ph}"${pro&&b.c.sealed?'':' disabled'}>${button('mxchon '+k,T('Turn this on','开启'),T('Turn on','开启'),'link',pro&&b.c.sealed?'':' disabled')}`}<small>${tip}</small></div>`}
+ modal(T('Payout and reminder settings','付款与提醒设置'),`<form id="prefform"><h4>${T('How Lium pays you','Lium 付款方式')}</h4><div class="two"><label for="mx-pm">${T('Method','方式')}<select id="mx-pm">${optList(METHODS(),p.method)}</select></label>
+  <label for="mx-fee2">${T('Fee, if you know it (%)','手续费，知道的话（%）')}<input id="mx-fee2" inputmode="decimal" placeholder="${N(fr.rate)?+(fr.rate*100).toFixed(2):''}" value="${N(fee)?+(fee*100).toFixed(3):''}"></label></div>
+  <p class="dnote" id="mx-fnote">${fr.from==='records'?T(`Used now: ${+(fr.rate*100).toFixed(2)}%, the average of ${fr.n} payouts on record.`,`当前使用：${+(fr.rate*100).toFixed(2)}%，来自 ${fr.n} 笔付款记录的平均值。`):fr.from==='published'?T(`Used now: ${+(fr.rate*100).toFixed(2)}%, as Lium publishes for this method. Fees on your payout records replace it.`,`当前使用：${+(fr.rate*100).toFixed(2)}%，按 Lium 对这种方式公布的费率；你的付款记录里有手续费后会以记录为准。`):fr.from==='set'?T(`Used now: ${+(fr.rate*100).toFixed(2)}%, as you set it.`,`当前使用：${+(fr.rate*100).toFixed(2)}%，按你的设置。`):T('Not known: no fee is taken off the estimates.','未知：估算里不扣手续费。')}</p>
+  <h4>${T('When to remind me (hours after the day ended)','什么时候提醒（账单日结束后的小时数）')}</h4><div class="two four">${n('mx-r1',T('Long wait','等待较长'),p.rules.long)}${n('mx-r2',T('Worth a check','建议检查'),p.rules.check)}${n('mx-r3',T('Remind again','重点提醒'),p.rules.alert)}${n('mx-r4',T('Sent, not received','已发出未到账'),p.rules.receipt)}</div>
+  <p id="mx-error" class="orange" hidden></p><div class="row acts"><button type="submit" class="inspect primary">${T('Save','保存')}</button></div></form>
+  <h4>${T('Notices','通知')} ${proTag}</h4><p class="dnote">${!pro?T('With PRO the ledger is watched in the background and you are told once when something needs a check, also while this page is closed.','PRO 会在后台持续核对账本，有需要核对的情况时通知你一次，不打开页面也能收到。'):!b.c.sealed?T('Notices are not set up on the service yet.','服务端还没有配置通知。'):T('Each finding is sent once. The text has the days and the sum, never a machine name, an address or a wallet.','每个问题只通知一次。内容只有日期和金额，不含机器名、地址或钱包。')}</p>
+  ${chan('email',T('E-mail','邮件'),T('the address you sign in with','登录用的邮箱'),T('Only to the address you sign in with.','只能发到你登录用的邮箱。'))}${chan('discord','Discord','https://discord.com/api/webhooks/…',T('A webhook of your own channel.','你自己频道的 Webhook 地址。'))}${chan('telegram','Telegram','123456:ABC…|123456789',T('Bot token, a vertical bar, then the chat ID.','机器人令牌、竖线，再加聊天 ID。'))}`,true,'payprefs')
+}
+// Another method has a fee of its own: the one typed for the method before is not carried over.
+function prefMethod(m){
+ const b=payBook(),p=b.c.prefs,own=p.fees?.[m],fr=R.feeRate(b.c.payouts,m,own),box=$('#mx-fee2')
+ box.value=N(own)?+(own*100).toFixed(3):''
+ box.placeholder=N(fr.rate)?+(fr.rate*100).toFixed(2):''
+ $('#mx-fnote').hidden=m!==p.method
+}
+async function prefSave(){
+ const v=id=>$('#'+id).value.trim(),int=id=>/^\d{1,3}$/.test(v(id))?+v(id):NaN,rules={long:int('mx-r1'),check:int('mx-r2'),alert:int('mx-r3'),receipt:int('mx-r4')},p=payBook().c.prefs,m=v('mx-pm'),fees={...p.fees},f=v('mx-fee2')
+ if(!Object.values(rules).every(x=>x>=12&&x<=720)||!(rules.long<rules.check&&rules.check<rules.alert))return say2(T('Hours from 12 to 720, each step longer than the one before.','小时数在 12 到 720 之间，并且逐级增大。'))
+ if(f&&!(+f>=0&&+f<=50))return say2(T('The fee is a percentage from 0 to 50.','手续费是 0 到 50 之间的百分数。'))
+ if(f)fees[m]=+(+f/100).toFixed(5);else delete fees[m]
+ if(await cashSend({op:'prefs',prefs:{rules,method:m,fees,lang:lng}})){$('#modal').close();toast(T('Saved.','已保存。'))}
+}
+const proOnly=()=>modal(T('A PRO feature','PRO 功能'),`<p>${T('Every amount, every state and everything that needs a check stay free. PRO saves you the work: background checks, notices, the settlement history, a ready support message and the full report.','所有金额、状态和需要核对的项目都免费。PRO 帮你省时间：后台自动核对、通知、结算历史、现成的客服消息和完整报告。')}</p>`)
+async function openTicket(){
+ if(payBook().c?.plan!=='pro')return proOnly()
+ const r=await cashSend({op:'ticket',keys:openFinds().map(f=>[f.account,f.key])})
+ if(!r)return
+ if(!r.text)return toast(T('Nothing needs a check.','没有需要核对的项目。'))
+ modal(T('Message to Lium\'s support','给 Lium 客服的消息'),`<p>${T('Written from the ledger\'s own figures, in English. Read it, change what you like, and send it yourself: nothing is sent from here.','按账本数字生成的英文消息。请先看一遍，可以修改，然后由你自己发送：这里不会自动发出任何内容。')}</p><textarea id="mx-ticket" rows="14" spellcheck="false">${e(r.text)}</textarea>
+ <div class="row acts">${button('mxcopy',T('Copy to clipboard','复制到剪贴板'),T('Copy to clipboard','复制到剪贴板'),'inspect primary')}</div>`,true,'ticket')
+}
+function openHistory(){
+ const b=payBook()
+ if(b.c?.plan!=='pro')return proOnly()
+ const w=x=>{const d=x.day?dword(x.day):'',v=N(x.usd)?um(Math.abs(x.usd)):'',k=x.part?kindName(x.part):''
+  return ({settled:T(`${d}: ${k} settled, ${v}`,`${d}：${k}已结算，${v}`)+(N(x.data?.hours)?' · '+T(`${x.data.hours} h after the day ended`,`账单日结束后 ${x.data.hours} 小时`):''),reopened:T(`${d}: ${k} open again`,`${d}：${k}重新变为待结算`),dropped:T(`${d}: left the pending list, no booked entry seen`,`${d}：离开待结算清单，未见入账记录`),
+   corrected:T(`${d}: ${k} changed by ${x.usd<0?'−':'+'}${v}`,`${d}：${k}变动 ${x.usd<0?'−':'+'}${v}`),raised:T(`${d}: raised for a check, ${v}`,`${d}：提醒核对，${v}`),closed:T(`${d}: resolved by itself`,`${d}：已自行恢复`),
+   payout_added:T(`Payout added, ${v}`,`添加付款，${v}`),payout_changed:T(`Payout changed, ${v}`,`修改付款，${v}`),payout_removed:T(`Payout removed, ${v}`,`删除付款，${v}`),matched:T(`Payout matched to its days, ${v}`,`付款对上日子，${v}`),unmatched:T('A match was undone','取消了一次对应')})[x.kind]||''}
+ const list=(b.c.events||[]).map(x=>[x.at,w(x)]).filter(x=>x[1])
+ modal(T('Settlement history','结算记录'),`${list.length?`<div class="hist">${list.map(([at,t])=>`<div><small>${stamp(at,true)}</small><span>${t}</span></div>`).join('')}</div>`:`<p>${T('Nothing has changed since tracking began.','开始跟踪以来还没有变化。')}</p>`}<div class="row acts">${button('mxreport',T('Full report as CSV: states, hours to settle and matches','完整报告 CSV：状态、结算用时和对应付款'),I('download',14)+T('Full report (CSV)','完整报告（CSV）'),'inspect')}</div>`,true,'history')
+}
+// ---- What a press does. true: it was one of this part's ----
+const cashPress=async k=>refocus(await cashDo(k))
+function refocus(out){
+ const box=$('#modal')
+ // A sheet that was drawn anew, or one opened from another, took the pressed button away: the keyboard goes on in the new one.
+ if(box.open&&!box.contains(document.activeElement))box.querySelector('button,a[href],input,select')?.focus({preventScroll:true})
+ return out
+}
+async function cashDo(k){
+ const [act,arg]=[k.split(' ')[0],k.slice(k.indexOf(' ')+1)],box=$('#modal'),keys=list=>list.map(f=>[f.account,f.key])
+ if(k.startsWith('mxtab-')||k.startsWith('mxpick-')||k==='mxmore'){
+  if(k==='mxmore')payMore=!payMore
+  else if(k.startsWith('mxpick-'))dayPick=k.slice(7)
+  else{payTab=k.slice(6);screen='earn';history.pushState(null,'',address())}
+  return answer(false)
+ }
+ if(k.startsWith('mxday-'))return openBillDay(...k.slice(6).split(' '))
+ if(k.startsWith('mxpay-'))return openPayout(k.slice(6))
+ if(k==='mxchecks')return openChecks()
+ if(k==='mxadd')return payForm()
+ if(k==='mximport'){payDraft=null;return payImport()}
+ if(k==='mxprefs')return payPrefs()
+ if(k==='mxhistory')return openHistory()
+ if(k==='mxticket')return openTicket()
+ if(k==='mxcopy'){const t=$('#mx-ticket');return (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast(T('Copied','已复制')),()=>{t.select();toast(T('Could not copy. Select the text and copy it by hand.','没能复制，请手动选中文字再复制。'),'orange')})}
+ if(k==='mxreport'){const r=await cashSend({op:'report'});if(r?.rows)download('stelux-settlement-report-'+day(data.time)+'.csv',r.rows);return}
+ if(k==='mxread'||k==='mxsnooze'){if(await cashSend({op:'alert',do:k.slice(2),keys:keys(newFinds()),days:3}))toast(k==='mxread'?T('Marked as read. It stays under Earnings until it is resolved.','已标记为已读。恢复正常前，收益页仍会显示。'):T('You will be reminded in 3 days.','3 天后再提醒你。'));return}
+ if(act==='mxf-ignore'||act==='mxf-restore'){if(await cashSend({op:'alert',do:act.slice(4),keys:[[arg.split(' ')[0],arg.slice(arg.indexOf(' ')+1)]]}))openChecks();return}
+ if(act==='mxcand'){const c=payDraft?.cands?.[+arg],id=payDraft?.id;if(c&&await cashSend({op:'match',payout:id,parts:c.parts.map(({day,part})=>({day,part}))}))openPayout(id);return}
+ if(act==='mxunmatch'){if(await cashSend({op:'unmatch',payout:arg}))openPayout(arg);return}
+ if(act==='mxedit'){const p=cash.payouts.find(x=>x.id===arg);return p&&payForm(p)}
+ if(act==='mxgot'){const p=cash.payouts.find(x=>x.id===arg);return p&&payForm({...p,status:'received',received:p.received||day(data.time)})}
+ if(act==='mxdrop')return modal(T('Remove this record?','删除这条记录？'),`<p>${T('The record and its match to days are taken away. Lium\'s ledger is not touched.','会删除这条记录和它对应的日子，不影响 Lium 的账本。')}</p><div class="row acts">${button('mxdropyes '+arg,T('Remove this record','删除这条记录'),T('Remove','删除'),'inspect primary')}${button('mxpay-'+arg,T('Keep it','保留'),T('Keep it','保留'),'link')}</div>`)
+ if(act==='mxdropyes'){if(await cashSend({op:'remove',payout:arg})){box.close();toast(T('Removed.','已删除。'))}return}
+ if(act==='mxchon'||act==='mxchoff'){const on=act==='mxchon',to=on?$('#mx-ch-'+arg)?.value.trim():null;if(on&&!to)return;if(await cashSend(on?{op:'channel',kind:arg,to}:{op:'channel',kind:arg,off:true}))payPrefs()}
+}
+async function matchSend(){
+ const id=payDraft?.id,parts=[...document.querySelectorAll('#matchform input:checked')].flatMap(x=>{const [d,k]=x.value.split(' ');return (k==='rent'?['rent','adj']:['idle','extra']).map(part=>({day:d,part}))})
+ if(parts.length&&await cashSend({op:'match',payout:id,parts})){openPayout(id);refocus()}
+}
+const matchSum=()=>{const s=$('#mx-msum'),v=sum([...document.querySelectorAll('#matchform input:checked')],x=>+x.dataset.v),want=payDraft?.want;if(!s)return;s.textContent=um(v);$('#mx-mover').hidden=!(N(want)&&v>want*1.006+20000)}
+// ---- The demo's own ledger and payments: made up, kept for the visit ----
+function demoCash(){
+ const led=data.hosts.flatMap(h=>h.ledger||[]),dates=[...new Set(led.map(r=>r.date))].sort(),n=dates.length,today=dates[n-1],m=v=>R.micro(v)
+ const days=dates.map(d=>{const rs=led.filter(r=>r.date===d),s=k=>rs.some(r=>N(r[k]))?m(sum(rs,r=>r[k])):null,open=rs.some(r=>r.pending)?1:0;return [d,s('rent'),s('idle'),s('extra'),0,rs.filter(r=>r.pending&&r.node!==false).length,0,2,open,d===today?1:0]})
+ const at=data.time-240,id='demo',row=i=>days[n-1-i],put=(payout,i,parts)=>parts.map(part=>({payout,account:id,day:row(i)[0],part,usd:row(i)[1+PK.indexOf(part)],made:'auto'}))
+ const pay=(key,when,parts,status)=>{const gross=sum(parts,l=>l.usd),fee=Math.round(gross*.05);return {id:key,account:id,source:'manual',method:'usdt_eth',status,sent:when,received:status==='received'?when:null,gross,fee,net:gross-fee,tx:'0x'+'5a3e91c07d24bf68'.split('').map((c,i)=>c+(key.charCodeAt(1)*7+i)%10).join(''),note:null,created:at}}
+ const sets=[['p1',7,[...put('p1',9,['rent','idle','extra']),...put('p1',10,['idle','extra'])],'received'],['p2',5,[...put('p2',7,['rent']),...put('p2',8,['rent','idle','extra'])],'received'],['p3',3,put('p3',5,['rent']),'received'],['p4',1,put('p4',3,['rent']),'sent']]
+ const from=R.startOf(row(5)[0])+17.25*3600
+ return {time:data.time,ready:true,plan:'pro',accounts:[{id,at,seen:at,from:dates[0],to:today,idleUsd:null,rentUsd:null,life:[null,null,null,null],days,book:[],adj:[],done:[]}],
+  payouts:sets.map(([k,i,l,s])=>pay(k,row(i)[0],l,s)).reverse(),allocations:sets.flatMap(s=>s[2]),alerts:[],prefs:{method:'usdt_eth',lang:'en',rules:{...R.RULES},fees:{}},channels:{},sealed:false,sources:{manual:true,csv:true,lium:false,wallet:false},
+  notices:[{id:'demo',from,to:from+16*3600,kind:'no_reports',source:T('Sample notice','示例说明'),told:data.time-50000}],
+  events:[{account:id,at:data.time-9000,kind:'settled',day:row(2)[0],part:'idle',usd:row(2)[2],data:{hours:31}},{account:id,at:data.time-90000,kind:'settled',day:row(3)[0],part:'idle',usd:row(3)[2],data:{hours:29}}]}
+}
+function demoAct(v){
+ const c=cashNow(),b=payBook(),x=b.accounts[0],days=[...x.days.values()],find=id=>c.payouts.find(p=>p.id===id),put=(p,parts,made)=>{c.allocations=c.allocations.filter(l=>l.payout!==p.id).concat(parts.map(q=>({payout:p.id,account:'demo',day:q.day,part:q.part,usd:q.usd,made})))}
+ const fill=r=>{const p={...r};if(p.net===null&&N(p.gross)&&N(p.fee))p.net=p.gross-p.fee;if(p.gross===null&&N(p.net)&&N(p.fee))p.gross=p.net+p.fee;return p},auto=p=>{if(p.status==='failed')return;const s=R.suggest(p,days,c.allocations,b.rate(p));if(s.only)put(p,s.only.parts,'auto')}
+ const add=(r,source)=>{const p={...fill(r),id:'d'+Math.random().toString(16).slice(2,10),account:'demo',source,created:data.time};if(c.payouts.some(q=>p.tx?q.tx===p.tx:q.net===p.net&&(q.received||q.sent)===(p.received||p.sent)))return 0;c.payouts.unshift(p);c.payouts.sort((p,q)=>(q.received||q.sent)<(p.received||p.sent)?-1:1);auto(p);return 1}
+ let out={}
+ if(v.op==='add'){const n=add(v.row,'manual');out={added:n,same:1-n}}
+ else if(v.op==='import'){const n=sum(v.rows,r=>add(r,'csv'));out={added:n,same:v.rows.length-n}}
+ else if(v.op==='edit'){const p=find(v.payout);Object.assign(p,fill(v.row));if(p.status==='failed'||!c.allocations.some(l=>l.payout===p.id&&l.made==='owner')){put(p,[],'auto');auto(p)}}
+ else if(v.op==='remove'){c.payouts=c.payouts.filter(p=>p.id!==v.payout);c.allocations=c.allocations.filter(l=>l.payout!==v.payout)}
+ else if(v.op==='unmatch')c.allocations=c.allocations.filter(l=>l.payout!==v.payout)
+ else if(v.op==='match'){const by=R.allocated(c.allocations.filter(l=>l.payout!==v.payout));const to=find(v.payout);put(to,R.cover(to,v.parts.map(q=>{const p=x.days.get(q.day)?.parts[q.part];return {...q,usd:p&&done(p)?(p.usd||0)-(by.get(q.day+' '+q.part)||0):0}}).filter(q=>q.usd),b.rate(to)),'owner')}
+ else if(v.op==='prefs')c.prefs=v.prefs
+ else if(v.op==='alert')for(const [,key] of v.keys){let a=c.alerts.find(a=>a.key===key);if(!a)c.alerts.push(a={account:'demo',key,first:data.time,closed:null,read:null,snooze:null,ignored:null});Object.assign(a,v.do==='read'?{read:data.time}:v.do==='snooze'?{snooze:data.time+v.days*86400}:v.do==='ignore'?{ignored:data.time}:{read:null,snooze:null,ignored:null})}
+ else if(v.op==='ticket')return {text:R.ticket(openFinds(),c.payouts)}
+ else if(v.op==='report')return {rows:[['utc_day','rental_usd','idle_usd','extra_usd','booked_usd','pending_usd','status'],...days.slice().reverse().map(d=>[d.day,...['rent','idle','extra'].map(k=>((d.parts[k].usd||0)/1e6).toFixed(6)),(d.booked/1e6).toFixed(6),(d.pending/1e6).toFixed(6),d.status])]}
+ else if(v.op==='channel'){toast(T('Sample data: notices are not sent from the demo.','示例数据：演示版不会发送通知。'),'gray');return null}
+ payKept=null
+ takeFee(c)
+ return {...out,money:c}
 }
 // A day sheet's figures by source, each in full (≈ where estimated). Rent and idle pay always; rented extra and adjustments only
 // where there is some (UX-18: no rows of zero). Rented extra on a day Lium has not settled, with nothing to estimate it from yet,
@@ -3543,16 +4106,6 @@ const sources=(t,ls,est,word)=>heads().map((h,i)=>{
  if(i>=2&&t[k]===0&&!(i<3&&est(k)))return open?kv(h,word):''
  return kv(h,money(t[k],i<3&&est(k),{dates:lineDates(ls),i:lineHost(ls)},sum(ls,l=>l[k])))
 }).join('')
-// The sheet behind a billing day of the ledger: its figures by source, each in full (≈ where estimated), and what Lium has booked.
-function openBillDay(date){
- const d=hostDays(series()).find(d=>d.date===date)
- if(!d)return modal(date+T(' · UTC day',' · UTC 日'),`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
- const ls=d.set.flatMap(x=>x.ls),t=tot(ls),est=k=>t['e'+k]!==0
- const state=d.state==='today'?T(' · today so far',' · 今天未结束'):d.state==='pending'?' · '+pendingWord(date):''
- modal(date+T(' · UTC day',' · UTC 日')+state,sources(t,ls,est,pendingWord(date))
-  +kv('',usd(t.rec/100),'recorded')+(N(t.net)?kv(T('Net after fee and power','扣手续费和电费后净收益'),money(t.net,t.est!==0||ls.some(l=>!l.costWhole||l.costOwn))):'')
-  +(t.est?`<p class="dnote">${estNote([{lines:ls}])}</p>`:''))
-}
 // The sheet behind a day of the chart: the day on the viewer's clock, its figures by source in full (≈ where estimated), what of
 // it Lium has booked, and the UTC billing days it takes money from.
 function openDay(n){
@@ -3600,7 +4153,7 @@ function cardRows(days){
 const DOTS='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'
 const moreButton=(n,kind='cards')=>{const name=n&&withGone?T(`More · ${n} offline GPU${n>1?'s':''} ${kind==='cards'?'listed':'counted'}`,`更多 · 已${kind==='cards'?'列出':'计入'} ${n} 张已下线的显卡`):T('More','更多')
  return button('pm'+kind,name,DOTS+`<span>${T('More','更多')}</span>`+CARET,'pmbtn more'+(n&&withGone?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}" data-n="${n||0}"`)}
-const pastTip=n=>T(`Count ${n} offline GPU${n>1?'s':''} (no longer in a host) on this page: the daily earnings and the per-GPU table. The overview always counts ${n>1?'them':'it'}.`,`把 ${n} 张已下线的显卡（已不在主机里）计入这一页：每日收益和每张显卡收益。总览始终计入。`)
+const pastTip=n=>n>1?T(`Count ${n} offline GPUs (no longer in a host) in the per-GPU table. The daily earnings and the overview always count them.`,`把 ${n} 张已下线的显卡（已不在主机里）计入每张显卡收益。每日收益和总览始终计入。`):T('Count 1 offline GPU (no longer in a host) in the per-GPU table. The daily earnings and the overview always count it.','把 1 张已下线的显卡（已不在主机里）计入每张显卡收益。每日收益和总览始终计入。')
 // The per-GPU heading: its title with the view (按日/按月) beside it; on the right the days (daily view), the offline switch and CSV.
 // The model menu (owner, 2026-12-20, like the hosts menu at the top): all models, or one, each with its number of GPUs.
 const modelMenu=cr=>cr?.models?.length>1?`<select id="gcmodel" class="gcsel${cr.model?' on':''}" aria-label="${T('Filter GPU models','筛选显卡型号')}"><option value="">${T(`All models (${sum(cr.models,x=>x[1])})`,`全部型号（${sum(cr.models,x=>x[1])}）`)}</option>${cr.models.map(([m,n])=>`<option value="${e(m)}"${m===cr.model?' selected':''}>${e(m)} (${n})</option>`).join('')}</select>`:''
@@ -3756,7 +4309,7 @@ function gpuLedger(days,gone){
   const x=!!(l.c.extra||l.extra)
   if(noRent(l)&&!x)return none()
   const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
-  return `<div class="v rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||x&&estOf.extra(l),{dates:l.date,i:l.i},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?` · <span class="xtra">${T('extra ','含奖励 ')}${estOf.extra(l)?'≈':''}${usd(l.c.extra/100)}</span>`:''}</small>`
+  return `<div class="v rent">${money(l.c.rent+l.c.extra,estOf.rent(l)||x&&estOf.extra(l),estOf.rent(l)&&{dates:l.date,i:l.i},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?` · <span class="xtra">${T('extra ','含奖励 ')}${estOf.extra(l)?'≈':''}${usd(l.c.extra/100)}</span>`:''}</small>`
  }
  const idleCell=l=>{
   if(noIdle(l))return none()
@@ -3787,7 +4340,7 @@ function gpuLedger(days,gone){
  const tipIdle=T('Lium\'s pay for the hours the card was online with no renter and ran Pearl: idle hours × a rate set by GPU model and tier (Spot at most 80% of Secure; none while the price is above the model\'s limit). Under it: the idle hours and the pay per idle hour. Not settled yet: estimated (≈).','显卡在线、没有租客、跑 Pearl 时 Lium 发的补助：空闲小时 × 单价，单价由显卡型号和档位决定（Spot 最多是 Secure 的 80%；挂牌价高于型号上限时没有）。下方小字是空闲时长和每空闲小时的金额。未结算时为估算（≈）。')
  const tipCost=T('The card\'s share of its host\'s energy at the wall, and its electricity cost.','这张卡分到的整机耗电，以及它的电费。')
  const tipInc=T('Rental income + idle income (with the rented extra and adjustments where there are any), before electricity. Marked ≈ where any of it is estimated.','出租收入 + 空闲收入（有出租奖励和调整项时也算在内），扣电费前。含估算的部分标 ≈。')
- const tipNet=T('Total income − Lium\'s 5% payout fee − electricity. Marked ≈ where any of it is estimated.','总收入 − 5% 手续费 − 电费。含估算的部分标 ≈。')
+ const tipNet=feeWords(T('Total income − Lium\'s 5% payout fee − electricity. Marked ≈ where any of it is estimated.','总收入 − 5% 手续费 − 电费。含估算的部分标 ≈。'))
  const axis=`<div class="axis" aria-hidden="true"><span style="left:0">0</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span class="end">${T('24 h','24 时')}</span></div>`
  // One layout is drawn, the one the window's width shows (a table from 961 px, a card a day below): both made the section
  // about 1,370 elements where one makes about 600 (speed). A window that crosses 960 px draws the page again (tableWide).
@@ -4871,7 +5424,7 @@ function lateOn(dates,i=null){
  }
  return n
 }
-const overdueWord=n=>T('Overdue · '+n+' h','逾期未结算 · '+n+' 小时')
+const overdueWord=n=>T('Delayed · '+n+' h','延迟结算 · '+n+' 小时')
 const lateWhy=n=>T('Not settled '+n+' hours after this UTC day ended. Lium usually settles a day 26–34 hours after it ends.','这个 UTC 日结束已 '+n+' 小时仍未结算。Lium 通常在一天结束后 26–34 小时内结算。')
 // The words of a billing day Lium has not settled, wherever its state shows (the ledger, the per-GPU rows and day cards, the chart's
 // day and its sheet, the head): "Pending", or past 48 hours "Overdue · N h". settlingWord: the same beside an amount still to
@@ -5059,7 +5612,8 @@ function conditions(h){
  // about one UTC day, so closing it closes that day only (its key carries the day).
  for(const date of [...new Set((h.ledger||[]).map(r=>r.date))]){
   const n=typeof date==='string'&&!daySettled(i,date)?overdue(date):0
-  if(!n)continue
+  // With the account's ledger at hand these days are told once for the account (payAlert), not once a host.
+  if(!n||cashNow()?.ready&&cash.accounts.length)continue
   const pre=(h.ledger||[]).filter(r=>r.date===date&&N(r.idle)),idle=sum(pre,r=>r.idle)
   add('late'+date.replaceAll('-',''),T('UTC billing day '+e(dateLabel(date))+' not settled · '+overdueWord(n),'账单日 '+e(dateLabel(date))+'（UTC）'+overdueWord(n)),
    T('It ended '+n+' hours ago. Lium usually settles a UTC day 26–34 hours after it ends and pays it at 17:00 UTC two days later; until then its idle pay and rented extra are estimated (≈) in the totals.','这天已结束 '+n+' 小时。Lium 通常在 UTC 日结束后 26–34 小时内结算，两天后的 UTC 17:00 发放；结算之前，这天的空闲奖励和出租奖励按估算（≈）计入合计。')+
@@ -5396,7 +5950,7 @@ function hourNow(a,now){
  let waiting=0
  const own=sum(mine,({h})=>{const v=poolRate(h);if(N(v))return v;waiting++;return 0})
  const cost=now?.hourly,hourly=afterFee(rent+pay)+own-(N(cost)?cost:0)
- const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',mine.length?T('own pool ','自有矿池 ')+(waiting===mine.length?T('waiting','等待数据'):'≈ '+price(own)):'',rent+pay>0?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
+ const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','Pearl 补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',mine.length?T('own pool ','自有矿池 ')+(waiting===mine.length?T('waiting','等待数据'):'≈ '+price(own)):'',rent+pay>0?FEE===.05&&feeKnown?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):T('Lium fee '+feeTag(),'手续费 '+feeTag())+(feeKnown?' '+price((rent+pay)*FEE):''):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
  return {hourly,parts,rented:out.length}
 }
 // Everything about one host on one page: state, problems, cards, earnings, pricing, maintenance and the repair log.
@@ -6366,7 +6920,7 @@ function place(el){
  return [panel?.querySelector('h2,h3')?.textContent,el.querySelector('summary')?.textContent,panel?[...panel.querySelectorAll(el.localName==='details'?'details':'.scroll')].indexOf(el):0].join('|')
 }
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
-const viewKey=()=>[screen,host,by,period,dayHrs,lng,reach,reachHrs,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
+const viewKey=()=>[screen,host,screen==='earn'?payTab+dayPick+payMore:'',by,period,dayHrs,lng,reach,reachHrs,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
 const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
@@ -7318,11 +7872,11 @@ function page(){
  // Skip the local-time aside for viewers already on New York time.
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[]
- let view=screen==='overview'?`${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
+ let view=screen==='overview'?`${payAlert()}${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
  <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
- screen==='earn'?ledger(days)+perCard(days):`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
+ screen==='earn'?payPanel(days)+(payTab==='payouts'?'':perCard(days)):`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
  view+=`<footer>${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  return view
@@ -8183,6 +8737,7 @@ async function refresh(more=false){
   if(data&&!failed)tierRedraw()
   if(data&&!failed)setupRedraw()
   if(data&&!failed)proRedraw()
+  if(data&&!failed)askCash()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
@@ -8389,6 +8944,7 @@ document.addEventListener('click',event=>{
   if(wait>0&&!busy)toast(T('The service asked for a pause. The page asks again by itself in '+wait+' s.','服务要求稍候，页面会在 '+wait+' 秒后自动重试。'))
   return askSoon(true)
  }
+ if(k.startsWith('mx'))return void cashPress(k)
  if(k==='addhost')return openAddHost()
  // The node ID guide opens and closes in place: no redraw, so what was typed and where the reader is stay as they are.
  if(/^setup [0-9a-f]{16}$/.test(k))return openSetup(k.slice(6))
@@ -8574,6 +9130,10 @@ document.addEventListener('change',e=>{
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
  if(/^k-(mem|cap-none|eco-none)$/.test(e.target.id))return clkHints()
  if(e.target.id==='r-a'||e.target.id==='r-b')return rangeTyped()
+ if(e.target.id==='mx-pm')prefMethod(e.target.value)
+ if(e.target.id==='mx-file'){const f=e.target.files?.[0],m=$('#mx-imethod')?.value;if(f&&f.size<=2e6)f.text().then(t=>{payDraft={csv:t,method:m,account:$('#mx-acc')?.value};payImport()});else if(f)toast(T('That file is larger than 2 MB.','文件超过 2 MB。'),'orange');return}
+ if(e.target.name==='mx-mf'){payDraft.mf=e.target.value==='1';payDraft.method=$('#mx-imethod')?.value;payDraft.account=$('#mx-acc')?.value;return payImport()}
+ if(e.target.name==='mx-m')return matchSum()
  if(e.target.id==='gcmodel'){gcModel=e.target.value;gcAt=0;gcAnim=true;answer(false);return}
  if(e.target.id!=='filter')return
  const from=screen
@@ -8592,6 +9152,10 @@ $('#modal').addEventListener('submit',e=>{
  if(e.target.id==='clkform'&&data)return clkSave()
  if(e.target.id==='rangeform'&&data)return rangeApply()
  if(e.target.id==='nodeform'&&data)return addById()
+ if(e.target.id==='payform'&&data)return void paySave()
+ if(e.target.id==='payimport'&&data)return void importSend()
+ if(e.target.id==='matchform'&&data)return void matchSend()
+ if(e.target.id==='prefform'&&data)return void prefSave()
  if(e.target.id!=='tariff'||!data)return
  const v=readTariff(),wrong=tariffError(v),say=$('#t-error')
  say.textContent=wrong
