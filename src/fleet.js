@@ -2929,8 +2929,9 @@ function gpuDraw(maker,kind){
 // The fans turn while a card of the host is working for its owner: rented, or mining for the owner's own pool (the owner,
 // 2026-12-18 and 2026-12-20), and stand still while it is idle (Lium's default job included) or offline.
 // A redraw starts the spin at the phase the clock gives, so a refresh never makes the fans jump.
-function chip(h){
- const {maker,kind}=gpuKind(h?.model),run=!!h&&h.online!==false&&h.cards.some(c=>c.mode==='rented'||c.mode==='pearl'&&ownJob(h))
+// one: the picture of this one card, on its own tile.
+function chip(h,one=null){
+ const {maker,kind}=gpuKind(one?.name||h?.model),run=!!h&&h.online!==false&&(one?[one]:h.cards).some(c=>c.mode==='rented'||c.mode==='pearl'&&ownJob(h))
  const t=performance.now()/1000,phase=run?` style="--fan:-${(t%1.6).toFixed(2)}s;--blow:-${(t%.8).toFixed(2)}s"`:''
  return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
 }
@@ -3261,12 +3262,15 @@ function shownCards(){
  if(gsort.k==='name')return list.map((x,i)=>({x,i,n:hostText(x.h)})).sort((a,b)=>a.n.localeCompare(b.n,lng,{numeric:true})*gsort.d||a.x.c.index-b.x.c.index||a.i-b.i).map(r=>r.x)
  return list.map((x,i)=>({x,i,v:key(x)})).sort((a,b)=>(N(a.v)?N(b.v)?(a.v-b.v)*gsort.d:-1:N(b.v)?1:0)||a.i-b.i).map(r=>r.x)
 }
+// A reading as a thin bar under its figure: how far the figure is on its way to full (the rated power; 30 to 90 °C). The figure says
+// it, the bar shows it; a card whose rated power is not known here has none.
+const gauge=(v,hot)=>N(v)?`<i class="gauge${hot?' hot':''}" aria-hidden="true"><i style="width:${Math.round(Math.max(.04,Math.min(1,v))*100)}%"></i></i>`:''
 function gpuTile({h,c}){
- const x=cardNow(h,c)
+ const x=cardNow(h,c),full=specOf(c.name||h.model)?.w
  return `<div class="gputile ${x.tone}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
-  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}</div>
+  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}<span class="pic">${chip(h,c)}</span></div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
-  <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b></div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b></div></div>
+  <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,c.temp>=78)}</div></div>
   ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
 }
 // A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
