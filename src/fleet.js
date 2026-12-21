@@ -2798,15 +2798,42 @@ function liumCard(n){
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
- return `<section class="panel host">${hostTitle(h)}
+ return `<section class="panel host${poolOpen.has(hostText(h))?' poolopen':''}" data-host="${idx}">${hostTitle(h)}
  ${autoStrip(h)}
  ${deviceHead()}
- ${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}
+ ${hostRows(h,idx)}
  ${hostPower(idx,h)}
  <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  ${pearlLine(h)}
  ${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${allOut(h)&&softPay(h.paid)?T('Rented · none','出租中 · 不计'):payName(h)||'—'}</b></div>`}
  ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></section>`
+}
+// A host's GPU rows (owner, 2026-12-20: every host card the size of a two-GPU one): past two GPUs the rows scroll inside the
+// height of two, and a button shows them all (kept while the page is open). The mining-pool box under the power line opens from
+// its title the same way (folded by default). Both kept by the host's name.
+const hostOpen=new Set(),poolOpen=new Set()
+function hostRows(h,idx){
+ const n=h.cards.length,open=hostOpen.has(hostText(h))
+ if(!n)return `<p>${T('No telemetry','暂时没有显卡数据')}</p>`
+ const more=n>2?button('hrows'+idx,open?T('Show fewer GPUs','收起显卡'):T(`Show all ${n} GPUs`,`显示全部 ${n} 张显卡`),(open?T('Show fewer','收起'):T(`All ${n} GPUs`,`全部 ${n} 张显卡`))+CARET,'link hmore'+(open?' open':''),` aria-expanded="${open}"`):''
+ return `<div class="hrows${n>2?' many':''}${open?' open':''}">${h.cards.map(c=>cardLine(c,h)).join('')}</div>${more}`
+}
+const evenHosts=()=>!hostOpen.size&&!poolOpen.size
+function togglePool(t){
+ const s=t.closest('.host'),h=data?.hosts?.[+s?.dataset.host]
+ if(!h)return
+ const k=hostText(h),open=!poolOpen.has(k)
+ open?poolOpen.add(k):poolOpen.delete(k)
+ s.classList.toggle('poolopen',open)
+ t.setAttribute('aria-expanded',open)
+ $('#app .pair.hosts')?.classList.toggle('even',evenHosts())
+}
+addEventListener('click',ev=>{const t=ev.target.closest?.('#app .host .kp-top');if(t)togglePool(t)})
+addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const t=ev.target.closest?.('#app .host .kp-top');if(!t)return;ev.preventDefault();togglePool(t)})
+// After a draw: the pool box's title acts as its button, and a folded list of GPU rows is as tall as its first two rows.
+function hostParts(){
+ for(const t of document.querySelectorAll('#app .host .kp-top')){t.setAttribute('role','button');t.tabIndex=0;t.setAttribute('aria-expanded',t.closest('.host').classList.contains('poolopen'))}
+ for(const r of document.querySelectorAll('#app .hrows.many:not(.open)')){const [a,b]=r.children;if(a&&b)r.style.setProperty('--h2',a.offsetHeight+b.offsetHeight+'px')}
 }
 // On a host's card: what it draws at the wall now and what its electricity has cost today (the viewer's day).
 function hostPower(i,h){
@@ -6798,7 +6825,7 @@ function page(){
  const todo=screen==='overview'?visible().flatMap(problems):[]
  let view=screen==='overview'?`${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
- <div class="pair">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
+ <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
  screen==='earn'?ledger(days)+perCard(days):`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
@@ -6937,6 +6964,7 @@ function draw(){
  fillChart()
  // The overview's day filter is measured with the new view in place (a row where it fits, else its button).
  fitDaysSoon()
+ hostParts()
  // An open day menu stays under its button, which the redraw may have moved (or closes with it).
  if(pmOpen())pmPlace()
  // So are the bars' shares (inside a part, or in its legend entry): a legend entry that took a share would move the page.
@@ -7908,6 +7936,7 @@ document.addEventListener('click',event=>{
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
+ else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
  else if(/^gv(tiles|compact|list)$/.test(k)){gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
