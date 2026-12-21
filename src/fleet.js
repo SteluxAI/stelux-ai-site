@@ -728,7 +728,10 @@ const pick={mode:new Set(),model:new Set(),host:new Set(),warn:false}
 // The earnings page's part, its day filter and whether all its figures show: read from the address too, so declared before it is read.
 let dayPick='all',payMore=false
 // The daily table's days with their hosts shown: all of them or none, and the days that are the other way round. For this visit.
-let hostsOut=false
+// The daily table's host rows: open by themselves for a period of hours or under a week, closed for a week and more, until the reader
+// opens or closes them: that choice then stays, whatever period is chosen, until the page is loaded again.
+let hostsOut=false,hostsSet=false
+const outBase=()=>hostsSet?hostsOut:dayHrs>0||period<7
 const dayTurned=new Set()
 const PICK_MODES=['rented','pearl','standby','unknown']
 // The GPU monitor's views (owner, 2026-12-20: with many GPUs the big tiles take too much room): big tiles, small tiles, a list.
@@ -4154,8 +4157,8 @@ function profits(days,list,t){
 }
 // ---- The daily table ----
 // One line a day. A day of several hosts opens into them, one by one or all at once.
-const dayOut=d=>hostsOut!==dayTurned.has(d)
-const daysOut=()=>hostsOut?!dayTurned.size:false
+const dayOut=d=>outBase()!==dayTurned.has(d)
+const daysOut=()=>outBase()?!dayTurned.size:false
 function payDaily(days,list){
  const count=k=>list.filter(d=>inPick(d.all,k)).length,pickName=k=>k==='all'?T('All','全部'):k==='discrepancy'?T('Discrepancies','账目不符'):stateName(k)
  // A state no day is in is not offered, unless it is the one chosen.
@@ -4519,8 +4522,8 @@ async function cashDo(k){
   return answer(false)
  }
  if(k==='mxhosts'||k.startsWith('mxopen-')){
-  if(k==='mxhosts'){hostsOut=!daysOut();dayTurned.clear()}
-  else{const d=k.slice(7);dayTurned.has(d)?dayTurned.delete(d):dayTurned.add(d)}
+  if(k==='mxhosts'){hostsOut=!daysOut();hostsSet=true;dayTurned.clear()}
+  else{const d=k.slice(7);hostsOut=outBase();hostsSet=true;dayTurned.has(d)?dayTurned.delete(d):dayTurned.add(d)}
   return answer(false)
  }
  if(k.startsWith('mxday-'))return openBillDay(...k.slice(6).split(' '))
