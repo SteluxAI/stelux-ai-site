@@ -8487,11 +8487,12 @@ function draw(){
  shown=data.time
  const view=page()
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
+ // The kind of the market chart (step lines, columns, curve) is such a choice as well: its charts are drawn in anew, with motion.
  // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
  // as it is across it). Where everything is seen is read now, before anything is changed: the title and the notices are part
  // of what may move the rest. So it is when the page is brought up to date while a choice's motion is still under way: that
  // goes on from where everything is. A motion under way ends here, and a view still coming in keeps coming in (carry()).
- const choice=kind!=='swap'&&(kind||styled&&styled!==style)&&!still(),strays=[...flight?.ghosts||[]]
+ const choice=kind!=='swap'&&(kind||styled&&styled!==style+'/'+mview)&&!still(),strays=[...flight?.ghosts||[]]
  let fresh=[],ghosted=false,was=choice||flight&&!kind&&!still()?mid?.seen||boxes():null,flown=null,swapped=null
  if(choice)carry()
  land()
@@ -8558,7 +8559,7 @@ function draw(){
  rise=0
  drawn=before.key
  painted=view
- styled=style
+ styled=style+'/'+mview
  // An open Repair log follows the orders as they are sent and carried out, like the page under it.
  const log=$('#modal[open][data-kind="records"] .log')
  if(log)fill(log,repairLog())
