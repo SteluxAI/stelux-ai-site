@@ -148,7 +148,7 @@ const tones={pearl:'green',rented:'violet',standby:'gray',unknown:'orange'}
 // pays no idle subsidy. Its Pearl cards are named apart from the ones on Lium's paid default job, everywhere a card's job shows.
 const ownJob=h=>h?.ownPearl===true
 const ownName=()=>T('Pearl · own pool','Pearl 自有矿池')
-const modeName=(h,c)=>c.mode==='pearl'&&ownJob(h)?ownName():modes()[c.mode]||modes().unknown
+const modeName=(h,c)=>powerOff(h)&&c.mode!=='rented'?T('Offline','离线'):c.mode==='pearl'&&ownJob(h)?ownName():modes()[c.mode]||modes().unknown
 // The name of a kind of work over several hosts (the filter): both names where some of its cards mine for the owner's own pool.
 const modesName=(m,cards)=>{const own=m==='pearl'?new Set(cards.filter(({c})=>c.mode==='pearl').map(({h})=>ownJob(h))):new Set();return [...own.has(false)||!own.size?[modes()[m]]:[],...own.has(true)?[ownName()]:[]].join(' / ')}
 // What the host's own pool says one of its mining cards earns an hour: the pool's day estimate (from its last 30 minutes of
@@ -3045,11 +3045,11 @@ const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverifie
 function hostTitle(h,top){
  const pro=top&&canPro(h)
  return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
- ${liumBadge(h)}${upToDate(h)||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${pro?proTop(h):''}</div>`
+ ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
- const warning=c.locked&&c.mode!=='pearl',m=c.mode in tones?c.mode:'unknown',st=h?clockState(h,c):null,eco=!st||st.k==='eco',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
+ const warning=c.locked&&c.mode!=='pearl',m=h&&powerOff(h)&&c.mode!=='rented'?'standby':c.mode in tones?c.mode:'unknown',st=h?clockState(h,c):null,eco=!st||st.k==='eco',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
  // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
  const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
@@ -3378,7 +3378,7 @@ function cardNow(h,c){
  const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Idle pay','空闲补助')+avgName(idle):T('Earnings','收益')
  const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?unsaid(h)?'—':`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
  const lock=m==='pearl'?c.locked===true?`<small class="green">${lockButton(h,c,`${I('shield',12)} ${T('Locked','已锁频')}`)}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
- return {m,tone:tones[m]||'orange',cost,own,idle,earn,net,what,value,lock}
+ return {m,tone:powerOff(h)&&m!=='rented'?'gray':tones[m]||'orange',cost,own,idle,earn,net,what,value,lock}
 }
 const netText=(x,short)=>N(x.net)?`<small${x.net<0?' class="orange"':''}>${short?'':x.own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:N(x.cost)&&!short?`<small>${T('power ','电费 ')}${price(x.cost)}${T(' / h',' / 小时')}</small>`:''
 // The cards the GPU monitor shows, in the order chosen; a card with no figure for the order goes last either way.
@@ -6186,7 +6186,16 @@ const blip=h=>h.online===false&&mending(h,'offline')
 // The timers are on and a pricing review is late, for a moment so far.
 const behind=h=>!!h.auto&&!!h.sampling&&mending(h,'pricing')
 // Issue codes worth a banner: not those still inside the time they are given.
-const flagged=h=>h.issues.filter(x=>!mending(h,x))
+// A node Lium shows offline with nobody renting it: the machine, or its cards, are switched off (owner, 2026-12-21: a host that is
+// shut down says Offline, not a list of faults). What follows from that is no fault of its own: readings of cards that are off,
+// a pricing review with nothing to review, node containers that do not answer.
+const powerOff=h=>!silent(h)&&h.online===false&&!renting(h)
+const FOLLOWS=new Set(['sensor','pricing','platform','pods'])
+const follows=(h,x)=>FOLLOWS.has(x)&&powerOff(h)
+// The host's own state beside its name: nothing while all is well; Offline in gray when it is meant to be off (paused with no
+// renter, or in its maintenance window), in orange when it is not.
+const offBadge=h=>upToDate(h)?'':offDuty(h)?(powerOff(h)?badge(T('Offline','离线'),'gray'):''):blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Offline','离线'):T('No data','无数据'),'orange')
+const flagged=h=>h.issues.filter(x=>!mending(h,x)&&!follows(h,x))
 // Everything wrong with one host, in plain words, each with the repair that fits (fix) or none.
 // wait: the key the service times it under. soon: why it normally clears by itself.
 // The newest set of host programs, when this host's machine runs an older one: eight digits made from its name, for the notice's
@@ -6197,7 +6206,7 @@ const updatePart=h=>newer(h)?`<section class="panel full newer"><h2>${T('Update 
  <p>${T('Run this once on the host itself, in its terminal or over SSH. It checks every program before replacing it. Rentals, the price and your Lium key stay as they are; a rented card is left alone until its rental ends.','在主机上运行一次（本机终端或 SSH 登录后）。每个程序都会先核对再替换。出租、价格和 Lium key 都不变；出租中的显卡会等租约结束后再换。')}</p>
  <ol class="cmds"><li><code>${e(updateLine())}</code>${button('copyupdate',T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li></ol></section>`:''
 function conditions(h){
- const i=data.hosts.indexOf(h),out=[],has=x=>h.issues.includes(x)
+ const i=data.hosts.indexOf(h),out=[],has=x=>h.issues.includes(x)&&!follows(h,x)
  const add=(key,title,detail,fix=null,more={})=>out.push({host:i,key,title,detail,fix,...more})
  if(silent(h)){
   const first=has('waiting')&&!has('stale')
@@ -6616,7 +6625,7 @@ function hourNow(a,now){
 function manage(h){
  const i=data.hosts.indexOf(h),list=problems(h),gone=silent(h),days=series(7),n=net(days),top=N(n.left)
  const L=days.flatMap(d=>d.lines),gross=L.length?tot(L).income/100:null,today=days.at(-1),d=h.last
- const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${liumBadge(h)}${upToDate(h)||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${gone?'':paid(h)+automation(h)}</div>
+ const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${liumBadge(h)}${offBadge(h)}${gone?'':paid(h)+automation(h)}</div>
  <small>${modeChip(h)} ${gone?'':gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d,h))}</div>`}
@@ -7893,13 +7902,15 @@ function restyle(el,was,chart){
 // the left over the one before (also inside a part that was put in whole), and an activity strip repaints from the left.
 // Nothing is dimmed and nothing fades in late: where the parts are and how tall they are is fly()'s, on the same clock.
 const EASE='cubic-bezier(.22,1,.36,1)'
-// A market chart of another window: its lines are uncovered from the left (two transforms for the chart: a phone keeps up).
+// A market chart of another window or kind: one short cross-fade of the lines, the chart before going as the new one comes, on
+// one clock (owner, 2026-12-21: the sweep over a fading chart, with the scale and the prices coming in later, read as flicker).
+// The scale and the prices at the ends are simply the new ones at once: nothing blinks out and in again.
 function grow(el,old){
- const box=el.firstElementChild,o={duration:520,easing:EASE,fill:'backwards'}
+ const box=el.firstElementChild,o={duration:200,easing:'linear',fill:'backwards'}
  if(still()||!box?.firstElementChild)return
  const plot=el.parentNode
  for(const g of plot.querySelectorAll(':scope>.mkwas'))g.remove()
- // The chart before stays where it was and fades while the new one is drawn over it: never an empty chart in between.
+ // The chart before stays where it was and fades as the new one comes: never an empty chart in between.
  const ink=old?.nodeType===1?old.firstElementChild:null
  if(ink){
   const was=document.createElement('div')
@@ -7909,12 +7920,11 @@ function grow(el,old){
   was.append(ink)
   el.before(was)
   const done=()=>was.remove()
-  was.animate({opacity:[1,0]},{duration:300,easing:'ease-out',fill:'forwards'}).finished.then(done,done)
+  was.animate({opacity:[1,0]},{duration:200,easing:'linear',fill:'forwards'}).finished.then(done,done)
   setTimeout(done,900)
  }
- // What stands on the chart (its scale, its end points and their prices) comes in with the lines instead of jumping in.
- for(const n of plot.children)if(n!==el&&!n.classList.contains('mkwas'))n.animate({opacity:[0,1]},{duration:320,delay:n.classList.contains('mkgrid')?0:160,easing:'ease-out',fill:'backwards'})
- box.animate({transform:['translateX(-100%)','none']},o);box.firstElementChild.animate({transform:['translateX(100%)','none']},o)
+ // With no chart before (a first drawing) the lines simply come up.
+ el.animate({opacity:[0,1]},o)
 }
 function ease(moved){
  for(const [el,was] of moved){
