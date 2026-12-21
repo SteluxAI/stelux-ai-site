@@ -3087,7 +3087,7 @@ function tickLeases(){
  const now=liveNow()
  for(const n of document.querySelectorAll('.lclock[data-since]')){const b=n.querySelector('b'),t=spanText(now-n.dataset.since);if(b&&b.textContent!==t)b.textContent=t}
  for(const n of document.querySelectorAll('.lend[data-until]')){
-  const left=n.dataset.until-now,all=n.dataset.until-n.dataset.from,b=n.querySelector('b'),t=leftText(left),ring=n.querySelector('.lring .rest')
+  const left=n.dataset.until-now,all=n.dataset.until-n.dataset.from,b=n.querySelector('.left b'),t=leftText(left),ring=n.querySelector('.lring .rest')
   if(b&&b.textContent!==t)b.textContent=t
   if(ring)ring.setAttribute('stroke-dashoffset',(all>0?Math.min(100,Math.max(0,100-left/all*100)):100).toFixed(2))
   n.classList.toggle('soon',left<3600)
@@ -3108,8 +3108,12 @@ function liveRentals(){
   // program does not read it yet (then nothing is said of an end).
   const end=on&&c.lease&&N(c.lease.end)&&c.lease.end>p.start?c.lease.end:null,open=on&&c.lease&&c.lease.end===null
   const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<b>${spanText(liveNow()-p.start)}</b></small>`:`<small>${duration}</small>`
-  const ends=end?`<small class="lend${end-liveNow()<3600?' soon':''}" data-until="${Math.floor(end)}" data-from="${Math.floor(p.start)}"><span class="nb">${T('Ends ','到期 ')}${stamp(end,true)}</span> <span class="nb left">${RING}<b>${leftText(end-liveNow())}</b></span>${hint(T('Lease end','租约到期'),leaseEndWhy())}</small>`
-   :open?`<small class="lend none">${T('No end set','未设到期时间')}${hint(T('Lease end','租约到期'),leaseEndWhy())}</small>`:''
+  // When the lease ends, in the row's free middle: the time alone; pointing at it, or pressing it, opens the time left, counting
+  // down. No end set says so; a host whose program does not read the end yet says that, and nothing is guessed.
+  const bubble=(top,why)=>`<span class="lpop" role="tooltip">${top}<small>${why}</small></span>`
+  const ends=!on?'':end?`<span class="lend${end-liveNow()<3600?' soon':''}" tabindex="0" data-until="${Math.floor(end)}" data-from="${Math.floor(p.start)}"><small class="nb">${T('Ends ','到期 ')}<b class="at">${stamp(end,true)}</b></small>${bubble(`<span class="nb left">${RING}<b>${leftText(end-liveNow())}</b></span>`,leaseEndWhy())}</span>`
+   :open?`<span class="lend none" tabindex="0"><small class="nb">${T('No end set','未设到期时间')}</small>${bubble('',leaseEndWhy())}</span>`
+   :`<span class="lend none" tabindex="0"><small class="nb">${T('Ends ','到期 ')}—</small>${bubble('',T('This host\'s program does not read the lease end yet. It shows here once the program is updated.','这台主机的程序还不读取租约到期时间，更新主机程序后会显示在这里。'))}</span>`
   // As before UX-11 (the owner's choice, batch 2): the card and its start, its state and how long, its rate and what this lease
   // has earned so far, and the card's day so far on the viewer's clock (part B1's todayCard()).
   return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${N(p?.start)?T('since ','开始于 ')+(far?'≈ ':'')+stamp(p.start,true):far?T('monitoring only','只装了监控'):'—'}</small></div>

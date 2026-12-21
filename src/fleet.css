@@ -290,7 +290,15 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lrun{gap:6px 12px}
 .lease .lclock,.lease .lend{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .lease .lclock b{font-weight:600;color:var(--text)}
-.lease .lend{flex-basis:100%;flex-wrap:wrap;gap:2px 10px;color:var(--muted)}
+.lease{grid-template-columns:minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1fr)}
+.lease .lrun{flex-wrap:nowrap}
+.lease .lend{position:relative;margin-inline-start:auto;padding:3px 9px;border-radius:8px;color:var(--muted);cursor:default;outline:0;transition:background-color var(--t-fast)}
+.lease .lend small{color:inherit}.lease .lend .at{color:var(--text);font-weight:600}
+.lease .lend:hover,.lease .lend:focus{background:#ffffff0d}.lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
+/* The time left, shown while the end is pointed at or pressed: a small card over it, as the page's other notes are. */
+.lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(300px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
+.lease .lend:hover .lpop,.lease .lend:focus .lpop,.lease .lend:focus-within .lpop{display:block;animation:pmup .16s ease-out}
+.lease .lpop .left{font-size:15px}.lease .lpop small{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}.lease .lpop .left:empty+small,.lease .lpop>small:first-child{margin-top:0}
 .lease .lend .left{display:inline-flex;align-items:center;gap:5px;color:var(--violet)}
 .lease .lend.soon .left{color:var(--orange)}
 .lease .lend b{font-weight:600}
@@ -302,7 +310,8 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lring .rest{transition:stroke-dashoffset 1s linear}
 @keyframes lhand{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}.lring .rest{transition:none}}
-@media(max-width:900px){.lease .lend{flex-basis:auto}}
+@media(max-width:900px){.lease .lrun{flex-wrap:wrap}.lease .lend{margin-inline-start:-9px}.lease .lpop{inset-inline:0 auto}}
+@media(prefers-reduced-motion:reduce){.lease .lend:hover .lpop,.lease .lend:focus .lpop{animation:none}}
 @media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
 @media(max-width:520px){.lease{font-size:13px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:11px}.lease .badge{padding:3px 7px;font-size:12px}.lease>div:nth-child(2){align-items:center}}
 /* Below 700 px the header keeps to what is needed (UX-08): no breadcrumb, the tab's name kept for screen readers only (the tab
