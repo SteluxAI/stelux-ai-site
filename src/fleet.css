@@ -1054,8 +1054,8 @@ dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;
 .tl .key span{display:inline-flex;align-items:center;gap:6px}
 .tl .key i{display:block;width:10px;height:10px;border-radius:3px}
 .tl .key i.tl-tick{width:2px;height:12px;border-radius:1px;background:#f2b976b3}
-.tl,#modal{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-tick:#f2b976cc}
-i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:var(--tl-o)}
+.tl,#modal{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;--tl-tick:#f2b976cc}
+i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:var(--tl-o)}i.tl-s{background:var(--tl-s)}
 .tl-axis,.tl-row{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:8px 20px}
 .tl-axis{margin-top:16px}
 .tl .spread>.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 18px}
@@ -1073,7 +1073,7 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 .tl-name b{display:block;font-size:14px;overflow-wrap:anywhere}
 .tl-name small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .tl-now{display:inline-block;margin-top:8px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff0d}
-.tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}
+.tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}.tl-now.s{color:var(--muted)}
 .tl-bar{height:16px;border-radius:5px;background-color:#ffffff0a}
 .tl-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px;font-size:13px}
 .tl-list li{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -1227,11 +1227,13 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .tl-sum i{width:9px;height:9px;border-radius:3px;display:block}
 .tl-sum i.tl-tick{width:2px;height:11px;border-radius:1px;background:var(--tl-tick)}
 .tl-sum b{display:block;margin-top:3px;font-size:16px}
+/* Five tiles (a card that stood on standby): three and two, each row the full width; on a phone two, two and one. */
+.tl-sums.five>:last-child{grid-column:span 2}
 .tl-bar.big{height:22px;border-radius:6px}
 .tl-ends{display:flex;justify-content:space-between;margin-top:5px;font-size:11.5px;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
 .chips span{padding:2px 8px;border-radius:999px;background:#f2b9761a;color:var(--orange);font-size:12px;font-variant-numeric:tabular-nums}
-@media(min-width:560px){.tl-sums{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:560px){.tl-sums{grid-template-columns:repeat(4,minmax(0,1fr))}.tl-sums.five{grid-template-columns:repeat(6,minmax(0,1fr))}.tl-sums.five>*{grid-column:span 2}.tl-sums.five>:nth-child(n+4){grid-column:span 3}}
 /* An activity strip can be pointed along for each stretch and opened for all 48 hours. */
 .tl .tl-bar[role=button]{cursor:pointer;transition:box-shadow var(--t-fast)}
 .tl .tl-bar[role=button]:hover{box-shadow:0 0 0 1px #ffffff33}

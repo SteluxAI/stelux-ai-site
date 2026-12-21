@@ -604,8 +604,8 @@ function demo(){
  const at=Math.floor(time/60)*60-48*3600,checks=from=>Array.from({length:64},(_,k)=>from+k*45).filter(m=>m<2860),leased=Math.floor((time-4250-at)/60)
  hosts[0].timeline={at,cards:[{id:'7c41e9a2',seg:[[0,610,'l'],[610,1490,'r'],[1490,1880,'l'],[1880,1960,'o'],[1960,leased,'l'],[leased,2880,'r']],blips:checks(20).filter(m=>m<610||m>1490&&m<1880||m>1960&&m<leased-5)},
   {id:'b03f58d6',seg:[[0,2880,'l']],blips:checks(32)}]}
- // The stretch that card stood unlocked was one with no job on it: standby, as the service records it.
- hosts[0].sb={at,from:at,cards:[{id:'7c41e9a2',runs:[[1880,1960]]}]}
+ // The second card had no job for two hours half a day ago: standby, as the service records it.
+ hosts[0].sb={at,from:at,cards:[{id:'b03f58d6',runs:[[2040,2160]]}]}
  // The second host's card was rented earlier today too (from a quarter to three fifths of the day so far), as its ledger and
  // per-card rows say, so the 1-day chart finds its rent in today's hours. Just after midnight there is no room for it.
  // Minutes count from the start of the 48 hours: today began at minute dawn.
@@ -2613,7 +2613,7 @@ function cardCost(h,c){
 const minutes=m=>m>=2880?T(Math.floor(m/1440)+' d'+(Math.floor(m%1440/60)?' '+Math.floor(m%1440/60)+' h':''),Math.floor(m/1440)+' 天'+(Math.floor(m%1440/60)?' '+Math.floor(m%1440/60)+' 小时':'')):m<60?T(m+' min',m+' 分钟'):T(Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''),Math.floor(m/60)+' 小时'+(m%60?' '+m%60+' 分':''))
 // A local time as plain text, MM-DD HH:MM, for titles and the activity list.
 const clockText=t=>{const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
-const tlName=()=>({r:T('Rented','出租中'),l:T('Locked · mining Pearl','锁频 · Pearl 挖矿'),o:T('Unlocked, not rented','未锁频 · 没有出租')})
+const tlName=()=>({r:T('Rented','出租中'),l:T('Locked · mining Pearl','锁频 · Pearl 挖矿'),o:T('Unlocked, not rented','未锁频 · 没有出租'),s:T('Standby, no job','待机 · 没有任务')})
 // The activity strips show the last 8 hours, a day, 48 hours, 7 days or 30 days. The hosts send their last 48 hours of
 // once-a-minute readings; the service keeps each finished UTC day of them (tl_days) for 30 days, so the longer views fill in
 // from the day it started keeping them.
@@ -2624,6 +2624,29 @@ const spanShort=h=>({8:T('8 h','8 小时'),24:T('1 day','1 天'),48:T('48 h','48
 // Touching runs of one state are joined, so a kept day and the next read as one stretch.
 // Only the three states a timeline has are drawn, whatever else a stored day might hold.
 const TL_STATES=['r','l','o']
+// A strip's runs with the stretches on standby (no renter and no job, standbyRuns()) as a state of their own, 's', in place of
+// locked or unlocked (owner, 2026-12-20: 「标出来」): a card with no job is not mining, whatever its clock. Rented runs are never cut.
+function tlStandby(runs,sb){
+ if(!sb.length)return runs
+ const out=[]
+ let k=0
+ for(const [a,b,s] of runs){
+  if(s==='r'){out.push([a,b,s]);continue}
+  while(k<sb.length&&sb[k][1]<=a)k++
+  let x=a
+  for(let j=k;j<sb.length&&sb[j][0]<b;j++){
+   const p=Math.max(x,sb[j][0]),q=Math.min(b,sb[j][1])
+   if(q<=p)continue
+   if(p>x)out.push([x,p,s])
+   out.push([p,q,'s']);x=q
+  }
+  if(b>x)out.push([x,b,s])
+ }
+ const joined=[]
+ // Standby that goes on over a missed reading or two is one stretch; the other states stay as the host sent them.
+ for(const r of out){const p=joined.at(-1);if(p&&p[2]===r[2]&&(r[0]<=p[1]||r[2]==='s'&&r[0]-p[1]<=150))p[1]=Math.max(p[1],r[1]);else joined.push(r)}
+ return joined
+}
 // A strip's host and card from its action: the card id is all that follows the first space, spaces and all.
 const tlParts=v=>{const j=v.indexOf(' ');return j<0?[v,'']:[v.slice(0,j),v.slice(j+1)]}
 function tlCard(h,id){
@@ -2640,7 +2663,8 @@ function tlCard(h,id){
  for(const m of Array.isArray(t.blips)?t.blips:[])if(N(m))blips.push(start+m*60)
  const runs=[]
  for(const r of seg){const p=runs.at(-1);if(p&&p[2]===r[2]&&r[0]-p[1]<=150)p[1]=Math.max(p[1],r[1]);else runs.push([...r])}
- return {id,seg:runs,blips,first:Math.min(runs[0]?.[0]??start,start),end:start+2880*60}
+ // seg: what the strip draws and names (standby in place); raw: the three states as read, which the list of changes goes by.
+ return {id,seg:tlStandby(runs,standbyRuns(h,id)),raw:runs,blips,first:Math.min(runs[0]?.[0]??start,start),end:start+2880*60}
 }
 // The window every strip shares: the chosen span, ending now (where the newest 48 hours end).
 function tlWindow(list){
@@ -2674,20 +2698,22 @@ function tlPaint(card,{from,to}){
 }
 // The minutes in each state inside the window, the minutes without readings, and the brief unlocks.
 function tlTotals(card,{from,to}){
- const m={r:0,l:0,o:0}
+ const m={r:0,l:0,o:0,s:0}
  for(const [a,b,s] of card.seg){const x=Math.max(a,from),y=Math.min(b,to);if(y>x)m[s]+=(y-x)/60}
  for(const k in m)m[k]=Math.round(m[k])
  const inside=card.blips.filter(t=>t>=from&&t<=to)
- return {...m,none:Math.max(0,Math.round((to-from)/60)-m.r-m.l-m.o),blips:inside.length,day:card.blips.filter(t=>t>=to-86400).length,inside}
+ return {...m,none:Math.max(0,Math.round((to-from)/60)-m.r-m.l-m.o-m.s),blips:inside.length,day:card.blips.filter(t=>t>=to-86400).length,inside}
 }
 function tlSum(card,win){
  const m=tlTotals(card,win)
- return ['r','l','o'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(cjk()?'，':', ')+(m.blips?T(', brief unlocks '+m.blips,'，短暂解锁 '+m.blips+' 次'):'')+(cjk()?'。':'.')
+ return ['r','l','o','s'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(cjk()?'，':', ')+(m.blips?T(', brief unlocks '+m.blips,'，短暂解锁 '+m.blips+' 次'):'')+(cjk()?'。':'.')
 }
 // The window's changes, newest first: when a rental began and ended, when the lock came back, and any stretch it stayed
-// unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed.
+// unlocked without a renter. Brief unlocks (the guard's checks) are counted, not listed. They are read from the three states
+// as the host sent them, so a minute on standby after a rental (the next job starting) hides none of them; a stretch on standby
+// of more than three minutes is a change of its own.
 function changes(card,{from,to}){
- const out=[],seg=card.seg
+ const out=[],seg=card.raw
  for(let i=seg.length-1;i>=0;i--){
   const [a,b,s]=seg[i],p=seg[i-1],next=p&&a-p[1]<=180?p[2]:null
   if(b<=from)break
@@ -2699,7 +2725,8 @@ function changes(card,{from,to}){
   else if(s==='o'&&len>3)out.push({at:a,tone:'orange',text:T('Unlocked without a renter','解锁了，但没有出租'),more:minutes(len)})
   if(p&&a-p[1]>600&&p[1]>=from)out.push({at:p[1],tone:'gray',text:T('No readings','没有读数'),more:minutes(Math.round((a-p[1])/60))})
  }
- return out.filter(x=>x.at>=from&&x.at<to).map(x=>({...x,when:clockText(x.at)}))
+ for(const [a,b,s] of card.seg)if(s==='s'&&b-a>180)out.push({at:a,tone:'gray',text:tlName().s,more:minutes(Math.round((b-a)/60))})
+ return out.filter(x=>x.at>=from&&x.at<to).sort((x,y)=>y.at-x.at).map(x=>({...x,when:clockText(x.at)}))
 }
 // What the strip shows under the pointer: the stretch there, from when to when and how long, and a brief unlock close by.
 function tlAt(bar,clientX){
@@ -2726,7 +2753,7 @@ function openActivity(i,id){
  const win=tlWindow(tlList()),m=tlTotals(card,win),all=changes(card,win),long=tlHours()>48
  const recent=m.inside.map(t=>long||tlHours()>24?clockText(t):clockText(t).slice(6))
  const tile=(k,label,v)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${v}</b></div>`
- modal(`${hostName(h)} · GPU ${num(c?.index)} · ${spanName()}`,`<div class="tl-sums">${tile('r',tlName().r,minutes(m.r))}${tile('l',tlName().l,minutes(m.l))}${tile('o',tlName().o,minutes(m.o))}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
+ modal(`${hostName(h)} · GPU ${num(c?.index)} · ${spanName()}`,`<div class="tl-sums${m.s?' five':''}">${tile('r',tlName().r,minutes(m.r))}${tile('l',tlName().l,minutes(m.l))}${tile('o',tlName().o,minutes(m.o))}${m.s?tile('s',tlName().s,minutes(m.s)):''}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
  <div class="tl-bar big" style="${tlPaint(card,win)}" role="img" aria-label="${e(tlSum(card,win))}"></div><div class="tl-ends"><span>${clockText(win.from)}</span><span>${tlEnd(win)}</span></div>
  <h3>${T('Every change','全部变化')}</h3>${all.length?`<ul class="tl-list">${all.slice(0,200).map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${T('No change in this time.','这段时间内没有变化。')}</p>`}
  ${recent.length?`<h3>${T('Brief unlocks','短暂解锁')} <small>${recent.length}</small></h3><p class="dnote">${T('Each is the lock service letting go for a few seconds while Lium checks the card (its own test containers, or a rental about to start). It locks again by itself.','每一次都是 Lium 检查这张卡（它自己的测试容器，或即将开始的出租）时，锁频服务放开几秒，随后自动锁回。')}</p><div class="chips">${recent.slice(-60).reverse().map(x=>`<span>${x}</span>`).join('')}</div>`:''}
@@ -2761,9 +2788,11 @@ function activityStrip(){
  if(!list.length)return ''
  const slim=viewOf(visible().reduce((a,h)=>a+h.cards.length,0))!=='tiles'
  const win=tlWindow(list),first=Math.min(...list.map(x=>x.card.first)),short=first>win.from+3600
+ let idle=false
  const rows=list.map(({h,c,card})=>{
   const i=data.hosts.indexOf(h),last=card.seg.at(-1),now=last&&last[1]>=card.end-600?last:null,len=now?Math.round((now[1]-now[0])/60):0
   const m=tlTotals(card,win),ch=changes(card,win).slice(0,5),past=tlPast(),n=past?m.blips:m.day
+  if(m.s)idle=true
   return `<div class="tl-row"><div class="tl-name"><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small>
    ${now?now[2]==='o'&&len<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(len)}</span>`:''}</div>
    <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${tlPaint(card,win)}" data-tl="${i} ${e(card.id)}" data-act="tl${i} ${e(card.id)}" data-name="${spanName()}" data-hint="${e(tlSum(card,win)+T(' Point along it for each stretch; click for all of it.',' 移动鼠标看每一段，点击查看全部。'))}" aria-label="${e(spanName()+': '+tlSum(card,win))}"></div>
@@ -2771,8 +2800,8 @@ function activityStrip(){
    <li class="quiet"${n?'':' hidden'}><i class="dot gray"></i><span>${!n?'':past?T(`Brief unlocks in these days: ${n} (the lock service re-checking; locked again within minutes)`,`这几天短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`):T(`Brief unlocks in the last 24 h: ${n} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`)}</span></li>
    <li class="quiet"${!ch.length&&!n?'':' hidden'}>${T('No change in this time','这段时间内没有变化')}</li></ul></div></div>`
  }).join('')
- return `<section class="panel full tl${slim?' slim':''}"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。'))}</h2>
- <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
+ return `<section class="panel full tl${slim?' slim':''}"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。')+' '+T('Gray is standby: no renter and no job running.','灰色＝待机：没有租客，也没有任务在跑。'))}</h2>
+ <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${idle?'':' hidden'}><i class="tl-s"></i>${tlName().s}</span><span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
  </div></div>
  <p class="tl-note"${short?'':' hidden'}>${short?T('Kept since ','记录从 ')+clockText(first)+T(': earlier days are not kept yet.',' 开始保存，更早的还没有。'):''}</p>
  <div class="tl-axis"><div></div><div class="tl-marks">${tlMarks(win)}<span class="end">${tlEnd(win)}</span></div></div>${rows}</section>`
