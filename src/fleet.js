@@ -7083,6 +7083,55 @@ const setupWhy=()=>({not_linux:T('This machine is not Linux. Nothing was changed
 const setupErr=()=>({reader:T('This sign-in can view only.','此登录只能查看。'),gone:T('Your hosts have not listed this machine in the last 3 minutes. Try again shortly.','主机最近 3 分钟读到的账户列表里没有这台机器，请稍后再试。'),
  full:T('The dashboard has room for six hosts, and they are all taken.','看板最多 6 台主机，已经满了。'),busy:T('Too many requests. Try again in a minute.','操作太频繁，请一分钟后再试。'),
  net:T('The command could not be made. Check the connection and try again.','没能生成命令，请检查网络后重试。')})
+// Step 2's help (owner, 2026-12-20: 「第二步应该有一个 how 的按钮…图文或者视频动画教程…或者直接点击就全自动输入」): a guide
+// with a short animation of a terminal doing it, and a quicker way from the reader's own computer: with the machine's address and
+// sign-in name the page writes ONE line (ssh into the machine and run step 1's command there) to paste into the computer's own
+// terminal, or a Windows file that does the same on a double-click. A web page cannot run anything on a computer by itself: the
+// reader runs the line or the file, and types the machine's password into it. Address and name stay in this page (the name and
+// port are kept in this browser for next time); nothing of them is sent anywhere.
+let setupHow=false,howMode='pc',sshCopied=0
+const sshKept=(()=>{try{const v=JSON.parse(localStorage.getItem('stelux-ssh')||'{}');return {user:typeof v.user==='string'?v.user:'',port:typeof v.port==='string'?v.port:''}}catch{return {user:'',port:''}}})()
+const sshAt={host:'',user:sshKept.user,port:sshKept.port}
+const sshOk=()=>/^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$/.test(sshAt.host)&&/^[a-z_][a-z0-9._-]{0,31}$/.test(sshAt.user)&&(!sshAt.port||/^\d{1,5}$/.test(sshAt.port)&&+sshAt.port>0&&+sshAt.port<65536)
+const sshLine=code=>`ssh -t${sshAt.port&&sshAt.port!=='22'?' -p '+sshAt.port:''} ${sshAt.user}@${sshAt.host} "curl -fsSL ${FLEET}/s/${code} | ${sshAt.user==='root'?'bash':'sudo bash'}"`
+function sshOut(code){
+ if(!sshOk())return `<small class="sshwait">${T('Fill in the address and the sign-in name: the line to paste shows here.','填好地址和登录名后，这里会出现要粘贴的那一行。')}</small>`
+ const copied=sshCopied>0&&Date.now()-sshCopied<4000
+ return `<div class="cmdbox slim"><code dir="ltr" translate="no">${e(sshLine(code))}</code>${button('sshcopy',T('Copy the line for my computer','复制到我的电脑运行'),copied?I('tick',15)+T('Copied','已复制'):I('copy',15)+T('Copy','复制'),'inspect primary'+(copied?' done':''))}</div>
+ <div class="sshacts">${button('sshfile',T('Download a file that runs it on Windows (double-click it)','下载 Windows 一键运行文件（双击运行）'),I('download',15)+T('Windows one-click file','Windows 一键运行文件'),'inspect')}<small>${T('Paste the line into Terminal (Windows: Win+X → Terminal; Mac: Terminal) and press Enter, or double-click the downloaded file. Then type the machine\'s password: nothing shows while you type.','把这一行粘贴到终端（Windows：Win+X → 终端；Mac：「终端」App）按回车，或双击下载的文件。然后输入这台机器的密码：输入时不显示任何字符，这是正常的。')}</small></div>`
+}
+function sshBlock(code){
+ const f=(id,label,v,ph,more='')=>`<label><span>${label}</span><input id="${id}" value="${e(v)}" placeholder="${e(ph)}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"${more}></label>`
+ return `<details class="sshrun"${sshAt.host?' open':''}><summary>${I('bolt',15)}<span>${T('Quicker: run it from my own computer','更简单：从我自己的电脑一键运行')}</span></summary>
+ <div id="sshform" class="sshform">${f('ssh-host',T('Machine address','机器地址'),sshAt.host,'192.168.1.50',' inputmode="url"')}${f('ssh-user',T('Sign-in name','登录名'),sshAt.user,'ubuntu')}${f('ssh-port',T('SSH port','SSH 端口'),sshAt.port,'22',' inputmode="numeric" class="port"')}</div>
+ <div id="sshout">${sshOut(code)}</div></details>`
+}
+const HOW_CMD='curl -fsSL https://fleet.stelux.ai/s/abcd2345 | sudo bash'
+function howTerm(){
+ const pc=howMode==='pc',line=pc?'ssh -t ubuntu@192.168.1.50 "'+HOW_CMD+'"':HOW_CMD,prompt=pc?'PS C:\\Users\\you>':'ubuntu@rig:~$'
+ const rows=[[prompt,line,'type'],['',pc?"ubuntu@192.168.1.50's password: ":'[sudo] password for ubuntu: ','pw'],...pc?[['','[sudo] password for ubuntu: ','pw']]:[],
+  ['','Stelux AI · installing the dashboard\'s monitoring…','out'],['','✓ registered with the dashboard','ok'],['','✓ first GPU readings sent · done','ok']]
+ return `<div class="howterm${pc?' pc':''}" role="img" aria-label="${e(T('An example of the terminal while it runs (made-up address and code)','运行时终端的样子（地址和代码为示例）'))}"><div class="tbar"><i></i><i></i><i></i><span>${pc?T('Terminal on your computer','你电脑上的终端'):T('Terminal on the machine','机器上的终端')}</span></div>
+ <div class="tbody">${rows.map(([p,t,k],n)=>`<div class="trow ${k}" style="--n:${n}">${p?`<b>${e(p)}</b> `:''}<span>${e(t)}</span>${k==='pw'?'<i class="key" aria-hidden="true"></i>':''}</div>`).join('')}</div></div>`
+}
+function howGuide(){
+ const pc=howMode==='pc',step=(n,b,t)=>`<li><span class="hn">${n}</span><div><b>${b}</b>${t?`<small>${t}</small>`:''}</div></li>`
+ const pcSteps=[
+  step(1,T('Find the machine\'s address and sign-in name','找到机器地址和登录名'),T('The address is the IP you use to reach the machine (on a home network usually 192.168.x.x; on the machine, hostname -I shows it). The sign-in name is the user you log in with, for example ubuntu or root.','地址就是你平时连这台机器用的 IP（家里局域网一般是 192.168.x.x；在机器上运行 hostname -I 可以看到）。登录名是你登录这台机器的用户名，比如 ubuntu 或 root。')),
+  step(2,T('Fill them in below and press Copy','在下面填好，点「复制」'),T('The page puts step 1\'s command inside one line for your own computer.','页面会把第 1 步的命令放进一行，给你自己的电脑用。')),
+  step(3,T('Open Terminal on your computer','在你的电脑上打开终端'),T('Windows: press Win+X and choose Terminal (or PowerShell). Mac: press ⌘+Space, type Terminal, press Enter.','Windows：按 Win+X，选「终端」（或 PowerShell）。Mac：按 ⌘+空格，输入「终端」后回车。')),
+  step(4,T('Paste and press Enter','粘贴并回车'),T('Windows: right-click in the window. Mac: ⌘V. The first time it may ask "Are you sure you want to continue connecting?": type yes and press Enter.','Windows：在窗口里点右键就是粘贴。Mac：⌘V。第一次连接可能问 "Are you sure you want to continue connecting?"，输入 yes 回车。')),
+  step(5,T('Type the machine\'s password','输入机器的密码'),T('Nothing shows while you type: that is normal. It may ask twice (once to sign in, once for sudo).','输入时屏幕上不显示任何字符，这是正常的。可能会问两次（登录一次、sudo 一次）。')),
+  step(6,T('Wait about a minute','等大约 1 分钟'),T('Step 3 here ticks by itself. Then close the window.','这里的第 3 步会自动打勾，之后关掉窗口即可。'))]
+ const mSteps=[
+  step(1,T('Sign in on the machine itself','在机器上直接登录'),T('With a screen and keyboard attached, or through a console you already use for it.','接上显示器和键盘，或者用你平时管理它的控制台。')),
+  step(2,T('Open a terminal','打开终端'),T('Ubuntu desktop: Ctrl+Alt+T. Without a desktop the screen is already a terminal.','Ubuntu 桌面：按 Ctrl+Alt+T。没有桌面的机器，屏幕本身就是终端。')),
+  step(3,T('Type step 1\'s command exactly and press Enter','照着输入第 1 步的命令并回车'),T('It is short on purpose; check the code letter by letter. Typing it by hand is slower than the way from your computer.','命令特意做得很短，注意代码逐个字母对照。手动输入比「从我的电脑」慢。')),
+  step(4,T('Type the machine\'s password, wait about a minute','输入密码，等大约 1 分钟'),T('Nothing shows while you type. Step 3 here ticks by itself.','输入时不显示字符。这里的第 3 步会自动打勾。'))]
+ return `<div id="howguide" class="howguide" data-mode="${howMode}" data-lang="${lng}"><div class="toggle howmode" role="group" aria-label="${e(T('Where you run it','在哪里运行'))}">${button('howpc',T('From my computer (SSH)','从我的电脑（SSH）'),T('From my computer','从我的电脑'),pc?'on':'',pressed(pc))}${button('howrig',T('On the machine itself','在机器上直接操作'),T('On the machine','在机器上'),pc?'':'on',pressed(!pc))}</div>
+ ${howTerm()}<ol class="howsteps">${(pc?pcSteps:mSteps).join('')}</ol>
+ <p class="hownote">${I('shield',14)}<span>${T('The dashboard never sees the machine\'s password or address; your terminal talks to the machine directly.','看板不会看到机器的密码和地址：是你的终端直接连这台机器。')}</span></p></div>`
+}
 function setupSheet(){
  const h=setupNow?.h,n=acctNodes().find(x=>x.h===h)||data?.hosts?.find(x=>x.node===h)?.lium_node,s=setupFor(h),now=Date.now()/1000
  const name=n?nodeName(n):T('This machine','这台机器'),left=setupNow?.exp?Math.max(0,Math.ceil((setupNow.exp-now)/60)):0,code=setupNow?.code
@@ -7096,7 +7145,7 @@ function setupSheet(){
   <small class="cmdnote">${T(`Works for ${left} more minutes, on this machine only.`,`${left} 分钟内有效，只能用在这台机器上。`)} ${button('setupnew',T('Make a new command (the old one stops working)','生成新命令（旧的会失效）'),T('New command','换一条'),'link')}</small>`
  const steps=done?'':`<ol class="setupsteps">
   <li><span class="num">1</span><div><b>${T('Copy this command','复制这条命令')}</b>${first}</div></li>
-  <li><span class="num">2</span><div><b>${T('Run it on the machine','在这台机器上运行')}</b><small>${T('Sign in to the machine (SSH, or its own screen and keyboard), paste the command and press Enter. When it asks for a password, it is the machine\'s own sign-in password. It takes about a minute.','登录这台机器（用 SSH，或接上屏幕键盘），粘贴命令后按回车。提示输入密码时，输入这台机器自己的登录密码。大约 1 分钟完成。')}</small></div></li>
+  <li><span class="num">2</span><div><b class="howhead">${T('Run it on the machine','在这台机器上运行')} ${button('setuphow',T('How to do it, step by step','一步一步怎么做'),I('help',14)+T('How?','怎么做？'),'link howbtn'+(setupHow?' on':''),` aria-expanded="${setupHow}" aria-controls="howguide"`)}</b><small>${T('Sign in to the machine (SSH, or its own screen and keyboard), paste the command and press Enter. When it asks for a password, it is the machine\'s own sign-in password. It takes about a minute.','登录这台机器（用 SSH，或接上屏幕键盘），粘贴命令后按回车。提示输入密码时，输入这台机器自己的登录密码。大约 1 分钟完成。')}</small>${setupHow?howGuide():''}${code&&left>0?sshBlock(code):''}</div></li>
   <li><span class="num">3</span><div><b>${T('The dashboard sees it by itself','看板会自动检测')}</b><ul class="progress" aria-live="polite">
    ${item(s?.got?'ok':fail&&!s?.got?'bad':'now',s?.got?T('The machine fetched the installer','这台机器已下载安装程序'):T('Waiting for the machine to run the command…','等待这台机器运行命令…'))}
    ${item(s?.enr?'ok':s?.got&&!fail?'now':'wait',T('The machine is registered with the dashboard','这台机器已在看板登记'))}
@@ -7116,8 +7165,21 @@ function setupRedraw(){
  const at=document.activeElement?.dataset?.act,was=el.querySelector('#setupbody')?.innerHTML,html=setupSheet()
  const box=document.createElement('div');box.innerHTML=html
  if(was!=null&&box.firstElementChild?.innerHTML===was)return
+ // Step 2's form is kept as it is (what is typed, the caret), and its fold open or shut as the reader left it.
+ const form=el.querySelector('#sshform'),opened=el.querySelector('details.sshrun')?.open,guide=el.querySelector('#howguide')
+ // Not while the reader types in it: the next answer draws it (a focused field moved in the page would lose the caret).
+ if(form?.contains(document.activeElement))return
  while(head.nextSibling)head.nextSibling.remove()
  head.insertAdjacentHTML('afterend',html)
+ const fresh=el.querySelector('#sshform');if(form&&fresh)fresh.replaceWith(form)
+ // The guide's animation plays on: the same guide is kept, not drawn anew.
+ const nowGuide=el.querySelector('#howguide');if(guide&&nowGuide&&guide.dataset.mode===nowGuide.dataset.mode&&guide.dataset.lang===nowGuide.dataset.lang){
+  // A node put back in the page starts its animations again: they are set back to where they were.
+  const t0=guide.t0??=performance.now()
+  nowGuide.replaceWith(guide)
+  for(const an of guide.getAnimations?.({subtree:true})||[])an.currentTime=(performance.now()-t0)%12000
+ }else if(nowGuide)nowGuide.t0=performance.now()
+ const d=el.querySelector('details.sshrun');if(d&&opened!=null)d.open=opened
  ;(at&&el.querySelector(`[data-act="${at}"]`)||null)?.focus({preventScroll:true})
 }
 function openSetup(h,lead=''){
@@ -7839,6 +7901,23 @@ document.addEventListener('click',event=>{
   return
  }
  if(/^wname \d+$/.test(k)){const h=data?.hosts[+k.slice(6)];if(h&&navigator.clipboard)navigator.clipboard.writeText(workerName(h)).then(()=>toast(T('Worker name copied','矿工名已复制'),'green'),()=>{});return}
+ if(k==='setuphow'){setupHow=!setupHow;setupRedraw();if(setupHow)$('#howguide')?.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+ if(k==='howpc'||k==='howrig'){howMode=k==='howpc'?'pc':'rig';setupRedraw();return}
+ if(k==='sshcopy'){
+  const code=setupNow?.code,line=code&&sshOk()?sshLine(code):''
+  if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>{sshCopied=Date.now();sshShow()},()=>toast(T('Could not copy. Select the line and copy it by hand.','没能复制，请手动选中这一行再复制。')))
+  return
+ }
+ if(k==='sshfile'){
+  const code=setupNow?.code
+  if(!code||!sshOk())return
+  // Plain ASCII, CRLF: cmd.exe reads it as is. Inside double quotes the pipe reaches the machine, not cmd.
+  const body=['@echo off','title Stelux AI - install monitoring',`echo Installing the dashboard's monitoring on ${sshAt.host} ...`,'echo When asked, type the machine password. Nothing shows while you type.','echo.',sshLine(code),'echo.','echo This window can be closed once the dashboard shows the machine.','pause',''].join('\r\n')
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([body],{type:'application/octet-stream'})),download:'stelux-install-monitoring.cmd'})
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  toast(T('Downloaded. Double-click it while the command still works.','已下载。请在命令有效期内双击运行。'))
+  return
+ }
  if(k==='setupcopy'){
   const line=setupNow?.code?setupCmd(setupNow.code):''
   if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>{setupCopied=Date.now();setupRedraw()},()=>{setupCopied=-Date.now();setupRedraw()})
@@ -7953,7 +8032,16 @@ document.addEventListener('click',event=>{
  })
 })
 // The bill's average follows its two figures as they are typed.
+// Step 2's form: what is typed shows at once in the line to paste.
+function sshShow(){const o=$('#sshout');if(o&&setupNow?.code)o.innerHTML=sshOut(setupNow.code)}
 document.addEventListener('input',e=>{
+ const id=e.target?.id
+ if(id==='ssh-host'||id==='ssh-user'||id==='ssh-port'){
+  sshAt[id.slice(4)]=e.target.value.trim()
+  try{localStorage.setItem('stelux-ssh',JSON.stringify({user:sshAt.user,port:sshAt.port}))}catch{}
+  sshCopied=0;sshShow();return
+ }
+
  if(e.target.id==='tf-search'){
   const q=e.target.value.trim().toLowerCase()
   for(const l of document.querySelectorAll('.tf-list label'))l.hidden=!!q&&!l.dataset.q.includes(q)

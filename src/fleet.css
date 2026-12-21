@@ -1951,3 +1951,62 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .host .kp-top:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
 .host:not(.poolopen) .kp>:not(.kp-top){display:none}
 .host:not(.poolopen) .kp{padding-block:11px;margin-block:10px}
+/* Install sheet, step 2 (owner, 2026-12-20): a How button with a guide (an example terminal that plays the steps, then the steps
+   in words) for running it from one's own computer or on the machine itself, and a quicker way from one's own computer: the
+   machine's address and sign-in name make one line to paste (or a Windows file to double-click). */
+.setupsteps>li>div>b.howhead{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.howbtn{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:500;padding:3px 10px 3px 8px;border-radius:999px;border:1px solid #80f4d040;background:#80f4d00d;text-decoration:none}
+.howbtn:hover,.howbtn.on{background:#80f4d024}
+.howguide{margin:12px 0 6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0b0f13;display:grid;gap:14px}
+.howguide .howmode{justify-self:start}
+.howterm{border-radius:10px;overflow:hidden;border:1px solid #ffffff1a;background:#05080b}
+.howterm .tbar{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#ffffff0a;color:var(--muted);font-size:12px}
+.howterm .tbar i{width:9px;height:9px;border-radius:50%;background:#ffffff26}
+.howterm .tbar i:nth-child(1){background:#ff5f57b0}.howterm .tbar i:nth-child(2){background:#febc2eb0}.howterm .tbar i:nth-child(3){background:#28c840b0}
+.howterm .tbar span{margin-left:6px}
+.howterm .tbody{padding:10px 12px 12px;direction:ltr;text-align:left;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:11.5em}
+.howterm .trow{white-space:pre-wrap;word-break:break-all;color:#d9e2e8;animation:12s linear infinite both}
+.howterm .trow b{color:var(--mint);font-weight:500}
+.howterm .trow.out{color:var(--muted)}
+.howterm .trow.ok{color:var(--mint)}
+.howterm .trow .key{display:inline-block;width:7px;height:13px;vertical-align:-2px;background:var(--text);animation:howblink 1s steps(2) infinite}
+@keyframes howblink{50%{opacity:0}}
+@keyframes hw0{0%,0%{opacity:0;transform:translateY(3px)}3%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(1){animation-name:hw0}
+@keyframes hw1{0%,12%{opacity:0;transform:translateY(3px)}15%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(2){animation-name:hw1}
+@keyframes hw2{0%,24%{opacity:0;transform:translateY(3px)}27%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(3){animation-name:hw2}
+@keyframes hw3{0%,36%{opacity:0;transform:translateY(3px)}39%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(4){animation-name:hw3}
+@keyframes hw4{0%,48%{opacity:0;transform:translateY(3px)}51%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(5){animation-name:hw4}
+@keyframes hw5{0%,60%{opacity:0;transform:translateY(3px)}63%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+.howterm .trow:nth-child(6){animation-name:hw5}
+@media(prefers-reduced-motion:reduce){.howterm .trow,.howterm .trow .key{animation:none!important;opacity:1}}
+.howsteps{list-style:none;margin:0;padding:0;display:grid;gap:11px}
+.howsteps li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px}
+.howsteps .hn{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:600;background:#ffffff12;color:var(--text)}
+.howsteps b{display:block;font-size:13.5px;margin:1px 0 2px}
+.howsteps small{display:block;color:var(--muted);font-size:12.5px;line-height:1.55}
+.hownote{display:flex;gap:7px;align-items:flex-start;margin:0;font-size:12px;color:var(--muted);line-height:1.5}
+.hownote svg{flex:none;margin-top:1px;color:var(--green)}
+.sshrun{margin-top:12px;border:1px solid #80f4d033;border-radius:12px;background:#80f4d008}
+.sshrun>summary{display:flex;align-items:center;gap:8px;padding:11px 13px;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--green);list-style:none}
+.sshrun>summary::-webkit-details-marker{display:none}
+.sshrun>summary::before{display:none}
+.sshrun>summary::after{content:"";margin-inline-start:auto;width:7px;height:7px;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .2s}
+.sshrun[open]>summary::after{transform:rotate(-135deg)}
+.sshrun>summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px;border-radius:12px}
+.sshform{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 84px;gap:8px;padding:0 13px}
+.sshform label{display:grid;gap:4px;min-width:0}
+.sshform label span{font-size:12px;color:var(--muted)}
+.sshform input{min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.sshform input:focus{outline:2px solid #80f4d080;outline-offset:0;border-color:transparent}
+#sshout{padding:10px 13px 13px}
+#sshout .sshwait{display:block;font-size:12.5px;color:var(--muted)}
+#sshout .cmdbox.slim{margin-top:0}
+.sshacts{display:grid;gap:6px;margin-top:10px}
+.sshacts>button{justify-self:start;display:inline-flex;align-items:center;gap:6px}
+.sshacts small{font-size:12px;color:var(--muted);line-height:1.55}
+@media(max-width:600px){.sshform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sshform label:first-child{grid-column:1/-1}.howguide{padding:11px}.howterm .tbody{font-size:11px}}
