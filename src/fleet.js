@@ -199,6 +199,7 @@ const notes=()=>noteCache[lng]??=({
  pearl:[T('Pearl mining','Pearl 挖矿'),T('With no renter, the GPU runs Lium\'s official Pearl mining job.','没有租客时，显卡运行 Lium 官方的 Pearl 挖矿任务。')],
  standby:[T('Standby','待机'),T('Neither rented nor mining Pearl.','既没有出租，也没有在挖 Pearl。')],
  mining:[T('Mining','挖矿'),T('The time a GPU had no renter and was mining: Lium\'s default Pearl job (with idle pay) and a job on your own pool alike. Any other project mined later counts here too.','显卡没有租客、在挖矿的时间：Lium 默认的 Pearl 任务（有空闲补助）和你自己矿池的任务都算在这里。以后挖别的项目也归到这一类。')],
+ nojob:[T('Standby','待机'),T('The time a GPU had no renter and no job running, from the reading each minute. Recorded since 2026-12-21: earlier time without a renter all counts as mining.','显卡没有租客、也没有任务在跑的时间，按每分钟的读数记录。从 2026-12-21 起记录：更早的无租客时间都算在挖矿里。')],
  norecord:[T('No record','无记录'),T('Time with no readings from a card after its first one: the machine was off, offline, or its monitoring was not running. The hours before a newly added machine\'s first reading are not counted.','显卡有了第一次读数之后、没有读数的时间：机器关机、断网，或监控没有运行。新加入的机器在第一次读数之前的时间不算在内。')],
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
@@ -603,6 +604,8 @@ function demo(){
  const at=Math.floor(time/60)*60-48*3600,checks=from=>Array.from({length:64},(_,k)=>from+k*45).filter(m=>m<2860),leased=Math.floor((time-4250-at)/60)
  hosts[0].timeline={at,cards:[{id:'7c41e9a2',seg:[[0,610,'l'],[610,1490,'r'],[1490,1880,'l'],[1880,1960,'o'],[1960,leased,'l'],[leased,2880,'r']],blips:checks(20).filter(m=>m<610||m>1490&&m<1880||m>1960&&m<leased-5)},
   {id:'b03f58d6',seg:[[0,2880,'l']],blips:checks(32)}]}
+ // The stretch that card stood unlocked was one with no job on it: standby, as the service records it.
+ hosts[0].sb={at,from:at,cards:[{id:'7c41e9a2',runs:[[1880,1960]]}]}
  // The second host's card was rented earlier today too (from a quarter to three fifths of the day so far), as its ledger and
  // per-card rows say, so the 1-day chart finds its rent in today's hours. Just after midnight there is no room for it.
  // Minutes count from the start of the 48 hours: today began at minute dawn.
@@ -1155,6 +1158,35 @@ function cardRuns(h,id){
  for(const r of seg){const p=runs.at(-1);if(p&&r[0]<p[1]){if(r[1]>p[1])runs.push([p[1],r[1],r[2]])}else runs.push(r)}
  m.set(id,runs)
  return runs
+}
+// The stretches a card was on standby (no renter and no job running), in seconds: the service keeps each card's standby minutes
+// from the mode in every reading (owner, 2026-12-20: 「分出来」: the timeline's three states cannot tell a card that mines from one
+// with no job). The last 48 hours come with the answer (h.sb), older days as runs of state 's' in the kept days; both joined,
+// and only where the card's own runs say it had no renter.
+const sbMemo=new WeakMap()
+function standbyRuns(h,id){
+ let m=sbMemo.get(h)
+ if(!m)sbMemo.set(h,m=new Map())
+ if(m.has(id))return m.get(id)
+ const raw=[]
+ for(const d of h.tl_days||[]){
+  if(d.card!==id)continue
+  const base=Date.parse(d.day+'T00:00:00Z')/1000
+  if(!N(base))continue
+  for(const [a,b,k] of d.seg)if(k==='s'&&N(a)&&N(b)&&b>a)raw.push([base+a*60,base+b*60])
+ }
+ const sb=h.sb,t=N(sb?.at)?(sb.cards||[]).find(x=>x.id===id):null
+ for(const r of t?.runs||[])if(N(r[0])&&N(r[1])&&r[1]>r[0])raw.push([sb.at+r[0]*60,sb.at+r[1]*60])
+ raw.sort((x,y)=>x[0]-y[0])
+ const joined=[],out=[],free=cardRuns(h,id).filter(r=>r[2]!=='r')
+ for(const r of raw){const q=joined.at(-1);if(q&&r[0]<=q[1])q[1]=Math.max(q[1],r[1]);else joined.push([...r])}
+ let k=0
+ for(const [a,b] of joined){
+  while(k<free.length&&free[k][1]<=a)k++
+  for(let j=k;j<free.length&&free[j][0]<b;j++){const x=Math.max(a,free[j][0]),y=Math.min(b,free[j][1]);if(y>x)out.push([x,y])}
+ }
+ m.set(id,out)
+ return out
 }
 // The rentals the answer knows on one card (or every card of a host: id null), each with its rate (null: not known yet). The service
 // lists the last 30 days' (its newest 60); a rental running now is known from the card itself, up to the host's latest report.
@@ -2300,8 +2332,8 @@ const zoneName=()=>{const m=Math.round(zoneOffset(data?.time??Math.floor(Date.no
 // The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today on the viewer's clock, so far.
 const daysName=()=>dayRange?rangeText(dayRange):dayHrs?T(`last ${dayHrs} hours`,`近 ${dayHrs} 小时`):period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
 // How the visible cards' time went over those days (the viewer's days), from their lines: rented, not rented (mining: Lium's
-// default job or the owner's own pool), and time with no record (a card or host off or away, after the card's first reading).
-// null when there are no per-card rows (the local viewer's first look).
+// default job or the owner's own pool), on standby (not rented and no job: idle, from standbyRuns()), and time with no record (a
+// card or host off or away, after the card's first reading). null when there are no per-card rows (the local viewer's first look).
 function cardTime(a){
  if(!cardHistory())return null
  const keep=new Set(a),days=series(),mine=d=>d.lines.filter(l=>keep.has(l.h)&&l.id!==null),L=days.flatMap(mine)
@@ -2310,12 +2342,14 @@ function cardTime(a){
  // added that day had counted every hour before their first reading as "no record"). Hours with no reading after it (the machine
  // off or away) still count as no record. A card with no minute readings at all keeps its whole days (its lease samples).
  const seen=new Map(),first=l=>{const k=l.i+'|'+l.id;if(!seen.has(k))seen.set(k,cardRuns(l.h,l.id)[0]?.[0]??null);return seen.get(k)}
- let rented=0,free=0,span=0
+ let rented=0,free=0,idle=0,span=0
  for(const l of L){
   const f=first(l),own=f===null?l.span:l.slices.reduce((s,x)=>s+Math.max(0,x.to-Math.max(x.from,f)),0)
-  rented+=l.rs;free+=l.is;span+=Math.max(l.rs+l.is,own)
+  // Standby inside the line's time: never more than its time without a renter.
+  const sb=standbyRuns(l.h,l.id),st=sb.length?Math.min(l.is,l.slices.reduce((s,x)=>s+sb.reduce((v,[a,b])=>v+Math.max(0,Math.min(b,x.to)-Math.max(a,x.from)),0),0)):0
+  rented+=l.rs;free+=l.is-st;idle+=st;span+=Math.max(l.rs+l.is,own)
  }
- return span>0?{rented,free,none:Math.max(0,span-rented-free),span,days:days.filter(d=>mine(d).length).length}:null
+ return span>0?{rented,free,idle,none:Math.max(0,span-rented-free-idle),span,days:days.filter(d=>mine(d).length).length}:null
 }
 // Whole units that add up to a whole: each part's exact share of it rounded down, then the largest remainders rounded up.
 // Parts of zero or less get none. A bar's or a table's percentages use it, so they add up to 100; so do a table's cents.
@@ -2343,16 +2377,17 @@ function fleet(){
  let list,center
  if(t){
   // Over the chosen days: the share of the cards' time in each state, one line each, as the rows read before. What they do now, below.
-  // The same three arcs, rows and notes for every choice of days (one that does not apply is empty or hidden), so a change of
+  // The same four arcs, rows and notes for every choice of days (one that does not apply is empty or hidden), so a change of
   // days moves the arcs and rolls the figures where they are. The shares are rounded together, so they add up to 100.
   // No record under half a percent of the time (the minute before the latest reading, say) is no line of its own.
-  const none=t.none>=60&&t.none/(t.rented+t.free+t.none)>=.005?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['none',none]],whole=t.rented+t.free+none
-  const pct=shares(parts.map(([,v])=>v/whole*100))
-  parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${k==='none'?'gray':tones[k]})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
+  // Standby (no renter, no job) is its own part, always a line (owner, 2026-12-20: 「分出来」); no record is the dimmer gray.
+  const all=t.rented+t.free+t.idle+t.none,none=t.none>=60&&t.none/all>=.005?t.none:0,parts=[['rented',t.rented],['pearl',t.free],['standby',t.idle],['none',none]],whole=all-t.none+none
+  const pct=shares(parts.map(([,v])=>v/whole*100)),tone=k=>k==='none'?'dim':tones[k]
+  parts.forEach(([k,v],i)=>{const len=v/whole*100,at=start;arcs+=`<circle cx="80" cy="80" r="66" stroke="var(--${tone(k)})" pathLength="100" stroke-dasharray="${len>=99.95?100:len>0?Math.max(.4,len-1.5).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}" />`;start+=len})
   // (Batch 2, 2a: every part of the card stands at the same height whatever the days. The 无记录 row, the note on the days on
   // record and both energy captions are slots: each keeps the room of its tallest period (fillChart(), data-slot), a row with
   // nothing to say stays as an empty slot, and 现在 comes first so it never moves.)
-  list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(k==='none'?'gray':tones[k])} ${k==='none'?T('No record','无记录')+tipFor('norecord'):mine(k)+mineTip(k)} <b>${pct[i]}%</b></div>`).join('')
+  list=parts.map(([k,v],i)=>k==='none'&&!v?`<div class="spread empty" data-slot="none" aria-hidden="true"></div>`:`<div class="spread"${k==='none'?' data-slot="none"':''}>${point(tone(k))} ${k==='none'?T('No record','无记录')+tipFor('norecord'):k==='standby'?mine(k)+tipFor('nojob'):mine(k)+mineTip(k)} <b>${pct[i]}%</b></div>`).join('')
    +`<p class="now">${T('Now: ','现在：')}${(now.some(([,n])=>n)?now.filter(([,n])=>n):now).map(([k,n])=>`<span class="nw">${mine(k)} ${n}</span>`).join(' · ')}</p>`
    +`<p class="now" data-slot="note">${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
@@ -7636,6 +7671,9 @@ function sound(next){
   if(thing(h.timeline))h.timeline.cards=things(h.timeline.cards)
   else if(h.timeline!=null)h.timeline=null
   for(const d of [...h.tl_days||[],...h.timeline?.cards||[]])tidy(d)
+  // The standby record: its cards a list of records, each with a list of runs; anything else is read as none.
+  if(thing(h.sb)){h.sb.cards=things(h.sb.cards);for(const c of h.sb.cards)c.runs=Array.isArray(c.runs)?c.runs.filter(Array.isArray):[]}
+  else if(h.sb!=null)h.sb=null
   // A host with the monitoring programs only reads nothing from Lium: its price, idle pay and listing come from the account list.
  if(h.added===true&&thing(h.lium_node)){const n=h.lium_node
   if(h.price==null&&N(n.price))h.price=n.price
@@ -7718,6 +7756,8 @@ async function refresh(more=false){
   if(live&&!next.power&&known?.power){if(failed&&Date.now()-fetched>tooOld())cardsAt=0;else next.power=known.power}
   // So do the 48-hour timelines, which only the full answer carries.
   if(known)next.hosts.forEach((h,i)=>{if(!h.timeline&&known.hosts[i]?.timeline){h.timeline=known.hosts[i].timeline;if(known.hosts[i].tl_days)h.tl_days=known.hosts[i].tl_days}})
+  // And the standby record that comes with them (a full answer without one has none: nothing is carried into it).
+  if(known&&live)next.hosts.forEach((h,i)=>{if(h.sb==null&&known.hosts[i]?.sb)h.sb=known.hosts[i].sb})
   data=next
   TAGS=tagsOf(next)
   kept=next
