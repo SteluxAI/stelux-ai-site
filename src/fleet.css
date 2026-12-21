@@ -199,7 +199,7 @@ svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
 .hot{color:var(--orange);font-weight:700}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
 /* Manage never breaks inside its word (管 / 理): when the row is too narrow it takes a line of its own, at the right (UX-12). */
-.host-foot>.inspect{flex:none;margin-left:auto;white-space:nowrap}
+.host-foot>.inspect{flex:none;margin-inline-start:auto;white-space:nowrap}
 .host-foot b{display:block;margin-top:3px;font-size:15px}
 /* Pearl earnings: the idle pay per card-hour, and under it what is left after electricity. */
 .host-foot .pearl>small{display:block;margin-top:2px;font-size:12px}
@@ -891,7 +891,7 @@ tr[data-act]{outline:0}
 .hostpower span{display:inline-flex;align-items:center;gap:6px}
 .hostpower b{color:var(--text);font-weight:500;font-size:14px}
 .hostpower svg{color:var(--orange)}
-.hostpower+.host-foot{margin-top:13px}
+:is(.hostpower,.hostpower+.kp)+.host-foot{margin-top:13px}
 .energy,.rentals{margin-top:18px}
 .energy .net{margin:8px 0 6px}
 .energy h3{margin:22px 0 4px}
@@ -1954,6 +1954,13 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .poolfoot:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
 .poolpop{width:min(340px,calc(100vw - 38px));outline:none}
 .poolpop .kp{margin:0;padding:10px 12px;border:0;background:none}
+/* The footer's figures stand apart (owner, 2026-12-20: 「这两个信息块连到一起了」): room and a thin line between them, and what an
+   idle card earns in Pearl's own green, so it never reads as part of the asking price. */
+.host .host-foot{justify-content:flex-start;column-gap:36px}
+.host-foot>:is(.pearl,.poolfoot){position:relative}
+.host-foot>:is(.pearl,.poolfoot)::before{content:"";position:absolute;inset-inline-start:-18px;top:2px;bottom:2px;width:1px;background:#ffffff26}
+.host-foot>:is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
+@media(max-width:520px){.host .host-foot{column-gap:26px}.host-foot>:is(.pearl,.poolfoot)::before{inset-inline-start:-13px}}
 /* Turn on PRO at the card's top right, how a setup under way stands under it (both within the title's two lines). Where the
    name, a badge and the button do not fit side by side, the badge and the button take a line of their own. */
 .host-title.haspro{flex-wrap:wrap;row-gap:8px}

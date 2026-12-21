@@ -1952,8 +1952,9 @@ const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill=
 const pmButton=kind=>{const c=pmChoices(kind),name=T('Time shown','显示的时间')+': '+c.now
  return button('pm'+kind,name,I('calendar',14)+`<span>${c.now}</span>`+CARET,'pmbtn'+(c.range?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)}
 // The pricing header's slot: the day filter on the auto-pricing page, nothing elsewhere (drawn again on every choice).
-// 2026-12-20 (owner): the overview's days and the GPU monitor's activity time are chosen here too, at the top of the page, in place of
-// the row of choices spread across the earnings panel and the time menu in the activity panel's header.
+// 2026-12-20 (owner): the overview's days and the GPU monitor's activity time are chosen here too, at the top of the page (the
+// latter in place of the time menu in the activity panel's header). The earnings panel keeps its own row of days beside it (owner,
+// the same evening: 「收益的这个 timing filter 失踪了请加回来」): both set the same days.
 const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'||screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
 // ---- The GPU monitor's filter (owner, 2026-12-19: several choices at once, in place of the host menu on that page) ----
 // What a card is doing now (AI rental, Pearl mining, standby, not verified) and its model, each model of the fleet listed by itself.
@@ -2261,7 +2262,7 @@ function earnings(days){
    :[T('Days not settled yet are estimated (≈)','未结算的日子为估算（≈）')],...hs?[T('Hours: idle pay estimated','每小时的补助为估算')]:[],...dayRule()],
   note=bits.map((b,k)=>{const last=k===bits.length-1,comma=/[,，]$/.test(b),piece=b+(last||comma?'':' ·');return (cjk()?`<span class="nb">${piece}</span>`:piece)+(last?'':comma&&cjk()?'':' ')}).join('')
  return `<section class="panel income">
- <div class="spread"><h2>${labels().earn}</h2><div class="row">${graphs()}</div></div>
+ <div class="spread"><h2>${labels().earn}</h2><div class="row">${periods('income')}${graphs()}</div></div>
  ${headline(days)}
  ${days.length===1?hs?plot(hs,true):`<div class="plot nohours"><p>${T('Today\'s hours show here once there are minute-by-minute readings for today','今天有分钟级读数后，这里会显示逐小时收入')}</p></div>`:plot(days)}${periodHosts(days)}
  <div class="footnote"><i class="dot open"${open?'':' hidden'}></i><span title="${e(zoneName())}">${note}</span> ${screen==='overview'?button('earn',T('Details','明细'),T('View ledger','查看明细')+I('next',15),'link'):''}</div>
