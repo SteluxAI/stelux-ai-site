@@ -70,7 +70,7 @@ async function useLang(code){
  spoken.clear();lng=code;zh=code==='zh-CN'
 }
 const $=s=>document.querySelector(s)
-const icons={therm:'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z',ram:'M3 8h18v8H3zM8 8v8M12 8v8M16 8v8M6 16v3M18 16v3',
+const icons={sortby:'M3 6h11M3 12h8M3 18h5M18 5v14m-3-3 3 3 3-3',steps:'M3 17h5v-7h6v4h4V6h3',curve:'M3 15c4 0 4-8 8-8s4 9 7 9c1.5 0 2-1 3-2',therm:'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z',ram:'M3 8h18v8H3zM8 8v8M12 8v8M16 8v8M6 16v3M18 16v3',
  overview:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
  calendar:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
  earn:'M3 19V5m0 14h18M6 14l5-5 4 3 6-7m-5 0h5v5',
@@ -223,7 +223,7 @@ const notes=()=>noteCache[lng]??=({
  handoff:[T('Rental handoff','租约切换'),T('A log of lock, release and platform-check events. Platform checks are included, so a release on its own does not confirm a rental.','设锁、解锁和平台检查的记录。其中也包含平台自检，所以单独一条解锁记录不能证明发生了出租。')],
  range:[T('New lease range','新租约区间'),T('The lowest and highest price auto pricing may set. Only new leases are affected.','自动调价可以设定的最低价和最高价。只影响新租约。')],
  replay:[T('Replay matched','重算一致'),T('The decision was recomputed from the saved inputs and came out the same.','用保存的数据把这次决定重新算了一遍，结果相同。')],
- market:[T('Market samples','市场采样'),T('What the other listings of this model ask, in this host\'s own tier (Secure or Spot), your own left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only when it has enough of them. The green line is their median ask and the blue line the cheapest one free to rent at the time, in about 22 steps at any day choice. The violet dashed line is your ask: above the blue line, a free listing asks less than you. Under the chart: where your ask stands among the listings now, the suggested price and why, and the Spot prices Secure hosts offer on the side.','这台主机所在档位（Secure 或 Spot）同型号其他挂牌的报价，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标；北美够多时只看北美。绿线是它们的中位价，蓝线是当时最便宜的空闲挂牌，任何时间筛选都分成约 22 段。紫色虚线是你的挂牌价：紫线高于蓝线，说明有空闲挂牌比你便宜。图下：你的挂牌在现在这些挂牌里的位置、建议价和理由、Secure 主机附带的 Spot 价。')],
+ market:[T('Market price','市场价格'),T('What the other listings of this model ask, in this host\'s own tier (Secure or Spot), your own left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only when it has enough of them. Green is their median ask, blue the cheapest one free to rent at the time, the violet dashes your ask now. The curve shows the median alone, with its change over the time shown and its highest and lowest point. Point at the chart (on a phone: tap it or slide along it) to read the prices of that time; click for each reading. The kind of chart is chosen at the top of the page. Under the chart: where your ask stands among the listings now, the suggested price and why, and the Spot prices Secure hosts offer on the side.','这台主机所在档位（Secure 或 Spot）同型号其他挂牌的报价，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标；北美够多时只看北美。绿色是它们的中位价，蓝色是当时最便宜的空闲挂牌，紫色虚线是你现在的挂牌价。曲线图只画中位价，写出所选时间内的涨跌，并标出最高和最低点。鼠标移到图上（手机上点一下或左右滑动）可以看当时的各个价格；点击查看每次采样。图表类型在页面上方选择。图下：你的挂牌在现在这些挂牌里的位置、建议价和理由、Secure 主机附带的 Spot 价。')],
  yesterday:[T('Prior day median','昨日中位数'),T('The median of market readings from the full day before the pricing reference. 6/6 means all 6 expected readings arrived.','调价基准的前一个完整日里，市场报价的中位数。「6/6」表示应有的 6 次读数都已取得。')],
  morning:[T('Morning median','今日调价前中位数'),T('The median of readings taken on the reference day before the 13:00 ET review. 4 are expected.','基准日当天、美东 13:00 评估之前的市场报价中位数，应有 4 次读数。')],
  available:[T('Available median at review','调价时可租中位数'),T('The median asking price of comparable hosts that were available to rent at review time, and how many there were.','评估时市场上可租的同类主机报价的中位数，以及这些主机的数量。')],
@@ -732,7 +732,7 @@ const PICK_MODES=['rented','pearl','standby','unknown']
 // Kept in this browser; none chosen, big tiles up to 8 GPUs and small tiles above. The order the cards are shown in (each view,
 // and the activity rows under them) is kept likewise: as the hosts report them, or by what a card earns an hour, earns after
 // fee and power, its temperature, its draw or its name.
-const GVIEWS=['tiles','compact','list'],GSORTS=['','earn','net','temp','watts','name']
+const GVIEWS=['tiles','compact','list'],GSORTS=['','earn','net','today','temp','watts','name']
 let gview=(()=>{try{const v=localStorage.getItem('stelux-gview');return GVIEWS.includes(v)?v:''}catch{return ''}})()
 let gsort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-gsort')||'').split(':');return GSORTS.includes(k)?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
 function readAddress(){
@@ -1361,7 +1361,7 @@ const menu=()=>lng+'|'+data.hosts.map(hostText).join('|')
 function top(){
  return `<div class="title"><div><div class="eyebrow"><i class="lium"></i>LIUM <span>/</span> ${T('AI RENTALS','AI 出租')}</div>
  <div class="row heading">${heading()}</div></div><div class="row controls">
- ${status()}<div class="pmslot${screen==='pulse'||screen==='overview'?' wide':''}">${pmSlot()}</div>
+ ${status()}<div class="pmslot${wideSlot()?' wide':''}">${pmSlot()}</div>
  <select aria-label="${T('Filter hosts','筛选主机')}" id="filter" data-menu="${e(menu())}" class="${host>-1?'on':''}"${screen==='pulse'?' hidden':''}><option value="-1">${T('All hosts','全部主机')}</option>${data.hosts.map((h,i)=>`<option value="${i}" ${i===host?'selected':''}>${hostName(h)}</option>`).join('')}</select>
  ${privateView?button('refresh',T('Refresh data','刷新数据'),I('refresh'),'square '+(busy?'spin':'')):''}</div></div>
  <div id="notices">${notices()}</div>`
@@ -2386,18 +2386,21 @@ const dayName=n=>cap(n===1?T('today','今天'):T(`last ${n} days`,`近 ${n} 天`
 const hrsName=h=>cap(T(`last ${h} hours`,`近 ${h} 小时`))
 function pmChoices(kind){
  const hours=(k,h)=>[8,24].map(x=>[k+x+'h',hrsName(x),h===x])
+ if(kind==='chart')return {now:mvName(mview),list:MVIEWS.map(k=>['mv'+k,mvName(k),mview===k])}
  if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
  if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
  return {now:tlRange?rangeText(tlRange):cap(spanName(tlSpan)),range:tlRange,list:SPANS.map(h=>['span'+h,cap(spanName(h)),!tlRange&&tlSpan===h])}
 }
 const CARET='<svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>'
-const pmButton=kind=>{const c=pmChoices(kind),name=T('Time shown','显示的时间')+': '+c.now
- return button('pm'+kind,name,I('calendar',14)+`<span>${c.now}</span>`+CARET,'pmbtn'+(c.range?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)}
+const pmButton=kind=>{const c=pmChoices(kind),name=(kind==='chart'?T('Kind of chart','图表类型'):T('Time shown','显示的时间'))+': '+c.now
+ return button('pm'+kind,name,I(kind==='chart'?mvIcon[mview]:'calendar',14)+`<span>${c.now}</span>`+CARET,'pmbtn'+(c.range?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)}
 // The pricing header's slot: the day filter on the auto-pricing page, nothing elsewhere (drawn again on every choice).
 // 2026-12-20 (owner): the overview's days and the GPU monitor's activity time are chosen here too, at the top of the page (the
 // latter in place of the time menu in the activity panel's header). The earnings panel keeps its own row of days beside it (owner,
 // the same evening: 「收益的这个 timing filter 失踪了请加回来」): both set the same days.
-const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'||screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
+// With two buttons or a long one the slot takes a row of its own on a phone (the auto-pricing page since it also chooses the chart).
+const wideSlot=()=>screen==='pulse'||screen==='overview'||screen==='tune'
+const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'?pmButton('days')+pmButton('chart'):screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
 // ---- The GPU monitor's filter (owner, 2026-12-19: several choices at once, in place of the host menu on that page) ----
 // What a card is doing now (AI rental, Pearl mining, standby, not verified) and its model, each model of the fleet listed by itself.
 // Any chosen one of a group shows a card; with both groups chosen a card matches one of each. Nothing chosen: every card.
@@ -2417,16 +2420,37 @@ function pickName(){
 }
 const pickButton=()=>{const name=T('GPUs shown','显示的显卡')+': '+pickName()
  return button('pmgpus',name,`<span>${pickName()}</span>`+CARET,'pmbtn pick'+(picked()?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind==='gpus'}"`)}
-function pickMenu(){
+// The whole filter (the button at the top of the page), or one part of it for the panel's own small menus (gfButtons()).
+function pickMenu(part=''){
  const cards=visible().flatMap(h=>h.cards.map(c=>({h,c}))),count=f=>cards.filter(f).length
  const ms=PICK_MODES.filter(m=>pick.mode.has(m)||count(({c})=>doing(c)===m)),hs=pickHosts(),warn=count(({c})=>needsLook(c))
  const box=(act,on,body,n)=>`<button type="button" role="menuitemcheckbox" aria-checked="${on}" tabindex="-1" data-act="${act}"><span>${body}</span><small>${num(n)}</small></button>`
- return `<div class="pmlist pick" role="menu" aria-label="${e(T('GPUs shown','显示的显卡'))}"><button type="button" role="menuitemradio" aria-checked="${!picked()}" tabindex="0" data-act="pickall"><span>${T('All GPUs','全部显卡')}</span><small>${num(cards.length)}</small></button>
- <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-s"><small class="pmhead" id="pkh-s">${T('Status','状态')}</small>${ms.map(m=>box('pickm'+m,pick.mode.has(m),`<i class="dot ${tones[m]||'orange'}" aria-hidden="true"></i>${modesName(m,cards)}`,count(({c})=>doing(c)===m))).join('')}</div>
- <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-m"><small class="pmhead" id="pkh-m">${T('Model','型号')}</small>${pickModels().map((md,j)=>box('pickg'+j,pick.model.has(md),e(md),count(({h})=>h.model===md))).join('')}</div>
- ${hs.length>1?`<i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-h"><small class="pmhead" id="pkh-h">${T('Host','主机')}</small>${hs.map((n,j)=>box('pickh'+j,pick.host.has(n),e(n),count(({h})=>hostText(h)===n))).join('')}</div>`:''}
- ${warn||pick.warn?`<i class="pmsep" aria-hidden="true"></i>${box('pickw',pick.warn,`<i class="dot orange" aria-hidden="true"></i>${T('Needs a look','需要注意')}`,warn)}`:''}
- <i class="pmsep" aria-hidden="true"></i><div role="group" aria-labelledby="pkh-o"><small class="pmhead" id="pkh-o">${T('Sort','排序')}</small>${GSORTS.map(k=>`<button type="button" role="menuitemradio" aria-checked="${gsort.k===k}" tabindex="-1" data-act="gs${k||'none'}"><span>${sortName(k)}</span></button>`).join('')}</div></div>`
+ const all=(act,name,on)=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="0" data-act="${act}"><span>${name}</span><small>${num(cards.length)}</small></button>`
+ const sep='<i class="pmsep" aria-hidden="true"></i>',group=(id,name,items)=>`<div role="group" aria-labelledby="${id}"><small class="pmhead" id="${id}">${name}</small>${items}</div>`
+ const frame=(name,body)=>`<div class="pmlist pick" role="menu" aria-label="${e(name)}">${body}</div>`
+ const modes=ms.map(m=>box('pickm'+m,pick.mode.has(m),`<i class="dot ${tones[m]||'orange'}" aria-hidden="true"></i>${modesName(m,cards)}`,count(({c})=>doing(c)===m))).join('')
+ const models=pickModels().map((md,j)=>box('pickg'+j,pick.model.has(md),e(md),count(({h})=>h.model===md))).join('')
+ const look=warn||pick.warn?box('pickw',pick.warn,`<i class="dot orange" aria-hidden="true"></i>${T('Needs a look','需要注意')}`,warn):''
+ // The order in use says which way it runs; choosing it again turns it round (setSort()).
+ const sorts=GSORTS.map(k=>`<button type="button" role="menuitemradio" aria-checked="${gsort.k===k}" tabindex="-1" data-act="gs${k||'none'}"><span>${sortName(k)}</span>${gsort.k===k&&k?`<small aria-hidden="true">${gsort.d>0?'↑':'↓'}</small>`:''}</button>`).join('')
+ if(part==='mode')return frame(T('Status','状态'),all('pickxm',T('Every status','全部状态'),!pick.mode.size&&!pick.warn)+sep+modes+(look?sep+look:''))
+ if(part==='model')return frame(T('Model','型号'),all('pickxg',T('Every model','全部型号'),!pick.model.size)+sep+models)
+ if(part==='sort')return frame(T('Sort','排序'),sorts+`<small class="pmhead">${T('Choose one again to reverse it','再选一次可反向排序')}</small>`)
+ return frame(T('GPUs shown','显示的显卡'),all('pickall',T('All GPUs','全部显卡'),!picked())+sep+group('pkh-s',T('Status','状态'),modes)+sep+group('pkh-m',T('Model','型号'),models)+(hs.length>1?sep+group('pkh-h',T('Host','主机'),hs.map((n,j)=>box('pickh'+j,pick.host.has(n),e(n),count(({h})=>hostText(h)===n))).join('')):'')+(look?sep+look:'')+sep+group('pkh-o',T('Sort','排序'),sorts))
+}
+// The cards panel's own filters (owner, 2026-12-21: 「监控的卡片这里也要给出几个 filter…sort by…出租，还是待机还是挖矿，还是显卡型号…可以多选」):
+// what the cards do, their model, and the order they stand in, each a small menu beside the view switch. Several can be chosen at
+// once; they and the filter at the top of the page set the same choices. One choice is named on its button, several are counted.
+const GF_PART={gpus:'',gst:'mode',gmd:'model',gso:'sort'}
+function gfButtons(cards){
+ if(cards.length<2&&!picked()&&!gsort.k)return ''
+ const b=(kind,name,body,on)=>button('pm'+kind,name,body+CARET,'pmbtn gf'+(on?' ranged':''),` aria-label="${e(name)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind===kind}"`)
+ const face=(word,l)=>`<span>${l.length===1?e(l[0]):word}</span>${l.length>1?`<i class="n" aria-hidden="true">${num(l.length)}</i>`:''}`
+ const ms=[...PICK_MODES.filter(m=>pick.mode.has(m)).map(m=>modesName(m,cards)),...pick.warn?[T('Needs a look','需要注意')]:[]],mds=[...pick.model]
+ const say=(word,l,all)=>word+': '+(l.join(', ')||all)
+ return (new Set(cards.map(({c})=>doing(c))).size>1||ms.length?b('gst',say(T('Status','状态'),ms,T('Every status','全部状态')),face(T('Status','状态'),ms),ms.length>0):'')+
+  (pickModels().length>1||mds.length?b('gmd',say(T('Model','型号'),mds,T('Every model','全部型号')),face(T('Model','型号'),mds),mds.length>0):'')+
+  b('gso',T('Sort','排序')+': '+sortName(gsort.k),I('sortby',14)+`<span>${gsort.k?sortName(gsort.k):T('Sort','排序')}</span>${gsort.k?`<i class="dir" aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}`,!!gsort.k)
 }
 let pmAt=null
 const pmOpen=()=>{const m=$('#pmenu');return m&&!m.hidden?m:null}
@@ -2436,8 +2460,9 @@ function openPm(b,focus){
  let m=$('#pmenu')
  if(!m)m=document.body.appendChild(Object.assign(document.createElement('div'),{id:'pmenu',hidden:true}))
  const item=(act,body,on,more='')=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="${on?0:-1}" data-act="${act}"${more}>${body}</button>`
- if(kind==='gpus')m.innerHTML=pickMenu()
+ if(kind in GF_PART)m.innerHTML=pickMenu(GF_PART[kind])
  else if(kind==='pool')m.innerHTML=poolPop(b)
+ else if(kind==='chart')m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Kind of chart','图表类型'))}">${MVIEWS.map((k,j)=>item('mv'+k,`${I(mvIcon[k],15)}<span>${mvName(k)}</span>${j?'':`<small>${T('Default','默认')}</small>`}`,mview===k)).join('')}</div>`
  else if(kind==='cards'||kind==='ledger'){
   const n=+b.dataset.n||0
   m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('More','更多'))}"><button type="button" role="menuitem" tabindex="0" data-act="csv${kind}">${I('download',14)}<span>${T('Download CSV','导出 CSV')}</span></button>${n?`<i class="pmsep" aria-hidden="true"></i><button type="button" role="menuitemcheckbox" aria-checked="${withGone}" tabindex="-1" data-act="pasttoggle" title="${e(pastTip(n))}"><span>${T('Include offline GPUs','包括已下线的显卡')}</span><small>${num(n)}</small></button>`:''}</div>`
@@ -2496,8 +2521,8 @@ document.addEventListener('keydown',event=>{
  items[(j+items.length)%items.length].focus()
 },true)
 document.addEventListener('pointerdown',event=>{if(pmOpen()&&!event.target.closest('#pmenu,.pmbtn,.poolfoot'))closePm(false)})
-// The market bars' slider: the arrow keys (mirrored right to left), Home, End and the page keys walk the bars and show the bar's
-// note; Enter or Space opens it, as a click does.
+// The market chart's slider: the arrow keys (mirrored right to left), Home, End and the page keys walk its points and show each one's
+// prices; Enter or Space opens it, as a click does.
 document.addEventListener('keydown',event=>{
  const t=event.target
  if(!t?.matches?.('.market .cols[role=slider]'))return
@@ -2511,9 +2536,27 @@ document.addEventListener('keydown',event=>{
  bars[i].classList.remove('kb');bars[j].classList.add('kb')
  t.setAttribute('aria-valuenow',j+1);t.setAttribute('aria-valuetext',bars[j].dataset.say||'')
  mkPos.set(t.dataset.mkey,j)
- showNote(bars[j])
 })
-document.addEventListener('focusout',event=>{if(event.target.matches?.('.market .cols[role=slider]')&&!pinned)hideNote()})
+// A finger on the market chart: a tap or a slide along it shows the prices there (a mouse has them by pointing); a second tap on the
+// same place opens the readings.
+let mkTouch=null
+const mkShow=m=>{for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on')}
+document.addEventListener('pointerdown',event=>{
+ const m=event.pointerType==='touch'&&event.target.closest?.('.mkplot .cols')
+ mkTouch=m?{cols:m,was:m.querySelector('.mk.on'),slid:false}:null
+ if(!m)mkShow(null)
+})
+document.addEventListener('pointermove',event=>{
+ if(!mkTouch||event.pointerType!=='touch')return
+ const m=document.elementFromPoint(event.clientX,event.clientY)?.closest?.('.mk[data-act]')
+ if(m&&mkTouch.cols.contains(m)&&!m.classList.contains('on')){mkTouch.slid=true;mkShow(m)}
+})
+document.addEventListener('click',event=>{
+ const t=mkTouch,m=t&&event.target.closest?.('.mkplot .cols')===t.cols?event.target.closest('.mk[data-act]'):null
+ if(!t||!t.cols.contains(event.target))return
+ mkTouch=null
+ if(t.slid||m&&m!==t.was){event.preventDefault();event.stopPropagation();if(!t.slid)mkShow(m)}
+},true)
 addEventListener('resize',()=>closePm(false))
 // The last choice of a row of days: a range of dates, picked on a calendar. Its face is the range once one is chosen.
 // The date choice's own word: "Custom" elsewhere names a card's own clock settings, which some languages say differently.
@@ -3237,7 +3280,7 @@ function activityStrip(){
 // The GPU monitor's first panel: one tile per card with what it does, whether its idle clock lock holds, its clocks, draw and
 // temperature, what it earns an hour now (the lease rate, or its Pearl idle pay) and that less its electricity, and its day so far on the viewer's clock.
 const viewOf=n=>gview||(n>8?'compact':'tiles')
-const sortName=k=>({'':T('As reported','默认顺序'),earn:T('Earnings per hour','每小时收入'),net:T('After fee and power','扣费后'),temp:T('Temperature','温度'),watts:T('Power draw','功耗'),name:T('Name','名称')})[k]
+const sortName=k=>({'':T('As reported','默认顺序'),earn:T('Earnings per hour','每小时收入'),net:T('After fee and power','扣费后'),today:T('Today','今天收入'),temp:T('Temperature','温度'),watts:T('Power draw','功耗'),name:T('Name','名称')})[k]
 // A header pressed again turns its order round; a new one starts highest first (a name: A to Z).
 function setSort(k){
  if(k==='none')k=''
@@ -3261,8 +3304,9 @@ const netText=(x,short)=>N(x.net)?`<small${x.net<0?' class="orange"':''}>${short
 function shownCards(){
  const list=visible().flatMap(h=>h.cards.map(c=>({h,c}))).filter(({h,c})=>pickCard(h,c))
  if(!gsort.k)return list
+ const today=gsort.k==='today'?series(1)[0]?.lines||[]:null
  const key=({h,c})=>{const x=gsort.k==='earn'||gsort.k==='net'?cardNow(h,c):null
-  return gsort.k==='earn'?x.earn:gsort.k==='net'?x.net:gsort.k==='temp'?c.temp:gsort.k==='watts'?c.watts:null}
+  return gsort.k==='earn'?x.earn:gsort.k==='net'?x.net:today?today.find(l=>l.h===h&&l.id===c.id)?.c.income:gsort.k==='temp'?c.temp:gsort.k==='watts'?c.watts:null}
  if(gsort.k==='name')return list.map((x,i)=>({x,i,n:hostText(x.h)})).sort((a,b)=>a.n.localeCompare(b.n,lng,{numeric:true})*gsort.d||a.x.c.index-b.x.c.index||a.i-b.i).map(r=>r.x)
  return list.map((x,i)=>({x,i,v:key(x)})).sort((a,b)=>(N(a.v)?N(b.v)?(a.v-b.v)*gsort.d:-1:N(b.v)?1:0)||a.i-b.i).map(r=>r.x)
 }
@@ -3295,7 +3339,7 @@ function gpuTable(list){
   <td><span${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:''}</td>
   <td>${unit(c.watts,'W')}</td><td${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
  }).join('')
- return `<div class="scroll glistwrap"><table class="glist"><thead><tr>${th('name',T('GPU','显卡'),1)}<th class="gmode">${T('Status','状态')}</th>${th('earn',T('Per hour','每小时'))}${th('net',T('After fee & power','扣费后'))}<th>${T('Memory / core','显存 / 核心')}</th>${th('watts',T('Power','功耗'))}${th('temp',T('Temp','温度'))}<th>${T('Today','今天收入')}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+ return `<div class="scroll glistwrap"><table class="glist"><thead><tr>${th('name',T('GPU','显卡'),1)}<th class="gmode">${T('Status','状态')}</th>${th('earn',T('Per hour','每小时'))}${th('net',T('After fee & power','扣费后'))}<th>${T('Memory / core','显存 / 核心')}</th>${th('watts',T('Power','功耗'))}${th('temp',T('Temp','温度'))}${th('today',T('Today','今天收入'))}</tr></thead><tbody>${rows}</tbody></table></div>`
 }
 function viewToggle(v){
  const names={tiles:T('Large cards','大卡片'),compact:T('Small cards','小卡片'),list:T('List','列表')},ic={tiles:'vtiles',compact:'vgrid',list:'vlist'}
@@ -3308,7 +3352,7 @@ function liveCards(){
  const every=visible().flatMap(h=>h.cards.map(c=>({h,c}))),list=shownCards()
  if(!every.length)return ''
  const v=viewOf(every.length),at=Math.max(...visible().map(h=>N(h.at)?h.at:0))
- const head=n=>`<div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${n<every.length?num(n)+' / '+num(every.length):num(n)}</small></h2><div class="row">${at?`<small class="gat">${T('reported ','上报于 ')}${stamp(at)}</small>`:''}${viewToggle(v)}</div></div>`
+ const head=n=>`<div class="spread"><h2>${T('Every GPU now','每张显卡现在')} <small>${n<every.length?num(n)+' / '+num(every.length):num(n)}</small></h2><div class="row">${at?`<small class="gat">${T('reported ','上报于 ')}${stamp(at)}</small>`:''}<div class="gfs">${gfButtons(every)}</div>${viewToggle(v)}</div></div>`
  if(!list.length)return `<section class="panel full livecards">${head(0)}<p class="hidden-note">${T('No GPU matches the filter','没有符合筛选的显卡')} · ${button('pickall',T('Show all GPUs','显示全部显卡'),T('Show all','显示全部'),'link')}</p></section>`
  const body=v==='list'?gpuTable(list):v==='compact'?`<div class="gminis">${list.map(gpuMini).join('')}</div>`:`<div class="tiles" style="--n:${Math.min(every.length,4)}">${list.map(gpuTile).join('')}</div>`
  return `<section class="panel full livecards v-${v}">${head(list.length)}${body}</section>`
@@ -5485,44 +5529,94 @@ function mkSpotSay(h){
  const n=sum(s,x=>x[1]),under=ownTier(h)==='spot'&&N(ask)?sum(s.filter(x=>x[0]<ask-.0005),x=>x[1]):0
  return `<p class="mkspot">${T(`Spot offers of Secure hosts, free now (${where}): `,`Secure 主机附带的 Spot 价（现在空闲，${where}）：`)}<b>${s.map(([p,k])=>price(p)+(k>1?' ×'+k:'')).join(T(', ','、'))}</b>${under?T(` · ${under} under your ask`,` · ${under} 个比你便宜`):''}<br><small>${T(`${n} host${n>1?'s':''} · read `,`${n} 台 · 读于 `)}${clock(m.sat,true)}</small></p>`
 }
-// The market as lines (owner, 2026-12-21: 「也许除了bar chart 以外还有更好的chart 值得更容易理解看懂价格走势」), in the place of the demo's
-// bars: an ask stands until the next reading, so each line runs in steps, about 22 to a chart. Mint, the median ask of the
-// comparable listings; blue, the cheapest of them free to rent then (the price to beat); the ground between them shaded; the
-// violet dashes, your ask: above the blue line, a free listing asks less. The price of each now stands at its end. The scale
-// never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
-const MKH=150
-// cols: one entry a slot, null where nothing was read: {say,act,name,hint,mid,cheap}.
+// The market's price, drawn in one of three ways the reader picks beside the days (owner, 2026-12-21: 「用户可以选择default的原版chart,
+// bar chart 还是 新设计的这个chart」); the browser remembers it.
+// lines, the default: the comparable listings' median ask (mint) and the cheapest one free then (blue) in steps, the ground between
+// them shaded; bars: the median as columns, the cheapest a blue mark on each; curve (plan A of four he was shown): the median of now
+// in large with its change over the days, and one smooth line with its highest and lowest point marked. In all of them your ask is
+// the violet dashes, and under the pointer, the arrow keys or a finger the prices of that time stand as tags on a hair line. The
+// scale never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
+const MVIEWS=['lines','bars','curve']
+let mview=(()=>{try{const v=localStorage.getItem('stelux-mview');return MVIEWS.includes(v)?v:'lines'}catch{return 'lines'}})()
+const mvName=k=>({lines:T('Line chart','折线图'),bars:T('Bar chart','柱状图'),curve:T('Curve','曲线图')})[k]
+const mvIcon={lines:'steps',bars:'bars',curve:'curve'}
+const mkCents=d=>zh?+(d*100).toFixed(1)+' 分':price(d)
+// Through the readings' points, smooth and monotone between them: it never runs over or under a price that was read.
+function mkCurve(p){
+ const k=p.length-1,m=[],t=[]
+ for(let i=0;i<k;i++)m[i]=(p[i+1][1]-p[i][1])/(p[i+1][0]-p[i][0])
+ t[0]=m[0];t[k]=m[k-1];for(let i=1;i<k;i++)t[i]=m[i-1]*m[i]<=0?0:2/(1/m[i-1]+1/m[i])
+ let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(2)}`
+ for(let i=0;i<k;i++){const [x,y]=p[i],[X,Y]=p[i+1],w=(X-x)/3;d+=y===Y&&!t[i]&&!t[i+1]?`H${X.toFixed(1)}`:`C${(x+w).toFixed(1)} ${(y+t[i]*w).toFixed(2)} ${(X-w).toFixed(1)} ${(Y-t[i+1]*w).toFixed(2)} ${X.toFixed(1)} ${Y.toFixed(2)}`}
+ return d
+}
+// Moves labels apart: centres at least gap px from each other and inside lo..hi, in their order from the top.
+function mkSpread(l,gap,lo,hi){
+ l.sort((a,b)=>a.at-b.at)
+ l.forEach((t,i)=>{t.at=Math.max(t.at,i?l[i-1].at+gap:lo)});for(let i=l.length-1;i>=0;i--)l[i].at=Math.min(l[i].at,i<l.length-1?l[i+1].at-gap:hi)
+ return l
+}
+// cols: one entry a slot, null where nothing was read: {say,act,name,mid,cheap}.
 function mkPlot(at,kind,cols,S,win,ask,say){
  const n=cols.length,got=cols.filter(Boolean)
  if(!got.length)return ''
- const dips=got.some(c=>N(c.cheap)),all=[...got.flatMap(c=>[c.mid,c.cheap]),ask].filter(N)
- const lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*1.36,hi*.06,.04),base=Math.max(0,(lo+hi-span)/2)
- const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),x=i=>(i/n*1000).toFixed(1)
- const step=[.01,.02,.05,.1,.2,.5,1,2,5].find(s=>span/s<=4.6)||10,marks=[]
- for(let k=Math.ceil(base/step);k*step<=base+span;k++)if(top(k*step)>5&&top(k*step)<95)marks.push(k*step)
- const line=get=>{let d='',was=null;cols.forEach((c,i)=>{const v=c?get(c):null;if(!N(v)){was=null;return}d+=(was===null?`M${x(i)} ${y(v)}`:was===v?'':`V${y(v)}`)+`H${x(i+1)}`;was=v});return d}
- const runs=[];cols.forEach((c,i)=>{if(!c||dips&&!N(c.cheap))return;const r=runs.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else runs.push([i])})
- const foot=c=>dips?y(c.cheap):100
- const area=runs.map(r=>`M${x(r[0])} ${y(cols[r[0]].mid)}`+r.map(i=>`V${y(cols[i].mid)}H${x(i+1)}`).join('')+[...r].reverse().map(i=>`V${foot(cols[i])}H${x(i)}`).join('')+'Z').join('')
- // The prices at the lines' ends: the latest reading's and your ask, kept 19 px apart so none covers another.
- const end=cols.findLastIndex(Boolean),last=cols[end],tags=[['cheap',last.cheap],['ask',ask],['mid',last.mid]].filter(t=>N(t[1])).map(([k,v])=>({k,v,y:top(v)/100*MKH})).sort((a,b)=>b.y-a.y)
- tags.forEach((t,i)=>{t.y=Math.min(t.y,i?tags[i-1].y-19:MKH-9)});[...tags].reverse().forEach((t,i,l)=>{t.y=Math.max(t.y,i?l[i-1].y+19:9)})
+ const curve=mview==='curve',MKH=curve?170:150,dips=got.some(c=>N(c.cheap))
+ const all=[...got.flatMap(c=>[c.mid,c.cheap]),ask].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*(curve?1.52:1.36),hi*.06,.04),base=curve?(lo+hi-span)/2:Math.max(0,(lo+hi-span)/2)
+ const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),px=v=>top(v)/100*MKH,x=i=>i/n*1000
+ const runs=[];cols.forEach((c,i)=>{if(!c)return;const r=runs.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else runs.push([i])})
+ const lines=!curve?[]:runs.map(r=>mkCurve([[x(r[0]),top(cols[r[0]].mid)],...r.map(i=>[x(i+.5),top(cols[i].mid)]),[x(r.at(-1)+1),top(cols[r.at(-1)].mid)]]))
+ const steps=get=>{let d='',was=null;cols.forEach((c,i)=>{const v=c?get(c):null;if(!N(v)){was=null;return}d+=(was===null?`M${x(i).toFixed(1)} ${y(v)}`:was===v?'':`V${y(v)}`)+`H${x(i+1).toFixed(1)}`;was=v});return d}
+ // The ground under the curve; in the line chart, that between the two lines (none where no comparable listing was free).
+ const ground=[];if(!curve)cols.forEach((c,i)=>{if(!c||dips&&!N(c.cheap))return;const r=ground.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else ground.push([i])})
+ const area=curve?runs.map((r,k)=>lines[k]+`V100H${x(r[0]).toFixed(1)}Z`).join(''):ground.map(r=>`M${x(r[0]).toFixed(1)} ${y(cols[r[0]].mid)}`+r.map(i=>`V${y(cols[i].mid)}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${dips?y(cols[i].cheap):100}H${x(i).toFixed(1)}`).join('')+'Z').join('')
+ const end=cols.findLastIndex(Boolean),last=cols[end],first=got[0],live=win.end>data.time,medName=kind==='sec'?T('Secure median','Secure 中位'):T('Comparable median','可比中位价')
+ // The highest and the lowest price, each marked once, at the middle of the longest time it stood (the latest of equals).
+ const mids=got.map(c=>c.mid),low=Math.min(...mids),high=Math.max(...mids),peak=(v,cls,name)=>{
+  let best=null,cur=null
+  cols.forEach((c,i)=>{if(c&&Math.abs(c.mid-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
+  const l=((best[0]+best[1]+1)/2/n*100).toFixed(1)
+  return `<span class="mkpk ${cls}" style="--x:${l}%;top:${y(v)}%"><i></i><b>${name} ${price(v)}</b></span>`}
+ const peaks=curve&&high-low>.0005?peak(high,'hi',T('Highest','最高'))+peak(low,'lo',T('Lowest','最低')):''
+ const d=last.mid-first.mid,chip=got.length<2?'':Math.abs(d)<.0005?`<em>${T('No change','没有变化')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'} ${mkCents(Math.abs(d))} · ${num(Math.abs(d)/first.mid*100,1,'%')}</em>`
+ // At the line's end: the price of now, and your ask with how it stands to it, never over each other.
+ const gapA=N(ask)?last.mid-ask:0,over=gapA<-.0005,yM=px(last.mid),yA=N(ask)?over?Math.min(px(ask),yM-20):Math.max(px(ask),yM+20):0
+ const vs=Math.abs(gapA)<.0005?T('at the median','和中位一样'):over?T(`${mkCents(-gapA)} over median`,`比中位高 ${mkCents(-gapA)}`):T(`${mkCents(gapA)} under median`,`比中位低 ${mkCents(gapA)}`)
+ // A slot under the pointer: its prices as tags beside the hair line, on the side with room, each tied to its point.
+ const tip=(c,i)=>{
+  const r=i<n/2,l=mkSpread([['mid',medName,c.mid],['cheap',T('Cheapest free','最便宜空闲'),c.cheap],['ask',T('Your ask now','你现在的挂牌'),ask]].filter(t=>N(t[2])).map(([k,name,v])=>({k,name,v,y:px(v),at:px(v)})),44,19,MKH-19)
+  return `<span class="mktip ${r?'r':'l'}"><svg width="18" height="${MKH}">${l.map(t=>`<path class="${t.k}" d="M${r?0:18} ${t.y.toFixed(1)}L${r?18:0} ${t.at.toFixed(1)}"/>`).join('')}</svg>${l.map(t=>`<span class="${t.k}" style="top:${t.at.toFixed(1)}px"><small>${t.name}</small><b>${price(t.v)}</b></span>`).join('')}</span><span class="mkat${i/n<.26?' s':''}">${c.name} ›</span>`}
  // One slider over the slots: Tab reaches it once, the arrow keys walk them (the latest first), Enter opens the one shown.
  // Where the keys left it stays over a refresh (mkPos).
  const mkey=at+'|'+kind+'|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??got.length-1,got.length-1)
  const slider=` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${got.length}" aria-valuenow="${on+1}" aria-valuetext="${e(got[on].say)}" data-mkey="${e(mkey)}"`
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
- // or every second, third … of them, four or five in all.
- const day1=win.one||win.end-win.from<=86400,word=t=>day1?hhmm(t):md(t),from=k=>S.list[k].from
- const days=day1?[]:S.list.map((_,k)=>k).filter(k=>hhmm(from(k))==='00:00'),nth=Math.ceil(days.length/5)
- const at5=days.length>1?days.filter((_,k)=>k%nth===0):n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
- const times=at5.map((k,q)=>{const last=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(from(k))}</span>`:last?`<span class="to">${word(from(k))}</span>`:`<span${k?` class="in" style="left:${x(k)/10}%"`:''}>${word(from(k))}</span>`}).join('')
- return `<div class="mkplot ${kind}"><div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>
- <div class="mkdraw" data-w="${win.from}.${win.end}.${S.u}" aria-hidden="true"><div><svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs><path class="area" fill="url(#mkfade${at})" d="${area}"/>${dips?`<path class="cheap" d="${line(c=>c.cheap)}"/>`:''}<path class="mid" d="${line(c=>c.mid)}"/></svg></div></div>
- ${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}
- <div class="cols"${slider}>${cols.map(c=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-name="${e(c.name)}" data-hint="${e(c.hint)}" data-say="${e(c.say)}">${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i></span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div>
- <div class="mkends" aria-hidden="true">${N(last.cheap)?`<i class="cheap" style="left:${x(end+1)/10}%;top:${y(last.cheap)}%"></i>`:''}<i style="left:${x(end+1)/10}%;top:${y(last.mid)}%"></i>${tags.map(t=>`<b class="${t.k}" style="top:${t.y.toFixed(1)}px">${price(t.v)}</b>`).join('')}</div></div>
- <div class="mkx" aria-hidden="true">${times}</div>`
+ // or every second, third … of them, four or five in all. A window that runs to now ends in that word.
+ const day1=win.one||win.end-win.from<=86400,word=k=>live&&k===n-1&&n>1?T('now','现在'):(day1?hhmm:md)(S.list[k].from)
+ const days=day1?[]:S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),nth=Math.ceil(days.length/5),dayAt=days.filter((_,k)=>k%nth===0)
+ const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
+ const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%"`:''}>${word(k)}</span>`}).join('')
+ const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
+ if(!curve)for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
+ const tags=curve?[]:mkSpread([['mid',last.mid],['ask',ask],['cheap',last.cheap]].filter(t=>N(t[1])).map(([k,v])=>({k,v,at:px(v)})),19,9,MKH-9)
+ const dot=(v,cls='')=>`<i${cls} style="left:${(x(mview==='bars'?end+.5:end+1)/10).toFixed(1)}%;top:${y(v)}%"></i>`
+ const ends=curve?`${dot(last.mid)}<b class="mid" style="top:${yM.toFixed(1)}px">${price(last.mid)}</b>${N(ask)?`<span class="ask${over?' over':''}" style="top:${yA.toFixed(1)}px"><b>${T(`Yours ${price(ask)}`,`你的 ${price(ask)}`)}</b><small>${vs}</small></span>`:''}`:
+  `${mview==='bars'?'':(N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
+ const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c?`<i><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
+  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs><path class="area" fill="url(#mkfade${at})" d="${area}"/>${!curve&&dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?lines.join(''):steps(c=>c.mid)}"/></svg>`
+ return `${curve?`<div class="mkbig"><strong>${price(last.mid)}</strong><span>${medName}</span>${chip}</div>`:''}
+ <div class="mkplot ${kind} v-${mview}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" data-w="${word1}" aria-hidden="true"><div>${ink}</div></div>
+ ${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
+ <div class="mkends" aria-hidden="true">${ends}</div>
+ <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${tip(c,i)}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
+ <div class="mkx v-${mview}" aria-hidden="true">${times}</div>`
+}
+// What the pricing review read last, where the days shown run to now: the line's last point stands for it, so the chart's "now" and
+// the figures under it are the same. Null when that is old, or clearly older than the last reading kept.
+function mkNow(h,win,rd){
+ const m=h.mnow,a=m&&Array.isArray(m.a)&&m.a.length?m.a:null
+ if(!a||!N(m.at)||win.end<=data.time||data.time-m.at>7200||m.at<(rd.at(-1)?.at??0)-600)return null
+ const r=middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0]))),frees=a.filter(x=>x[2]>0).map(x=>x[0])
+ return {v:r.mid,lo:r.lo,hi:r.hi,cheap:N(h.loop?.cheapest)?h.loop.cheapest:frees.length?Math.min(...frees):null,t:m.at,now:true}
 }
 // The chart, then where your ask stands now, the suggestion and why, and the Spot offers of Secure hosts.
 function mkLineChart(h,at,win,note){
@@ -5531,12 +5625,14 @@ function mkLineChart(h,at,win,note){
  const list=S.list.map(sl=>{const xs=rd.filter(r=>r.at<sl.end&&r.at+Math.max(r.hrs*3600,1)>sl.from)
   if(!xs.length)return [sl,null]
   const cs=xs.map(x=>x.cheap).filter(N)
-  return [sl,{v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at))}]})
+  return [sl,{act:`mkspan${at}.${sl.from}.${sl.end}`,v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at))}]})
+ const now=mkNow(h,win,rd),tail=list.at(-1)
+ if(now&&data.time<tail[0].end)tail[1]={...now,act:tail[1]?.act||list.findLast(x=>x[1])?.[1].act}
  const got=list.filter(x=>x[1]).map(x=>x[1]),vals=got.map(r=>r.v)
  const cols=list.map(([sl,r])=>{
   if(!r)return null
-  const name=mkSpanName(sl.from,sl.end),what=T('Median ask ','中位价 ')+price(r.v)+(N(r.cheap)?' · '+T('cheapest free ','最便宜的空闲 ')+price(r.cheap):'')+(N(ask)?' · '+mkWhere(ask,{lo:r.lo,hi:r.hi,mid:r.v}):'')
-  return {say:name+' · '+what,act:`mkspan${at}.${sl.from}.${sl.end}`,name,hint:what+T(' · click for details','。点击查看详情'),mid:r.v,cheap:r.cheap}
+  const name=r.now?T('Now','现在')+' · '+hhmm(r.t):mkSpanName(sl.from,sl.end),what=T('Median ask ','中位价 ')+price(r.v)+(N(r.cheap)?' · '+T('cheapest free ','最便宜的空闲 ')+price(r.cheap):'')+(N(ask)?' · '+mkWhere(ask,{lo:r.lo,hi:r.hi,mid:r.v}):'')
+  return {say:name+' · '+what,act:r.act,name,mid:r.v,cheap:r.cheap}
  })
  const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
@@ -5572,9 +5668,9 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // Each bar is a button (owner, 2026-12-18): pointing at it tells the reading, pressing it opens the reading's sheet.
  const slotBar=(sl,xs,n,cls)=>{const r=middle(xs.map(x=>x.v)),name=mkSpanName(sl.from,sl.end),one=xs.length===1?xs[0]:null
   const what=one?(cls==='sec'?'Secure ':T('Median ask ','中位价 '))+price(one.v)+' · '+clock(one.m.at,true):T('Median ','中位 ')+price(r.mid)+(r.hi>r.lo?' · '+T('range ','区间 ')+price(r.lo)+'–'+price(r.hi):'')+' · '+r.n+T(r.n>1?' readings':' reading',' 次采样')
-  return {say:name+' · '+what,act:one?`sample${at}.${one.m.j??h.market.indexOf(one.m)}`:`mkspan${at}.${sl.from}.${sl.end}`,name,hint:what+T(' · click for details','。点击查看详情'),mid:r.mid,cheap:null}}
+  return {say:name+' · '+what,act:one?`sample${at}.${one.m.j??h.market.indexOf(one.m)}`:`mkspan${at}.${sl.from}.${sl.end}`,name,mid:r.mid,cheap:null}}
  const carryBar=(sl,x)=>{const name=mkSpanName(sl.from,sl.end),what=T(`${price(x.v)} · no new reading here; carried from ${clock(x.m.at,true)}`,`${price(x.v)} · 这段时间没有新采样，沿用 ${clock(x.m.at,true)} 的报价`)
-  return {say:name+' · '+what,act:`sample${at}.${x.m.j??h.market.indexOf(x.m)}`,name,hint:what+T(' · click for details','。点击查看详情'),mid:x.v,cheap:null}}
+  return {say:name+' · '+what,act:`sample${at}.${x.m.j??h.market.indexOf(x.m)}`,name,mid:x.v,cheap:null}}
  // One line (its own tier's medians, or the Secure medians where its tier has none) in the window's slots, and what a step of it
  // stands for.
  const series=(get,cls='',prev=null)=>{
@@ -5692,8 +5788,9 @@ function pricing(h){
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${step}</div></div>
  <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(hm,win,S.u<1),offSay=off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
-  // With bars: what the marks are, in a key; the count, the readings left out and what one bar stands for, in the tip.
-  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3><small class="mkkey"><span class="kmid">${T('Comparable median','可比中位')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small></div>`
+  // The count, the readings left out and what one point stands for are in the tip; the curve names its own marks,
+  // the other two have a key.
+  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3>${mview==='curve'?'':`<small class="mkkey ${mview}"><span class="kmid">${T('Comparable median','可比中位价')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small>`}</div>`
   return `<div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${offSay?`<p class="tiernote">${offSay}</p>`:''}`})()}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
@@ -8323,7 +8420,7 @@ function draw(){
   // What a choice puts in whole, new → old (morph()), the title's chips too.
   const moved=choice?[]:null
   fill($('.heading'),heading(),moved)
-  const slot=$('.title .pmslot');if(slot){fill(slot,pmSlot(),moved);slot.classList.toggle('wide',screen==='pulse'||screen==='overview')}
+  const slot=$('.title .pmslot');if(slot){fill(slot,pmSlot(),moved);slot.classList.toggle('wide',wideSlot())}
   filter.hidden=screen==='pulse'
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
@@ -9297,17 +9394,19 @@ document.addEventListener('click',event=>{
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^lockinfo\d+\.\d+$/.test(k)){const [a,b]=k.slice(8).split('.').map(Number);return openLock(a,b)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
- if(/^pm(days|reach|tl|cards|ledger|gpus|pool)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter keeps its menu open (several can be chosen), the page following each one.
- if(/^pick(all|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|temp|watts|name|none)$/.test(k)){
+ if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
+  else if(k==='pickxm'){pick.mode.clear();pick.warn=false}
+  else if(k==='pickxg')pick.model.clear()
   else if(k.startsWith('gs'))setSort(k.slice(2))
   else if(k==='pickw')pick.warn=!pick.warn
   else if(k.startsWith('pickh')){const n=pickHosts()[+k.slice(5)];if(n)pick.host.has(n)?pick.host.delete(n):pick.host.add(n)}
   else if(k.startsWith('pickm')){const m=k.slice(5);if(PICK_MODES.includes(m))pick.mode.has(m)?pick.mode.delete(m):pick.mode.add(m)}
   else{const md=pickModels()[+k.slice(5)];if(md)pick.model.has(md)?pick.model.delete(md):pick.model.add(md)}
   history.replaceState(null,'',address())
-  return answer(false,()=>{const b=pmAnchor(),m=pmOpen();if(!b||!m||pmAt?.kind!=='gpus')return;m.innerHTML=pickMenu();pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
+  return answer(false,()=>{const b=pmAnchor(),m=pmOpen();if(!b||!m||!(pmAt?.kind in GF_PART))return;m.innerHTML=pickMenu(GF_PART[pmAt.kind]);pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
  }
  if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
@@ -9468,6 +9567,7 @@ document.addEventListener('click',event=>{
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
  else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
+ else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
  else if(/^gv(tiles|compact|list)$/.test(k)){gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())

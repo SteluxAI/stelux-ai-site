@@ -1496,7 +1496,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tunecard{display:grid;grid-template-rows:subgrid;grid-row:span 5;row-gap:0;align-content:start}
 .tunecard>.slot{min-width:0}
 .tunecard>.slot.mk{display:flex;flex-direction:column}
-.tunecard>.slot.mk>.market{margin-top:auto}
+.tunecard>.slot.mk>.market{margin-top:0}
 .tunecard>.slot.mk>.empty{margin-top:auto}
 .market .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
 
@@ -1668,7 +1668,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .pmlist [role=group]{display:flex;flex-direction:column;gap:1px}
 .pmlist.pick button .dot{width:8px;height:8px;margin-inline-end:8px;vertical-align:1px}
 .pmlist.pick button>span{display:inline-flex;align-items:center}
-@media(max-width:600px){.controls .pmbtn.pick{min-width:0;flex:1 1 auto}}
+@media(max-width:600px){.controls .pmbtn.pick{min-width:0;flex:1 1 0}}
 /* Rented extra on the hours line of a per-GPU row's rent (owner, 2026-12-19: no line of its own), like the idle column's
    hours · rate: it stays whole and moves below the hours only when the column is too narrow for both. */
 .percard .gtable td small .xtra{white-space:nowrap}
@@ -1687,11 +1687,6 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .market .mkfacts .hint{vertical-align:-2px}
 /* The market section, simplified (owner, 2026-12-20): a key to the chart's three marks in the heading, then three figures (your
    ask, the cheapest free listing, the suggestion) each with one short line, then the listings' spread in one muted line. */
-.tierhead .mkkey{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
-.tierhead .mkkey>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
-.tierhead .mkkey .kcheap::before{background:var(--cheap)}
-.tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
 .market .mkkpi{display:grid;grid-template-columns:repeat(var(--k,3),minmax(0,1fr));gap:10px;margin-top:16px}
 .mkkpi>div{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
 .mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -1713,42 +1708,91 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .mkkpi>div{grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;padding:9px 12px}
  .mkkpi>div>span{grid-column:1;grid-row:1}.mkkpi b{grid-column:2;grid-row:1;justify-content:flex-end;font-size:18px}
  .mkkpi small{grid-column:1/-1}}
-/* The market as lines (owner, 2026-12-21): what the comparable listings ask (mint) and the cheapest free one (blue) in steps, the
-   ground between them shaded, your ask as violet dashes, and the price of each now at its end. The blue is deeper than the page's
-   other blues, so it stands apart from the violet for every eye. */
+.tierhead:has(.mkkey){align-items:baseline}
+.tierhead .mkkey{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
+.tierhead .mkkey>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
+.tierhead .mkkey.bars .kmid::before{width:9px;height:11px}
+.tierhead .mkkey .kcheap::before{background:var(--cheap)}
+.tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
+/* The market's price (owner, 2026-12-21), in three kinds the reader picks: step lines (v-lines, the default), columns (v-bars), and
+   one smooth line under the median of now in large (v-curve). Your ask is violet dashes in each; a hair line with a tag for each
+   price stands under the pointer. The blue is deeper than the page's other blues, so
+   it stands apart from the violet for every eye. */
 :root{--cheap:#3892ff}
-.mkplot{--mid:var(--mint);position:relative;height:150px;margin:2px 62px 0 48px}
+.mkbig{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:2px 0 10px}
+.mkbig strong{font-size:30px;line-height:1.15;letter-spacing:-.02em}
+.mkbig span{color:var(--muted);font-size:13px}
+.mkbig em{padding:2px 9px;border-radius:99px;font-size:12.5px;font-style:normal;white-space:nowrap;color:var(--muted);background:#ffffff0d}
+.mkbig em.down{color:var(--orange);background:#f2b9761a}.mkbig em.up{color:var(--mint);background:#80f4d01a}
+.mkplot{--mid:var(--mint);position:relative;height:170px;margin:0 112px 0 0}
 .mkplot.sec{--mid:#8fb8ff}
-.mkgrid,.mkdraw,.mkdraw>div,.mkdraw svg,.mkplot .cols,.mkends{position:absolute;inset:0}
+.mkplot:not(.v-curve){height:150px;margin:2px 62px 0 48px}
+.mkgrid,.mkdraw,.mkdraw>div,.mkdraw svg,.mkbars,.mkplot .cols,.mkends,.mkpks{position:absolute;inset:0}
 .mkgrid i{position:absolute;left:0;right:0;height:1px;background:#ffffff0e}
 .mkgrid small{position:absolute;right:100%;top:0;margin:0 11px 0 0;transform:translateY(-50%);font-size:12px;font-style:normal;line-height:1;color:var(--muted);white-space:nowrap}
+.mkbars{display:flex}
+.mkbars i{flex:1 1 0;min-width:0;position:relative;display:flex;align-items:flex-end;justify-content:center}
+.mkbars u{width:min(74%,40px);border-radius:4px 4px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--mid) 78%,transparent),color-mix(in srgb,var(--mid) 16%,transparent));box-shadow:inset 0 1.5px var(--mid)}
+.mkbars b{position:absolute;left:50%;width:min(92%,48px);height:3px;border-radius:2px;background:var(--cheap);transform:translate(-50%,-50%)}
 .mkdraw{overflow:hidden}
 .mkdraw svg{width:100%;height:100%}
-.mkdraw path:not(.area){fill:none;stroke:var(--mid);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.mkdraw path.cheap{stroke:var(--cheap)}
-.mkdraw .a{stop-color:var(--mid);stop-opacity:.26}.mkdraw .b{stop-color:var(--mid);stop-opacity:.03}
+.mkdraw path.mid{fill:none;stroke:var(--mid);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.mkdraw path.cheap{fill:none;stroke:var(--cheap);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.v-lines .mkdraw path.mid{stroke-width:2.25}
+.mkdraw .a{stop-color:var(--mid);stop-opacity:.32}.mkdraw .b{stop-color:var(--mid);stop-opacity:0}
 :is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
 :is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
-.mkplot>.ask{position:absolute;left:0;right:-10px;border-top:1.5px dashed var(--violet);transform:translateY(-50%);pointer-events:none}
-/* Each slot is a button as tall as the chart: a hair line and the two prices' points under the pointer or the arrow keys. */
-.mkplot .cols{display:flex}
+.mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
+.mkpks,.mkends{pointer-events:none}
+.mkpks{transition:opacity var(--t-fast)}
+.mkpk i,.mkends i,.mkplot .mk>i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
+.mkpk{position:absolute;left:0;right:0;height:0}
+.mkpk i{left:var(--x);background:var(--panel);box-shadow:inset 0 0 0 2px var(--mid),0 0 0 2px var(--panel)}
+/* Its own --x point on the plot's --x point: centred in the middle, flush at either edge, so a long word never leaves the plot. */
+.mkpk b{position:absolute;left:var(--x);transform:translate(calc(-1*var(--x)),-50%);padding:0 7px;border-radius:6px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;background:var(--panel)}
+.mkpk.hi b{top:-17px}.mkpk.lo b{top:17px}
+.mkends i{box-shadow:0 0 0 5px color-mix(in srgb,var(--mid) 24%,transparent)}
+.mkplot:not(.v-curve) .mkends i{width:8px;height:8px;box-shadow:0 0 0 2px var(--panel)}.mkends i.cheap{background:var(--cheap)}
+.mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:650;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
+.mkplot.sec .mkends .tag{background:#8fb8ff2e}.mkends .tag.cheap{background:#3892ff4d}
+.mkends .tag.ask,.mkplot.sec .mkends .tag.ask{color:#16122a;background:var(--violet)}
+.mkends>b:not(.tag),.mkends>span{position:absolute;left:100%;margin-left:14px;width:98px;transform:translateY(-9px);font-size:13.5px;line-height:18px}
+.mkends>b:not(.tag){color:var(--mid)}
+.mkends .ask b{display:block;color:var(--violet);white-space:nowrap}.mkends .ask small{display:block;margin:0;font-size:12px;line-height:15px;color:var(--muted)}
+.mkends .ask.over{display:flex;flex-direction:column-reverse;transform:translateY(calc(9px - 100%))}
+/* Each slot is a button as tall as the chart: under the pointer, the arrow keys or a finger, a hair line, its prices' points and
+   their tags. */
+.mkplot .cols{display:flex;touch-action:pan-y}
 .mkplot .mk{flex:1 1 0;min-width:0;position:relative;cursor:pointer}
 .mkplot .mk.none{pointer-events:none}
-.mkplot .mk:not(.none)::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:#ffffff40;opacity:0}
-.mkplot .mk>i,.mkends i{position:absolute;left:50%;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%);opacity:0}
-.mkplot .mk>i.cheap,.mkends i.cheap{background:var(--cheap)}
-.mkplot .mk:hover::before,.mkplot .mk:hover>i,.mkplot .cols:focus-visible .mk.kb::before,.mkplot .cols:focus-visible .mk.kb>i{opacity:1}
+.mkplot .mk:not(.none)::before{content:"";position:absolute;top:-6px;bottom:0;left:50%;width:1px;background:#ffffff59;opacity:0}
+.mkplot .mk>i{left:50%;opacity:0}
+.mkplot .mk>i.cheap{background:var(--cheap)}.mkplot .mk>i.ask{background:var(--violet)}
+.mktip,.mkat{display:none;pointer-events:none}
+.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb){z-index:4}
+.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)::before,.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>i{opacity:1}
+.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>:is(.mktip,.mkat){display:block}
+.mkplot:has(.mk:hover,.mk.on,.cols:focus-visible) .mkpks{opacity:0}
+.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)::before,.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)>i{opacity:0}
+.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)>:is(.mktip,.mkat){display:none}
+.mktip{position:absolute;top:0;height:100%;width:0;left:50%}
+.mktip svg{position:absolute;top:0;overflow:visible}.mktip.r svg{left:0}.mktip.l svg{right:0}
+.mktip path{fill:none;stroke:var(--mid);stroke-width:1.25;opacity:.85}
+.mktip>span{--c:var(--mid);position:absolute;transform:translateY(-50%);padding:3px 9px 4px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-radius:8px;background:color-mix(in srgb,var(--c) 17%,#12181d);box-shadow:0 6px 18px #0007;white-space:nowrap}
+.mktip.r>span{left:18px}.mktip.l>span{right:18px}
+.mktip small{display:block;white-space:nowrap;max-width:132px;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:14px;color:#c3ccd4}
+.mktip b{display:block;font-size:14px;line-height:16px;color:var(--text)}
+.mktip .cheap{--c:var(--cheap)}.mktip .ask{--c:var(--violet)}.mktip path.cheap{stroke:var(--cheap)}.mktip path.ask{stroke:var(--violet)}
+.mkat{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:0 8px;border-radius:6px;font-size:12px;line-height:20px;white-space:nowrap;color:#0e1317;background:#dfe6ea}
+.mkat.s{left:0;transform:none}
 .mkplot .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
-.mkends{pointer-events:none}
-.mkends i{width:8px;height:8px;opacity:1}
-.mkends b{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:650;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
-.mkplot.sec .mkends b{background:#8fb8ff2e}
-.mkends b.cheap{background:#3892ff4d}
-.mkends b.ask,.mkplot.sec .mkends b.ask{color:#16122a;background:var(--violet)}
-.mkx{position:relative;height:17px;margin:7px 62px 0 48px;font-size:12px;line-height:17px;color:var(--muted)}
+.mkx{position:relative;height:17px;margin:8px 112px 0 0;font-size:12px;line-height:17px;color:var(--muted)}
+.mkx:not(.v-curve){margin:8px 62px 0 48px}
 .mkx span{position:absolute;left:0;white-space:nowrap}
 .mkx .in,.mkx .solo{transform:translateX(-50%)}.mkx .solo{left:50%}.mkx .to{left:auto;right:0}
-@media(max-width:600px){.mkplot,.mkx{margin-left:42px;margin-right:60px}.mkplot{margin-top:12px}.mkgrid small{margin-right:8px;font-size:11px}.mkx{font-size:11px}.mkends b{margin-left:10px;padding:0 5px;font-size:11.5px}}
+@media(max-width:600px){.mkbig strong{font-size:27px}.mkplot,.mkx{margin-right:78px}:is(.mkplot,.mkx):not(.v-curve){margin-left:42px;margin-right:60px}.mkgrid small{margin-right:8px;font-size:11px}.mkends .tag{margin-left:10px;padding:0 5px;font-size:11.5px}.mkx{font-size:11px}.mkends>b:not(.tag),.mkends>span{margin-left:12px;width:68px;font-size:12.5px}.mkends .ask b{white-space:normal}.mkends .ask small{display:none}.mktip small{max-width:104px}}
+@media(prefers-reduced-motion:reduce){.mkpks{transition:none}}
 
 /* Machines of the Lium account (2026-12-19): the notice of a new one, the card of one added without the dashboard's programs, the ID form. */
 .notice.found{color:var(--text);border-color:#80f4d033;background:#80f4d00a}
@@ -1914,6 +1958,13 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
    the list's headers sort it, and the activity rows under a small view keep only their bars. */
 .livecards>.spread>.row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;justify-content:flex-end}
 .livecards>.spread .gat{white-space:nowrap}
+/* The panel's own filters beside the view switch (2026-12-21): status, model, order. */
+.gfs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:0}.gfs:empty{display:none}
+.pmbtn.gf{font-weight:500;color:#ffffffd6}.pmbtn.gf.ranged{color:var(--mint)}
+.pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:650;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.pmbtn.gf .dir{flex:none;font-style:normal;color:var(--mint)}
+.pmlist.pick>.pmhead:last-child{padding:7px 12px 4px;border-top:1px solid #ffffff14;margin-top:5px}
+@media(max-width:700px){.livecards>.spread>.row{width:100%;justify-content:space-between}.gfs{order:3;width:100%;justify-content:flex-start}.gfs>.pmbtn{flex:1 1 auto;min-width:0;justify-content:space-between}}
 .gminis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,196px),1fr));gap:10px;margin-top:14px}
 .gmini{display:flex;flex-direction:column;gap:3px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 13px 10px}
 .gmini>b{font-size:13.5px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -1957,7 +2008,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .controls .pmslot.wide .pmbtn:not(.pick){height:var(--ctl-h,44px);padding-inline:13px 12px;font-size:15px;font-weight:500;border-radius:12px;gap:9px}
 @media(max-width:600px){
  .controls:has(.pmslot.wide:not(:empty)){flex-wrap:wrap;row-gap:10px}
- .controls .pmslot.wide{order:9;flex:1 1 100%;gap:8px}
+ .controls .pmslot.wide{order:9;flex:1 1 100%;min-width:0;gap:8px}
  .controls .pmslot.wide .pmbtn{flex:1 1 0;min-width:0;justify-content:space-between}
  .controls .pmslot.wide .pmbtn>span{overflow:hidden;text-overflow:ellipsis}
  .gminis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -2211,8 +2262,10 @@ button.mark::after,.lockbtn::after{content:"";position:absolute;inset:-11px -9px
 .pro3>span{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.pro3>b{display:block;margin-top:3px;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.pro3>small{display:block;margin-top:3px;font-size:12px;line-height:1.45;color:var(--muted)}
 .pickrow{margin:14px 0 6px;flex-wrap:wrap;gap:8px 14px}
 .picks{display:flex;flex-wrap:wrap;gap:7px;margin-inline-start:auto}
-.pick{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--line);border-radius:20px;color:var(--muted);font-size:13px}
-.pick small{color:var(--gray);font-size:12px}.pick.on{color:var(--text);background:#ffffff12;border-color:#ffffff30}.pick .dot{width:6px;height:6px}
+/* Only the settlement filter's: the GPU monitor's own filter button and menu are .pmbtn.pick and .pmlist.pick (2026-12-21: the bare
+   name gave that menu a height of 30 px, one line of it to see). */
+.picks .pick{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--line);border-radius:20px;color:var(--muted);font-size:13px}
+.picks .pick small{color:var(--gray);font-size:12px}.picks .pick.on{color:var(--text);background:#ffffff12;border-color:#ffffff30}.picks .pick .dot{width:6px;height:6px}
 .dot.yellow{color:var(--yellow);background:var(--yellow)}.dot.blue{color:var(--blue);background:var(--blue)}.dot.red{color:var(--red);background:var(--red)}
 .pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
 .pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
@@ -2263,7 +2316,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .paytabs{width:100%}.paytabs button{flex:1;padding:0 6px}
  .fig{padding:12px 13px}.fig>b{font-size:19px}.figs.more,.profits{grid-template-columns:1fr 1fr}.figs.more .fig:nth-child(n){border-inline-start:1px solid var(--line);border-top:1px solid var(--line)}.figs.more .fig:nth-child(odd){border-inline-start:0}.figs.more .fig:nth-child(-n+2){border-top:0}
  .profits{grid-template-columns:1fr;gap:12px}.pro3{display:grid;grid-template-columns:1fr auto;gap:2px 12px}.pro3>b{margin:0;text-align:end}.pro3>small{grid-column:1/-1}
- .figfoot{grid-template-columns:minmax(0,1fr);gap:12px}.figfoot>.link{grid-column:1;justify-self:start}.stagekey{flex-direction:column;gap:7px}.picks{flex-wrap:nowrap;overflow-x:auto;margin:0 -13px;padding:2px 13px;scrollbar-width:none}.pick{flex:none;min-height:36px}
+ .figfoot{grid-template-columns:minmax(0,1fr);gap:12px}.figfoot>.link{grid-column:1;justify-self:start}.stagekey{flex-direction:column;gap:7px}.picks{flex-wrap:nowrap;overflow-x:auto;margin:0 -13px;padding:2px 13px;scrollbar-width:none}.picks .pick{flex:none;min-height:36px}
  .pay .scroll{overflow:visible;margin:0;padding:0}.pay table,.pay tbody{display:block}.pay thead{display:none}
  .pay tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;padding:13px 0;border-top:1px solid var(--line)}
  .pay tbody td:is(td),.pay .sumrow td:is(td){display:block;position:static;padding:0;border:0;text-align:start;background:none;white-space:normal;font-size:13px}
