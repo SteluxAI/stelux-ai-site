@@ -2266,11 +2266,11 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
    state's colour, clearest at its start, with a fine edge and light along its top. */
 .stagebar{--pane:#a1acb6;display:flex;gap:2px;flex:1;height:6px}
 /* The same flat, rounded segments as the bar of sources above, a quarter of its height and at half its strength: a quiet line, not a second chart. */
-.stagebar i{min-width:6px;border-radius:2px;background:color-mix(in srgb,var(--pane) 52%,var(--panel))}
+.stagebar i{min-width:6px;border-radius:2px;background:color-mix(in srgb,var(--pane) 80%,var(--panel))}
 .stagebar i:first-child{border-start-start-radius:3px;border-end-start-radius:3px}.stagebar i:last-child{border-start-end-radius:3px;border-end-end-radius:3px}
 .stagebar .mint{--pane:var(--mint)}.stagebar .yellow{--pane:var(--yellow)}.stagebar .orange{--pane:var(--orange)}.stagebar .gray{--pane:#a1acb6}
 .stagebar i{position:relative;transition:background-color var(--t-fast)}.stagebar i::before{content:"";position:absolute;inset:-12px 0}
-.stagebar i:hover{background-color:color-mix(in srgb,var(--pane) 85%,var(--panel))}
+.stagebar i:hover{background-color:var(--pane)}
 @media(forced-colors:active){.stagebar i{border:1px solid CanvasText}}
 /* A card's lock: its shield is a button, and its sheet says what is held, how that saves power and heat, and when it lets go. */
 button.mark,.lockbtn{position:relative;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
