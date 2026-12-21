@@ -2790,7 +2790,7 @@ function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
  const body=!n?`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>${n.how==='model'?`<small>${T('model average','同型号平均')}</small>`:''}`
- // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: 「和 Kryptex Pearl 一样的点击后的弹窗效果」).
+ // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both).
  return `<button type="button" class="pearl poolfoot" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Pearl idle pay','Pearl 空闲补助')}</i>${CARET}</span>${body}</button>`
 }
 // The idle pay's details: a day of it for the GPUs mining now, what is left of the rate after Lium's fee and electricity, today's
