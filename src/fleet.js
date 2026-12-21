@@ -1505,6 +1505,20 @@ const zeroM=()=>Object.fromEntries(MKEYS.map(k=>[k,0]))
 // What still waits, in cents: the whole less what is booked and what is unverified, each rounded once, so that the sums shown beside
 // one another add up (booked + pending = total). Never below nothing while something waits.
 const restCents=(total,booked,open,pending)=>total-booked-open===pending&&pending>0?Math.max(0,centOf(total)-centOf(booked)-centOf(open)):centOf(pending)
+// The kinds of a period's income as they stand beside its total: each rounded once from its exact amount, and where that leaves them
+// a cent or two off the rounded total, a cent goes to (or from) the kinds the rounding moved furthest the other way (the largest
+// remainder), in a fixed order, so that the kinds add up to the total as shown. A kind that earned something is never shown as nothing.
+function fitCents(parts,whole){
+ const c=parts.map(centOf),d=centOf(whole)-c.reduce((a,b)=>a+b,0),s=Math.sign(d)
+ if(!d||Math.abs(d)>parts.length||parts.reduce((a,b)=>a+b,0)!==whole)return c
+ const order=parts.map((v,i)=>[(v/1e4-c[i])*s,i]).filter(([,i])=>!(parts[i]>0&&c[i]+s<=0)&&parts[i]!==0).sort((a,b)=>b[0]-a[0]||a[1]-b[1])
+ if(order.length<Math.abs(d))return c
+ for(let k=0;k<Math.abs(d);k++)c[order[k][1]]+=s
+ return c
+}
+const fitKinds=t=>{const m=t.m,[rent,idle,extra,adj]=fitCents([m.rent,m.idle,m.extra,m.adj],m.rent+m.idle+m.extra+m.adj);return {...t,rent,idle,extra,adj}}
+// The same for the payments section's exact sums: the text of each kind.
+const umKinds=(t,ks=['rent','idle','extra','adj'])=>{const c=fitCents(ks.map(k=>t[k]||0),ks.reduce((a,k)=>a+(t[k]||0),0));return Object.fromEntries(ks.map((k,i)=>[k,usd(c[i]===0&&t[k]?t[k]/1e6:c[i]/100)]))}
 function centsOf(m){
  const rec=m.rrent+m.ridle+m.rextra+m.radj,income=m.rent+m.idle+m.extra+m.adj,late=m.lrent+m.lidle+m.lextra+m.ladj,odd=m.urent+m.uidle+m.uextra+m.uadj
  return {rent:centOf(m.rent),idle:centOf(m.idle),extra:centOf(m.extra),adj:centOf(m.adj),pool:centOf(m.pool),rrent:centOf(m.rrent),ridle:centOf(m.ridle),rextra:centOf(m.rextra),radj:centOf(m.radj),
@@ -2334,7 +2348,7 @@ addEventListener('resize',()=>fitBars())
 const rentNote=()=>T('The renter\'s hourly price × the hours rented; you get 95% (Lium keeps 5%). Lium pays a UTC day at 17:00 UTC two days later.','租客的小时单价 × 出租时长，你得 95%（Lium 收 5%）。Lium 在两天后的 UTC 17:00 发放每个 UTC 日的租金。')
 // Under the head: only what it does not already say.
 function headline(days){
- const n=net(days),L=days.flatMap(d=>d.lines),t=tot(L),has=days.some(d=>N(d.value)),gross=has?t.income/100:null,top=N(n.left),today=days.length===1&&days[0].today
+ const n=net(days),L=days.flatMap(d=>d.lines),t=fitKinds(tot(L)),has=days.some(d=>N(d.value)),gross=has?t.income/100:null,top=N(n.left),today=days.length===1&&days[0].today
  // Where the income came from: one bar, each source in its colour (rent violet like a rented card, idle pay mint like Pearl), with
  // its share. What Lium is late with is a part of its own beside it, drawn hollow (sourceParts()).
  const late=lateOf(L),guessed={rent:t.erent,idle:t.eidle,extra:t.eextra}
@@ -4017,7 +4031,7 @@ function payFigures(days,list){
  const main=[figTile(T('Total earnings','总收益'),ap+um(t.total),T(`${span}, UTC`,`${span}（UTC）`),'lead',T('Everything the chosen days earned at Lium: booked, plus what is still pending. Before the payout fee and electricity.','所选日子在 Lium 的全部收益：已记账的加上还在等结算的。未扣付款手续费和电费。')+' '+T('These are UTC billing days. The overview counts days in your own time zone, so its total can differ.','这里按 UTC 账单日计算；总览按你本地的日子计算，所以两处合计会略有不同。')),
   figTile(T('Pending settlement','待结算'),(t.pending?'≈ ':'')+umPend(t.total,t.booked,t.open,t.pending),t.late?`<span class="orange">${T(`${t.late} day${t.late>1?'s':''} delayed`,`${t.late} 天延迟`)}</span>`:pct(t.pending),'yellow',T('Earned, but Lium has not settled it yet. It is in no booked, paid or settled figure.','已产生、但 Lium 还没结算的部分，不计入已记账、已付款或已结算的任何数字。')+gapSp()+T('What is delayed is a part of it, not a sum beside it.','延迟的金额已包含在内，不另外相加。')),
   figTile(T('Booked by Lium','Lium 已记账'),um(t.booked),t.open>0?T(`${um(t.open)} unverified`,`${um(t.open)} 未核实`):t.soft?T('by the node ledger only','只按节点账本'):pct(t.booked),t.soft?'':'mint',T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。'))]
- const kinds=[figTile(T('Rental income','租金收入'),soft('rent')+um(t.rent),pct(t.rent)),figTile(T('Idle rewards','空闲补助'),soft('idle')+um(t.idle),pct(t.idle)),figTile(T('Rented extra','出租奖励'),soft('extra')+um(t.extra),t.adj?T(`Adjustments ${um(t.adj)}`,`调整项 ${um(t.adj)}`):pct(t.extra))]
+ const fit=umKinds(t),kinds=[figTile(T('Rental income','租金收入'),soft('rent')+fit.rent,pct(t.rent)),figTile(T('Idle rewards','空闲补助'),soft('idle')+fit.idle,pct(t.idle)),figTile(T('Rented extra','出租奖励'),soft('extra')+fit.extra,t.adj?T(`Adjustments ${fit.adj}`,`调整项 ${fit.adj}`):pct(t.extra))]
  const acct=[figTile(T('Payouts sent','已发出付款'),t.evidence?(t.p.sentEst?'≈ ':'')+um(t.p.sent):noProof(),T('before fees','扣手续费前')),
   figTile(T('Payout fees','付款手续费'),t.evidence?(t.p.feesEst?'≈ ':'')+um(t.p.fees+t.p.feesEst):noProof(),t.p.feesEst?T('partly estimated','部分为估算'):''),
   figTile(T('Confirmed received','确认到账'),t.evidence&&!(t.p.waits&&!t.p.received)?um(t.p.received):noProof(),t.p.waits?waitWord(t.p.waits,t.p.waiting):t.evidence?T('after Lium\'s fee, before electricity','已扣手续费，未扣电费'):readOnly()?'':button('mxadd',T('Add a payout','添加付款'),T('Add a payout','添加付款'),'link'),'',T('Only what you confirmed as arrived, or imported from a statement. Lium\'s ledger alone never counts as received.','只算你确认到账、或从账单导入的金额。仅凭 Lium 的账本，绝不算到账。')+gapSp()+T('It is dated by the day it arrived, and usually belongs to earnings of about two days earlier.','按到账日期统计，通常对应大约两天前的收益。')),
@@ -4085,7 +4099,8 @@ function payDaily(days,list){
  })
  if(shown.length>1){
   const sums=Object.fromEntries(kinds.map(k=>[k,mix(shown.map(d=>d.all.parts[k]))])),pend=sum(shown,d=>d.all.pending),booked=sum(shown,d=>d.all.booked),whole=sum(shown,d=>d.all.total),unsure=sum(shown,d=>d.all.open)
-  const flat=k=>`<small class="only6 lab">${kindName(k)}</small><span class="amts"><span class="amt">${sums[k].est?'<span class="ap">≈</span>':''}${um(sums[k].usd||0)}</span></span>`
+  const fitted=umKinds(Object.fromEntries(['rent','idle','extra','adj'].map(k=>[k,sum(shown,d=>d.all.parts[k].usd||0)])))
+  const flat=k=>`<small class="only6 lab">${kindName(k)}</small><span class="amts"><span class="amt">${sums[k].est?'<span class="ap">≈</span>':''}${fitted[k]}</span></span>`
   lines.push(Object.assign([T('Total','合计'),`<b>${T('Billing days ','账单日 ')}${dword(shown.at(-1).date)} – ${dword(shown[0].date)}</b>${pend?` <small class="mark dstate"><span class="badge yellow">${point('yellow')}${shown.some(d=>d.all.est)?'≈ ':''}${T(`${umPend(whole,booked,unsure,pend)} pending`,`${umPend(whole,booked,unsure,pend)} 待结算`)}</span></small>`:''}`,...kinds.map(flat),bookCell({booked,soft:shown.some(d=>d.all.soft)})],{cls:'sumrow total uday'}))
  }
  const all=daysOut(),turn=many?button('mxhosts',all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'),(all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'))+CARET,'link hostsbtn'+(all?' up':''),` aria-expanded="${all}"`):''
@@ -4847,7 +4862,7 @@ function perCard(days){
  const cards=[...new Map([...bare.map(l=>[l.key,l]),...L.map(l=>[l.key,l])]).values()].sort(cardOrder)
  const shared=c=>c.h.cards.length>1||L.some(x=>x.i===c.i&&x.id!==c.id)||c.units.some(u=>u.r?.basis==='time'||u.r?.basis==='even')
  const tiles=cards.map((c,n)=>{
-  const mine=L.filter(l=>l.key===c.key),t=tot(mine),out=mine.every(l=>l.noCost),seen=t.rs+t.is,approx=mine.some(l=>l.c.soft||(l.open&&l.how.norate))
+  const mine=L.filter(l=>l.key===c.key),t=fitKinds(tot(mine)),out=mine.every(l=>l.noCost),seen=t.rs+t.is,approx=mine.some(l=>l.c.soft||(l.open&&l.how.norate))
   // The electricity by name, as the monthly view names it: metered in full, partly estimated, or the GPU's own estimate.
   const basis=mine.every(l=>l.costWhole&&!l.costOwn)?'metered':mine.some(l=>!l.costOwn)?'partly':'estimate'
   const index=c.h.cards.find(x=>x.id===c.id)?.index
