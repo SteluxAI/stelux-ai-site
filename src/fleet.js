@@ -4666,6 +4666,13 @@ const behind=h=>!!h.auto&&!!h.sampling&&mending(h,'pricing')
 const flagged=h=>h.issues.filter(x=>!mending(h,x))
 // Everything wrong with one host, in plain words, each with the repair that fits (fix) or none.
 // wait: the key the service times it under. soon: why it normally clears by itself.
+// The newest set of host programs, when this host's machine runs an older one: eight digits made from its name, for the notice's
+// key; else null. The command is the same for every host and names none: the address of the site this page is on.
+const newer=h=>/^[0-9a-f]{12}$/.test(h.update||'')?String(parseInt(h.update.slice(0,8),16)%1e8).padStart(8,'0'):null
+const updateLine=()=>'curl -fsSL '+location.origin+'/update | sudo bash'
+const updatePart=h=>newer(h)?`<section class="panel full newer"><h2>${T('Update the host programs','更新主机程序')}</h2>
+ <p>${T('Run this once on the host itself, in its terminal or over SSH. It checks every program before replacing it. Rentals, the price and your Lium key stay as they are; a rented card is left alone until its rental ends.','在主机上运行一次（本机终端或 SSH 登录后）。每个程序都会先核对再替换。出租、价格和 Lium key 都不变；出租中的显卡会等租约结束后再换。')}</p>
+ <ol class="cmds"><li><code>${e(updateLine())}</code>${button('copyupdate',T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li></ol></section>`:''
 function conditions(h){
  const i=data.hosts.indexOf(h),out=[],has=x=>h.issues.includes(x)
  const add=(key,title,detail,fix=null,more={})=>out.push({host:i,key,title,detail,fix,...more})
@@ -4675,6 +4682,9 @@ function conditions(h){
    issueName(first?'waiting':'stale')+T('. A repair order cannot reach a host that does not report. Check the reporting service on the host itself.','。主机不上报时，修复指令送不到，请到主机上检查上报服务。'),null,{since:first?null:h.at})
   return out
  }
+ // Newer programs are out for this host's machine (told by the invite beta only): no fault, one command. Each set is told once.
+ const later=newer(h)
+ if(later)add('newer'+later,T('Newer host programs are ready','主机程序有新版本'),T('Run one command on the host to update it; its page has the command. Rentals, the price and your Lium key stay as they are.','在主机上运行一条命令就能更新，命令在主机页面里。出租、价格和 Lium key 都不变。'))
  if(h.online===false&&!offDuty(h))add('offline',T('Node is not online','节点不在线'),T('Lium shows this node as offline, so nobody can rent it. Bring the node containers up first. If it stays offline, run the recovery check from the host page.','平台显示这个节点不在线，租客租不到。先拉起节点容器；仍不在线时，到主机页运行恢复检查。'),'node',{wait:'offline',soon:T('A short drop usually reconnects by itself','短暂掉线通常会自己重新连上')})
  if(has('platform'))add('platform',issueName('platform'),T('The node containers may not be running.','节点容器可能没有在运行。'),'node',{wait:'platform',soon:T('The next report usually gets through','通常下一次上报就能读到')})
  if(has('pods'))add('pods',issueName('pods'),T('The node could not list its rentals. Bringing its containers up usually clears this.','节点列不出当前租约，拉起节点容器后一般会恢复。'),'node',{wait:'pods',soon:T('It usually clears with the next reports','通常随后几次上报就会恢复')})
@@ -5096,7 +5106,7 @@ function manage(h){
  <p>${T('A repair order travels with the host\'s own report, so a host that is silent cannot be repaired from here. Run these on the host itself, in its terminal or over SSH. This page only lists them.','修复指令是跟着主机自己的上报一起领取的，所以主机不上报时，这里修不了。请在主机上执行下面的命令（本机终端或 SSH 登录后）。这个页面只是把命令列出来。')}</p>
  <ol class="cmds">${cmds(h).map(([what,line],k)=>`<li><span>${what}</span><code>${e(line)}</code>${button('copy'+k,T('Copy this command','复制这条命令'),I('copy',15)+T('Copy','复制'),'link')}</li>`).join('')}</ol></details></section>`
  // A host that sent nothing has no cards or earnings to show: its page leads with what to do on the host itself.
- return `${state}${attention(list,true)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>${proCard(h)}${idleClocks(h)}${miningCard(h)}`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
+ return `${state}${attention(list,true)}${gone?'':updatePart(h)}${mendList(h)}${gone?rescue:`<div class="duo">${cards}${earn}</div>${proCard(h)}${idleClocks(h)}${miningCard(h)}`}${hostEnergy(h)}${rentals(h)}${upkeep}${records}${gone?'':rescue}`
 }
 // A part of a host by name: one of its cards, its CPU, the rest of it, the power supply's loss.
 const partName=(h,id)=>{const c=h.cards.find(c=>c.id===id);return id==='cpu'?'CPU':c?cardName(c):'GPU #'+e(id)}
@@ -8010,7 +8020,7 @@ document.addEventListener('click',event=>{
   return
  }
  if(k.startsWith('copy')){
-  const line=cmds(data.hosts[host])[+k.slice(4)]?.[1]
+  const line=k==='copyupdate'?updateLine():cmds(data.hosts[host])[+k.slice(4)]?.[1]
   if(line)(navigator.clipboard?navigator.clipboard.writeText(line):Promise.reject()).then(()=>toast(T('Copied','已复制')),()=>toast(T('Could not copy. Select the command and copy it by hand.','没能复制，请手动选中命令再复制。'),'orange'))
   return
  }

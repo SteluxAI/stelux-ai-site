@@ -458,6 +458,7 @@ button:disabled:hover{color:inherit}
 .hostline .kvs{margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .links{flex-wrap:wrap;gap:2px 24px;margin-top:12px}
 .upkeep,.records,.rescue{margin-top:18px}
+.newer{margin:18px 0}
 .cards{display:flex;flex-direction:column}
 .cards>.spread{margin-bottom:6px}
 .job{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(86px,auto);gap:6px 16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
