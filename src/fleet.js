@@ -529,6 +529,9 @@ function demoPower(d,s){
    days.push({tag:TAGS[i],day:date,parts,rest_wh:rest,loss_wh:(inside+rest)*loss,cost,by_band:[...bands.values()].sort((a,b)=>(a.band??-1)-(b.band??-1))})
   }
   const inside=sum(h.cards,c=>c.watts)+h.cpu.watts+s.base[i]
+  // The machine itself, made up like the rest: memory and node disk in GB, what the network carries now in Mbit/s.
+  {const mt=[64,128,64,32][i%4],dt=[512,960,480,240][i%4],busy=h.cards.some(c=>c.mode==='rented'),wave=Math.sin(time/420+i*1.7)
+   h.sys={mem_used:Math.round(mt*(busy?.42:.18)*(1+.08*wave)*10)/10,mem_total:mt,disk_free:Math.round(dt*(busy?.58:.71)*10)/10,disk_total:dt,up:Math.round((busy?38:1.4)*(1+.35*wave)*100)/100,down:Math.round((busy?12:.6)*(1+.3*Math.cos(time/300+i))*100)/100}}
   h.power_now={gpu_w:sum(h.cards,c=>c.watts),cpu_w:h.cpu.watts,rest_w:s.base[i],loss_w:Math.round(inside*loss*10)/10,wall_w:Math.round(inside/s.eff*10)/10,rate:price(time).rate}
  })
  days.sort((a,b)=>b.day.localeCompare(a.day)||a.tag.localeCompare(b.tag))
@@ -3473,10 +3476,24 @@ function liumCard(n){
  ${button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect')}</div>
  <div class="liumnext">${button('setup '+n.h,T('Install monitoring on this machine: one command to paste','在这台机器上安装监控：粘贴一行命令'),I('download',16)+T('Install monitoring','安装监控'),'inspect primary')}<small>${T('One command on the machine, about a minute. Nothing of Lium, Docker or the GPUs is changed.','在机器上运行一行命令，约 1 分钟。不会改动 Lium、Docker 或显卡。')}</small></div></section>`
 }
+// The machine itself on its card: memory in use, the node disk's free space and what the network carries now, as the host's own
+// program reads them. A host whose program does not read them yet shows no such line: nothing is guessed.
+const gbn=v=>v>=100||Number.isInteger(v)?num(Math.round(v)):num(v,1),gb=v=>N(v)?gbn(v)+' GB':'—'
+const mbps=v=>N(v)?(v>=100?num(Math.round(v)):v>=10?num(v,1):num(v,2))+' Mbps':'—'
+function hostSys(h){
+ const s=h.sys
+ if(!s||![s.mem_total,s.disk_total,s.up,s.down].some(N))return ''
+ const full=N(s.mem_used)&&N(s.mem_total)&&s.mem_total>0?s.mem_used/s.mem_total:null,left=N(s.disk_free)&&N(s.disk_total)&&s.disk_total>0?s.disk_free/s.disk_total:null
+ const cell=(name,value,sub,tone,tip)=>`<div class="hsys-cell" title="${e(tip)}"><span>${name}</span><b${tone?` class="${tone}"`:''}>${value}</b><small>${sub}</small></div>`
+ return `<div class="hsys" data-sys>${cell('RAM',N(s.mem_used)&&N(s.mem_total)?gbn(s.mem_used)+' / '+gb(s.mem_total):gb(s.mem_total),N(s.mem_used)&&N(s.mem_total)?T('in use','已用'):T('in all','总量'),full!==null&&full>.9?'orange':'',T('Memory in use on this machine, of its total','这台机器已用的内存，以及总内存'))}
+ ${cell(T('Node disk','节点磁盘'),N(s.disk_free)&&N(s.disk_total)?gbn(s.disk_free)+' / '+gb(s.disk_total):gb(s.disk_free),T('free','可用'),left!==null&&left<.1?'orange':'',T('Free space on the disk the rentals use, and its size','出租任务所用磁盘的可用空间，以及磁盘大小'))}
+ ${cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(s.up)}`,`<i class="down">↓</i> ${mbps(s.down)}`,'',T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'))}</div>`
+}
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
  return `<section class="panel host" data-host="${idx}">${hostTitle(h,true)}
  ${autoStrip(h)}
+ ${hostSys(h)}
  ${deviceHead()}
  ${hostRows(h,idx)}
  ${hostPower(idx,h)}
