@@ -1937,20 +1937,33 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
  .livecards>.spread{flex-wrap:wrap}
 }
 /* Host cards (owner, 2026-12-20): each the size of a two-GPU card. Past two GPUs the rows scroll inside two rows' height
-   (--h2, measured after a draw) with a button for all of them; the mining-pool box shows only its title until it is opened.
+   (--h2, measured after a draw) with a button for all of them; the mining pool's details drop down from the footer (openPm()).
    With nothing opened, every row of cards is as tall as the tallest, so all cards match. */
 @media(min-width:921px){.pair.hosts.even{grid-auto-rows:1fr}}
 .hrows.many:not(.open){max-height:var(--h2,96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .host .hmore{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;margin:2px 0 4px;padding:6px 0;font-size:13px}
 .host .hmore .caret{transition:transform .2s}
 .host .hmore.open .caret{transform:rotate(180deg)}
-.host .kp-top{position:relative;cursor:pointer;user-select:none;padding-inline-end:24px;border-radius:8px}
-.host .kp-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%;width:7px;height:7px;margin-top:-6px;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .2s}
-.host.poolopen .kp-top::after{transform:rotate(-135deg);margin-top:-2px}
-.host .kp-top:hover strong{color:var(--mint)}
-.host .kp-top:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
-.host:not(.poolopen) .kp>:not(.kp-top){display:none}
-.host:not(.poolopen) .kp{padding-block:11px;margin-block:10px}
+.host .kp{display:none}
+.poolfoot{display:block;text-align:start;border-radius:8px}
+.poolfoot span{display:flex;align-items:center;gap:5px}
+.poolfoot i{font-style:normal}
+.poolfoot .caret{flex:none;opacity:.8;transition:transform .2s}
+.poolfoot[aria-expanded="true"] .caret{transform:rotate(180deg)}
+.poolfoot:hover span,.poolfoot[aria-expanded="true"] span{color:var(--mint)}
+.poolfoot:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+.poolpop{width:min(340px,calc(100vw - 38px));outline:none}
+.poolpop .kp{margin:0;padding:10px 12px;border:0;background:none}
+/* Turn on PRO at the card's top right, how a setup under way stands under it (both within the title's two lines). Where the
+   name, a badge and the button do not fit side by side, the badge and the button take a line of their own. */
+.host-title.haspro{flex-wrap:wrap;row-gap:8px}
+.protop{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-inline-start:auto;flex:none}
+.host-title .badge~.protop{margin-inline-start:0}
+.protop small{white-space:nowrap;font-size:12px;line-height:16px}
+.protop small.orange{color:var(--orange)}
+.protop .inspect{height:30px;gap:5px;padding:0 12px;font-size:13px;white-space:nowrap}
+@media(pointer:coarse){.poolfoot{position:relative}.poolfoot::after,.protop .inspect::after{content:"";position:absolute;inset:-8px -6px}.protop .inspect{position:relative;height:36px}}
+@media(prefers-reduced-motion:reduce){.poolfoot .caret{transition:none}}
 /* Install sheet, step 2 (owner, 2026-12-20): a How button with a guide (an example terminal that plays the steps, then the steps
    in words) for running it from one's own computer or on the machine itself, and a quicker way from one's own computer: the
    machine's address and sign-in name make one line to paste (or a Windows file to double-click). */

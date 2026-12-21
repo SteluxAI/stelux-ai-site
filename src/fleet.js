@@ -1994,6 +1994,7 @@ function openPm(b,focus){
  if(!m)m=document.body.appendChild(Object.assign(document.createElement('div'),{id:'pmenu',hidden:true}))
  const item=(act,body,on,more='')=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="${on?0:-1}" data-act="${act}"${more}>${body}</button>`
  if(kind==='gpus')m.innerHTML=pickMenu()
+ else if(kind==='pool')m.innerHTML=poolPop(b)
  else if(kind==='cards'||kind==='ledger'){
   const n=+b.dataset.n||0
   m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('More','更多'))}"><button type="button" role="menuitem" tabindex="0" data-act="csv${kind}">${I('download',14)}<span>${T('Download CSV','导出 CSV')}</span></button>${n?`<i class="pmsep" aria-hidden="true"></i><button type="button" role="menuitemcheckbox" aria-checked="${withGone}" tabindex="-1" data-act="pasttoggle" title="${e(pastTip(n))}"><span>${T('Include offline GPUs','包括已下线的显卡')}</span><small>${num(n)}</small></button>`:''}</div>`
@@ -2005,7 +2006,7 @@ function openPm(b,focus){
  m.hidden=false
  pmPlace()
  b.setAttribute('aria-expanded','true')
- if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button'))?.focus()
+ if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button,.poolpop'))?.focus()
 }
 // Under its button, its end edge on the button's end edge (start edge in Arabic), kept 12 px inside the window; above the
 // button when the room under it is too short and there is more above, so the menu never opens past the window's edge.
@@ -2014,7 +2015,8 @@ function pmPlace(){
  if(!m)return
  if(!b){closePm(false);return}
  const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,rtl=lng==='ar',low=innerHeight-r.bottom-18,high=r.top-18
- let x=rtl?r.left:r.right-w
+ // The pool's details hang from their item's start edge instead: they open inside the card it stands in.
+ let x=rtl!==(pmAt.kind==='pool')?r.left:r.right-w
  x=Math.max(12,Math.min(x,document.documentElement.clientWidth-12-w))
  const up=h>low&&high>low
  m.classList.toggle('up',up)
@@ -2033,6 +2035,12 @@ document.addEventListener('keydown',event=>{
  if(!m)return
  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePm(true);return}
  if(!event.target.closest?.('#pmenu'))return
+ // The pool's details are read, not chosen from: Tab walks its links and leaves at either end, back to the button.
+ if(pmAt?.kind==='pool'){
+  const links=[...m.querySelectorAll('a')],i=links.indexOf(event.target)
+  if(event.key==='Tab'&&(event.shiftKey?i<=0:i===links.length-1)){event.preventDefault();closePm(true)}
+  return
+ }
  const items=[...m.querySelectorAll('button')],i=items.indexOf(event.target)
  let j=-1
  if(event.key==='ArrowDown')j=i+1
@@ -2044,7 +2052,7 @@ document.addEventListener('keydown',event=>{
  event.preventDefault()
  items[(j+items.length)%items.length].focus()
 },true)
-document.addEventListener('pointerdown',event=>{if(pmOpen()&&!event.target.closest('#pmenu,.pmbtn'))closePm(false)})
+document.addEventListener('pointerdown',event=>{if(pmOpen()&&!event.target.closest('#pmenu,.pmbtn,.poolfoot'))closePm(false)})
 // The market bars' slider: the arrow keys (mirrored right to left), Home, End and the page keys walk the bars and show the bar's
 // note; Enter or Space opens it, as a click does.
 document.addEventListener('keydown',event=>{
@@ -2455,9 +2463,11 @@ function chip(h){
 const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲奖励'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
-function hostTitle(h){
- return `<div class="host-title row">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
- ${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}</div>`
+// top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()).
+function hostTitle(h,top){
+ const pro=top&&canPro(h)
+ return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
+ ${liumBadge(h)}${h.online||offDuty(h)?'':blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Check node','需检查'):T('No data','无数据'),'orange')}${pro?proTop(h):''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
@@ -2798,41 +2808,39 @@ function liumCard(n){
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
- return `<section class="panel host${poolOpen.has(hostText(h))?' poolopen':''}" data-host="${idx}">${hostTitle(h)}
+ return `<section class="panel host" data-host="${idx}">${hostTitle(h,true)}
  ${autoStrip(h)}
  ${deviceHead()}
  ${hostRows(h,idx)}
  ${hostPower(idx,h)}
  <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  ${pearlLine(h)}
+ ${poolFoot(h)}
  ${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲奖励')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${allOut(h)&&softPay(h.paid)?T('Rented · none','出租中 · 不计'):payName(h)||'—'}</b></div>`}
  ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></section>`
 }
+// The host's own pool in the footer, beside the asking price (owner, 2026-12-20: 「和 Pearl 空闲补助的显示方向类似，点击后下拉弹出」):
+// what it pays a card an hour by the pool's estimate. A click drops its details down in the page's menu (openPm()), so the card
+// keeps its size. The details are the pool box the card holds unseen; its title names the pool here too (hostParts()).
+function poolFoot(h){
+ if(!ownJob(h)&&!h.pool)return ''
+ const r=poolRate(h)
+ return `<button type="button" class="poolfoot" data-act="pmpool" aria-haspopup="dialog" aria-expanded="false"><span><i>${ownName()}</i>${CARET}</span><b${N(r)?'':' class="gray"'}>${N(r)?`≈ ${price(r)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:allOut(h)?T('Rented','出租中'):'—'}</b></button>`
+}
+const poolPop=b=>{const s=b.closest('.host')?.querySelector('.kp');return `<div class="poolpop" role="dialog" tabindex="-1" aria-label="${e(s?.querySelector('.kp-top strong')?.textContent||ownName())}">${s?s.outerHTML:''}</div>`}
 // A host's GPU rows (owner, 2026-12-20: every host card the size of a two-GPU one): past two GPUs the rows scroll inside the
-// height of two, and a button shows them all (kept while the page is open). The mining-pool box under the power line opens from
-// its title the same way (folded by default). Both kept by the host's name.
-const hostOpen=new Set(),poolOpen=new Set()
+// height of two, and a button shows them all (kept while the page is open, by the host's name).
+const hostOpen=new Set()
 function hostRows(h,idx){
  const n=h.cards.length,open=hostOpen.has(hostText(h))
  if(!n)return `<p>${T('No telemetry','暂时没有显卡数据')}</p>`
  const more=n>2?button('hrows'+idx,open?T('Show fewer GPUs','收起显卡'):T(`Show all ${n} GPUs`,`显示全部 ${n} 张显卡`),(open?T('Show fewer','收起'):T(`All ${n} GPUs`,`全部 ${n} 张显卡`))+CARET,'link hmore'+(open?' open':''),` aria-expanded="${open}"`):''
  return `<div class="hrows${n>2?' many':''}${open?' open':''}">${h.cards.map(c=>cardLine(c,h)).join('')}</div>${more}`
 }
-const evenHosts=()=>!hostOpen.size&&!poolOpen.size
-function togglePool(t){
- const s=t.closest('.host'),h=data?.hosts?.[+s?.dataset.host]
- if(!h)return
- const k=hostText(h),open=!poolOpen.has(k)
- open?poolOpen.add(k):poolOpen.delete(k)
- s.classList.toggle('poolopen',open)
- t.setAttribute('aria-expanded',open)
- $('#app .pair.hosts')?.classList.toggle('even',evenHosts())
-}
-addEventListener('click',ev=>{const t=ev.target.closest?.('#app .host .kp-top');if(t)togglePool(t)})
-addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const t=ev.target.closest?.('#app .host .kp-top');if(!t)return;ev.preventDefault();togglePool(t)})
-// After a draw: the pool box's title acts as its button, and a folded list of GPU rows is as tall as its first two rows.
+const evenHosts=()=>!hostOpen.size
+// After a draw: the footer's pool button takes the pool's name from the box, and a folded list of GPU rows is as tall as its first two rows.
 function hostParts(){
- for(const t of document.querySelectorAll('#app .host .kp-top')){t.setAttribute('role','button');t.tabIndex=0;t.setAttribute('aria-expanded',t.closest('.host').classList.contains('poolopen'))}
+ for(const b of document.querySelectorAll('#app .host .poolfoot')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
  for(const r of document.querySelectorAll('#app .hrows.many:not(.open)')){const [a,b]=r.children;if(a&&b)r.style.setProperty('--h2',a.offsetHeight+b.offsetHeight+'px')}
 }
 // On a host's card: what it draws at the wall now and what its electricity has cost today (the viewer's day).
@@ -3818,7 +3826,7 @@ function priceSum(h){
 function autoStrip(h){
  const i=data.hosts.indexOf(h),p=priceSum(h),c=clockSum(h)
  const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(cjk()?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>${canPro(h)?proNext(h):''}`
+ return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
 // events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
@@ -6966,7 +6974,7 @@ function draw(){
  fitDaysSoon()
  hostParts()
  // An open day menu stays under its button, which the redraw may have moved (or closes with it).
- if(pmOpen())pmPlace()
+ if(pmOpen()){const b=pmAt.kind==='pool'&&pmAnchor();if(b)fill($('#pmenu'),poolPop(b));pmPlace()}
  // So are the bars' shares (inside a part, or in its legend entry): a legend entry that took a share would move the page.
  fitBars()
  laid(()=>restore(before))
@@ -7425,8 +7433,11 @@ function demoProStep(){
   render()
  }
 }
-// The button on a host with monitoring only.
-const proNext=h=>{const i=data.hosts.indexOf(h),s=proFor(i);return `<div class="pronext">${button('pro'+i,T('Turn on PRO for this host: auto clock lock and auto pricing, one command to paste','为这台主机开启 PRO：自动锁频和自动调价，粘贴一行命令'),I('bolt',16)+T('Turn on PRO','开启 PRO'),'inspect primary')}<small>${s&&!s.done?s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置'):T('Auto clock lock + auto pricing · one command','自动锁频 + 自动调价 · 一行命令')}</small></div>`}
+// The button on a host with monitoring only. On the host's card it sits at the top right (owner, 2026-12-20: every card one size),
+// with how a setup under way stands under it.
+const proName=()=>T('Turn on PRO for this host: auto clock lock and auto pricing, one command to paste','为这台主机开启 PRO：自动锁频和自动调价，粘贴一行命令')
+const proTop=h=>{const i=data.hosts.indexOf(h),s=proFor(i),on=s&&!s.done;return `<div class="protop">${button('pro'+i,proName(),I('bolt',14)+T('Turn on PRO','开启 PRO'),'inspect primary')}${on?`<small${s.fail?' class="orange"':''}>${s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置')}</small>`:''}</div>`}
+const proNext=h=>{const i=data.hosts.indexOf(h),s=proFor(i);return `<div class="pronext">${button('pro'+i,proName(),I('bolt',16)+T('Turn on PRO','开启 PRO'),'inspect primary')}<small>${s&&!s.done?s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置'):T('Auto clock lock + auto pricing · one command','自动锁频 + 自动调价 · 一行命令')}</small></div>`}
 // ---- What a host mines while its cards are idle (owner, 2026-12-20: "Include mining settings"; 「目前还看不出来是自定义的挖矿还是
 // lium 空闲补助」) ----
 // Which job runs: Lium's own default Pearl job (it earns Lium's idle pay) or the owner's own Pearl job (his pool pays; Lium pays no
@@ -7853,7 +7864,7 @@ document.addEventListener('click',event=>{
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
- if(/^pm(days|reach|tl|cards|ledger|gpus)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards|ledger|gpus|pool)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter keeps its menu open (several can be chosen), the page following each one.
  if(/^pick(all|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
