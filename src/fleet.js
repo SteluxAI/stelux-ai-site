@@ -3390,7 +3390,7 @@ function shownCards(){
 const gauge=(v,hot)=>N(v)?`<i class="gauge${hot?' hot':''}" aria-hidden="true"><i style="width:${Math.round(Math.max(.04,Math.min(1,v))*100)}%"></i></i>`:''
 function gpuTile({h,c}){
  const x=cardNow(h,c),full=specOf(c.name||h.model)?.w
- return `<div class="gputile ${x.tone}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
+ return `<div class="gputile ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
   <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}<span class="pic">${chip(h,c)}</span></div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,c.temp>=78)}</div></div>
@@ -3399,7 +3399,7 @@ function gpuTile({h,c}){
 // A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
 function gpuMini({h,c}){
  const x=cardNow(h,c),lk=x.m==='pearl'?c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:c.locked===false?`<span class="orange">${T('Not locked','未锁频')}</span>`:'':''
- return `<div class="gmini ${x.tone}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>
+ return `<div class="gmini ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>
   <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
   <div class="gm-stats"><span${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
 }
@@ -3409,7 +3409,7 @@ function gpuTable(list){
   return `<th${first?' class="gname"':''}${on?` aria-sort="${dir}"`:''}><button type="button" class="gsort${on?' on':''}" data-act="gs${k}" title="${e(T('Sort by ','按此排序：')+sortName(k))}">${label}${on?`<i aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}</button></th>`}
  const rows=list.map(({h,c})=>{
   const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate)
-  return `<tr><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
+  return `<tr data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
   <td class="gmode">${point(x.tone)}${modeName(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
   <td><span${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:''}</td>
   <td>${unit(c.watts,'W')}</td><td${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
@@ -5626,6 +5626,7 @@ function mkSpotSay(h){
 // the violet dashes, and under the pointer, the arrow keys or a finger the prices of that time stand as tags on a hair line. The
 // scale never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
 const MVIEWS=['lines','bars','curve']
+let gnew=false
 let mview=(()=>{try{const v=localStorage.getItem('stelux-mview');return MVIEWS.includes(v)?v:'lines'}catch{return 'lines'}})()
 const mvName=k=>({lines:T('Line chart','折线图'),bars:T('Bar chart','柱状图'),curve:T('Curve','曲线图')})[k]
 const mvIcon={lines:'steps',bars:'bars',curve:'curve'}
@@ -7968,7 +7969,10 @@ function fly(was,pairs,swapped){
   // (A name kept for screen readers alone, a 1 px box out of the flow, is nothing anything rides with.)
   const list=[...c.children].filter(g=>!g.matches('.tabname')||getComputedStyle(g).position!=='absolute').map(g=>{
    const s=g.getBoundingClientRect(),g0=before(g),now=s.width>0||s.height>0,then=there(g0)
-   return {g,s,g0,now,then,x:now&&then?g0.x-(s.left-q.left):0,y:now&&then?g0.y-(s.top-q.top):0}
+   // A piece that is wider or narrower than it was glides by the edge that moved less (one set against the right edge keeps
+   // that edge): gliding by its left edge would push what it gained out of the panel for the while.
+   const xl=now&&then?g0.x-(s.left-q.left):0,xr=xl+(now&&then?g0.w-s.width:0)
+   return {g,s,g0,now,then,x:Math.abs(xr)<Math.abs(xl)?xr:xl,y:now&&then?g0.y-(s.top-q.top):0}
   })
   list.forEach((k,i)=>{
    const {g,s,g0}=k
@@ -8386,6 +8390,21 @@ if(cloud){
  try{new PerformanceObserver(l=>{feel.long+=l.getEntries().filter(x=>x.duration>=100&&x.startTime<watchEnd&&x.startTime+x.duration>watchStart).length}).observe({type:'long-animation-frame'})}catch{}
  setInterval(feelSend,1800000)
  document.addEventListener('visibilitychange',()=>{if(document.hidden){active=0;loop++;settleGaps();feelSend()}})
+}
+// The GPU cards after a choice in their filter, their order or their view: a card that stays glides from where it was to where
+// it is now, and one that comes in rises into place, one after the other. Where each was is read before the page is drawn.
+const cardsSeen=()=>still()?null:new Map([...document.querySelectorAll('.livecards [data-g]')].map(n=>[n.tagName+n.dataset.g,n.getBoundingClientRect()]))
+function cardsMove(was){
+ if(!was||still())return
+ const now=[...document.querySelectorAll('.livecards [data-g]')].map(n=>[n,was.get(n.tagName+n.dataset.g),n.getBoundingClientRect()])
+ let i=0
+ for(const [n,a,b] of now){
+  for(const x of n.getAnimations())if(x.id==='gcard')x.cancel()
+  if(a&&a.width&&Math.abs(a.width-b.width)<2){
+   const dx=a.left-b.left,dy=a.top-b.top
+   if(Math.abs(dx)>1||Math.abs(dy)>1)n.animate({transform:[`translate(${dx}px,${dy}px)`,'none']},{duration:420,easing:EASE,id:'gcard'})
+  }else n.animate({opacity:[0,1],transform:['translateY(10px) scale(.97)','none']},{duration:340,delay:Math.min(i++,10)*35,easing:EASE,fill:'backwards',id:'gcard'})
+ }
 }
 function answer(lift,after){
  watch()
@@ -9496,7 +9515,8 @@ document.addEventListener('click',event=>{
   else if(k.startsWith('pickm')){const m=k.slice(5);if(PICK_MODES.includes(m))pick.mode.has(m)?pick.mode.delete(m):pick.mode.add(m)}
   else{const md=pickModels()[+k.slice(5)];if(md)pick.model.has(md)?pick.model.delete(md):pick.model.add(md)}
   history.replaceState(null,'',address())
-  return answer(false,()=>{const b=pmAnchor(),m=pmOpen();if(!b||!m||!(pmAt?.kind in GF_PART))return;m.innerHTML=pickMenu(GF_PART[pmAt.kind]);pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
+  const gwas=cardsSeen()
+  return answer(false,()=>{cardsMove(gwas);const b=pmAnchor(),m=pmOpen();if(!b||!m||!(pmAt?.kind in GF_PART))return;m.innerHTML=pickMenu(GF_PART[pmAt.kind]);pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
  }
  if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
@@ -9658,7 +9678,7 @@ document.addEventListener('click',event=>{
  else if(['area','bar'].includes(k))style=k
  else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
  else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
- else if(/^gv(tiles|compact|list)$/.test(k)){gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
+ else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
  // The marker of a row of choices starts to glide to the one just chosen at once. The page drawn after it leaves that choice
@@ -9669,6 +9689,7 @@ document.addEventListener('click',event=>{
   glide(hit,segment,at)
  }
  answer(lift,()=>{
+  if(gnew){gnew=false;cardsMove(new Map())}
   const picked=document.activeElement
   if(segment&&picked?.matches?.('.toggle .on')&&!picked.classList.contains('glide'))glide(picked,segment,at)
  })
