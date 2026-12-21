@@ -2180,6 +2180,9 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .figall[hidden]{display:none}
 .pay .pst{display:block;margin:3px 0 0;font-size:12px}.pay .pst.green{color:#80f4d0a8}
 .pay .st{text-align:left;padding-inline-start:26px}
+.payask{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;margin:12px 0 6px;padding:12px 14px 12px 16px;border:1px solid #f2b97640;border-radius:13px;background:#f2b9760a;font-size:14px;line-height:1.5}
+.gots{max-height:min(46vh,380px);overflow:auto}.mrow.got{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;cursor:pointer}.mrow.got b{font-variant-numeric:tabular-nums}
+form.two input[readonly]{opacity:.6}
 .pstat{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:330px}
 .pstat .under{display:block;color:var(--muted);font-size:12px;line-height:1.45;white-space:normal}
 .dlink{min-height:0;gap:3px;font-size:inherit;white-space:nowrap}

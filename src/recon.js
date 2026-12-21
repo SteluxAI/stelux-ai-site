@@ -56,7 +56,21 @@ export function levelOf(d,now,rules=RULES){
 // word stays 'other': shown, never compared.
 export function kindOf(k){
  const s=String(k||'').toLowerCase()
- return /payout|withdraw|transfer/.test(s)?'payout':/adjust|penal|debt|credit|refund|clawback|charge/.test(s)?'adj':/emission|idle|incentive|reward|extra|bonus/.test(s)?'reward':/rent/.test(s)?'rent':'other'
+ return /^(conversion|network|gas|payout|withdraw(al)?|transfer)_fee/.test(s)?'fee':/payout|withdraw|transfer/.test(s)?'payout':/adjust|penal|debt|credit|refund|clawback|charge/.test(s)?'adj':/emission|idle|incentive|reward|extra|bonus/.test(s)?'reward':/rent/.test(s)?'rent':'other'
+}
+// The payouts of an account ledger's rows ([[day,kind,usd]]), oldest first: what left on each UTC day, one row a day, for the ledger adds a
+// day's payouts up. Its row is what was sent on after the fees, which are rows of their own. converted: a conversion fee was taken.
+export function sentOf(book){
+ const by=new Map()
+ for(const [d,kind,v] of book||[]){
+  const k=kindOf(kind)
+  if(k!=='payout'&&k!=='fee')continue
+  const x=by.get(d)||{net:0,fee:0,converted:false}
+  if(k==='payout')x.net-=v
+  else{x.fee-=v;if(v<0&&/^conversion/i.test(kind))x.converted=true}
+  by.set(d,x)
+ }
+ return [...by].filter(([,x])=>x.net>0).map(([sent,x])=>({sent,gross:x.net+Math.max(0,x.fee),fee:Math.max(0,x.fee),net:x.net,converted:x.converted})).sort((x,y)=>x.sent<y.sent?-1:1)
 }
 // An account as the service keeps it -> with its days ready for look-ups. null: this account's ledger was never read.
 //   {at, from, to, days:[[day,rent,idle,extra,adj,settling,missing,nodes,idleState,rentState]], book:[[day,kind,usd]], adj:[[day,usd,owed]]}
@@ -122,7 +136,7 @@ export function accountDay(a,d,now,rules=RULES){
  }
  // Booked: what is settled, and where the two ledgers differ on it, the account's figure.
  const booked=PARTS.reduce((s,k)=>s+(done(k)?parts[k].usd||0:0),0)+wrong.reduce((s,w)=>s+((w.part==='rent'?done('rent'):done('idle')||done('extra'))?w.book-w.node:0),0)
- return {day:d,parts,booked,pending,level,today,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,wrong,owed:own?.owed??null,
+ return {day:d,parts,booked,pending,level,today,lines:b?{rent:b.rent||0,reward:b.reward||0}:null,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,wrong,owed:own?.owed??null,
   status:dayStatus(['rent','idle','extra','adj'].map(k=>parts[k].state),{today,wrong:!!wrong.length,level})}
 }
 export const accountDays=(a,now,rules=RULES)=>[...new Set([...a.row.keys(),...a.adj.keys()])].filter(isDay).sort().map(d=>accountDay(a,d,now,rules))
@@ -159,15 +173,22 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null){
  const at=new Map(live.map(p=>[p.id,p.received||p.sent||''])),dayBy=new Map(days.map(x=>[x.day,x])),lastOf=new Map(),miss=new Map()
  for(const l of allocations||[]){const k=l.day+' '+l.part,was=lastOf.get(k);if(at.has(l.payout)&&(!was||at.get(l.payout)>=at.get(was)))lastOf.set(k,l.payout)}
  for(const [k,id] of lastOf){const [d,part]=k.split(' '),v=dayBy.get(d)?.parts[part],gap=v?.state==='settled'&&part!=='adj'?v.usd-by.get(k):0;if(gap>Math.max(20000,Math.round(v?.usd*.01||0)))miss.set(id,(miss.get(id)||0)+gap)}
+ const got=live.filter(p=>p.source==='lium'&&p.status==='received').map(p=>p.sent),tells=!!a?.paidFrom&&live.some(p=>p.source==='lium')
  for(const p of live){
-  if(p.status==='sent'&&p.sent&&now-startOf(p.sent)-DAY>=rules.receipt*HOUR)
+  // Lium's ledger, where it names payouts at all, names every one since paidFrom. A record of the owner's that it does not name may be one it does, counted twice.
+  const on=p.sent||p.received
+  if(p.source!=='lium'&&p.status!=='failed'&&tells&&on<dayOf(a.at)&&(p.sent?p.sent>a.paidFrom:p.received>=shift(a.paidFrom,4)))
+   out.push({key:'stray:'+p.id,type:'stray',payout:p.id,day:p.received||p.sent,usd:p.net??p.gross,reasons:['not_in_ledger'],sev:'warn'})
+  // A payout read from Lium's ledger waits for the owner's word without a reminder, unless one before it and one after it arrived.
+  if(p.status==='sent'&&p.sent&&now-startOf(p.sent)-DAY>=rules.receipt*HOUR&&(p.source!=='lium'||got.some(d=>d<p.sent)&&got.some(d=>d>p.sent)))
    out.push({key:'unseen:'+p.id,type:'unseen',payout:p.id,day:p.sent,usd:p.net??p.gross,age:Math.floor((now-startOf(p.sent)-DAY)/HOUR),reasons:['no_receipt'],sev:'warn'})
   if(p.status==='failed')out.push({key:'failed:'+p.id,type:'failed',payout:p.id,day:p.sent||p.received,usd:p.net??p.gross,reasons:['failed'],sev:'high'})
   // What arrived against what was expected: the payment's own gross less its fee, and the days it was matched to less the fee
   // (an estimated fee gets the wider margin). Said once for a payment, by the larger of the two.
   if(p.status==='received'&&num(p.net)){
    const put=paid.get(p.id),gap=now-startOf(p.received||p.sent)-DAY>=rules.receipt*HOUR?miss.get(p.id)||0:0,fee=num(p.fee)?p.fee:num(p.gross)?p.gross-p.net:null,est=fee===null
-   const own=num(p.gross)&&num(p.fee)?p.gross-p.fee:null,all=(put||0)+gap,due=!put?null:!est?all-fee:num(rateOf(p))?Math.round(all*(1-rateOf(p))):p.net<all*.9?all:null
+   // A payout of Lium's own ledger has its amounts from there: its days are not asked for them.
+   const own=num(p.gross)&&num(p.fee)?p.gross-p.fee:null,all=(put||0)+gap,due=!put||p.source==='lium'?null:!est?all-fee:num(rateOf(p))?Math.round(all*(1-rateOf(p))):p.net<all*.9?all:null
    // More arrived than the matched days hold: some of its days are not matched yet, which is no shortfall.
    const wide=Math.max(20000,Math.round(p.net*(est?.006:.002))),off=[own,due!==null&&(est||due>p.net)?due:null].filter(num).sort((x,y)=>Math.abs(y-p.net)-Math.abs(x-p.net))[0]
    if(num(off)&&Math.abs(off-p.net)>wide)
@@ -194,6 +215,8 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null){
 const hand=(p,q)=>p.source!==q.source&&!p.tx!==!q.tx
 const same=(p,q)=>{
  if(p.tx&&q.tx)return p.tx===q.tx
+ // One of Lium's own beside one of the owner's is told by the ledger (stray), not by the look of the two.
+ if(p.source==='lium'||q.source==='lium')return false
  if(p.status==='failed'||q.status==='failed')return false
  const a=p.net??p.gross,b=q.net??q.gross
  if(!num(a)||!num(b)||Math.abs(a-b)>10000)return false
@@ -201,6 +224,39 @@ const same=(p,q)=>{
  if(!hand(p,q)&&p.received&&q.received)return p.received===q.received
  const d=p.received||p.sent,f=q.received||q.sent
  return !!d&&!!f&&Math.abs(startOf(d)-startOf(f))<=DAY
+}
+// The payouts of Lium's ledger that records of the owner's (typed in, or from a wallet's file) are about: [{p, rows, fits}], rows by their
+// index, each payout and each record used once. One record is one payout by its transaction, or by its amount (a wallet may price USDT up to
+// a hundredth off a dollar) if it arrived from the day before to four days after Lium sent it (the owner's date is a local one), or to a
+// week after where the amount is the same to the cent. Else up to four records together are one: Lium's ledger adds up a day's payouts.
+// fits: whether the amounts are the payout's. skip: records not to be looked at. account: the one the owner named, tried first.
+const holds=(p,tx)=>!!tx&&(p.tx?.toLowerCase()===tx.toLowerCase()||!!p.note?.toLowerCase().includes(tx.toLowerCase()))
+export function pairUp(rows,payouts,{skip=()=>false,account=null}={}){
+ const list=payouts.filter(p=>p.source==='lium'&&!p.gone&&p.status!=='failed'),all=[],out=[],used=new Set(),taken=new Set()
+ const of=rows.map((r,i)=>r.status==='failed'||skip(r)?null:{i,r,usd:num(r.net)?r.net:r.gross,net:num(r.net),day:r.received||r.sent}).filter(x=>x&&x.day&&num(x.usd))
+ const want=(x,p)=>x.net?p.gross-p.fee:p.gross,far=(x,p)=>(startOf(x.day)-startOf(p.sent))/DAY,put=(p,xs,fits)=>{taken.add(p.id);xs.forEach(x=>used.add(x.i));out.push({p,rows:xs.map(x=>x.i),fits})}
+ for(const x of of)for(const p of list){
+  const known=holds(p,x.r.tx),off=Math.abs(x.usd-want(x,p)),f=far(x,p),same=off<=10000
+  if(p.tx&&x.r.tx&&!known||off>Math.max(10000,want(x,p)*.01)||!known&&(f<-1||f>(same?7:4)))continue
+  all.push({x,p,by:(known?0:1e4)+(same?0:1e3)+(account&&p.account!==account?100:0)+Math.abs(f)*2+(f<0?1:0),off})
+ }
+ all.sort((a,b)=>a.by-b.by||a.off-b.off)
+ // What is the same to the cent goes first, one record or several, then what is near it.
+ for(const near of [false,true]){
+  for(const {x,p,off} of all)if((near||off<=10000)&&!used.has(x.i)&&!taken.has(p.id))put(p,[x],true)
+  for(const p of list)if(!taken.has(p.id)){
+   const some=of.filter(x=>!used.has(x.i)&&x.net&&(holds(p,x.r.tx)||far(x,p)>=-1&&far(x,p)<=4)).slice(0,10),due=p.gross-p.fee
+   let best=null
+   for(let m=1;m<1<<some.length;m++){
+    const xs=some.filter((_,i)=>m>>i&1);if(xs.length<2||xs.length>4)continue
+    const off=Math.abs(xs.reduce((t,x)=>t+x.usd,0)-due);if(off<=(near?Math.max(10000,due*.003):10000)&&(!best||off<best.off))best={xs,off}
+   }
+   if(best)put(p,best.xs,true)
+  }
+ }
+ // A transaction the payout already has, with another amount (the day's payout has grown since): it is on record.
+ for(const x of of)if(!used.has(x.i)){const p=list.find(p=>holds(p,x.r.tx));if(p){used.add(x.i);out.push({p,rows:[x.i],fits:false})}}
+ return out
 }
 // The open days of one kind told as one thing: "2 idle reward settlements, $1.20, Mar 3 to 4, although Mar 5 has settled".
 export function openGroups(list){
@@ -221,7 +277,7 @@ export function allocated(allocations){
 export const FEES={usdt_eth:.05,alpha:0,bank:null,other:null}
 export function feeRate(payouts,method,set=null){
  const known=(payouts||[]).filter(p=>!p.gone&&p.status!=='failed'&&p.method===method&&num(p.fee)&&num(p.gross)&&p.gross>0).sort((x,y)=>(y.received||y.sent||'')<(x.received||x.sent||'')?-1:1).slice(0,10)
- if(known.length)return {rate:known.reduce((s,p)=>s+p.fee,0)/known.reduce((s,p)=>s+p.gross,0),from:'records',n:known.length}
+ if(known.length)return {rate:Math.round(known.reduce((s,p)=>s+p.fee,0)/known.reduce((s,p)=>s+p.gross,0)*1e4)/1e4,from:'records',n:known.length}
  if(num(set))return {rate:set,from:'set',n:0}
  return num(FEES[method])?{rate:FEES[method],from:'published',n:0}:{rate:null,from:'unknown',n:0}
 }
@@ -232,6 +288,25 @@ export function grossOf(p,rate){
  if(num(p.net)&&num(p.fee))return {usd:p.net+p.fee,est:false}
  return num(p.net)&&num(rate)&&rate<1?{usd:Math.round(p.net/(1-rate)),est:true}:{usd:null,est:true}
 }
+// The days of a payout read from Lium's ledger, to the millionth of a dollar: such a payout is the sum of the ledger's own rows for a run
+// of rent days and for any reward days (a late reward comes with a later day's rent). By chance a sum fits now and then, so it is matched by itself only if its rent ends with the last
+// one due; where several fit (the same rent every day), only if that is the day two days before, as Lium pays. Any other is offered to
+// the owner.
+function exact(p,days,by){
+ if(p.source!=='lium'||!num(p.gross)||!p.sent)return null
+ const free=(kind,keys)=>days.filter(x=>x.day<p.sent&&x.lines?.[kind]>0&&!keys.some(k=>by.get(x.day+' '+k)||x.parts[k].state==='pending')).slice(-10).map(x=>({x,keys,usd:x.lines[kind]}))
+ const rents=free('rent',['rent','adj']),rewards=free('reward',['idle','extra']),runs=[[]],hits=[]
+ for(let i=0;i<rents.length;i++)for(let j=i;j<rents.length;j++)runs.push(rents.slice(i,j+1))
+ const sets=Array.from({length:1<<rewards.length},(_,m)=>rewards.filter((_,i)=>m>>i&1)),add=l=>l.reduce((s,x)=>s+x.usd,0),sums=sets.map(add)
+ for(const run of runs){const left=p.gross-add(run);sums.forEach((s,m)=>{const n=run.length+sets[m].length;if(n&&Math.abs(left-s)<=2+Math.ceil(n/2))hits.push({run,all:[...run,...sets[m]]})})}
+ if(!hits.length)return null
+ const when=shift(p.sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
+ // Put on the days as the nodes' amounts have them, and what the account's own row holds beyond them on the part that differs.
+ return (due.length?due:hits).map(h=>{
+  const parts=h.all.flatMap(({x,keys})=>{const adj=x.parts.adj.usd||0,rent=x.parts.rent.usd||0;if(keys[0]==='rent'&&adj&&Math.abs(rent-x.lines.rent)<=Math.abs(rent+adj-x.lines.rent))keys=['rent'];const w=x.wrong.find(w=>w.part===keys[0]);return keys.map(k=>({day:x.day,part:k,usd:(x.parts[k].usd||0)+(w&&k===keys[0]?w.book-w.node:0)})).filter(q=>q.usd)}).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
+  return {name:'exact',from:at[0],to:at.at(-1),usd,off:usd-p.gross,parts,due:fits(h)}
+ }).filter(c=>c.parts.length)
+}
 // Which booked, not yet matched amounts add up to a payment: a run of up to 14 consecutive days, of everything booked on them, of
 // their rent alone, or of their rewards alone. A payout may cover several days, and one day may be paid in two payouts (rent first,
 // idle pay later). Any amount fits some run of sixty days by chance, so a payment is matched by itself only when there is one
@@ -239,7 +314,9 @@ export function grossOf(p,rate){
 export function suggest(p,days,allocations,rate,limit=6){
  const g=grossOf(p,rate)
  if(!num(g.usd)||g.usd<=0)return {gross:g,list:[],only:null}
- const by=allocated((allocations||[]).filter(l=>l.payout!==p.id)),tol=Math.max(20000,Math.round(g.usd*(g.est?.004:.001))),when=p.sent||p.received
+ const by=allocated((allocations||[]).filter(l=>l.payout!==p.id)),hits=exact(p,days,by)
+ if(hits)return {gross:g,list:hits.slice(0,limit),only:hits.length===1&&hits[0].due?hits[0]:null}
+ const tol=Math.max(20000,Math.round(g.usd*(g.est?.004:.001))),when=p.sent||p.received
  const left=(x,k)=>{const v=x.parts[k],usd=v.state==='settled'?(v.usd||0)-(by.get(x.day+' '+k)||0):0;return k==='adj'?usd:Math.max(0,usd)}
  const pool=days.filter(x=>!x.today&&(!when||x.day<when)).slice(-60),found=new Map()
  for(const [name,keys] of [['all',PARTS],['rent',['rent','adj']],['rewards',['idle','extra']]])for(let i=pool.length-1;i>=0;i--){
@@ -259,7 +336,7 @@ export function suggest(p,days,allocations,rate,limit=6){
  }
  // Lium pays a day's rent two days later: among candidates, the one that ends there is listed first. It does not decide.
  const due=when?shift(when,-2):null,list=[...found.values()].sort((x,y)=>(y.to===due)-(x.to===due)||Math.abs(x.off)-Math.abs(y.off))
- return {gross:g,list:list.slice(0,limit),only:list.length===1&&due&&(list[0].to===due||list[0].to===shift(due,-1))?list[0]:null}
+ return {gross:g,list:list.slice(0,limit),only:p.source!=='lium'&&list.length===1&&due&&(list[0].to===due||list[0].to===shift(due,-1))?list[0]:null}
 }
 // What one payment covers of the parts the owner chose for it: all of them, or, when they come to more than the payment was, the
 // oldest first up to its amount. The rest stays open for the next payment, so a day's rent paid in two transfers is two matches.
@@ -276,9 +353,9 @@ export function cover(p,parts,rate){
 // ---- The stages, added up ----
 // days: accountDay()s to count (each account's own; an account seen by several hosts is one account and is counted once).
 // Payments are counted by their own dates in [from, to]. matched and open follow the days: what is settled on them and under no
-// payment yet. evidence: whether any payout is on record at all; without one, sent and received are unknown, not zero.
-export function stages(days,payouts,allocations,{from=null,to=null,rate=null}={}){
- const t={rent:0,idle:0,extra:0,adj:0,booked:0,unverified:0,pending:0,pend:{rent:0,idle:0,extra:0},sent:0,received:0,fees:0,feesEst:0,matched:0,open:0,n:0,settledDays:0,evidence:false,sentEst:false}
+// payment yet. apart: records Lium's ledger does not name: they count as received, not as sent. evidence: whether any payout is on record at all; without one, sent and received are unknown, not zero.
+export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apart=null}={}){
+ const t={rent:0,idle:0,extra:0,adj:0,booked:0,unverified:0,pending:0,pend:{rent:0,idle:0,extra:0},sent:0,received:0,paid:0,waiting:0,waits:0,fees:0,feesEst:0,matched:0,open:0,n:0,settledDays:0,evidence:false,sentEst:false}
  const by=allocated(allocations),rateOf=typeof rate==='function'?rate:()=>rate
  for(const x of days){
   t.n++
@@ -300,11 +377,13 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null}={}
   t.evidence=true
   const when=p.sent||p.received,seen=p.received||p.sent
   const g=grossOf(p,rateOf(p))
-  if((!from||when>=from)&&(!to||when<=to)){
+  if(!apart?.has(p.id)&&(!from||when>=from)&&(!to||when<=to)){
    if(num(g.usd)){t.sent+=g.usd;t.sentEst||=g.est}else if(num(p.net)){t.sent+=p.net;t.sentEst=true}
    if(num(p.fee))t.fees+=p.fee
    else if(num(p.gross)&&num(p.net))t.fees+=p.gross-p.net
    else if(num(g.usd)&&num(p.net))t.feesEst+=g.usd-p.net
+   t.paid+=p.source==='lium'?p.gross-p.fee:p.net??(num(g.usd)?g.usd:0)
+   if(p.status==='sent'&&p.source==='lium'){t.waits++;t.waiting+=p.net??0}
   }
   if(p.status==='received'&&num(p.net)&&(!from||seen>=from)&&(!to||seen<=to))t.received+=p.net
  }
