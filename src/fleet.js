@@ -3975,6 +3975,59 @@ const stateMark=x=>{const w=dayMark(x);return w?` <small class="mark dstate"${w.
 const inPick=(x,k)=>k==='all'||(k==='pending'?x.pending!==0||['pending','partial','delayed'].includes(x.status):k==='delayed'?dueLate(x):x.status===k)
 // ---- The earnings card (owner, 2026-12-20: as it was, one card: the figures on top, the days under them, and the choice of days
 // changes both) and, last on the page, the payouts, which no choice of days touches ----
+// ---- Outstanding rewards: what Lium has left open past the usual time, kept until it is booked ----
+// The service keeps one row for each such day, for the account and for each host, however old (money_owed): its list comes with
+// the payment records. A service without that list (the demo, the invite beta) is read from the hosts' own ledgers instead, as far
+// as those reach. The rows are of every date, whatever period the page shows, and are never added to the period's totals again:
+// a day inside the period is in them already.
+let owedAll=false
+function owedRows(){
+ const b=payBook(),shown=hosts(),whole=shown.length===data.hosts.length,byTag=new Map(shown.map(h=>[TAGS[data.hosts.indexOf(h)],h])),rows=[]
+ const kept=b.c?.ready===true&&Array.isArray(b.c.owed)?b.c.owed:null
+ if(kept){
+  const hostsOf=new Map()
+  for(const [account,tag,date,part,first,last,booked,state,seen,,left,bookedAt] of kept){
+   if(!tag)continue
+   const k=account+' '+date+' '+part;hostsOf.set(k,(hostsOf.get(k)||0)+(last||0))
+   const h=byTag.get(tag)
+   if(h)rows.push({account,h,date,part,first,usd:last,booked,state,seen,left,bookedAt})
+  }
+  // What the account's row holds beyond its hosts' rows: a host that reports no ledger of its own, or one no longer here.
+  if(whole)for(const [account,tag,date,part,first,last,booked,state,seen,,left,bookedAt] of kept){
+   if(tag)continue
+   const rest=(last||0)-(hostsOf.get(account+' '+date+' '+part)||0)
+   if(rest>5000)rows.push({account,h:null,date,part,first:null,usd:rest,booked:null,state,seen,left,bookedAt})
+  }
+ }else for(const h of shown)for(const date of new Set((h.ledger||[]).map(x=>x.date))){
+  if(date>=day(data.time))continue
+  const S=dayStates(h,date),s=S.parts.idle,usd=(S.parts.idle.usd||0)+(S.parts.extra.usd||0)
+  const state=s.state==='pending'&&S.level!=='normal'?'delayed':s.state==='unverified'&&(s.why==='dropped'||s.why==='reports')?'awaiting':null
+  if(state&&usd>0)rows.push({account:S.acc?.id||'',h,date,part:'reward',first:usd,usd,booked:null,state,seen:null,left:null,bookedAt:null})
+ }
+ return rows.sort((x,y)=>(x.date<y.date?1:x.date>y.date?-1:0)||(x.h?data.hosts.indexOf(x.h):99)-(y.h?data.hosts.indexOf(y.h):99))
+}
+const OWED_TONE={delayed:'orange',awaiting:'yellow',partial:'blue',booked:'mint',not_payable:'gray',disputed:'red'}
+const owedName=s=>({delayed:T('Delayed','延迟'),awaiting:T('Awaiting reconciliation','等待核实'),partial:T('Partially booked','部分已记账'),booked:T('Booked by Lium','Lium 已记账'),not_payable:T('Not payable','不予发放'),disputed:T('Disputed','有争议')})[s]||e(s)
+const owedWhy=s=>s==='awaiting'?T('This reward was previously reported by Lium but is no longer included in its rolling 7-day API window. It remains tracked until official booking is confirmed.','该奖励此前已由 Lium 上报，目前已超出 API 的 7 天滚动查询范围。系统将持续追踪，直到确认官方记账结果。')
+ :s==='delayed'?T('Lium still lists this day as open, past the usual two days. It is an estimate until Lium books it, not a promise of payment.','Lium 仍把这一天列为未结算，已超过通常的两天。在 Lium 记账之前它是估算金额，不代表保证付款。')
+ :s==='partial'?T('Lium\'s ledger has a booked line for this day, and still lists the day as open. The rest stays tracked.','Lium 账本里这一天已有一笔记账，但仍把这一天列为未结算。剩余部分继续追踪。')
+ :s==='booked'?T('Lium\'s ledger has a booked line of this very day. Booked by Lium is not money received in your wallet: that is confirmed under Payouts.','Lium 账本里已有这一天的记账记录。Lium 已记账不等于钱包已到账，到账在「付款记录」里另行确认。'):''
+const owedLeft=o=>o.state==='booked'||o.state==='not_payable'?0:Math.max(0,(o.usd||0)-(o.booked||0))
+function owedPanel(){
+ const all=owedRows(),open=all.filter(o=>owedLeft(o)>0),done=all.filter(o=>!(owedLeft(o)>0))
+ if(!all.length)return ''
+ const b=payBook(),sumOf=s=>sum(open.filter(o=>o.state===s),owedLeft),total=sum(open,owedLeft),days=new Set(open.map(o=>o.date)).size,name=T('Outstanding rewards','未结清奖励')
+ const kinds=o=>o.part==='rent'?T('Rent','租金'):T('Idle pay','空闲补助')
+ const when=o=>o.state==='booked'?`${T('booked ','记账于 ')}${o.bookedAt?stamp(o.bookedAt,true):'—'}`:o.state==='delayed'||o.state==='partial'?`${T('expected about ','预计 ')}${dword(R.bookBy(o.date))}`:o.left?`${T('left Lium\'s list ','移出 Lium 列表于 ')}${stamp(o.left,true)}`:T('past Lium\'s 7-day list','已超出 Lium 的 7 天列表')
+ const row=o=>`<tr class="${o.state}"><td class="lt">${button('mxday-'+o.date+(o.account?' '+o.account:''),T('Open this UTC day','查看这个 UTC 日'),dword(o.date),'link')}</td><td class="lt">${o.h?hostName(o.h):T('Rest of the account','账户其余部分')}<small class="kind">${kinds(o)}</small></td><td>${owedLeft(o)>0||o.state!=='booked'?'<span class="ap">≈</span>':''}<b>${um(o.state==='booked'?o.booked??o.usd:owedLeft(o))}</b>${N(o.first)&&N(o.usd)&&o.first!==o.usd?`<small class="was">${T('first ','最初 ')}${um(o.first)}</small>`:''}</td><td class="lt"><span class="badge ${OWED_TONE[o.state]||'gray'}">${point(OWED_TONE[o.state]||'gray')}${owedName(o.state)}</span>${owedWhy(o.state)?hint(owedName(o.state),owedWhy(o.state)):''}</td><td class="lt due"><small>${when(o)}</small></td></tr>`
+ const tile=(label,v,cls='')=>`<div class="otile ${cls}"><small>${label}</small><b>${v}</b></div>`
+ const read=Math.max(0,...b.accounts.map(x=>x.raw.at||0))
+ const list=owedAll?all:open
+ return `<section class="panel full owed"><div class="spread"><h2>${name} <small>${T('all dates','全部日期')}</small>${hint(name,T('Rewards Lium has left open past its usual two days, of any date. Each stays here until Lium\'s ledger shows a booked line of that very day. They are estimates, not a promise of payment, and are not added to the period\'s totals a second time.','Lium 超过通常两天仍未结算的奖励，不限日期。每一笔都会保留在这里，直到 Lium 账本出现当天的记账记录。它们是估算金额，不代表保证付款，也不会在所选时间范围的合计里重复计入。'))}</h2>${done.length?`<div class="row">${button('owedall',T('Show resolved ones too','同时显示已解决的'),owedAll?T('Hide resolved','隐藏已解决'):T(`Resolved ${done.length}`,`已解决 ${done.length}`),'link',` aria-pressed="${owedAll}"`)}</div>`:''}</div>
+ <div class="otiles">${tile(name,(total?'≈ ':'')+um(total),'main')}${tile(T('Awaiting Lium booking','等待 Lium 记账'),um(sumOf('delayed')))}${tile(T('Awaiting reconciliation','等待核实'),um(sumOf('awaiting')))}${tile(T('Partially booked','部分已记账'),um(sumOf('partial')))}${tile(T('Days affected','涉及天数'),num(days))}</div>
+ ${list.length?`<div class="scroll"><table class="owedt"><thead><tr><th class="lt">${T('UTC date','UTC 日期')}</th><th class="lt">${T('Host','主机')}</th><th>${T('Amount','金额')}</th><th class="lt">${T('Status','状态')}</th><th class="lt"></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:`<p class="hidden-note">${T('Nothing is outstanding.','目前没有未结清的奖励。')}</p>`}
+ <p class="dnote">${read?T('Lium\'s ledger last read ','Lium 账本上次读取于 ')+stamp(read,true)+' · ':''}${T('Booked by Lium is not money received: a payout is confirmed on its own.','Lium 已记账不等于已到账，到账需另行确认。')}</p></section>`
+}
 function payPanel(days){
  const list=payDays(days),bill=byBill(),about=T(`Lium's UTC billing days (a day starts at ${utcMidnight()} your time), for the figures on top and for the table, so they add up to each other. The overview counts the days on your own clock, so its figure can differ a little. What Lium has not settled yet is estimated (≈). "Booked by Lium" is the ledger alone. This is not a payout balance.`,
   `按 Lium 的 UTC 账单日统计（本地 ${utcMidnight()} 换日），上方的数字和下面的表用同一口径，所以对得上。总览按你的本地时间计天，数字会略有出入。Lium 尚未结算的部分为估算（≈）。「Lium 已记账」只算账单已记下的金额。实际到账以付款记录为准。`)
@@ -4882,7 +4935,19 @@ function perCard(days){
   <small class="when">${seen>=60?T('Rented ','出租时间 ')+pct(t.rs/seen)+' · '+hrs(t.rs):T('No hourly record','没有逐时记录')}</small>
   <div class="stats"><span>${powerName({basis})}${n?'':tipFor('cardpower')}<b>${N(t.cost)&&!out?usd(-t.cost/100):'—'}</b></span><span>${T('Net after fee and power','扣手续费和电费后净收益')}<b class="${N(t.net)&&!out&&t.net<0?'orange':''}">${N(t.net)&&!out?(approx||basis!=='metered'?'≈ ':'')+usd(t.net/100):'—'}</b></span></div></article>`
  }).join('')
- const lead=''
+ // Host and per-GPU totals side by side, whenever they differ: what the GPUs listed here earned, what a GPU that is no longer in
+ // the host earned (swapped out, or the machine under an earlier node ID), and what belongs to no GPU. Each from the same lines as
+ // the daily earnings above, so the parts add up to the host's total; a cent that rounding leaves is said as such, never hidden.
+ const every=days.flatMap(d=>d.lines),old=every.filter(l=>l.id!==null&&gone({host:l.i,id:l.id})),loose=every.filter(l=>l.id===null)
+ const A=tot(every),B=tot(L),C=tot(old),D=tot(loose),cell=(v,ap)=>N(v)?(ap?'<span class="ap">≈</span>':'')+usd(v/100):'—'
+ // The parts in cents beside the host's own cents: each part from its exact amount, and where rounding each one by itself would leave
+ // a cent over, that cent goes to the parts with the largest remainders. A difference that rounding cannot explain is shown as it is.
+ const exact=(t,k)=>k==='income'?(t.m.rent+t.m.idle+t.m.extra+t.m.adj)/1e4:k==='rent'||k==='idle'?t.m[k]/1e4:t[k]
+ const fitTo=(H,vals)=>{const f=vals.map(Math.floor),left=H-sum(f,x=>x);if(!Number.isInteger(left)||left<0||left>vals.length)return null;const order=vals.map((v,n)=>[v-f[n],n]).sort((x,y)=>y[0]-x[0]||x[1]-y[1]);return f.map((v,n)=>v+(order.findIndex(o=>o[1]===n)<left?1:0))}
+ const line=(name,k)=>{const all=[A,B,C,D].every(t=>N(t[k])),fit=all?fitTo(A[k],[B,C,D].map(t=>exact(t,k))):null,v=fit||[B,C,D].map(t=>t[k]),d=all?A[k]-sum(v,x=>x):null;return `<tr><th class="lt">${name}</th><td><b>${cell(A[k])}</b></td><td>${cell(v[0])}</td><td>${cell(v[1])}</td><td>${cell(v[2])}</td><td class="${d?'orange':''}">${cell(d)}</td></tr>`}
+ const lead=old.length||loose.length?`<div class="reconbox"><div class="spread"><b>${T('Host total and per-GPU totals','主机合计与单卡合计对账')}${hint(T('Host total and per-GPU totals','主机合计与单卡合计对账'),T('The host\'s total counts every GPU the machine had on these UTC days. A GPU that was swapped out, or the machine under an earlier Lium node ID, is not among the GPUs listed here, so its earnings and electricity are shown apart. Nothing is moved onto a GPU that did not earn it.','主机合计包含这台机器在这些 UTC 日里用过的每一张显卡。已换下的显卡，或这台机器在更早的 Lium 节点 ID 下的收益，不属于这里列出的显卡，所以它的收益和电费单独显示。不会把收益挪到没有赚到它的显卡上。'))}</b>${left?button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show swapped-out GPUs','显示已换下的显卡'),'link'):''}</div>
+ <div class="scroll"><table class="recont"><thead><tr><th class="lt"></th><th>${T('Host total','主机合计')}</th><th>${T('GPUs listed here','这里列出的显卡')}</th><th>${T('Swapped-out GPUs','已换下的显卡')}</th><th>${T('Not assigned to a GPU','未归属到显卡')}</th><th>${T('Unreconciled','未对上')}</th></tr></thead>
+ <tbody>${line(T('Total income','总收入'),'income')}${line(T('Rental fees','租金'),'rent')}${line(T('Idle pay','空闲补助'),'idle')}${line(T('Electricity','电费'),'cost')}${line(T('Net income','净收益'),'net')}</tbody></table></div></div>`:''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
  return `<section class="panel full percard">${head}${lead}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
@@ -5895,6 +5960,20 @@ function pricing(h){
  ${kv('',num(r.yesterday_samples)+'/6 · '+price(r.yesterday_median),'yesterday')}
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}
  ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></div></section>`
+}
+// The same facts in a sheet, from a host's card on the overview: the price, the range, the last decision with its reason and the
+// week at this price. The reader stays on the page they were on; the whole pricing page is one press away.
+function openPricing(i){
+ const h=data.hosts[i]
+ if(!h)return
+ const w=h.window||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview(),step=nextStep(h),bare=unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window
+ const why=bare?(h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。'))
+  :`<strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${step}`
+ modal(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<div class="pricesheet"><div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${automation(h)}</div>
+ ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
+ <div class="reason">${why}</div>
+ ${bare?'':`<h4>${T('7 days at this price','近 7 天 · 当前价')}</h4><div class="kvs">${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}${kv('',pct(w.coverage),'coverage')}${kv('',num(w.median,1,T(' min',' 分钟')),'wait')}${kv('',num(w.completed_waits),'waits')}</div>`}
+ <div class="row acts">${button('tunepage'+i,T('Open the whole pricing page: market chart, decision history, reference medians','打开完整的调价页面：市场价格图、调价历史、调价基准'),T('Market chart and history','市场价格图与历史'),'inspect')}</div></div>`,false,'pricing')
 }
 // ---- The model's facts on the GPU monitor ----
 // The maker's figures of the models a provider is likely to list (first match wins, so a longer name comes before its shorter
@@ -8476,7 +8555,7 @@ function page(){
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
  <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
- screen==='earn'?payPanel(days)+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
+ screen==='earn'?payPanel(days)+owedPanel()+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
  view+=`<footer>${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  return view
@@ -9519,6 +9598,7 @@ document.addEventListener('click',event=>{
   return askSoon(true)
  }
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
+ if(/^pricing\d+$/.test(k))return openPricing(+k.slice(7))
  if(/^lockinfo\d+\.\d+$/.test(k)){const [a,b]=k.slice(8).split('.').map(Number);return openLock(a,b)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
  if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
@@ -9688,7 +9768,7 @@ document.addEventListener('click',event=>{
   return
  }else if(k==='home'){screen='overview';host=-1;lift=true}
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
- else if(/^pricing\d+$/.test(k)){host=+k.slice(7);screen='tune';lift=true}
+ else if(/^tunepage\d+$/.test(k)){$('#modal').close();host=+k.slice(8);screen='tune';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
  else if(/^days(7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0}
  else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null}
@@ -9698,6 +9778,7 @@ document.addEventListener('click',event=>{
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
  else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
+ else if(k==='owedall')owedAll=!owedAll
  else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
  else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.

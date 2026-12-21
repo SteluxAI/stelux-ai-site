@@ -295,6 +295,25 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lend{position:relative;margin-inline-start:auto;padding:3px 9px;border-radius:8px;color:var(--muted);cursor:default;outline:0;transition:background-color var(--t-fast)}
 .lease .lend small{color:inherit}.lease .lend .at{color:var(--text);font-weight:600}
 .lease .lend:hover,.lease .lend:focus{background:#ffffff0d}.lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
+.reconbox{margin:14px 0 4px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
+.reconbox .spread{align-items:center;gap:10px}.reconbox .hint{margin-inline-start:6px;vertical-align:middle}
+.recont{width:100%;border-collapse:collapse;margin-top:6px}.recont th,.recont td{padding:8px 8px;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;border-top:1px solid var(--line)}
+.recont thead th{border-top:0;color:var(--muted);font-weight:500;font-size:12.5px;white-space:normal}.recont .lt{text-align:start;color:var(--muted);font-weight:500}
+.recont td:last-child{color:var(--muted)}.recont td.orange{color:var(--orange)}
+@media(max-width:640px){.recont th,.recont td{padding:7px 5px;font-size:12.5px}}
+/* Outstanding rewards: a calm panel of its own on the earnings page, of every date. */
+.owed .otiles{display:grid;grid-template-columns:1.3fr repeat(4,1fr);gap:10px;margin:14px 0 6px}
+.owed .otile{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#ffffff05;min-width:0}
+.owed .otile small{display:block;color:var(--muted);font-size:12px;margin-bottom:4px;overflow-wrap:anywhere}
+.owed .otile b{font-size:17px;font-variant-numeric:tabular-nums}.owed .otile.main b{font-size:22px;color:var(--orange)}
+.owedt{width:100%;border-collapse:collapse;margin-top:8px}
+.owedt th,.owedt td{padding:11px 10px;border-top:1px solid var(--line);text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.owedt th{border-top:0;color:var(--muted);font-weight:500;font-size:13px}.owedt .lt{text-align:start}
+.owedt td:first-child,.owedt th:first-child{padding-inline-start:0}.owedt td:last-child,.owedt th:last-child{padding-inline-end:0}
+.owedt small.kind,.owedt small.was{margin-inline-start:9px;color:var(--muted);font-size:12px}.owedt .due small{color:var(--muted);font-size:13px}
+.owedt tr.booked td b{color:var(--muted);font-weight:500}.owedt .badge{vertical-align:middle}.owedt .hint{margin-inline-start:6px;vertical-align:middle}
+@media(max-width:900px){.owed .otiles{grid-template-columns:1fr 1fr}.owed .otile.main{grid-column:1/-1}}
+@media(max-width:640px){.owedt th:last-child,.owedt td.due{display:none}.owedt small.kind{display:block;margin:2px 0 0}.owedt th,.owedt td{padding:10px 6px;font-size:13px}}
 /* The time left, shown while the end is pointed at or pressed: a small card over it, as the page's other notes are. */
 .lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(300px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
 .lease .lend:hover .lpop,.lease .lend:focus .lpop,.lease .lend:focus-within .lpop{display:block;animation:pmup .16s ease-out}
@@ -1498,7 +1517,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tiercheck{min-height:1.5em;font-size:13.5px;line-height:1.6}
 .tierswitch{padding:2px 0}.tierswitch p{margin:6px 0;font-size:13.5px;line-height:1.6}.tierswitch .orange{color:var(--orange)}
 .tierlast{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:6px 0 10px}.tierlast>small{color:var(--muted);font-size:12.5px}
-.clockcard{padding:12px 0 6px;border-top:1px solid var(--line)}
+.clockcard{padding:14px 16px 8px;margin:12px 0}
+.pricesheet .value{font-size:28px;font-weight:650}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
 .clockcard .kvs{margin-top:6px}
 @media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
 /* On touch the mode label and a GPU's name take a finger-sized tap (44 px) through an invisible margin; what is drawn stays the same. */
