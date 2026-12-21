@@ -852,7 +852,7 @@ function bar(){
  const dir=lng==='ar'?'rtl':'ltr'
  if(document.documentElement.dir!==dir)document.documentElement.dir=dir
  if(document.title!==title)document.title=title
- const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Rental Dashboard','GPU 出租看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
+ const html=`<a class="brand" href="${e(home())}"><span></span>Stelux AI <small>${T('GPU Dashboard','GPU 看板')}</small></a><nav aria-label="${T('Pages','页面')}">${Object.entries(labels()).map(([k,s])=>button(k,s,I(k)+s,k===screen?'chosen':'',k===screen?' aria-current="page"':'')).join('')}</nav>
  <div class="row tools">${button('language',T('Language','语言')+': '+(LANGS.find(x=>x[0]===lng)||LANGS[0])[1],I('globe')+`<span class="short">${(LANGS.find(x=>x[0]===lng)||LANGS[0])[3]}</span><svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>`,'langbtn',` aria-haspopup="menu" aria-expanded="${!!langsOpen()}"`)}
  ${addHostButton()}${bellButton()}
  ${button('help',T('About this dashboard','看板说明'),I('help',19),'square')}
@@ -926,7 +926,7 @@ document.addEventListener('pointerdown',event=>{if(langsOpen()&&!event.target.cl
 addEventListener('resize',()=>closeLangs(false))
 // The product's name after the wordmark shows only where all of it fits in the bar's row beside the tabs and the tools, with room
 // to spare: measured in the bar itself (its own width, whatever the window, the language or the tools shown), never guessed from
-// the window. Else it is kept for screen readers only (.tight), so the link is read "Stelux AI GPU Rental Dashboard", once, and
+// the window. Else it is kept for screen readers only (.tight), so the link is read "Stelux AI GPU Dashboard", once, and
 // nothing in the bar wraps or is cut. (Where the bar shows the mark alone, the style sheet keeps it so already.)
 function fitBrand(){
  const name=$('#bar .brand small')

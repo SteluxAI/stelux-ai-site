@@ -21,7 +21,7 @@ header{border-bottom:1px solid var(--line);background:#0b0f12d9}
 header .wrap{justify-content:space-between;min-height:72px}
 .brand{font-weight:650;font-size:20px;letter-spacing:-.045em;gap:10px}
 .brand span{width:32px;height:32px;background:url('/logo-mark.svg') center/contain no-repeat}
-/* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 出租看板).
+/* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 看板).
    fitBrand() shows it only where all of it fits in the bar's row; else (.tight) it is kept for screen readers only. */
 .brand small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;letter-spacing:0;color:var(--muted);white-space:nowrap}
 .brand small::before{content:"";flex:none;width:1px;height:18px;background:#ffffff2b}
