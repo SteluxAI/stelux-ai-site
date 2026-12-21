@@ -2775,7 +2775,7 @@ function hostLines(days){
  const list=hosts().filter(h=>!hidden(h)||days.some(d=>d.lines.some(l=>l.h===h))).flatMap(h=>{
   const i=data.hosts.indexOf(h),all=days.flatMap(d=>d.lines.filter(l=>l.h===h)),old=[...new Set(all.filter(l=>pastCard(i,l.id)).map(l=>l.id))]
   const now=all.filter(l=>!pastCard(i,l.id))
-  return [{name:`<b>${hostName(h)}</b>${modeUnder(h)}`,ls:now},...old.map(id=>{const ls=all.filter(l=>l.id===id),c=ls[0];return {name:`<b>${e(c.name||h.model)}</b><small class="under">${T('swapped out · ','已换下 · ')}${T('to ','至 ')}${e((eraDate(i)||'').slice(5))}</small>`,ls}})]
+  return [{name:`<b>${hostName(h)}</b>${modeUnder(h)}`,ls:now},...old.map(id=>{const ls=all.filter(l=>l.id===id),c=ls[0];return {name:`<b>${e(c.name||h.model)}</b><small class="under was">${T('swapped out · ','已换下 · ')}${T('to ','至 ')}${e((eraDate(i)||'').slice(5))}</small>`,ls}})]
  })
  const ts=list.map(({ls})=>tot(ls))
  fitFees(ts,feeOf(sum(ts,t=>t.income-(t.pool||0))))
@@ -7795,21 +7795,39 @@ function restyle(el,was,chart){
 // Nothing is dimmed and nothing fades in late: where the parts are and how tall they are is fly()'s, on the same clock.
 const EASE='cubic-bezier(.22,1,.36,1)'
 // A market chart of another window: its lines are uncovered from the left (two transforms for the chart: a phone keeps up).
-function grow(el){
+function grow(el,old){
  const box=el.firstElementChild,o={duration:520,easing:EASE,fill:'backwards'}
  if(still()||!box?.firstElementChild)return
+ const plot=el.parentNode
+ for(const g of plot.querySelectorAll(':scope>.mkwas'))g.remove()
+ // The chart before stays where it was and fades while the new one is drawn over it: never an empty chart in between.
+ const ink=old?.nodeType===1?old.firstElementChild:null
+ if(ink){
+  const was=document.createElement('div')
+  was.className='mkdraw mkwas'
+  was.inert=true
+  was.setAttribute('aria-hidden','true')
+  was.append(ink)
+  el.before(was)
+  const done=()=>was.remove()
+  was.animate({opacity:[1,0]},{duration:300,easing:'ease-out',fill:'forwards'}).finished.then(done,done)
+  setTimeout(done,900)
+ }
+ // What stands on the chart (its scale, its end points and their prices) comes in with the lines instead of jumping in.
+ for(const n of plot.children)if(n!==el&&!n.classList.contains('mkwas'))n.animate({opacity:[0,1]},{duration:320,delay:n.classList.contains('mkgrid')?0:160,easing:'ease-out',fill:'backwards'})
  box.animate({transform:['translateX(-100%)','none']},o);box.firstElementChild.animate({transform:['translateX(100%)','none']},o)
 }
 function ease(moved){
  for(const [el,was] of moved){
   if(el.nodeType!==1)continue
   if(el.classList.contains('plot'))sweep(el,was)
-  else if(el.dataset.w)grow(el)
+  else if(el.dataset.w)grow(el,was)
   else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
   else{
    const old=was?.nodeType===1?was.querySelectorAll('.plot'):[]
    el.querySelectorAll('.plot').forEach((p,i)=>sweep(p,old[i]))
-   el.querySelectorAll('[data-w]').forEach(grow)
+   const charts=was?.nodeType===1?was.querySelectorAll('[data-w]'):[]
+   el.querySelectorAll('[data-w]').forEach((g,i)=>grow(g,charts[i]))
   }
  }
 }
@@ -9504,7 +9522,7 @@ document.addEventListener('click',event=>{
  if(/^lockinfo\d+\.\d+$/.test(k)){const [a,b]=k.slice(8).split('.').map(Number);return openLock(a,b)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
  if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
- // A choice in the GPU filter keeps its menu open (several can be chosen), the page following each one.
+ // A choice in the GPU filter: the page follows each one.
  if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
   else if(k==='pickxm'){pick.mode.clear();pick.warn=false}
@@ -9516,6 +9534,9 @@ document.addEventListener('click',event=>{
   else{const md=pickModels()[+k.slice(5)];if(md)pick.model.has(md)?pick.model.delete(md):pick.model.add(md)}
   history.replaceState(null,'',address())
   const gwas=cardsSeen()
+  // One of several (an order, or "all") is a choice made: its menu closes, as the period's does. A box among several that can be
+  // ticked together keeps the menu open for the next one; a press outside it, Escape or its button closes that.
+  if(k.startsWith('gs')||/^pick(all|x[mg])$/.test(k))closePm(true)
   return answer(false,()=>{cardsMove(gwas);const b=pmAnchor(),m=pmOpen();if(!b||!m||!(pmAt?.kind in GF_PART))return;m.innerHTML=pickMenu(GF_PART[pmAt.kind]);pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
  }
  if(hit.closest('#pmenu'))closePm(true)
