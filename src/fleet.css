@@ -2173,7 +2173,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
 .pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
 .pay .amts{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}.pay .amts .badge{margin:-2px 0}
-.bit{white-space:nowrap}.paynote{margin:10px 0 0}.gapsay{display:inline-flex;align-items:center}
+.bit{white-space:nowrap}@media(max-width:480px){.bit,.sbarkey .keyitem{white-space:normal}.bit b,.keyitem b{white-space:nowrap}}.paynote{margin:10px 0 0}.gapsay{display:inline-flex;align-items:center}
 .pay .uday td{white-space:nowrap}.pay .uday .hostsbtn{font-size:inherit;min-height:0;color:var(--text)}.pay .uday .dstate{margin-left:0;margin-inline-start:9px}
 .hostsbtn{display:inline-flex;align-items:center;gap:6px}.hostsbtn .caret{color:var(--muted);transition:transform .2s}.hostsbtn.up .caret{transform:rotate(180deg)}
 .pay .payread{margin:2px 0 0;gap:4px 18px;flex-wrap:wrap;align-items:baseline}.pay .payread .settled{margin:0}.pay.payouts .paysum{margin:12px 0 4px}.pay.payouts .figfoot{margin-top:16px}
@@ -2237,4 +2237,13 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .payalert{padding:12px 13px}.chk{grid-template-columns:auto minmax(0,1fr)}.chk .row{grid-column:2}
 }
 .figs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* The full figures under the daily table, in two groups: the chosen hosts, and the whole account. */
+.esttag.part{color:var(--blue);background:#8fc1ff14}.fig>small .link{text-align:start}
+.figh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin:20px 0 0;font-size:14px;font-weight:600}.figh small{color:var(--muted);font-size:12.5px;font-weight:400}.figall>.figh:first-child{margin-top:16px}.figh+.figs{margin-top:10px}
+.profits{grid-template-columns:repeat(2,minmax(0,1fr))}
+.payouts h2 .scope{display:inline-block;padding:2px 10px;border-radius:20px;background:#ffffff0f;color:#c9d2d9;font-size:12.5px;font-weight:500;line-height:1.5;letter-spacing:0;vertical-align:2px}
+.paysum .who,.scopeline b{display:inline-block;margin-inline-end:8px;color:var(--text);font-weight:600}
+.pstat .under.maybe{color:var(--orange)}.maynote b{color:var(--orange);font-weight:600}.proof{display:block;max-width:420px;font-weight:500;line-height:1.5}
+.hasest{margin-inline-start:-24px;padding:1px 9px;border-radius:20px;font-size:12px;line-height:17px;font-weight:500;color:var(--orange);background:#ffc97812;white-space:nowrap}.hasest[hidden]{display:none}
+@media(max-width:600px){.profits{grid-template-columns:1fr}}
 @media(max-width:700px){.figs.three{grid-template-columns:1fr 1fr}.figs.three:not(.more) .fig:nth-child(3){grid-column:1/-1;border-inline-start:0}}

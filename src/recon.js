@@ -98,6 +98,22 @@ export function partState(a,d,part,v,node,now){
  if(zero)return {state:'none',why:''}
  return open===0?{state:'settled',why:''}:{state:'unverified',why:open===2?'dropped':a?'nobook':'node'}
 }
+// How sure one amount is: the one rule every figure goes by, wherever it stands (the head, the bars, the tables, a sheet, a file).
+// It is final only once it is booked: settled by the account's ledger or, where that ledger was never read, closed by the node's.
+// Everything else is an estimate, Lium's own preliminary figure as much as one worked out on the page.
+//   key:    'none', 'settled', 'pending', 'delayed' (pending past Lium's usual time: a part of what is pending, never beside it),
+//           'today' (the day still runs), 'unverified'
+//   source: 'lium_ledger' (booked), 'lium_node_ledger' (the node's word alone), 'lium_estimate' (Lium's figure, not settled),
+//           'local_estimate' (worked out here), '' (no amount)
+export const isFinal=p=>p.state==='none'||p.state==='settled'||p.state==='unverified'&&p.why==='node'
+export function moneyOf(p,{today=false,level='normal'}={}){
+ const final=isFinal(p),there=num(p.usd)&&p.usd!==0
+ return {final,est:!final&&there,key:p.state!=='pending'?p.state:today?'today':level==='normal'?'pending':'delayed',
+  source:!there?'':p.state==='settled'?'lium_ledger':p.local?'local_estimate':p.state==='pending'?'lium_estimate':'lium_node_ledger'}
+}
+// What ties a payment to its days: 'chosen' by the owner, or 'candidate', found by the amount alone. A candidate says which days the
+// payment may be for. It settles no day, closes no finding and makes nothing received; nor does a payment that arrived.
+export const linkOf=list=>!list?.length?'none':list.every(l=>l.made==='owner')?'chosen':'candidate'
 // The account's ledger says a day is open that the nodes' flags call settled.
 export const conflicted=(a,d,node)=>!node&&a?.row.get(d)?.idleOpen===1
 // How a day reads as a whole, from its parts' states.
