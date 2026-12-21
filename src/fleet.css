@@ -227,9 +227,6 @@ footer{margin:27px 0 35px}
 article .kv:last-child{border:none;padding-bottom:0}
 .notice{color:var(--orange);border-color:#f2b97633}
 details{margin-top:12px;font-size:14px}summary{cursor:pointer;color:var(--mint);padding:6px 0}
-.bars{height:78px;display:flex;align-items:flex-end;gap:5px;padding:8px 0}
-.bars span{background:linear-gradient(var(--mint),#25795b88);flex:1;max-width:42px;border-radius:3px;opacity:.8}
-.bars span:hover{opacity:1}
 .scroll{overflow:auto;padding-right:13px;margin-right:-13px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:right;padding:14px 10px;white-space:nowrap}
@@ -341,7 +338,6 @@ article>.spread>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
  :is(.percard,.ledger) :is(td,th):nth-child(2){padding-left:0;position:sticky;left:0;z-index:1;background:var(--panel)}
  :is(.percard,.ledger) .sumrow td:nth-child(2){background:#171c21}
  :is(.percard,.ledger) td .when{display:block;margin:2px 0 0;font-size:11px}
- .market .bars{margin-left:46px}.market .bars>small{left:-46px;font-size:11px}
 }
 
 /* A wide table scrolls sideways with its first column held in place. */
@@ -364,24 +360,11 @@ article .spread>div{min-width:0}
 .spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .market{margin:4px 0 14px}
-.market .bars{position:relative;height:108px;margin-left:52px;padding:0;gap:4px;border-bottom:1px solid var(--line)}
-.market .bars>small{position:absolute;left:-52px;transform:translateY(50%);font-size:12px}
-/* The columns sit in one box of their own, so the chart grows in as one piece (see the motion rules). */
-.market .cols{display:flex;align-items:flex-end;gap:inherit;width:100%;height:100%}
-.market .ask{position:absolute;left:0;right:0;border-top:1px dashed var(--violet);pointer-events:none}
 .askkey{color:var(--violet);white-space:nowrap}
 .askkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed var(--violet)}
 .market .legend{margin-top:11px}
 .market .legend small{margin-left:4px}
-/* The Secure tier's median per reading: a dash across each reading's column, laid out as the columns are, so the series reads as
-   a dashed line beside the bars and grows in with them. Its key and the words on the tiers under the chart. */
-.market .tiercols{position:absolute;inset:0;display:flex;gap:inherit;pointer-events:none}
-.market .tiercols i{flex:1;max-width:42px;position:relative}
-.market .tiercols b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
-.tierkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
 .tiernote{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
-/* The Secure medians as the bars, where its own tier has no price. */
-.market .cols span.sec{background:linear-gradient(#8fb8ff,#3f6fb888)}
 .seckey{color:#8fb8ff}.seckey::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:2px;background:#8fb8ff;vertical-align:-1px}
 .gtable td.inc .v{font-weight:600}
 /* The market heading keeps its width; the sample counts beside it go under it, whole, when the two do not fit one line. */
@@ -550,10 +533,10 @@ nav .glide::before,.toggle .glide::before{transition:none;animation:glide var(--
 :is(.swap,.mix,.draw) .wipe{animation-name:wipe}
 :is(.swap,.mix,.draw) .wipe svg{animation-name:unwipe}
 :is(.swap,.mix,.draw) .tick i{animation-name:dot;animation-duration:var(--t-mid);animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 220ms + var(--after,0ms) - var(--late,0ms))}
-:is(.swap,.mix,.draw) :is(.tick b,.bars .cols){animation-name:grow}
+:is(.swap,.mix,.draw) .tick b{animation-name:grow}
 :is(.swap,.mix) .meter i{animation-name:stretch}
 :is(.swap,.mix) .cover{animation-name:uncover}
-.tick b,.bars .cols{transform-origin:50% 100%}
+.tick b{transform-origin:50% 100%}
 .meter i{transform-origin:0 50%}
 .cover{stroke:var(--panel);stroke-width:17}
 @keyframes wipe{from{transform:translateX(-100%)}}
@@ -711,7 +694,7 @@ tr[data-act]{outline:0}
  /* The overview's first panel. */
  .attention,.leases,.hostline{margin-bottom:14px}
  /* No text under 12 px. */
- .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6,.market .bars>small{font-size:12px}
+ .tick small,.gridline span,.device small,.lease small,:is(.percard,.ledger) td .when,:is(.percard,.ledger) td .only6{font-size:12px}
  .plot{margin-left:40px}.gridline span{left:-40px}
  /* The per-GPU controls take a row of their own, shared out so each choice is wide enough to press. */
  .percard>.spread>.pctitle{width:100%;justify-content:space-between}
@@ -1515,12 +1498,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tunecard>.slot.mk{display:flex;flex-direction:column}
 .tunecard>.slot.mk>.market{margin-top:auto}
 .tunecard>.slot.mk>.empty{margin-top:auto}
-/* Each sample bar is a button: a wider target than its bar, the bar brighter under the pointer, a ring when keyed to. */
-.market .cols .mk{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;padding:0;margin:0;border:0;border-radius:3px;background:none;cursor:pointer;color:inherit;font:inherit}
-.market .cols .mk>span{flex:1;max-width:none;transition:opacity var(--t-fast),filter var(--t-fast)}
-.market .cols .mk:hover>span,.market .cols:focus-visible .mk.kb>span{opacity:1;filter:brightness(1.18)}
 .market .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
-.market .cols:focus-visible .mk.kb>span{outline:2px solid var(--mint);outline-offset:1px}
 
 /* The income head has one layout for every choice of days (owner, 2026-12-18): the income alone on its row, the costs and the net
    under it, then the caption and the split. Before, a short figure (1 day) took the costs up beside it and the page below moved up
@@ -1551,7 +1529,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @media(prefers-reduced-motion:reduce){#langs{animation:none}.langbtn .caret{transition:none}}
 /* Arabic reads right to left; the charts, the split bars and the tables keep their left-to-right order (time runs left to
    right, amounts line up as they do everywhere else), and the text inside them is still written right to left. */
-[dir=rtl] :is(.plot,.scroll,.sbar,.sbarkey){direction:ltr}
+[dir=rtl] :is(.plot,.mkplot,.mkx,.scroll,.sbar,.sbarkey){direction:ltr}
 /* Lium's own switches for a host, at the end of its maintenance section (2026-12-18) */
 .liumpart{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
 .liumpart>h3{margin:0 0 2px;font-size:15px;font-weight:600}
@@ -1608,9 +1586,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 /* The auto-pricing page: the market samples' day filter in the header, beside the host menu. */
 .controls .pmslot{display:flex}
 .controls .pmslot:empty{display:none}
-.market .mkaxis{display:flex;justify-content:space-between;margin:5px 0 0 52px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:600px){
- .market .mkaxis{margin-left:46px;font-size:11px}
 }
 /* Per-GPU earnings (owner, 2026-12-19): the view (按日/按月) beside the heading; CSV and the offline GPUs in its 更多 menu. */
 .pctitle{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
@@ -1641,10 +1617,6 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @media(prefers-reduced-motion:reduce){#pmenu{animation:none}.pmbtn .caret{transition:none}}
 /* The market chart in the demo's look (owner, 2026-12-19): bars side by side, spread evenly over the width, no room for empty hours. */
 /* The demo's row: as many slots as the window has, side by side across the chart, a gap of about a fifth of a slot. */
-.market .cols{gap:max(1px,calc(22% / var(--n,24)))}
-.market .cols .mk>span{transform-origin:50% 100%}
-.market .cols .mk.none{pointer-events:none}
-.market .mkaxis .solo{margin:0 auto}
 .market .legend .mkunit{color:var(--muted)}
 /* The overview's day filter (owner, 2026-12-19): a row where it fits, else the button and its menu (fitDays() measures it). */
 .dayfit{position:relative;display:flex;align-items:center;min-width:0}
@@ -1717,9 +1689,9 @@ dialog .dbar{width:100%;margin:6px 0 10px}
    ask, the cheapest free listing, the suggestion) each with one short line, then the listings' spread in one muted line. */
 .tierhead .mkkey{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
 .tierhead .mkkey>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.tierhead .mkkey .kbar::before{content:"";width:7px;height:11px;border-radius:2px;background:linear-gradient(var(--mint),#25795b88)}
-.tierhead .mkkey .kcheap::before{content:"";width:14px;border-top:2px dashed #8fb8ff}
-.tierhead .mkkey .kask::before{content:"";width:14px;border-top:1px dashed var(--violet)}
+.tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
+.tierhead .mkkey .kcheap::before{background:var(--cheap)}
+.tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
 .market .mkkpi{display:grid;grid-template-columns:repeat(var(--k,3),minmax(0,1fr));gap:10px;margin-top:16px}
 .mkkpi>div{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
 .mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -1728,7 +1700,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
 .mkkpi small{font-size:12px;color:var(--muted);line-height:1.4}
 .mkkpi .k-ask b{color:var(--violet)}
-.mkkpi .k-cheap b{color:#8fb8ff}
+.mkkpi .k-cheap b{color:var(--cheap)}
 .mkkpi .k-sug{border-color:#80f4d042;background:#80f4d00b}
 .mkkpi .k-sug b{color:var(--mint)}
 .mkkpi em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:0;padding:1px 7px;border-radius:999px;background:#ffffff0f;color:var(--muted)}
@@ -1741,16 +1713,42 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .mkkpi>div{grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;padding:9px 12px}
  .mkkpi>div>span{grid-column:1;grid-row:1}.mkkpi b{grid-column:2;grid-row:1;justify-content:flex-end;font-size:18px}
  .mkkpi small{grid-column:1/-1}}
-/* The demo's bars with the cheapest free ask as a blue dash on each (owner, 2026-12-19). */
-.market .mkdash{position:absolute;inset:0;display:flex;gap:max(1px,calc(22% / var(--n,24)));pointer-events:none}
-.market .mkdash i{flex:1 1 0;min-width:0;position:relative}
-.market .mkdash b{position:absolute;left:0;right:0;border-top:2px dashed #8fb8ff;transform:translateY(50%)}
-.market .legend.mkkeys{margin-top:6px}
-.market .legend .cheapkey{color:#8fb8ff}
-.market .legend .cheapkey b{color:#8fb8ff}
-/* On a phone the legend puts figures under their names; the unit line and the cheapest free stay one line each. */
-.market .legend.mkkeys span,.market .legend.mkkeys b,.market .legend.mkkeys small{display:inline;margin-top:0;margin-bottom:0;font-size:inherit}
-.market .legend .cheapkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px dashed #8fb8ff}
+/* The market as lines (owner, 2026-12-21): what the comparable listings ask (mint) and the cheapest free one (blue) in steps, the
+   ground between them shaded, your ask as violet dashes, and the price of each now at its end. The blue is deeper than the page's
+   other blues, so it stands apart from the violet for every eye. */
+:root{--cheap:#3892ff}
+.mkplot{--mid:var(--mint);position:relative;height:150px;margin:2px 62px 0 48px}
+.mkplot.sec{--mid:#8fb8ff}
+.mkgrid,.mkdraw,.mkdraw>div,.mkdraw svg,.mkplot .cols,.mkends{position:absolute;inset:0}
+.mkgrid i{position:absolute;left:0;right:0;height:1px;background:#ffffff0e}
+.mkgrid small{position:absolute;right:100%;top:0;margin:0 11px 0 0;transform:translateY(-50%);font-size:12px;font-style:normal;line-height:1;color:var(--muted);white-space:nowrap}
+.mkdraw{overflow:hidden}
+.mkdraw svg{width:100%;height:100%}
+.mkdraw path:not(.area){fill:none;stroke:var(--mid);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.mkdraw path.cheap{stroke:var(--cheap)}
+.mkdraw .a{stop-color:var(--mid);stop-opacity:.26}.mkdraw .b{stop-color:var(--mid);stop-opacity:.03}
+:is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
+:is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
+.mkplot>.ask{position:absolute;left:0;right:-10px;border-top:1.5px dashed var(--violet);transform:translateY(-50%);pointer-events:none}
+/* Each slot is a button as tall as the chart: a hair line and the two prices' points under the pointer or the arrow keys. */
+.mkplot .cols{display:flex}
+.mkplot .mk{flex:1 1 0;min-width:0;position:relative;cursor:pointer}
+.mkplot .mk.none{pointer-events:none}
+.mkplot .mk:not(.none)::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:#ffffff40;opacity:0}
+.mkplot .mk>i,.mkends i{position:absolute;left:50%;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%);opacity:0}
+.mkplot .mk>i.cheap,.mkends i.cheap{background:var(--cheap)}
+.mkplot .mk:hover::before,.mkplot .mk:hover>i,.mkplot .cols:focus-visible .mk.kb::before,.mkplot .cols:focus-visible .mk.kb>i{opacity:1}
+.mkplot .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
+.mkends{pointer-events:none}
+.mkends i{width:8px;height:8px;opacity:1}
+.mkends b{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:650;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
+.mkplot.sec .mkends b{background:#8fb8ff2e}
+.mkends b.cheap{background:#3892ff4d}
+.mkends b.ask,.mkplot.sec .mkends b.ask{color:#16122a;background:var(--violet)}
+.mkx{position:relative;height:17px;margin:7px 62px 0 48px;font-size:12px;line-height:17px;color:var(--muted)}
+.mkx span{position:absolute;left:0;white-space:nowrap}
+.mkx .in,.mkx .solo{transform:translateX(-50%)}.mkx .solo{left:50%}.mkx .to{left:auto;right:0}
+@media(max-width:600px){.mkplot,.mkx{margin-left:42px;margin-right:60px}.mkplot{margin-top:12px}.mkgrid small{margin-right:8px;font-size:11px}.mkx{font-size:11px}.mkends b{margin-left:10px;padding:0 5px;font-size:11.5px}}
 
 /* Machines of the Lium account (2026-12-19): the notice of a new one, the card of one added without the dashboard's programs, the ID form. */
 .notice.found{color:var(--text);border-color:#80f4d033;background:#80f4d00a}
@@ -2181,8 +2179,29 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .unv{color:var(--gray);font-size:.82em;font-weight:500}
 .figfoot{margin:12px 0 0;gap:18px}
 .figfoot .link{white-space:nowrap;font-size:13px}.figfoot .link .caret{transition:transform .2s}.figfoot .link.up .caret{transform:rotate(180deg)}
-.stagebar{display:flex;gap:2px;flex:1;height:7px;border-radius:5px;overflow:hidden;background:#ffffff0a}
-.stagebar i{min-width:3px}.stagebar .mint{background:var(--mint)}.stagebar .yellow{background:var(--yellow)}.stagebar .orange{background:var(--orange)}.stagebar .gray{background:var(--gray)}
+/* Tinted glass, as the GPU tiles (owner, 2026-12-21: 「类似于这些卡牌的毛玻璃特效，不要弄的现在这么醒目」): each part a pane in its
+   state's colour, clearest at its start, with a fine edge and light along its top. */
+.stagebar{--pane:#a1acb6;display:flex;gap:3px;flex:1;height:12px}
+.stagebar i{min-width:7px;border-radius:4px;border:1px solid color-mix(in srgb,var(--pane) 30%,transparent);background:linear-gradient(180deg,#ffffff0c,#ffffff00 60%),linear-gradient(90deg,color-mix(in srgb,var(--pane) 38%,transparent),color-mix(in srgb,var(--pane) 13%,transparent));box-shadow:inset 0 1px #ffffff12}
+.stagebar i:first-child{border-start-start-radius:7px;border-end-start-radius:7px}.stagebar i:last-child{border-start-end-radius:7px;border-end-end-radius:7px}
+.stagebar .mint{--pane:var(--mint)}.stagebar .yellow{--pane:var(--yellow)}.stagebar .orange{--pane:#ff9d57}.stagebar .gray{--pane:#a1acb6}
+.stagebar i{position:relative;transition:background-color var(--t-fast),border-color var(--t-fast)}.stagebar i::before{content:"";position:absolute;inset:-12px 0}
+.stagebar i:hover{border-color:color-mix(in srgb,var(--pane) 62%,transparent);background-color:color-mix(in srgb,var(--pane) 16%,transparent)}
+@media(forced-colors:active){.stagebar i{border-color:CanvasText}}
+/* A card's lock: its shield is a button, and its sheet says what is held, how that saves power and heat, and when it lets go. */
+button.mark,.lockbtn{position:relative;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+button.mark{color:var(--mint)}button.mark.gray{color:var(--muted)}button.mark.orange{color:var(--orange)}
+.lockbtn{display:inline-flex;align-items:center;gap:4px;border-radius:5px}
+button.mark::after,.lockbtn::after{content:"";position:absolute;inset:-11px -9px}
+:is(button.mark,.lockbtn):hover svg{filter:drop-shadow(0 0 5px currentColor)}
+.lockhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 0}.lockhead small{color:var(--muted);font-size:12.5px}
+.lockfigs .fig>b{font-size:19px}
+.lockwhy{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lockwhy li{display:flex;gap:12px;padding:13px 14px;border:1px solid #80f4d01f;border-radius:12px;background:linear-gradient(135deg,#80f4d00f,#ffffff04 60%)}
+.lockwhy svg{flex:none;margin-top:1px;color:var(--mint)}
+.lockwhy b{display:block;font-size:14px;font-weight:600}.lockwhy span{display:block;margin-top:3px;color:var(--muted);font-size:13px;line-height:1.55}
+.lockfoot{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:600px){.lockwhy{grid-template-columns:minmax(0,1fr)}.lockfigs{grid-template-columns:1fr 1fr}.lockfigs .fig:nth-child(odd){border-inline-start:0}.lockfigs .fig:nth-child(n+3){border-top:1px solid var(--line)}}
 .profits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 26px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .pro3>span{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.pro3>b{display:block;margin-top:3px;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.pro3>small{display:block;margin-top:3px;font-size:12px;line-height:1.45;color:var(--muted)}
 .pickrow{margin:14px 0 6px;flex-wrap:wrap;gap:8px 14px}
