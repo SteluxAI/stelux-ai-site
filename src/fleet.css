@@ -1048,7 +1048,7 @@ dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;
 .mixkey span{display:inline-flex;align-items:center;gap:6px}
 .mixkey b{font-size:14px}
 .mixkey small{font-size:12px;color:var(--muted)}
-:is(i,.seg).src-rent{background:var(--violet)}:is(i,.seg).src-idle{background:var(--mint)}:is(i,.seg).src-extra{background:#8fb8ff}:is(i,.seg).src-adj{background:#6f7d88}
+:is(i,.seg).src-rent{background:var(--violet)}:is(i,.seg).src-idle{background:var(--mint)}:is(i,.seg).src-pool{background:#4fae94}:is(i,.seg).src-extra{background:#8fb8ff}:is(i,.seg).src-adj{background:#6f7d88}
 .net .settle{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:999px;background:#f2b9761a;color:var(--orange)}
 .net .settle b{color:var(--orange)}
 .gcard .mixbar{margin:12px 0 0}
@@ -1269,7 +1269,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .sbarkey .keyitem .pc{display:none;margin-left:-1px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .sbarkey .keyitem.pc .pc{display:inline}
 .sbarkey i{width:9px;height:9px;border-radius:50%}
-/* An estimated part (P3) is named in the key by its own dashed outline. */
+/* What Lium is late with is named in the key by its own hollow outline. */
 .sbarkey i.est{box-sizing:border-box;border:1.5px dashed currentColor;background:transparent}
 .sbarkey i.src-rent.est{color:var(--violet)}.sbarkey i.src-idle.est{color:var(--mint)}.sbarkey i.src-extra.est{color:#8fb8ff}
 .sbarkey.watts i{border-radius:2px}
@@ -1301,7 +1301,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
    the chart and clear of the card's side. */
 .plot .tick:last-of-type small{left:auto;right:var(--tr,0);transform:none}
 /* ---- Estimates (P3) and the per-GPU table by billing day (P12) ----
-   An estimated part of an income bar sits beside its source in a dashed outline of the source's colour, its figures in that colour. */
+   The part of an income bar Lium is late with sits beside its source in a hollow outline of the source's colour; estimates are solid. */
 .sbar .seg.est{border:1.5px dashed currentColor;background:#ffffff08}
 .sbar .seg.src-rent.est{color:var(--violet);background:#b7acff1c}
 .sbar .seg.src-idle.est{color:var(--mint);background:#80f4d018}
@@ -2076,47 +2076,40 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 
 /* The account menu (account batch 1, 2026-12-20). The person's button in the private page's bar, its menu (a sheet from the
    bottom on a phone) and its panels. Role and plan are tags with words, never a colour alone. */
-.pfbtn{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;max-width:340px;padding:0 10px 0 4px;border-radius:22px;border:1px solid #ffffff1a;background:#ffffff06;color:var(--text)}
-.pfbtn:hover{background:#ffffff0d;color:var(--text)}
-.pfbtn.wait{width:132px}
+.pfbtn{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border-radius:50%;border:0;background:none}
+.pfbtn .ava{width:34px;height:34px;font-size:14.5px;transition:box-shadow var(--t-fast,.15s)}
+.pfbtn:hover .ava{box-shadow:0 0 0 3px #ffffff1f}.pfbtn[aria-expanded=true] .ava{box-shadow:0 0 0 2px #0b0f12,0 0 0 4px #80f4d080}
 .ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:700;font-size:13px;line-height:1}
 .pfbtn.wait .ava{background:#ffffff14}
-.ava.big{width:44px;height:44px;font-size:18px}
-.pfname{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
-.pftags{display:inline-flex;gap:4px;flex:none}
-.pfbtn .caret{flex:none;color:var(--muted)}
+.ava.big{width:38px;height:38px;font-size:16px}
 .ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap;background:#78ffd214;color:var(--mint)}
 .ptag.role{background:#ffffff12;color:#e3e9ec}.ptag.gray{background:#ffffff0b;color:var(--muted)}.ptag.orange{background:#ffc97814;color:var(--orange)}
-#acctmenu{position:absolute;z-index:61;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:8px;
- border-radius:18px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+#acctmenu{position:absolute;z-index:61;width:min(272px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:6px;
+ border-radius:16px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
  box-shadow:0 30px 80px -20px #000000d9,0 0 0 1px #00000066;animation:langin .16s ease-out}
 #acctshade{display:none}
-.phead{padding:10px 10px 6px}.phead p{margin:0 0 8px}
-.pwho{display:flex;gap:12px;align-items:center}.pwho>div{min-width:0}
-.pwho strong{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
-.pmail{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
-.ptags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 4px}
+.phead{padding:8px 10px 6px}.phead p{margin:0 0 8px}
+.pwho{display:flex;gap:10px;align-items:center}.pwho>div{min-width:0}
+.pname{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px}.pname strong{margin-inline-end:2px;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.pname .ptag{height:18px;padding:0 6px;font-size:10.5px}
+.pmail{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .pstate{font-size:12px;color:var(--muted)}
-.prole{margin:4px 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
-.pws{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:48px;padding:7px 12px;border-radius:12px;background:#ffffff07;border:1px solid #ffffff14;color:var(--text);text-align:start}
+.pws{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:5px 10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff14;color:var(--text);text-align:start}
 .pws small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}.pws b{font-weight:600;overflow-wrap:anywhere}.pws>span:first-child{min-width:0}
 .pswitch{flex:none;color:var(--mint);font-size:13px}
 .pnote{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:#f2b97612;color:#f3cf9f;font-size:12.5px;line-height:1.45}
-.psep{height:1px;background:var(--line);margin:6px 4px}
-.pitem{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:6px 12px;border-radius:10px;background:none;border:0;color:var(--text);text-align:start}
-.pitem b{font-weight:500;font-size:14px}.pitem small{color:var(--muted);font-size:12px;text-align:end}
+.psep{height:1px;background:var(--line);margin:4px 6px}
+.pitem{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:34px;padding:4px 10px;border-radius:9px;background:none;border:0;color:var(--text);text-align:start}
+.pitem b{font-weight:500;font-size:13.5px}.pitem small{color:var(--muted);font-size:12px;text-align:end}
 .pitem:hover,.pitem:focus-visible{background:#80f4d014;color:#bff9e7;outline:none}
 .pitem.signoff b{color:#ffb4ab}.pitem.plat small{color:var(--violet)}
 @keyframes sheetin{from{opacity:0;transform:translateY(28px)}}
 @media(max-width:699px){
- .pfbtn{width:44px;height:44px;padding:0;justify-content:center;border:0;background:none}
- .pfbtn .pfname,.pfbtn .caret,.pfbtn .ptag.role{display:none}
- .pfbtn .pftags{position:absolute;inset-inline-end:-6px;bottom:-2px}.pfbtn .ptag{height:16px;padding:0 4px;font-size:9.5px;box-shadow:0 0 0 2px #0b0f12}
- .pfbtn .ava{width:34px;height:34px}
+ .pfbtn{width:44px;height:44px}
  #acctmenu{position:fixed;inset:auto 0 0 0;width:auto;max-height:86vh;border-radius:20px 20px 0 0;padding:6px 8px calc(14px + env(safe-area-inset-bottom));animation:sheetin .2s ease-out}
  #acctmenu::before{content:"";display:block;width:40px;height:4px;margin:4px auto 6px;border-radius:2px;background:#ffffff30}
  #acctshade{display:block;position:fixed;inset:0;z-index:60;background:#000000a0}#acctshade[hidden]{display:none}
- .pitem{min-height:48px}
+ .pitem{min-height:44px}.pitem b{font-size:14.5px}
 }
 @media(prefers-reduced-motion:reduce){#acctmenu{animation:none}}
 .pp .pfield{display:flex;flex-direction:column;gap:6px;margin-top:6px}
@@ -2152,10 +2145,10 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .payalert.high{border-color:#ff8f8f55;background:#ff8f8f0d}.payalert.high .sign{color:var(--red)}
 .payalert .what b{display:block;font-weight:600}.payalert .what p{margin:3px 0 0;font-size:13.5px;line-height:1.55;color:#c9d2d9}
 .payalert .acts{gap:6px 12px;flex-wrap:wrap;justify-content:flex-end}.payalert .sign{margin:0}
+.payalert .x{margin:-4px -6px -4px 0}
 .payalert.calm{border-color:#ffffff1f;background:#ffffff08}.payalert.calm .sign{color:var(--muted)}
 #app>.payalert{margin:0 0 18px}
 .link.quiet{color:var(--muted)}.link.quiet:hover{color:var(--text)}
-.slimx{width:30px;height:30px;padding:0;border-color:transparent}
 .figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#ffffff03}
 .figs[hidden]{display:none}
 .figs.more{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:10px}
@@ -2180,6 +2173,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
 .pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
 .pay .amts{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}.pay .amts .badge{margin:-2px 0}
+.bit{white-space:nowrap}.paynote{margin:10px 0 0}.gapsay{display:inline-flex;align-items:center}
 .pay .uday td{white-space:nowrap}.pay .uday .hostsbtn{font-size:inherit;min-height:0;color:var(--text)}.pay .uday .dstate{margin-left:0;margin-inline-start:9px}
 .hostsbtn{display:inline-flex;align-items:center;gap:6px}.hostsbtn .caret{color:var(--muted);transition:transform .2s}.hostsbtn.up .caret{transform:rotate(180deg)}
 .pay .payread{margin:2px 0 0;gap:4px 18px;flex-wrap:wrap;align-items:baseline}.pay .payread .settled{margin:0}.pay.payouts .paysum{margin:12px 0 4px}.pay.payouts .figfoot{margin-top:16px}
@@ -2212,7 +2206,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .chan{display:grid;grid-template-columns:82px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.chan input{margin:0}.chan small{grid-column:2/-1;color:var(--muted);font-size:12px}
 .hist>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}.hist>div:first-child{border-top:0}.hist small{color:var(--muted)}
 @media(max-width:1000px){.figs,.figs.more{grid-template-columns:1fr 1fr}.figs.more{grid-template-columns:repeat(3,1fr)}.figs .fig:nth-child(odd){border-inline-start:0}.figs.more .fig:nth-child(n){border-inline-start:1px solid var(--line)}.figs.more .fig:nth-child(3n+1){border-inline-start:0}.figs:not(.more) .fig:nth-child(n+3),.figs.more .fig:nth-child(n+4){border-top:1px solid var(--line)}.pay .st{padding-inline-start:14px}.pstat{max-width:230px}
- .payalert{grid-template-columns:auto minmax(0,1fr)}.payalert .acts{grid-column:2;justify-content:flex-start}}
+ .payalert{grid-template-columns:auto minmax(0,1fr);position:relative}.payalert .acts{grid-column:2;justify-content:flex-start}
+ .payalert .x{position:absolute;top:7px;inset-inline-end:7px;margin:0}.payalert .what{padding-inline-end:28px}}
 /* On a tablet the table keeps to its panel: a mark beside an amount is its coloured dot alone (the day's own mark says it in words),
    and a long name or a total's days may take a second line. */
 @media(min-width:601px) and (max-width:1100px){.pay .uday td:nth-child(2){white-space:normal}.pay .uday .hostsbtn,.pay .uday .dstate{white-space:nowrap}.pay .uday .amts{gap:6px}.pay .uday .amts .badge{font-size:0;padding:0;background:none}.pay .uday .amts .badge .dot{margin:0}.pay :is(th,.prow td){white-space:normal}.pay .scroll :is(th,td):not(:first-child,:nth-child(2)){padding-left:8px;padding-right:8px}.pay .scroll :is(th,td):last-child{padding-right:var(--px)}}
