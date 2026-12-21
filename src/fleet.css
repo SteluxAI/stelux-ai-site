@@ -894,6 +894,8 @@ tr[data-act]{outline:0}
 .hostpower svg{color:var(--orange)}
 :is(.hostpower,.hostpower+.kp)+.host-foot{margin-top:13px}
 .energy,.rentals{margin-top:18px}
+/* Two panels in a row where what usually stands between them (the activity strips, the PRO card) is not there. */
+.livecards+.pair,.duo+.mining{margin-top:18px}
 .energy .net{margin:8px 0 6px}
 .energy h3{margin:22px 0 4px}
 .energy p,.rentals p{margin:12px 0 0;font-size:13px;line-height:1.6}
