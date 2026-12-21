@@ -3939,7 +3939,11 @@ function clockState(h,c){
 const watchOnly=h=>!!h&&h.added===true&&h.auto!==true&&h.sampling!==true
 function clockSum(h){
  // The lock can run without auto pricing: a host whose guards run is not monitoring only.
- if(watchOnly(h)&&!h.cards.some(c=>c.guard===true))return {tone:'gray',text:T('Not set up · monitoring only','未开启 · 只装了监控')}
+ if(watchOnly(h)&&h.cards.some(c=>c.guard===true))return lockSum(h)
+ if(watchOnly(h))return {tone:'gray',text:T('Not set up · monitoring only','未开启 · 只装了监控')}
+ return lockSum(h)
+}
+function lockSum(h){
  if(!h.cards.length)return {tone:'gray',text:T('No GPU readings','没有显卡数据')}
  if(!upToDate(h))return {tone:'gray',text:T('Readings out of date','数据已过期')}
  const s=h.cards.map(c=>({c,x:clockState(h,c)})),n=k=>s.filter(v=>v.x.k===k).length,eco=n('eco'),free=n('free'),parts=[]
