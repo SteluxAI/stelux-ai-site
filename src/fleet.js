@@ -1,6 +1,6 @@
 import * as R from './recon.js'
 // Keep live requests on the same origin. Public demo sessions cannot request live data.
-const cloud=location.origin==='https://gpudashboard.stelux.ai'
+const cloud=location.origin==='https://gpu.stelux.ai'
 const local=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('local')
 const privateView=cloud||local
 let viewer=''
@@ -1165,7 +1165,7 @@ const signin=()=>'/sign-in?lang='+lang()
 // The dashboard's home: the overview of all hosts, in the reader's language (the demo stays the demo, a local page local). The
 // logo links there, as a real link: a new tab or a copied address opens it; a plain click goes there in place (the click handler).
 const home=()=>{const q=new URLSearchParams();if(sample)q.set('demo','1');q.set('lang',lang());if(local)q.set('local','1');return location.pathname+'?'+q}
-const loginLink=()=>'<a class="doc green" href="https://gpudashboard.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
+const loginLink=()=>'<a class="doc green" href="https://gpu.stelux.ai/?lang='+lang()+'">'+T('Sign in','登录')+'</a>'
 // The bell: the notices open now (not closed) of the hosts in view, counted on it.
 // ---- Machines of the Lium account that are not on the dashboard (owner, 2026-12-19: 「当用户安装了新机器了以后可以直接在dashboard上
 // 添加机器信息或者能够根据我的lium账户自动检测到新的机器」) ----
@@ -8350,7 +8350,7 @@ function idGuide(){
 // The command holds a code the service gives out once and keeps only as a digest, so it lives in this page's memory only: a
 // reload asks for a new one (the old one stops working). The machine's steps (installer fetched, registered, first readings)
 // come with each answer (install); while the sheet is open and the machine has not reported yet the page asks every 5 s.
-const FLEET='https://gpudashboard.stelux.ai'
+const FLEET='https://gpu.stelux.ai'
 let setupNow=null,setupAsk=null,setupCopied=0,setupTick=0,demoInstall=null,setupLead=''
 const setupOpen=()=>{const m=$('#modal');return !!m?.open&&m.dataset.kind==='setup'}
 const setupFor=h=>h&&data?.install?.node===h?data.install:null
@@ -8393,7 +8393,7 @@ function sshBlock(code){
  <div id="sshform" class="sshform">${f('ssh-host',T('Machine address','机器地址'),sshAt.host,'10.0.0.25',' inputmode="url"')}${f('ssh-user',T('Sign-in name','登录名'),sshAt.user,'ubuntu')}${f('ssh-port',T('SSH port','SSH 端口'),sshAt.port,'22',' inputmode="numeric" class="port"')}</div>
  <div id="sshout">${sshOut(code)}</div></details>`
 }
-const HOW_CMD='curl -fsSL https://gpudashboard.stelux.ai/s/abcd2345 | sudo bash'
+const HOW_CMD='curl -fsSL https://gpu.stelux.ai/s/abcd2345 | sudo bash'
 function howTerm(){
  const pc=howMode==='pc',line=pc?'ssh -t ubuntu@10.0.0.25 "'+HOW_CMD+'"':HOW_CMD,prompt=pc?'PS C:\\>':'ubuntu@rig:~$'
  const rows=[[prompt,line,'type'],['',pc?"ubuntu@10.0.0.25's password: ":'[sudo] password for ubuntu: ','pw'],...pc?[['','[sudo] password for ubuntu: ','pw']]:[],
@@ -9407,7 +9407,7 @@ $('#modal').addEventListener('submit',e=>{
 })
 const langReady=lng==='en'||zh?null:useLang(lng).catch(()=>{lng='en';zh=false})
 if(location.origin==='https://stelux.ai'&&!new URLSearchParams(location.search).has('demo')){
- location.replace('https://gpudashboard.stelux.ai/'+(new URLSearchParams(location.search).has('lang')?'?lang='+lang():''))
+ location.replace('https://gpu.stelux.ai/'+(new URLSearchParams(location.search).has('lang')?'?lang='+lang():''))
 }else if(privateView){
  Promise.resolve(langReady).then(loadMe).then(()=>refresh())
  // Back on the tab: an answer under 45 s old is still fresh, so nothing is asked and the poll is armed for the rest of its
