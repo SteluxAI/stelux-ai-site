@@ -70,7 +70,7 @@ async function useLang(code){
  spoken.clear();lng=code;zh=code==='zh-CN'
 }
 const $=s=>document.querySelector(s)
-const icons={sortby:'M3 6h11M3 12h8M3 18h5M18 5v14m-3-3 3 3 3-3',steps:'M3 17h5v-7h6v4h4V6h3',curve:'M3 15c4 0 4-8 8-8s4 9 7 9c1.5 0 2-1 3-2',therm:'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z',ram:'M3 8h18v8H3zM8 8v8M12 8v8M16 8v8M6 16v3M18 16v3',
+const icons={sortby:'M3 6h11M3 12h8M3 18h5M18 5v14m-3-3 3 3 3-3',tag:'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8ZM7.5 7.5h.01',frost:'M12 2v20M4.9 5.9l14.2 12.2M19.1 5.9 4.9 18.1M2 12h20',disk:'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',updown:'M7 20V6M3 10l4-4 4 4M17 4v14M13 14l4 4 4-4',steps:'M3 17h5v-7h6v4h4V6h3',curve:'M3 15c4 0 4-8 8-8s4 9 7 9c1.5 0 2-1 3-2',therm:'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z',ram:'M3 8h18v8H3zM8 8v8M12 8v8M16 8v8M6 16v3M18 16v3',
  overview:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
  calendar:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
  earn:'M3 19V5m0 14h18M6 14l5-5 4 3 6-7m-5 0h5v5',
@@ -3113,7 +3113,7 @@ function cardTile(c,h){
  const x=cardNow(h,c),s=leaseEnd(h,c),now=Math.floor(liveNow())
  const foot=s?`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div><div class="dlease">${leaseEndView(h,c,'line')}</div>`
   :`<div class="gnow ${x.tone}"><span>${x.what}</span><b>${x.value}</b></div>`
- return `<div class="device gt" data-watch="${w.stale?'stale':w.k}"><div class="gt1"><div>${Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${i}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div><div class="mode ${tones[m]}">${point(tones[m])} ${modeName(h,c)}</div></div>
+ return `<div class="device gt" data-watch="${w.stale?'stale':w.k}" data-act="ginfo${gpuKey(h,c)}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="ginfo${gpuKey(h,c)}" aria-label="${e(plain(name)+T(' · details',' · 查看详情'))}">${name}</button></div><div class="mode ${tones[m]}">${point(tones[m])} ${modeName(h,c)}</div></div>
  <div class="gstats">${fig(num(c.temp,0,'°C'),T('Temp','温度'),hot(c)?` class="hot" title="${T('High temperature','温度偏高')}"`:'')}${fig(num(c.fan,0,'%'),T('Fan','风扇'))}${fig(unit(c.watts,'W'),T('Power','功耗'))}${fig(mhz(c.core),T('Core clock','核心频率'))}${fig(mhz(c.mem)+mark,T('Memory clock','显存频率'),` class="clocks${warning?' hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}`)}${fig(num(c.load,0,'%'),T('Load','使用率'))}</div>
  <div class="gbase">${foot}</div>${watchLine(w)}</div>`
 }
@@ -3552,9 +3552,13 @@ function shownCards(){
 // A reading as a thin bar under its figure: how far the figure is on its way to full (the rated power; 30 to 90 °C). The figure says
 // it, the bar shows it; a card whose rated power is not known here has none.
 const gauge=(v,hot)=>N(v)?`<i class="gauge${hot?' hot':''}" aria-hidden="true"><i style="width:${Math.round(Math.max(.04,Math.min(1,v))*100)}%"></i></i>`:''
+// Each card opens its own sheet (openGpu): the whole card is the control, for a pointer and for the keyboard. What stands on
+// it and has a press of its own (a hint, the lock's mark) keeps that press.
+const gpuKey=(h,c)=>data.hosts.indexOf(h)+'.'+e(String(c.index??c.id))
+const gpuAct=(h,c)=>` data-act="ginfo${gpuKey(h,c)}" role="button" tabindex="0" aria-label="${e(hostText(h)+' · GPU '+num(c.index)+T(' · details',' · 查看详情'))}"`
 function gpuTile({h,c}){
  const x=cardNow(h,c),full=specOf(c.name||h.model)?.w
- return `<div class="gputile ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
+ return `<div class="gputile ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"${gpuAct(h,c)}><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
   <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}${leaseEndView(h,c)}<span class="pic">${chip(h,c)}</span></div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${x.alarm&&c.locked===false?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,hot(c))}</div></div>
@@ -3563,7 +3567,7 @@ function gpuTile({h,c}){
 // A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
 function gpuMini({h,c}){
  const x=cardNow(h,c),lk=x.m==='pearl'&&c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?`<span class="${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</span>`:''
- return `<div class="gmini ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
+ return `<div class="gmini ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"${gpuAct(h,c)} title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
   <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
   <div class="gm-stats"><span${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
 }
@@ -3573,7 +3577,7 @@ function gpuTable(list){
   return `<th${first?' class="gname"':''}${on?` aria-sort="${dir}"`:''}><button type="button" class="gsort${on?' on':''}" data-act="gs${k}" title="${e(T('Sort by ','按此排序：')+sortName(k))}">${label}${on?`<i aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}</button></th>`}
  const rows=list.map(({h,c})=>{
   const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate)
-  return `<tr data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
+  return `<tr data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><button type="button" class="gpuopen" data-act="ginfo${gpuKey(h,c)}" aria-label="${e(hostText(h)+' · GPU '+num(c.index)+T(' · details',' · 查看详情'))}"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b></button><small>${e(brand(c,c.name||hostText(h)))}</small></td>
   <td class="gmode">${point(x.tone)}${modeName(h,c)}${leaseEndView(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
   <td><span${x.alarm&&c.locked===false?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?` <small class="gwatch ${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</small>`:''}</td>
   <td>${unit(c.watts,'W')}</td><td${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
@@ -3642,19 +3646,28 @@ function liumCard(n){
  <div class="liumnext">${there?button('setup '+n.h,T('Install monitoring on this machine: one command to paste','在这台机器上安装监控：粘贴一行命令'),I('download',16)+T('Install monitoring','安装监控'),'inspect primary'):'<a class="inspect primary" href="https://gpu.stelux.ai/?lang='+lang()+'">'+I('download',16)+T('Install monitoring','安装监控')+'</a>'}<small>${T('One command on the machine, about a minute. Nothing of Lium, Docker or the GPUs is changed.','在机器上运行一行命令，约 1 分钟。不会改动 Lium、Docker 或显卡。')}</small></div></section>`
 }
 // The machine itself on its card: memory in use, the node disk's free space and what the network carries now, as the host's own
-// program reads them. A host whose program does not read them yet shows no such line: nothing is guessed.
+// program reads them. A host whose program does not read them yet shows nothing of its own: where another host on the page has
+// the three tiles, it has them empty ("—", with why), so that its GPU tiles start at the same height as its neighbour's; where
+// no host has them, there is no such line at all. Nothing is guessed.
+const sysOf=h=>{const s=h?.sys;return s&&[s.mem_total,s.disk_total,s.up,s.down].some(N)?s:null}
 const gbn=v=>v>=100||Number.isInteger(v)?num(Math.round(v)):num(v,1),gb=v=>N(v)?gbn(v)+' GB':'—'
 // Below 1 Mbit/s the figure is given in kbit/s, so a quiet line still reads as a figure; under 5 kbit/s it says only that
 // (a host program of 2026-12 rounds to 0.01 Mbit/s, so its 0 means "under 5 kbit/s", not "nothing").
 const mbps=v=>!N(v)?'—':v>=100?num(Math.round(v))+' Mbps':v>=10?num(v,1)+' Mbps':v>=.9995?num(v,2)+' Mbps':v>=.005?num(Math.round(v*1000))+' kbps':'< 5 kbps'
 function hostSys(h){
- const s=h.sys
- if(!s||![s.mem_total,s.disk_total,s.up,s.down].some(N))return ''
+ const s=sysOf(h)
+ // One line under the two settings (owner, 2026-12-22: the two-tile card's look, with RAM, disk and network 「在合理的位置」; design A).
+ const cell=(icon,name,value,tip,cls='')=>`<span class="hsys-cell${cls}" title="${e(tip)}">${I(icon,13)}${name?`<span>${name}</span>`:''}${value}</span>`
+ if(!s){
+  if(!data.hosts.some(sysOf))return ''
+  const why=T('This host\'s program does not report this yet. It shows once the host program is updated.','这台主机的程序还没有上报这项数据，更新主机程序后显示。')
+  return `<div class="hsys none" data-sys="none">${cell('ram','RAM','<b>—</b>',why)}${cell('disk',T('Disk free','磁盘可用'),'<b>—</b>',why)}${cell('updown','','<i class="up">↑</i> <b>—</b> <i class="down">↓</i> <b>—</b>',why,' netnow')}</div>`
+ }
  const full=N(s.mem_used)&&N(s.mem_total)&&s.mem_total>0?s.mem_used/s.mem_total:null,left=N(s.disk_free)&&N(s.disk_total)&&s.disk_total>0?s.disk_free/s.disk_total:null
- const cell=(name,value,sub,tone,tip,cls='')=>`<div class="hsys-cell${cls}" title="${e(tip)}"><span>${name}</span><b${tone?` class="${tone}"`:''}>${value}</b><small>${sub}</small></div>`
- return `<div class="hsys" data-sys>${cell('RAM',N(s.mem_used)&&N(s.mem_total)?gbn(s.mem_used)+' / '+gb(s.mem_total):gb(s.mem_total),N(s.mem_used)&&N(s.mem_total)?T('in use','已用'):T('in all','总量'),full!==null&&full>.9?'orange':'',T('Memory in use on this machine, of its total','这台机器已用的内存，以及总内存'))}
- ${cell(T('Node disk','节点磁盘'),N(s.disk_free)&&N(s.disk_total)?gbn(s.disk_free)+' / '+gb(s.disk_total):gb(s.disk_free),T('free','可用'),left!==null&&left<.1?'orange':'',T('Free space on the disk the rentals use, and its size','出租任务所用磁盘的可用空间，以及磁盘大小'))}
- ${cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(s.up)}`,`<i class="down">↓</i> ${mbps(s.down)}`,'',T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'),' net')}</div>`
+ const of=(a,all,warn)=>N(a)&&N(all)?`<b${warn?' class="orange"':''}>${gbn(a)}</b> / ${gb(all)}`:`<b>${gb(N(a)?a:all)}</b>`
+ return `<div class="hsys" data-sys>${cell('ram','RAM',of(s.mem_used,s.mem_total,full!==null&&full>.9),T('Memory in use on this machine, of its total','这台机器已用的内存，以及总内存'))}
+ ${cell('disk',T('Disk free','磁盘可用'),N(s.disk_free)?of(s.disk_free,s.disk_total,left!==null&&left<.1):'<b>—</b>',T('Free space on the disk the rentals use, and its size','出租任务所用磁盘的可用空间，以及磁盘大小'))}
+ ${cell('updown','',`<i class="up">↑</i> <b>${mbps(s.up)}</b> <i class="down">↓</i> <b>${mbps(s.down)}</b>`,T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'),' netnow')}</div>`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
@@ -3818,8 +3831,10 @@ function table(columns,rows,cls=[],name='',first=0){
  const cut=first>0&&!whole.has(key)&&drawnLines>first+5?first:0
  // subs: the lines opened under this one. They go where it goes, and are never sorted, filtered or counted on their own.
  const line=row=>`<tr${row.cls?` class="${row.cls}"`:''}${row.act?` data-act="${row.act}" tabindex="-1"`:''}>${row.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>${(row.subs||[]).map(line).join('')}`
- const lead=cut?shown.filter(r=>!totals.includes(r)).slice(0,cut):shown
- const rest=cut?`<tr class="tmore"><td colspan="${columns.length}">${button('tall'+id+'.'+cut,T(`Show all ${count} rows`,`显示全部 ${count} 行`),T(`Show all ${count} rows`,`显示全部 ${count} 行`),'link')}</td></tr>`+shown.filter(r=>totals.includes(r)).map(line).join(''):''
+ // Lines that close a table (the total, and what is still open from before the chosen days) stay in view under the cut.
+ const last=r=>totals.includes(r)||/\bowed(head|row)\b/.test(r.cls||'')
+ const lead=cut?shown.filter(r=>!last(r)).slice(0,cut):shown
+ const rest=cut?`<tr class="tmore"><td colspan="${columns.length}">${button('tall'+id+'.'+cut,T(`Show all ${count} rows`,`显示全部 ${count} 行`),T(`Show all ${count} rows`,`显示全部 ${count} 行`),'link')}</td></tr>`+shown.filter(last).map(line).join(''):''
  return `${note}<div class="scroll"><table><thead><tr>${columns.map((c,i)=>`<th scope="col"${k(i)}${st?.by===i?` aria-sort="${st.dir>0?'ascending':'descending'}"`:''} data-act="tcol${id}.${i}" tabindex="0" title="${T('Sort and filter','排序和筛选')}">${c}${mark(i)}</th>`).join('')}</tr></thead><tbody>${lead.map(line).join('')}${rest}</tbody></table></div>`
 }
 // The lines a table on the page now holds, as filtered and in its order, each as what it was made from. name: without the part
@@ -4379,8 +4394,9 @@ function payDaily(days,list){
   return Object.assign([dlink(d.date),when(d.date)+who+stateMark(x)+dayWhy(x,d.gap,d.date),...cells(x)],{keys:{0:d.date,...Object.fromEntries(kinds.map((k,i)=>[i+2,um(x.parts[k].usd)]))},src:d.set.map(s=>({date:d.date,x:s,state:x.status})),cls:'uday'+(group?' many':''),act:(group?'mxopen-':'mxday-')+d.date,subs})
  })
  // Rewards of earlier days that Lium has still not booked (owner, 2026-12-21: here in the daily table, host by host, not in a
- // panel of their own): each stays listed above the chosen days until Lium's ledger books that very day, whatever time is chosen.
- // They are estimates, no promise of payment, and are in no total of the chosen days.
+ // panel of their own): each stays listed with the chosen days until Lium's ledger books that very day, whatever time is chosen.
+ // Under them, not above (owner, 2026-12-22: 「应该显示在当天情况的下方不是在最上面」): the days asked for come first, then their
+ // total, then what is still open from before. They are estimates, no promise of payment, and are in no total of the chosen days.
  const inDays=new Set(list.map(d=>d.date)),owedOpen=dayPick==='all'||dayPick==='delayed'?owedRows().filter(o=>owedLeft(o)>0&&!inDays.has(o.date)):[]
  const owedLine=o=>{
   const tone=OWED_TONE[o.state]||'gray',amt=`<span class="amts"><span class="amt"><span class="ap">≈</span>${um(owedLeft(o))}</span></span>`,at=o.part==='rent'?'rent':'idle'
@@ -4396,7 +4412,7 @@ function payDaily(days,list){
   const flat=k=>`<small class="only6 lab">${kindName(k)}</small><span class="amts"><span class="amt">${sums[k].est?'<span class="ap">≈</span>':''}${fitted[k]}</span></span>`
   lines.push(Object.assign([T('Total','合计'),`<b>${T('Billing days ','账单日 ')}${dword(shown.at(-1).date)} – ${dword(shown[0].date)}</b>${pend?` <small class="mark dstate"><span class="badge yellow">${point('yellow')}${shown.some(d=>d.all.est)?'≈ ':''}${T(`${umPend(whole,booked,unsure,pend)} pending`,`${umPend(whole,booked,unsure,pend)} 待结算`)}</span></small>`:''}`,...kinds.map(flat),bookCell({booked,soft:shown.some(d=>d.all.soft)})],{cls:'sumrow total uday'}))
  }
- lines.unshift(...owedHead,...owedOpen.map(owedLine))
+ lines.push(...owedHead,...owedOpen.map(owedLine))
  const all=daysOut(),turn=many?button('mxhosts',all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'),(all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'))+CARET,'link hostsbtn'+(all?' up':''),` aria-expanded="${all}"`):''
  return `<div class="spread pickrow"${chips.length>1||turn?'':' hidden'}>${turn}<div class="picks" role="group" aria-label="${T('Filter by settlement','按结算状态筛选')}">${chips.length>1?chips.join(''):''}</div></div>
  ${lines.length?table(cols,lines,cls,'ledger/d'+(extra?'x':'')+(adj?'a':''),14):`<div class="empty slim">${dayPick==='all'?T('No ledger entries in this period','这段时间没有账单'):T('No day in this state','没有这种状态的日子')}</div>`}`
@@ -5696,11 +5712,40 @@ function priceSum(h){
  const d=h.last,r=d?.ok?plain(reason(d)):''
  return {tone:automation(h)?'orange':'',text:d?.action?plain(verdict(d))+(r?T(': ','：')+r:''):plain(price(h.price))}
 }
-// A host's three automations, each on a line of its own, each opening its detail.
+// The two settings of a host's card, each a button that opens its sheet (owner, 2026-12-22: 「自动调价选项显示的字体太多了要更加
+// 精简」; design A2: square buttons with a hairline, no PRO mark: 「为了干净就不要显示PRO了」). Each says its state in a few
+// words; the whole of it (the decision's reason, every card's lock) is the button's tooltip and stands in its sheet.
+function priceShort(h){
+ const p=priceSum(h),d=h.last
+ return watchOnly(h)||h.fixed||!h.auto||!d?.action?p:{tone:p.tone,text:decision(d)+' '+String(price(d.price)).replace(/<[^>]*>/g,'')}
+}
+function lockShort(h){
+ if(watchOnly(h)&&!h.cards.some(c=>c.guard===true)||!h.cards.length||!upToDate(h))return clockSum(h)
+ const s=h.cards.map(c=>({c,w:cardWatch(h,c)})),plain=v=>v.w.k==='locked'||v.w.k==='rented'&&v.c.locked===false
+ const eco=s.filter(v=>v.w.k==='locked').length,free=s.filter(v=>v.w.k==='rented'&&v.c.locked===false).length,rest=s.filter(v=>!plain(v)),parts=[]
+ if(eco)parts.push(T(`${eco} locked`,`${eco} 锁定`))
+ if(free)parts.push(T(`${free} rented`,`${free} 出租`))
+ // Cards in one state are named together: "GPU 0, 1 Checking"; past three of them by their number alone.
+ const groups=new Map();for(const v of rest){const word=v.w.short||v.w.text;groups.set(word,[...(groups.get(word)||[]),v.c.index])}
+ const named=[...groups].slice(0,2),more=rest.length-named.reduce((n,g)=>n+g[1].length,0)
+ for(const [word,ids] of named)parts.push((ids.length>3?gpuCount(ids.length):'GPU '+ids.map(i=>num(i)).join(', '))+' '+word)
+ if(more>0)parts.push('+'+more)
+ return {tone:clockSum(h).tone,text:parts.join(' · ')}
+}
 function autoStrip(h){
- const i=data.hosts.indexOf(h),p=priceSum(h),c=clockSum(h)
- const item=(act,label,text,tone)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(text)}" aria-label="${e(label+(cjk()?'：':': ')+text)}"><span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('pricing'+i,T('Auto pricing','自动调价'),p.text,p.tone)}${item('clocks'+i,T('Auto clock lock','自动调频'),c.text,c.tone)}</div>`
+ const i=data.hosts.indexOf(h),p=priceShort(h),c=lockShort(h),pl=priceSum(h).text,cl=clockSum(h).text
+ const item=(act,icon,label,name,text,tone,long)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(name+(cjk()?'：':': ')+long)}" aria-label="${e(name+(cjk()?'：':': ')+long)}">${I(icon,15)}<span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
+ return `<div class="autos">${item('pricing'+i,'tag',T('Pricing','调价'),T('Auto pricing','自动调价'),p.text,p.tone,pl)}${item('clocks'+i,'frost',T('Clock lock','调频'),T('Auto clock lock','自动调频'),c.text,c.tone,cl)}</div>`
+}
+// A host that runs the monitoring programs only has neither setting: its sheet says so first and leads to turning PRO on
+// (owner, 2026-12-22: 「只有点击这两个功能出现弹窗开启的时候如果没有PRO功能的才会推荐先去开启PRO功能」). The card itself shows no PRO mark.
+const proFirst=h=>{
+ // Two ways to be without it: the account's plan has no PRO (the plan sheet is the way), or the plan has it and this host does
+ // not run the two programs yet (one command turns them on). A host that runs them on a live plan shows nothing.
+ const plan=me?.workspace?.plan,off=!!plan&&!plan.live,bare=watchOnly(h)&&!h.cards.some(c=>c.guard===true)
+ if(!off&&!bare)return ''
+ const go=off?button('pbill',T('Plan and billing','订阅与账单'),T('Turn on PRO','开启 PRO'),'inspect primary'):canPro(h)?button('pro'+data.hosts.indexOf(h),proName(),T('Turn on PRO','开启 PRO'),'inspect primary'):''
+ return `<div class="proask"><div><b>${I('bolt',15)}${T('A PRO feature','PRO 功能')}</b><span>${off?T('Auto pricing and the auto clock lock come with PRO. Monitoring stays free. Turn PRO on first to use them.','自动调价和自动调频属于 PRO 功能，监控始终免费。先开启 PRO 即可使用。'):T('Auto pricing and the auto clock lock are not on for this host yet. Turn PRO on for it first: one command to paste.','这台主机还没有开启自动调价和自动调频。先为它开启 PRO：粘贴一行命令即可。')}</span></div>${go}</div>`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
 // events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
@@ -5723,6 +5768,51 @@ function cardSheet(h,c){
  ${!w.stale&&N(w.age)&&c.locked===false&&c.mode!=='rented'?kv(T('Seen unlocked','已观察到未锁频'),w.age<60?T('just started','刚出现'):lasts(w.age)):''}
  ${kv(T('Sampled','采样时间'),stamp(h.at,true))}</div>
  ${s.k==='conflict'?`<p class="orange">${T('A rental and the lock mark show together. Check the host first; this page offers no way to force a lock.','租约和锁定标记同时出现，请先核实主机状态。本页不提供强制锁频。')}</p>`:''}</article>`
+}
+// ---- One GPU in full (owner, 2026-12-22: 「每张显卡的卡牌加上可以点击，用户点击后会有弹窗显示这个显卡的所有更加详细的信息，对租客来说
+// 有用价值大的信息，弹窗的排版和设计要和这个卡牌一样好看」). The card's own head again, in the card's own look (what it does, what it earns
+// an hour and after costs, its rental's end, its day so far); then every reading, with a bar where one helps; its income of the last
+// seven days on the viewer's clock; what a renter picks a card by (the maker's figures of the model, the asking price, and the
+// machine around it as its own program reads it); the rental's hand-over times; and its clock lock with the way to that sheet.
+// Only what was read is shown: a figure that is not known is a dash, and no new amount is worked out here. ----
+function openGpu(i,key){
+ const h=data.hosts[i],c=h?.cards.find(c=>String(c.index??c.id)===key)
+ if(!c)return
+ const x=cardNow(h,c),sp=specOf(c.name||h.model),st=clockState(h,c),sys=sysOf(h)
+ const cell=(label,value,sub='',bar='',tip='')=>`<div class="gsf"${tip?` title="${e(tip)}"`:''}><span>${label}</span><b>${value}</b>${bar}${sub?`<small>${sub}</small>`:''}</div>`
+ const mhz=v=>N(v)?`${num(v)} <small>MHz</small>`:'—',gbs=(v,whole)=>N(v)?num(v/1024,whole&&v%1024===0?0:1):'—'
+ const part=N(c.watts)&&sp?.w?Math.round(c.watts/sp.w*100):null
+ const head=`<div class="gputile ${x.tone} gshero"><div class="spread"><div><b>${e(c.name||hostText(h))}</b><small>${e(brand(c,c.name||hostText(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
+  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}${leaseEndView(h,c)}<span class="pic">${chip(h,c)}</span></div>
+  ${todayCard(h,c)}</div>`
+ const now=`<h3>${T('Readings now','实时读数')} <small>${T('Sampled','采样时间')} ${stamp(h.at,true)}</small></h3>
+ <div class="gsfigs">${cell(T('Temp','温度'),`<span${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</span>`,'',gauge(N(c.temp)?(c.temp-30)/60:null,hot(c)))}
+ ${cell(T('Fan','风扇'),num(c.fan,0,'%'),'',gauge(N(c.fan)?c.fan/100:null))}
+ ${cell(T('Power','功耗'),unit(c.watts,'W'),part!==null&&part<=100?T(`${part}% of the rated ${sp.w} W`,`额定 ${sp.w} W 的 ${part}%`):'',sp?gauge(N(c.watts)?c.watts/sp.w:null):'')}
+ ${cell(T('GPU load','GPU 负载'),num(c.load,0,'%'),'',gauge(N(c.load)?c.load/100:null))}
+ ${cell(T('Core clock','核心频率'),mhz(c.core))}
+ ${cell(T('Memory clock','显存频率'),mhz(c.mem),e(st.text))}
+ ${cell(T('VRAM used','显存用量'),gbs(c.used)+' / '+gbs(c.vram,true)+' <small>GB</small>','',gauge(N(c.used)&&N(c.vram)&&c.vram>0?c.used/c.vram:null))}
+ ${cell(notes().guard[0],c.guard===true?T('Running','运行中'):c.guard===false?T('Stopped','已停止'):T('Unknown','未知'),'','',notes().guard[1])}</div>`
+ // Its last seven days on the viewer's clock, as the Earnings page counts them (series()): the day's income, estimates marked.
+ const days=series(7).map(w=>({w,l:w.lines.find(l=>l.h===h&&l.id===c.id)})),top=Math.max(0,...days.map(d=>d.l?d.l.c.income:0))
+ const soft=d=>!!d.l&&(d.l.c.soft||d.l.how.norate),all=sum(days,d=>d.l?d.l.c.income:0),nets=days.filter(d=>d.l&&N(d.l.c.net)),net=nets.length?sum(nets,d=>d.l.c.net):null
+ const week=days.some(d=>d.l)?`<h3>${T('Income','收入')} <small>${T('7 days','7 天')} · ${days.some(soft)?'≈ ':''}${usd(all/100)}${net===null?'':` · ${T('after fee and power ','扣费后 ')}${days.some(soft)?'≈ ':''}${usd(net/100)}`}</small></h3>
+ <div class="gsdays">${days.map(d=>{const v=d.l?d.l.c.income:null,say=N(v)?(soft(d)?'≈ ':'')+usd(v/100):'—'
+  return `<div class="gsd${d.w.today?' today':''}" title="${e((d.w.today?T('Today','今天'):d.w.date)+' · '+say+(d.l&&N(d.l.c.net)?' · '+T('after fee and power ','扣费后 ')+usd(d.l.c.net/100):''))}"><b>${say}</b><div class="gsbar"><i style="height:${N(v)&&top>0?Math.max(2,Math.round(v/top*100)):0}%"></i></div><span>${d.w.today?T('Today','今天'):d.w.date.slice(5)}</span></div>`}).join('')}</div>`:''
+ const vgb=sp?.gb??(N(c.vram)&&c.vram>0?Math.round(c.vram/1024):null),kwh=drawNow([h])?.rate??rate,cost=sp&&N(kwh)?sp.w/1000*kwh:null
+ const facts=`<h3>${T('What renters look at','租客看重的规格')}</h3>
+ <div class="gsfigs">${cell(T('VRAM','显存'),N(vgb)?num(vgb)+' <small>GB'+(sp?' · '+sp.kind:'')+'</small>':'—',T('What renters pick by','租客按显存挑卡'))}
+ ${cell(T('Memory bandwidth','显存带宽'),sp?num(sp.bw)+' <small>GB/s</small>':'—',T('Sets large-model inference speed','决定大模型推理速度'))}
+ ${cell(T('Architecture','架构'),sp?sp.arch:'—',sp?T('Compute capability ','计算能力 ')+sp.cc:'')}
+ ${cell(T('Rated power','额定功耗'),sp?num(sp.w)+' <small>W</small>':'—',N(cost)?T(`Cost ≈ ${price(cost)}/h`,`电费 ≈ ${price(cost)}/时`):'')}
+ ${cell(T('Asking price','当前挂牌'),N(h.price)&&h.price>0?`${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:'—',plain(modeChip(h)))}
+ ${sys?cell('RAM',N(sys.mem_used)&&N(sys.mem_total)?gbn(sys.mem_used)+' / '+gb(sys.mem_total):gb(sys.mem_total),N(sys.mem_used)&&N(sys.mem_total)?T('in use','已用'):T('in all','总量'))
+  +cell(T('Node disk','节点磁盘'),N(sys.disk_free)&&N(sys.disk_total)?gbn(sys.disk_free)+' / '+gb(sys.disk_total):gb(sys.disk_free),T('free','可用'))
+  +cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(sys.up)}`,`<i class="down">↓</i> ${mbps(sys.down)}`):''}</div>`
+ const rent=c.lease&&timed(c.lease.start)?`<h3>${T('Rental','出租')}</h3><div class="kvs">${kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,T(' s',' 秒')),'release')+kv('',num(c.lease.container,3,T(' s',' 秒')),'pod')}</div>`:''
+ const lock=`<h3>${T('Auto clock lock','自动调频')}</h3><div class="lockhead">${badge(e(st.text),st.tone||'gray')}${Number.isInteger(c.index)?button('gpu'+i+'.'+c.index,T('Lock details','锁频详情'),T('Lock details','锁频详情'),'inspect'):''}</div>`
+ modal(`${hostName(h)} · GPU ${num(c.index)}`,`<div class="gsheet" data-tone="${x.tone}">${head}${now}${week}${facts}${rent}${lock}</div>`,true,'gpu')
 }
 // The lock of one card, and how it saves power and heat (owner, 2026-12-21: 「点击以后会有弹窗显示更多细节和解释如何节能的」, 「如何节能降温」).
 // Only what was read is given as a figure: no saving in watts or money, since nothing measured this card on the same job unlocked.
@@ -5751,7 +5841,7 @@ function openClocks(i,idx=null){
  if(!h)return
  const list=idx===null?h.cards:h.cards.filter(c=>c.index===idx)
  if(!list.length)return
- modal(`${hostName(h)} · ${T('Auto clock lock','自动调频')}`,`<p class="dnote">${T('The lock runs per card: a rental lifts the lock of its own card only, and the other card keeps its own state. "Power-save lock" shows only when the card mines Pearl, its guard runs, it reports the lock and the readings are current. A clock of 810 MHz alone is no proof, and a rented card at a low clock is no fault.','自动调频按卡独立运行：一张卡出租只解除这张卡的锁，另一张卡保持自己的状态。只有在跑 Pearl、守护正常、有锁定记录且数据新鲜时才显示“节能锁定”。频率 810 MHz 本身不能证明已锁定，出租中的卡低频运行也不是故障。')}</p>${list.map(c=>cardSheet(h,c)).join('')}`,true,'clocks')
+ modal(`${hostName(h)} · ${T('Auto clock lock','自动调频')}`,`${proFirst(h)}<p class="dnote">${T('The lock runs per card: a rental lifts the lock of its own card only, and the other card keeps its own state. "Power-save lock" shows only when the card mines Pearl, its guard runs, it reports the lock and the readings are current. A clock of 810 MHz alone is no proof, and a rented card at a low clock is no fault.','自动调频按卡独立运行：一张卡出租只解除这张卡的锁，另一张卡保持自己的状态。只有在跑 Pearl、守护正常、有锁定记录且数据新鲜时才显示“节能锁定”。频率 810 MHz 本身不能证明已锁定，出租中的卡低频运行也不是故障。')}</p>${list.map(c=>cardSheet(h,c)).join('')}`,true,'clocks')
 }
 // ---- Changing the rental mode: the rules, where to do it, and a check of the result (owner, 2026-12-18) ----
 // The page cannot change a mode (the service holds read and price access only), so it explains, sends the owner to Lium's own
@@ -6333,7 +6423,7 @@ function openPricing(i){
  const w=h.window||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview(),step=nextStep(h),bare=unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window
  const why=bare?(h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。'))
   :`<strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${step}`
- modal(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<div class="pricesheet"><div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${automation(h)}</div>
+ modal(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<div class="pricesheet">${proFirst(h)}<div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${automation(h)}</div>
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
  <div class="reason">${why}</div>
  ${bare?'':`<h4>${T('7 days at this price','近 7 天 · 当前价')}</h4><div class="kvs">${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}${kv('',pct(w.coverage),'coverage')}${kv('',num(w.median,1,T(' min',' 分钟')),'wait')}${kv('',num(w.completed_waits),'waits')}</div>`}
@@ -10180,6 +10270,8 @@ document.addEventListener('click',event=>{
  if(/^clocks\d+$/.test(k))return openClocks(+k.slice(6))
  if(/^pricing\d+$/.test(k))return openPricing(+k.slice(7))
  if(/^lockinfo\d+\.\d+$/.test(k)){const [a,b]=k.slice(8).split('.').map(Number);return openLock(a,b)}
+ // A GPU's card opens its sheet. A press on something inside it that is a control of its own is that control's alone.
+ if(k.startsWith('ginfo')){const own=event.target.closest('button,a,input,select,summary,[tabindex]');if(own&&own!==hit&&hit.contains(own))return;const j=k.indexOf('.');return openGpu(+k.slice(5,j),k.slice(j+1))}
  if(k.startsWith('idle')&&idlePress(k))return
  if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);return answer(false)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}

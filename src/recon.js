@@ -523,6 +523,10 @@ export function shortfall(idleUsd,idleHours,rate){
 // cycles decide so short a day). days: settled days a usual rate needs. base: the newest settled days it is the median of.
 // watch, warn, major: how far under the usual rate; high: how far over. far: the days looked back. rest: hours after a day ended
 // before its preliminary figure is looked at.
+// A notice (the owner is told unasked) needs `raise` idle hours, and: warn or more under a usual rate that is the median of
+// `days` settled days or more; with less to go by (one earlier day, a day that still settles, idle time not on record in
+// full) only major. A day read 31% under one single earlier day was a false alarm (owner, 2026-12-22): idle pay moves that
+// much from day to day, so so thin a comparison is shown in the analysis and raises nothing.
 export const IDLE={see:2,raise:6,days:3,base:7,watch:.15,warn:.3,major:.5,high:.5,far:30,rest:1}
 export const median=xs=>{const v=xs.filter(num).sort((a,b)=>a-b),n=v.length;return n?n%2?v[(n-1)/2]:(v[n/2-1]+v[n/2])/2:null}
 // A day here: {day, pay, secs, blind, settled, today, over, mining, odd, tier, guess}. pay: Lium's own figure of the idle reward in
@@ -571,7 +575,8 @@ const under=l=>l==='watch'||l==='warning'||l==='major'
 //  change the rate against the usual rate, a fraction (-0.8: 80% under). vs: against the day before, where both have a rate.
 //  expected, less: what the idle hours come to at the usual rate, and that less the pay. An estimate for reading only.
 //  low    confidence is low: a usual rate from one day, idle time not on record in full, a short day
-//  notice the day is worth telling the owner unasked: 30% under or more on `raise` idle hours or more
+//  notice the day is worth telling the owner unasked: on `raise` idle hours or more, 30% under or more where the usual rate
+//         is a median of enough settled days, 50% under or more where confidence is low
 //  why    [{k, sure}], what is known about it: 'settling', 'reports' (hours without validator reports, already left out of the
 //         rate), 'tier' (the tier changed, so there is little to compare with), 'shifted' (the day after carries the rest),
 //         'level' (the day before was as low and is settled: the rate itself may have changed), 'unknown'. sure: a fact on
@@ -609,7 +614,7 @@ export function idleJudge(days,k,rule=IDLE){
  }
  const told=under(level)||level==='high',expected=told?Math.round(base.rate*hours):null
  return {...out,change,level,kind:under(level)?zero?'zero':'low':level==='high'?'high':'ok',state,expected,less:expected===null?null:expected-d.pay,low,
-  notice:(level==='warning'||level==='major')&&hours>=rule.raise,why}
+  notice:(level==='major'||level==='warning'&&!low)&&hours>=rule.raise,why}
 }
 // Every day of one machine judged, oldest first. Days that are no dates are left out.
 export const idleDays=(days,rule=IDLE)=>{const list=days.filter(d=>isDay(d?.day)).sort((a,b)=>a.day<b.day?-1:1);return list.map((_,k)=>idleJudge(list,k,rule))}

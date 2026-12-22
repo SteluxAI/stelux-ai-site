@@ -248,7 +248,11 @@ dialog.wide{width:min(600px,94vw)}
 dialog>.spread:first-child{position:sticky;top:0;z-index:1;padding:22px 0 10px;background:var(--panel)}
 dialog h4{margin:20px 0 0;font-size:13px;font-weight:600;letter-spacing:.06em;color:#95afa9}
 dl{margin:0}dt{margin-top:12px;font-size:14px;font-weight:600}dd{margin:2px 0 0;font-size:14px;line-height:1.6;color:var(--muted)}
-dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
+/* A sheet dims the page behind it and does not blur it: a blur of the whole window is worked out again on every frame of the
+   sheet's opening and whenever something behind it moves. What turns for ever on the page (fans, a clock's hand) stands still
+   meanwhile. */
+dialog::backdrop{background:#04070bd9}
+body:has(dialog[open]) #app :is(svg.gpu.turning .fan,.lhand .hand),body:has(dialog[open]) #app .skeleton::after{animation-play-state:paused}
 input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 .loader{margin:8vh auto;max-width:550px}
 /* Without readings the loader is the whole page, so its title is the page's heading (h1). It keeps the panel title's size. */
@@ -308,7 +312,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lclock .lsaid{margin-inline-end:-2px}
 .lease .lbar{grid-area:2/1/3/-1}
 .lbar{height:8px;border-radius:99px;background:#ffffff12;position:relative;overflow:hidden}
-.lbar i{position:absolute;inset:0 auto 0 0;min-width:8px;border-radius:99px;background:linear-gradient(90deg,#8f83e6,#b7acff);transition:width 1s linear}
+.lbar i{position:absolute;inset:0 auto 0 0;min-width:8px;border-radius:99px;background:linear-gradient(90deg,#8f83e6,#b7acff)}
 .lbar.soon i{background:linear-gradient(90deg,#d99a4e,#f2b976)}
 .lbar.open{background:repeating-linear-gradient(90deg,#ffffff14 0 10px,transparent 10px 16px)}
 .lbar.open i{width:100%;background:linear-gradient(90deg,#b7acff99,#b7acff22 55%,transparent)}
@@ -319,7 +323,6 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lpay>b small{font-size:13px;color:var(--muted);font-weight:400}
 .lease .lpay>small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .lease .lpay>small i{font-style:normal;color:var(--mint);font-variant-numeric:tabular-nums}
-@media(prefers-reduced-motion:reduce){.lbar i{transition:none}}
 /* When a rental ends, the same pair wherever a rented card shows: the planned time, and under it the time left, counting down.
    No pointer and no press is needed for either. Tabular figures, so the seconds do not make the line dance. */
 .lend{font-size:12px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0}
@@ -350,9 +353,11 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lhand .hand{transform-origin:10px 10px;animation:lhand 60s steps(60) infinite}
 .lring{transform:rotate(-90deg)}
 .lring .track{opacity:.25}
-.lring .rest{transition:stroke-dashoffset 1s linear}
+/* The ring and the bar of a rental are set once a second and move by less than can be seen: they take their new value at once.
+   (A one-second transition on them kept the page laying itself out on every frame, owner 2026-12-22: 「现在dashboard网站变的很卡，
+   尤其是打开弹窗的时候」.) */
 @keyframes lhand{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}.lring .rest{transition:none}}
+@media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}}
 @media(prefers-reduced-motion:reduce){.lease .lend:hover .lpop,.lease .lend:focus .lpop{animation:none}}
 @media(max-width:900px){.tools .guide{display:none}}
 /* Narrow: the card and its rate on one line, the time line under them across the row. */
@@ -790,7 +795,6 @@ tr[data-act]{outline:0}
  .hostline>.spread{flex-direction:column;align-items:flex-start;gap:8px}
  /* Nothing that scrolls is blurred or widely shadowed. */
  .panel{box-shadow:none}
- dialog::backdrop{backdrop-filter:none;background:#000c}
  svg.gpu{filter:none}
  /* The sheet: a grip at its top edge, and room for the phone's gesture area under its last line. */
  dialog>.spread:first-child{padding-top:20px}
@@ -1512,13 +1516,12 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .autos{display:grid;gap:0;margin:-6px 0 8px}
 .auto-item{display:grid;grid-template-columns:minmax(5.5em,auto) 1fr;align-items:baseline;gap:12px;width:100%;min-height:32px;padding:5px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;box-sizing:content-box}
 .auto-item:hover{background:#ffffff08}
-.hsys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 12px}
-.hsys-cell{min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#ffffff05}
-.hsys-cell span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hsys-cell b{display:block;margin-top:3px;font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hsys-cell b.orange{color:var(--orange)}
-.hsys-cell small{display:block;margin-top:1px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hsys-cell i{font-style:normal;color:var(--muted)}.hsys-cell i.up{color:var(--mint,#80f4d0)}
-@media(max-width:520px){.hsys{grid-template-columns:1fr;gap:0;margin:-2px 0 10px}.hsys-cell{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;padding:6px 0;border:0;border-radius:0;background:none}.hsys-cell b{margin:0;font-size:13.5px;overflow:visible}.hsys-cell small{margin:0;overflow:visible}.hsys-cell span{font-size:13px}}
+/* The machine's own figures in one line under the two settings: memory in use, free disk, and the network's traffic now. */
+.hsys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin:0 0 12px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hsys-cell{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.hsys-cell svg{flex:none;opacity:.8}
+.hsys-cell b{color:var(--text);font-weight:600}.hsys-cell b.orange{color:var(--orange)}
+.hsys-cell i{font-style:normal}.hsys-cell i.up{color:var(--mint,#80f4d0)}
 .auto-item span{font-size:13px;color:var(--muted)}
 .auto-item b{min-width:0;font-size:13.5px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
 .auto-item b.orange{color:var(--orange)}.auto-item b.gray{color:var(--muted)}
@@ -1591,7 +1594,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .langbtn .caret{opacity:.6;transition:transform .2s}
 .langbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
 #langs{position:absolute;z-index:60;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:8px;
- border-radius:18px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ border-radius:18px;border:1px solid #ffffff1f;background:#101418fa;
  box-shadow:0 30px 80px -20px #000000d9,0 0 0 1px #00000066;animation:langin .16s ease-out}
 @keyframes langin{from{opacity:0;transform:translateY(-4px)}}
 .langgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
@@ -1677,8 +1680,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .pmbtn.ranged{border-color:#80f4d047}
 .pmbtn.ranged>svg:first-child{color:var(--mint)}
 .pmbtn:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-#pmenu{position:absolute;z-index:60;min-width:190px;max-width:calc(100vw - 24px);padding:6px;border-radius:14px;border:1px solid #ffffff1f;background:#101418f7;
- -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 24px 60px -18px #000000d9,0 0 0 1px #00000066;animation:langin .14s ease-out}
+#pmenu{position:absolute;z-index:60;min-width:190px;max-width:calc(100vw - 24px);padding:6px;border-radius:14px;border:1px solid #ffffff1f;background:#101418fa;
+ box-shadow:0 24px 60px -18px #000000d9,0 0 0 1px #00000066;animation:langin .14s ease-out}
 .pmlist{display:flex;flex-direction:column;gap:1px}
 #pmenu.up{animation-name:pmup}
 @keyframes pmup{from{opacity:0;transform:translateY(4px)}}
@@ -2234,7 +2237,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap;background:#78ffd214;color:var(--mint)}
 .ptag.role{background:#ffffff12;color:#e3e9ec}.ptag.gray{background:#ffffff0b;color:var(--muted)}.ptag.orange{background:#ffc97814;color:var(--orange)}
 #acctmenu{position:absolute;z-index:61;width:min(272px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:6px;
- border-radius:16px;border:1px solid #ffffff1f;background:#101418f7;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ border-radius:16px;border:1px solid #ffffff1f;background:#101418fa;
  box-shadow:0 30px 80px -20px #000000d9,0 0 0 1px #00000066;animation:langin .16s ease-out}
 #acctshade{display:none}
 .phead{padding:8px 10px 6px}.phead p{margin:0 0 8px}
@@ -2434,19 +2437,21 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host-title .hask span{display:block;font-size:12.5px}
 .host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
 .host-title .hask b small{font-size:12.5px;color:var(--muted);font-weight:400}
-.host .autos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-.host .auto-item{display:inline-flex;align-items:center;gap:7px;width:auto;min-width:0;max-width:100%;min-height:32px;margin:0;padding:5px 12px;border:1px solid var(--line);border-radius:99px;background:#ffffff0a}
-.host .auto-item::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--mint)}
-.host .auto-item:has(b.orange)::before{background:var(--orange)}.host .auto-item:has(b.gray)::before{background:#85919d}
+.host .autos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.host .auto-item{display:inline-flex;align-items:center;gap:8px;width:auto;min-width:0;max-width:100%;min-height:34px;margin:0;padding:0 13px 0 11px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;
+ background:linear-gradient(#141a1f,#141a1f) padding-box,linear-gradient(120deg,#b7acff88,#80f4d055) border-box}
+.host .auto-item svg{flex:none;color:#b7acff}
+.host .auto-item::after{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--mint)}
+.host .auto-item:has(b.orange)::after{background:var(--orange)}.host .auto-item:has(b.gray)::after{background:#85919d}
 .host .auto-item span{flex:none;white-space:nowrap}
-.host .auto-item b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.host .auto-item:hover{background:#ffffff12}
-@media(min-width:521px){
- .host .hsys{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:10px;margin:0 0 12px}
- .host .hsys-cell{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 6px;align-items:baseline;padding:8px 12px;border-radius:12px}
- .host .hsys-cell span{grid-area:1/1}.host .hsys-cell small{grid-area:1/2;margin:0}.host .hsys-cell b{grid-area:2/1/3/-1;margin:0}
- .host .hsys-cell.net span{grid-area:1/1/2/-1}.host .hsys-cell.net b{grid-area:2/1}.host .hsys-cell.net small{grid-area:2/2;font-size:14.5px;font-weight:600;color:var(--text)}
-}
+.host .auto-item b{min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.host .auto-item:hover{background:linear-gradient(#1a2127,#1a2127) padding-box,linear-gradient(120deg,#b7acffd0,#80f4d099) border-box}
+/* A sheet of a host that runs the monitoring only: what it needs first, and the way there. */
+.proask{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:6px 0 14px;padding:12px 14px;border:1px solid transparent;border-radius:12px;
+ background:linear-gradient(#141a1f,#141a1f) padding-box,linear-gradient(120deg,#b7acff88,#80f4d055) border-box}
+.proask>div{flex:1 1 240px;min-width:0}
+.proask b{display:flex;align-items:center;gap:6px;font-size:13.5px}.proask b svg{color:#b7acff}
+.proask span{display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--muted)}
 .host .hsec{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
 .host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}
 .host .hdots{display:inline-flex;align-items:center;gap:4px}
@@ -2455,7 +2460,6 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hnav:hover:not(:disabled){background:#ffffff14}.host .hnav:disabled{opacity:.35;cursor:default}
 .host .hnav:focus-visible,.host .hrows:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .host .hrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
-.host .hrows>.device:only-child{grid-column:1/-1}
 .host .hrows.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px}
 .host .hrows.many::-webkit-scrollbar{display:none}
 .host .hrows.many>.device{flex:0 0 calc(50% - 6px);scroll-snap-align:start}
@@ -2496,6 +2500,69 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 }
 @media(pointer:coarse){.host .hnav{width:36px;height:36px}}
 @media(prefers-reduced-motion:reduce){.host .hdots i{transition:none}}
+/* Host cards side by side keep their parts on the same lines (owner, 2026-12-22: 「要和其他主机的显卡卡牌对齐，这样才不会有突兀
+   的感觉」): the name, the two settings, the machine's three figures, the GPU tiles and the last line each start at the same
+   height in both cards, and every GPU tile is one size, in a host with one GPU as in one with eight. The cards share the rows
+   of the grid they sit in (subgrid); the row of tiles is as tall as the tallest of them all. A browser without subgrid keeps
+   the cards as they were. A host whose program reports no memory, disk and network figures shows the three tiles empty where
+   another host has them, so that its tiles do not start higher; in one column, where nothing stands beside it, it shows none. */
+.host .hsys.none .hsys-cell b{color:var(--muted);font-weight:400}
+@media(max-width:920px){.host .hsys.none{display:none}}
+@media(min-width:921px){
+ .host .autos{flex-wrap:nowrap}
+ .host .auto-item{flex:0 1 auto}
+ .host .auto-item:last-child:not(:only-child){flex-shrink:0;max-width:55%}
+ @supports(grid-template-rows:subgrid){
+  .pair.hosts.even{grid-auto-rows:auto auto auto auto 1fr auto;row-gap:0;margin-bottom:-20px}
+  .pair.hosts.even>.host{grid-row:span 6;margin-bottom:20px}
+  .pair.hosts.even>.host:not(.liumonly){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid}
+  .pair.hosts.even>.host:not(.liumonly)>.host-title{grid-row:1}
+  .pair.hosts.even>.host>.autos{grid-row:2}
+  .pair.hosts.even>.host>.hsys{grid-row:3}
+  .pair.hosts.even>.host>.hsec{grid-row:4}
+  .pair.hosts.even>.host>:is(.hrows,p){grid-row:5}
+  .pair.hosts.even>.host>.hbase{grid-row:6;align-self:end}
+ }
+}
+@media(min-width:921px) and (max-width:1100px){@supports(grid-template-rows:subgrid){.pair.hosts.even{margin-bottom:-14px}.pair.hosts.even>.host{margin-bottom:14px}}}
+
+/* ---- One GPU in full (owner, 2026-12-22): every GPU card opens a sheet. Its head is the card itself, in the card's own look;
+   under it the readings as tiles with a thin bar, the last seven days as columns, what a renter picks a card by, the rental's
+   hand-over times and the clock lock. The cards say they can be pressed by the pointer and by the focus ring alone. ---- */
+:is(.gputile,.gmini,.device.gt)[data-act]{cursor:pointer}
+:is(.gputile,.gmini)[data-act]:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.glist .gpuopen{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.glist .gpuopen:hover b{text-decoration:underline;text-underline-offset:3px}
+dialog[data-kind=gpu]{width:min(740px,94vw)}
+#modal .gshero{display:block;margin:6px 0 0;cursor:default}
+#modal .gshero .earn{margin:14px 0 4px}
+#modal .gshero .spread b{font-size:16px}
+.gsfigs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.gsf{min-width:0;padding:11px 13px 12px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
+.gsf>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsf>b{display:block;margin-top:3px;font-size:17px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsf>b small{font-size:12px;color:var(--muted);font-weight:400}
+.gsf>b .orange{color:var(--orange)}
+.gsf>b i{font-style:normal;color:var(--muted)}.gsf>b i.up{color:var(--mint)}
+.gsf>small{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.gsf>small i{font-style:normal}
+.gsf .gauge{display:block;height:3px;border-radius:2px;margin-top:9px;background:#ffffff14;overflow:hidden}
+.gsf .gauge i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#8fa3b0,#cfdbe3)}
+.gsheet[data-tone=violet] .gsf .gauge i{background:linear-gradient(90deg,#8d7ff0,#c9c1ff)}.gsheet[data-tone=green] .gsf .gauge i{background:linear-gradient(90deg,#3fbf98,#8ff7d8)}
+.gsf .gauge.hot i{background:linear-gradient(90deg,#d98a3c,#ffc98a)}
+.gsdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:138px;padding:12px 12px 10px;border:1px solid var(--line);border-radius:12px;background:#ffffff04}
+.gsd{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;height:100%}
+.gsd>b{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gsd>span{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.gsd.today>span{color:var(--text)}
+.gsbar{flex:1 1 auto;display:flex;align-items:flex-end;justify-content:center;width:100%;min-height:0}
+.gsbar i{display:block;width:min(100%,36px);border-radius:4px 4px 0 0;background:linear-gradient(180deg,#8ff7d8,#3fbf98)}
+.gsd.today .gsbar i{opacity:.6}
+#modal .gsheet .lockhead{justify-content:space-between}
+@media(max-width:600px){
+ .gsfigs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .gsdays{gap:4px;padding:10px 6px 8px}.gsd>b{font-size:10.5px}.gsd>span{font-size:10.5px}
+}
 
 /* ---- Idle reward analysis (owner, 2026-12-22): one line while closed; opened, the chosen day's figures in a grid, the rate of
    each UTC day as a line, and the list of days. The same body in the Earnings panel and in the sheet a notice opens. ---- */
