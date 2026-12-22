@@ -2928,9 +2928,17 @@ function fleet(){
    +`<p class="now" data-slot="note">${t.days<period?T(`From the ${t.days} day${t.days>1?'s':''} on record`,`按有记录的 ${t.days} 天`):''}</p>`
   center=`<strong data-n>${pct[0]}%</strong><small>${T('rented','出租')}</small>`
  }else{
+  // No GPU is read by a host program, and the account lists machines: what Lium itself says of them, rented or not.
+  const far=!cards.length&&host<0?addedNodes().filter(n=>N(n.n)):[],all=sum(far,n=>n.n),out=Math.min(all,sum(far,n=>N(n.rented)?n.rented:0))
+  if(all){
+   arc(tones.rented,out/all*100);arc('gray',(all-out)/all*100)
+   list=`<div class="spread">${point(tones.rented)} ${mine('rented')} <b>${out}</b></div><div class="spread">${point('gray')} ${T('Idle','空闲')} <b>${all-out}</b></div><p class="now">${T('From your Lium account','来自你的 Lium 账户')}</p>`
+   center=`<strong data-n>${all}</strong><small>${T('GPUs','张显卡')}</small>`
+  }else{
   for(const [k,n] of now)arc(tones[k],n/cards.length*100)
   list=now.map(([k,n])=>`<div class="spread">${point(tones[k])} ${mine(k)}${mineTip(k)} <b>${n}</b></div>`).join('')
   center=`<strong data-n>${cards.length}</strong><small>${T('GPUs','张显卡')}</small>`
+  }
  }
  return `<section class="panel fleet"><div class="spread"><h2>${T('GPU status','显卡状态')}${t?` <small class="span">${daysName()}</small>`:''}</h2>${button('pulse',labels().pulse,labels().pulse+I('next',15),'link')}</div>
  <div class="distribution"><div class="ring">
@@ -3228,12 +3236,31 @@ const barAt=(now,from,until)=>(until>from?Math.min(100,Math.max(0,(now-from)/(un
 setInterval(tickLeases,1000)
 // Back on the tab: the clocks are set right at once, not a second later.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickLeases()})
+// The rentals on the account's machines that run no host program, as the dashboard's own reading of Lium has them: the card's
+// short name, since when, and the end its renter set (a time, none set, or not known: never a guess). The rate shown is the
+// machine's asking price now, and says so. h and c: the two things the end's view asks for.
+function liumRents(){
+ if(host>=0||!data?.account)return []
+ const at=N(data.account.at)?data.account.at:null,out=[]
+ for(const n of addedNodes())for(const l of things(n.leases))if(timed(l.start))
+  out.push({n,l,h:{at:at??Math.floor(liveNow())},c:{mode:'rented',lease:{start:l.start,...('end' in l&&{end:l.end}),via:'lium',seen:at}}})
+ return out
+}
+const liumRentName=(n,l)=>e(n.label||nodeName(n))+(typeof l.id==='string'&&l.id?' · GPU '+e(l.id):'')
+// An account that is only read from Lium (one pasted API key, no host program anywhere): what shows now, and the one step
+// that adds the rest. On the invite beta the host program is added on the Manage page, which the link opens.
+function soloNote(){
+ if(!data||data.hosts.length||!addedNodes().length)return ''
+ const go=cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link'):'<a class="link" href="https://gpu.stelux.ai/?lang='+lang()+'">'+T('Install monitoring','安装监控')+I('next',14)+'</a>'
+ return `<p class="notice found solo"><span>${I('info',15)} <b>${T('Connected to Lium','已连接 Lium')}</b>${T(': ','：')}${T('machines, rentals and asking prices show now. Daily earnings, power, temperature, auto pricing and the clock lock come with the host program: one command per machine.','机器、租约和挂牌价现在就能看到。每日收益、功耗、温度、自动调价和锁频需要主机程序：每台机器一条命令。')}</span>${go}</p>`
+}
 function liveRentals(){
  const fleet=visible()
  const list=fleet.flatMap(h=>h.cards.map(c=>({c,h})))
  const rents=list.filter(({c})=>c.mode==='rented')
  const incomplete=fleet.some(h=>!h.cards.length||h.cards.some(c=>c.mode==='unknown')||h.issues.some(x=>['sync','allocation','platform','pods'].includes(x)))
- const count=incomplete?T('Partial data','数据不完整'):T(rents.length+' of '+list.length+' rented',list.length+' 张中 '+rents.length+' 张在租')
+ const far2=liumRents(),own=host<0?addedNodes():[],all=list.length+sum(own,n=>N(n.n)?n.n:0),out=rents.length+sum(own,n=>N(n.rented)?n.rented:0)
+ const count=incomplete?T('Partial data','数据不完整'):T(`${out} of ${all} rented`,`${all} 张中 ${out} 张在租`)
  let hourly=0
  const rows=rents.map(({c,h})=>{
   const far=listedLease(h,c),p=c.lease??far,on=!!far||p?.running,elapsed=on&&N(p.start)?Math.max(0,h.at-p.start):null
@@ -3248,6 +3275,13 @@ function liveRentals(){
   return `<div class="lease"><div class="lwho"><i class="ldot${on?'':' wait'}" aria-hidden="true"></i><div><b>${hostName(h)} · ${cardName(c)}</b><small>${begun?T('since ','开始于 ')+begun:far?T('monitoring only','只装了监控'):'—'}</small></div></div>
   <div class="ltime">${ran}${leaseEndView(h,c,'row',far?'':todayCard(h,c))}${bar}<span class="lstart">${begun||'—'}</span></div>
   <div class="lpay"><b>${price(p?.rate)}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate*SHARE/3600):'—'}</i></small>${far?`<small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small>`:''}</div></div>`
+ }).join('')+far2.map(({n,l,h,c})=>{
+  const s=leaseEnd(h,c)||{k:'unknown'},now=Math.floor(liveNow()),begun=stamp(l.start,true),rate=N(n.price)&&n.price>0?n.price:null
+  const bar=`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div>`
+  if(rate)hourly+=rate
+  return `<div class="lease liumrent"><div class="lwho"><i class="ldot" aria-hidden="true"></i><div><b>${liumRentName(n,l)}</b><small>${T('since ','开始于 ')+begun} · ${T('From your Lium account','来自你的 Lium 账户')}</small></div></div>
+  <div class="ltime"><small class="lclock" data-since="${Math.floor(l.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(now-Math.floor(l.start))}</b></small>${leaseEndView(h,c,'row')}${bar}<span class="lstart">${begun}</span></div>
+  <div class="lpay"><b>${rate?price(rate):'—'}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${rate?usd((now-l.start)*rate*SHARE/3600):'—'}</i></small><small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small></div></div>`
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
@@ -3593,6 +3627,9 @@ function idlePop(h){
 const hostSlots=()=>Array.from({length:Math.max(2,data?.hosts?.length||0)},(_,i)=>i)
 function liumCard(n){
  const tier=n.tier&&Object.hasOwn(TIER_WORDS,n.tier)?n.tier:'none',why=nodeWhy(n)
+ // there: where this page itself adds and removes machines (the private site, and the sample). On the invite beta that is
+ // the Manage page, which the link opens; nothing is played out as a sample there.
+ const there=cloud||sample,rents=liumRents().filter(x=>x.n===n)
  return `<section class="panel host liumonly"><div class="host-title row">${chip({model:n.model,online:n.online,cards:[]})}<div><h2>${e(nodeName(n))} <span class="tierchip ${tier} m-ok">${n.tier?tierText(n.tier):T('Mode unknown','模式未知')}</span></h2>
  <span>${n.label?e(n.label)+' · ':''}${T('From your Lium account','来自你的 Lium 账户')}${N(data.account?.at)?' · <span class="nb">'+T('read ','读于 ')+stamp(data.account.at)+'</span>':''}</span></div>${badge(nodeState(n),nodeTone(n))}</div>
  <p class="liumnote">${T('The dashboard\'s programs are not on this machine yet, so only what Lium lists is shown. With them it gets power, electricity, GPU readings, auto pricing and the clock lock like your other hosts.','这台机器还没装看板程序，所以只显示 Lium 上的信息。装上后会和其他主机一样显示功耗、电费、显卡读数，并可开启自动调价和锁频。')}${why?`<br><small>${why}</small>`:''}</p>
@@ -3600,8 +3637,9 @@ function liumCard(n){
  <div><span>${T('GPUs rented','出租显卡')}</span><b>${N(n.rented)&&N(n.n)?n.rented+' / '+n.n:'—'}</b></div>
  <div><span>${T('Idle pay','空闲补助')}</span><b>${n.paid==='paid'?T('Paid','已发放'):n.paid==='pending_first_check'?T('Waiting for first check','等待首次检查'):n.paid?paidName(n.paid):'—'}</b></div>
  <div><span>${T('On Lium since','加入 Lium')}</span><b>${N(n.created)?stamp(n.created,true):'—'}</b></div>
- ${button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect')}</div>
- <div class="liumnext">${button('setup '+n.h,T('Install monitoring on this machine: one command to paste','在这台机器上安装监控：粘贴一行命令'),I('download',16)+T('Install monitoring','安装监控'),'inspect primary')}<small>${T('One command on the machine, about a minute. Nothing of Lium, Docker or the GPUs is changed.','在机器上运行一行命令，约 1 分钟。不会改动 Lium、Docker 或显卡。')}</small></div></section>`
+ ${there?button('undon '+n.h,T('Take this machine off the dashboard','把这台机器从看板移除'),T('Remove','移除'),'link inspect'):''}</div>
+ ${rents.length?`<div class="liumrents">${rents.map(({l,h,c})=>`<div class="lrow"><b>${typeof l.id==='string'&&l.id?'GPU '+e(l.id):T('Rented','出租中')}</b>${leaseEndView(h,c,'line')}</div>`).join('')}</div>`:''}
+ <div class="liumnext">${there?button('setup '+n.h,T('Install monitoring on this machine: one command to paste','在这台机器上安装监控：粘贴一行命令'),I('download',16)+T('Install monitoring','安装监控'),'inspect primary'):'<a class="inspect primary" href="https://gpu.stelux.ai/?lang='+lang()+'">'+I('download',16)+T('Install monitoring','安装监控')+'</a>'}<small>${T('One command on the machine, about a minute. Nothing of Lium, Docker or the GPUs is changed.','在机器上运行一行命令，约 1 分钟。不会改动 Lium、Docker 或显卡。')}</small></div></section>`
 }
 // The machine itself on its card: memory in use, the node disk's free space and what the network carries now, as the host's own
 // program reads them. A host whose program does not read them yet shows no such line: nothing is guessed.
@@ -9092,12 +9130,12 @@ function page(){
  // Skip the local-time aside for viewers already on New York time.
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[]
- let view=screen==='overview'?`${payAlert()}${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
- <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
+ let view=soloNote()+(screen==='overview'?`${payAlert()}${attention(todo)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
+ <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length+(host<0?addedNodes().length:0)}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
  <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
  screen==='earn'?payPanel(days)+idlePanel()+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
- <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
+ <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`)
  view+=`<footer>${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  return view
 }
@@ -9914,7 +9952,8 @@ async function refresh(more=false){
   // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
   const next=await r.json().catch(error=>{unreadable=error?.name==='SyntaxError';throw error})
   unreadable=true
-  if(next.version!==1||!Array.isArray(next.hosts)||!next.hosts.length||!N(next.time))throw Error()
+  // No host at all is an answer too, where the account's own machines are read from Lium (one pasted API key, nothing installed).
+  if(next.version!==1||!Array.isArray(next.hosts)||!N(next.time)||!next.hosts.length&&!(thing(next.account)&&things(next.account.nodes).length))throw Error()
   if(!sound(next))throw Error()
   if(next.gpus)cardsAt=Date.now()
   else{
