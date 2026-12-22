@@ -3959,12 +3959,14 @@ const stateBadge=(k,word)=>`<span class="badge ${TONE[k]}">${point(TONE[k])}${wo
 const dueLate=x=>x.pending!==0&&!x.today&&x.level!=='normal'
 // A part's own mark: its state in words under the amount.
 const partMark=(p,x)=>{const k=p.state==='pending'&&!x.today&&x.level!=='normal'?'delayed':p.state;return k==='none'?'':`<small class="pst ${TONE[k]}">${stateName(k)}</small>`}
-// In the table a part's mark stands before its amount, on the same line, and only where it tells more than the day's own state does:
-// not on a day that waits as a whole, and never for what is settled.
+// In the table a part's mark stands before its amount, on the same line. An amount Lium has left open past its usual time always
+// carries its Delayed mark (owner, 2026-12-22: also with one host chosen, where the whole day is delayed, it must show which
+// amount is unpaid); one that waits within the usual time is marked only where the day's own state does not say so already,
+// and what is settled never.
 const partCell=(p,x,name)=>{
  const lead=name?`<small class="only6 lab">${name}</small>`:''
  if(!p.usd&&(p.state==='none'||x.today||!N(p.usd)))return lead+none()
- const k=p.state==='pending'&&!['pending','delayed'].includes(x.status)?dueLate(x)?'delayed':'pending':''
+ const k=p.state!=='pending'?'':dueLate(x)?'delayed':['pending','delayed'].includes(x.status)?'':'pending'
  return `${lead}<span class="amts">${k?stateBadge(k):''}<span class="amt">${p.est?'<span class="ap">≈</span>':''}${um(p.usd)}</span></span>`
 }
 const bookCell=x=>`<small class="only6 lab">${T('Booked by Lium','Lium 已记账')}</small>${x.booked?`<b class="bk${x.soft?' soft':''}">${um(x.booked)}</b>`:none()}`
