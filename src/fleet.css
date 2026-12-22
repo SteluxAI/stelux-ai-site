@@ -202,7 +202,9 @@ svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
 .device{display:grid;grid-template-columns:1.16fr 1.2fr 1.05fr .66fr .65fr;gap:6px;align-items:center;font-size:14px;border-top:1px solid var(--line);padding:12px 0}
 .device small{font-size:12px}
 .device.header{color:var(--muted);font-size:12px;border:none;padding:7px 0}
-.device>:last-child{text-align:right}
+.device>:nth-child(5){text-align:right}
+/* Under a rented GPU's row: when its rental ends and the time left, in one compact line. */
+.device>.dlease{grid-column:1/-1;margin-top:-3px;min-width:0}
 .mark{display:inline-flex;vertical-align:middle;color:var(--mint)}
 .hot{color:var(--orange);font-weight:700}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
@@ -288,23 +290,33 @@ h1[tabindex]:focus{outline:none;animation:none}
 /* A rental's own clock: the time rented so far beside a second hand that goes round, and under it when the lease ends, with the time
    left and a ring that empties. */
 .lease .lrun{gap:6px 12px}
-.lease .lclock,.lease .lend{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.lease .lclock{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .lease .lclock b{font-weight:600;color:var(--text)}
+.lease .lclock .lsaid{margin-inline-end:-2px}
 .lease{grid-template-columns:minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1fr)}
 .lease .lrun{flex-wrap:nowrap}
-.lease .lend{position:relative;margin-inline-start:auto;padding:3px 9px;border-radius:8px;color:var(--muted);cursor:default;outline:0;transition:background-color var(--t-fast)}
-.lease .lend small{color:inherit}.lease .lend .at{color:var(--text);font-weight:600}
+/* When a rental ends, the same pair wherever a rented card shows: the planned time, and under it the time left, counting down.
+   No pointer and no press is needed for either. Tabular figures, so the seconds do not make the line dance. */
+.lend{font-size:12px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0}
+.lend.row,.lend.stack{display:inline-flex;flex-direction:column;gap:1px}
+.lend.line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.lend .lat b{font-weight:600;color:var(--text)}
+.lend .lleft{display:inline-flex;align-items:center;gap:5px;color:var(--violet)}
+.lend .lleft b{font-weight:600;color:inherit}
+.lend.soon .lleft,.lend .lleft.over{color:var(--orange)}
+.lend .lleft.over{white-space:normal}
+.lend .sep{font-style:normal;opacity:.55}
+.lend .lring{width:14px;height:14px}
+.lease .lend{position:relative;margin-inline-start:auto;padding:3px 9px;border-radius:8px;align-items:flex-end;text-align:end;font-size:13px;cursor:default;outline:0;transition:background-color var(--t-fast)}
 .lease .lend:hover,.lease .lend:focus{background:#ffffff0d}.lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
-/* Outstanding rewards of earlier days: lines of the daily table, above the chosen days. */
-.pay .owedhead td{background:#ffb86b0d}.pay .uday .owedue{margin-inline-start:10px;color:var(--muted);font-size:12px}
-@media(max-width:600px){.pay .uday .owedue{display:block;margin:3px 0 0}}
-/* The time left, shown while the end is pointed at or pressed: a small card over it, as the page's other notes are. */
-.lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(300px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
+.lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
 .lease .lend:hover .lpop,.lease .lend:focus .lpop,.lease .lend:focus-within .lpop{display:block;animation:pmup .16s ease-out}
-.lease .lpop .left{font-size:15px}.lease .lpop small{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}.lease .lpop .left:empty+small,.lease .lpop>small:first-child{margin-top:0}
-.lease .lend .left{display:inline-flex;align-items:center;gap:5px;color:var(--violet)}
-.lease .lend.soon .left{color:var(--orange)}
-.lease .lend b{font-weight:600}
+.lease .lpop>b{display:block;font-size:13px;font-weight:600;color:var(--text)}.lease .lpop .utc{display:block;font-size:12px;margin-top:2px}
+.lease .lpop small{display:block;margin-top:7px;font-size:12px;line-height:1.5;color:var(--muted)}.lease .lpop>small:first-child{margin-top:0}.lease .lpop .src{margin-top:4px;opacity:.8}
+/* In a GPU's tile the pair is a line of its own under the hour's figures; in the small tile and the list it sits under the status. */
+.gputile .earn>.lend{flex-basis:100%;margin-top:6px}
+.gmini>.lend{margin-top:1px;font-size:11px}.gmini>.lend .lring{display:none}
+.glist td.gmode .lend{display:flex;margin-top:3px;font-size:11px;white-space:nowrap}.glist td.gmode .lend .lring{display:none}
 .lhand,.lring{flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .lhand{color:var(--violet)}
 .lhand .hand{transform-origin:10px 10px;animation:lhand 60s steps(60) infinite}
@@ -313,7 +325,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lring .rest{transition:stroke-dashoffset 1s linear}
 @keyframes lhand{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}.lring .rest{transition:none}}
-@media(max-width:900px){.lease .lrun{flex-wrap:wrap}.lease .lend{margin-inline-start:-9px}.lease .lpop{inset-inline:0 auto}}
+@media(max-width:900px){.lease .lrun{flex-wrap:wrap}.lease .lend{margin-inline-start:-9px;align-items:flex-start;text-align:start}.lease .lpop{inset-inline:0 auto}}
 @media(prefers-reduced-motion:reduce){.lease .lend:hover .lpop,.lease .lend:focus .lpop{animation:none}}
 @media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
 @media(max-width:520px){.lease{font-size:13px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:11px}.lease .badge{padding:3px 7px;font-size:12px}.lease>div:nth-child(2){align-items:center}}

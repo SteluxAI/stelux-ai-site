@@ -739,6 +739,9 @@ const PICK_MODES=['rented','pearl','standby','unknown']
 // and the activity rows under them) is kept likewise: as the hosts report them, or by what a card earns an hour, earns after
 // fee and power, its temperature, its draw or its name.
 const GVIEWS=['tiles','compact','list'],GSORTS=['','earn','net','today','temp','watts','name']
+// The order of the per-GPU earnings tiles (owner, 2026-12-22): as reported, or by one of their own figures. Kept in this browser.
+const CSORTS=['','income','net','rent','idle','time','cost','name']
+let csort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-csort')||'').split(':');return CSORTS.includes(k)&&k?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
 let gview=(()=>{try{const v=localStorage.getItem('stelux-gview');return GVIEWS.includes(v)?v:''}catch{return ''}})()
 let gsort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-gsort')||'').split(':');return GSORTS.includes(k)?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
 function readAddress(){
@@ -805,6 +808,19 @@ function hiddenNote(){
  return gone?`<p class="hidden-note">${T(gone+(gone>1?' offline hosts':' offline host')+' hidden',' 已隐藏 '+gone+' 台不在线的主机')} · ${button('showhidden',T('Show hidden hosts','显示已隐藏的主机'),T('Show','显示'),'link')} ${button('settings',T('Settings','设置'),T('Change in settings','在设置里修改'),'link')}</p>`:''
 }
 const hideName=v=>({'-1':T('Never','不隐藏'),0:T('At once','立即'),1:T('1 hour','1 小时'),24:T('1 day (default)','1 天（默认）'),168:T('7 days','7 天')})[v]
+// The dashboard's own read-only connection to Lium (the private site alone has one): whether it is there and when it last answered.
+// The key is a secret of the service, stored by the owner outside this page: nothing here takes or shows it.
+function liumLink(){
+ if(!cloud||!data)return ''
+ const l=data.lium,st=l?.state??'off',at=timed(l?.at)?clock(l.at):'—'
+ const say=st==='ok'?T('Connected · last read ','已连接 · 上次读取 ')+at:st==='wait'?T('Connected · first reading under way','已连接 · 正在第一次读取')
+  :st==='refused'?T('Key refused or expired','密钥被拒绝或已过期'):st==='down'?T('Lium not reachable · last read ','暂时连不上 Lium · 上次读取 ')+at:T('Not connected','未连接')
+ const tone=st==='ok'||st==='wait'?'green':st==='off'?'gray':'orange'
+ return `<h3>${T('Lium connection (read-only)','Lium 直连（只读）')}</h3>
+ <div class="row liumrow"><span class="mode ${tone}">${point(tone)} ${say}</span></div>
+ <p class="muted">${T('The dashboard reads from Lium itself when each rental ends, with a key that can only read. Nothing is installed on a host for it, and nothing at Lium is changed.','看板用一把只能读取的密钥，直接向 Lium 读取每一单的退租时间。不用在主机上安装任何东西，也不会改动 Lium 上的任何设置。')}</p>
+ ${st==='off'||st==='refused'?`<p class="muted">${T('To connect: make an API token with only the "read" scope at Lium, then store it as this service\'s secret LIUM_KEY. The key is never typed into this page.','连接方法：在 Lium 创建一个只勾选 read 权限的 API 密钥，再把它存成这个服务的密钥 LIUM_KEY。密钥不会输入到这个页面里。')}</p>`:''}`
+}
 // Settings open with or without readings: the language and the help are wanted most while the service cannot be reached.
 // Only the electricity row needs the readings, so it is left out until they come.
 function openSettings(){
@@ -815,6 +831,7 @@ function openSettings(){
  modal(T('Settings','设置'),`<div class="settings">
  ${data?`<h3>${T('Electricity','电价')}</h3>
  <div class="row">${button('rate',T('Electricity price settings','电价设置'),I('bolt',15)+T('Electricity price','电价设置')+' · '+perKwh(drawNow(data.hosts)?.rate??rate)+'/kWh','doc')}</div>`:''}
+ ${liumLink()}
  <h3>${T('Offline hosts and GPUs','不在线的主机和显卡')}</h3>
  <label class="hiderow"><span>${T('Hide them after','离线多久后隐藏')}</span><select name="s-hide">${HIDE.map(v=>`<option value="${v}"${v===hideAfter?' selected':''}>${hideName(v)}</option>`).join('')}</select></label>
  <p class="muted">${T('They leave the overview and the GPU monitor; earnings and totals keep them. Kept in this browser.','它们不再出现在总览和显卡监控里，收益和合计不受影响。只保存在这个浏览器里。')}</p>
@@ -1068,6 +1085,7 @@ function panelWs(){
  <h3>${T('Hosts','主机')}</h3>
  <p>${T(hosts+(hosts===1?' host reports':' hosts report')+' to this workspace.',hosts+' 台主机在这个工作区上报。')}</p>
  ${can('hosts')?`<div class="row">${button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'doc')}</div>`:''}
+ ${liumLink()}
  ${set?'':`<p class="orange">${T('Your role ('+(ROLE_TAG[me?.workspace?.role]||'—')+') can view these settings but not change them. Ask the workspace owner.','你的角色（'+(ROLE_TAG[me?.workspace?.role]||'—')+'）可以查看但不能修改这些设置，请联系工作区所有者。')}</p>`}</div>`)
 }
 function panelTeam(){
@@ -2508,6 +2526,7 @@ function openPm(b,focus){
  if(!m)m=document.body.appendChild(Object.assign(document.createElement('div'),{id:'pmenu',hidden:true}))
  const item=(act,body,on,more='')=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="${on?0:-1}" data-act="${act}"${more}>${body}</button>`
  if(kind in GF_PART)m.innerHTML=pickMenu(GF_PART[kind])
+ else if(kind==='gco')m.innerHTML=cardSortMenu()
  else if(kind==='pool')m.innerHTML=poolPop(b)
  else if(kind==='chart')m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Kind of chart','图表类型'))}">${MVIEWS.map((k,j)=>item('mv'+k,`${I(mvIcon[k],15)}<span>${mvName(k)}</span>${j?'':`<small>${T('Default','默认')}</small>`}`,mview===k)).join('')}</div>`
  else if(kind==='cards'||kind==='ledger'){
@@ -3056,7 +3075,7 @@ function cardLine(c,h){
  return `<div class="device"><div>${h&&Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${h?modeName(h,c):modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?h&&Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${data.hosts.indexOf(h)}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
- <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div></div>`
+ <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div>${h&&c.mode==='rented'?`<div class="dlease">${leaseEndView(h,c,'line')}</div>`:''}</div>`
 }
 // One card's day so far on the viewer's clock (its line of the 1-day view): its income, estimates included (≈), and that less its
 // electricity.
@@ -3084,22 +3103,84 @@ const liveNow=()=>Date.now()/1000
 const BUILD=typeof __BUILD__==='string'?__BUILD__:'dev'
 const two=n=>String(n).padStart(2,'0')
 const spanText=s=>{s=Math.max(0,Math.floor(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600);return (d?T(`${d} d `,`${d} 天 `):'')+two(h)+':'+two(Math.floor(s%3600/60))+':'+two(s%60)}
-const leftText=s=>s<=0?T('ending now','即将结束'):T(`${spanText(s)} left`,`还剩 ${spanText(s)}`)
 const CLOCK='<svg class="lhand" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path class="hand" d="M10 10V4.2"/><path d="M10 10l3 1.8"/></svg>'
 const RING='<svg class="lring" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle class="track" cx="10" cy="10" r="7.5"/><circle class="rest" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="100 100"/></svg>'
 const leaseEndWhy=()=>T('A rental at Lium runs until the renter stops it; it has an end only where the renter set one. That end is shown here, and the renter can still change it or stop earlier. Without one the lease is open-ended.','Lium 的出租会一直运行到租客自己停止；只有租客设了定时结束，租约才有到期时间。这里显示的就是那个时间，租客仍可修改或提前结束。没有设置时，租约不限期。')
+// ---- When a rental ends: the same reading and the same words wherever a rented card shows (owner's brief, 2026-12-22) ----
+// What can be said of one card's rental:
+//   set      the renter set an end, and it is still ahead: the planned time and the time left, counting down
+//   reached  that time has come and the platform still lists the rental: the planned time stays, nothing is counted
+//   open     Lium's record of this rental says no end is set
+//   unknown  nothing that can be told (an older host program and no reading of Lium, no record that fits this rental, a start that
+//            is only worked out): said as that, never as "no end"
+// and null for a card that is not rented, of which nothing is said. Two cards of one host are two rentals with two ends.
+// The count-down is words on a page: no lock, price, order or state follows from it.
+function leaseEnd(h,c){
+ if(c.mode!=='rented')return null
+ const l=c.lease
+ if(!l||!timed(l.start))return {k:'unknown'}
+ if(l.end===null)return {k:'open',l}
+ if(!timed(l.end)||!(l.end>l.start))return {k:'unknown',l}
+ const end=Math.floor(l.end)
+ return {k:end>Math.floor(liveNow())?'set':'reached',end,from:Math.floor(l.start),l}
+}
+// The planned end on the viewer's clock: month, day, hour and minute, and the year where it is another year than now.
+const endClock=t=>{const y=new Date(t*1000).getFullYear();return (y!==new Date(liveNow()*1000).getFullYear()?y+'-':'')+clock(t,true)}
+const leaseReached=()=>T('Scheduled time reached · Awaiting confirmation','已到计划时间，等待平台确认')
+// Why an end cannot be told: by what the dashboard knows of its own reading of Lium, where it has one.
+function leaseUnknownWhy(){
+ const st=data?.lium?.state
+ return st==='refused'?T('Lium refused the dashboard\'s read-only key (it may have expired). With a new key this shows again.','Lium 拒绝了看板的只读密钥（可能已过期）。换一把新密钥后会恢复显示。')
+  :st==='down'?T('Lium cannot be reached right now. This fills in by itself once it answers again.','暂时连不上 Lium，恢复后会自动显示。')
+  :st==='ok'||st==='wait'?T('No current record of this rental could be matched yet. Lium is read again within a minute.','还没有对上这一单的当前记录，一分钟内会再读一次 Lium。')
+  :cloud?T('This host\'s program does not read the end time yet. Connect Lium (read-only) in Workspace settings and it shows here directly.','这台主机的程序还不读取退租时间。在「工作区设置」里连接 Lium（只读）后，这里会直接显示。')
+  :T('This host\'s program does not read the lease end yet. It shows here once the program is updated.','这台主机的程序还不读取租约到期时间，更新主机程序后会显示在这里。')
+}
+// For a pointer or a press: the whole date in the viewer's zone, the same moment in UTC, that the renter may still change it, and
+// where and when it was read.
+function leaseEndMore(h,s){
+ const l=s.l,src=!l?'':l.via==='lium'&&timed(l.seen)?T('Read from Lium at ','读取自 Lium · ')+clock(l.seen):'end' in l&&timed(h?.at)?T('Read by the host\'s program at ','主机程序读取于 ')+clock(h.at):''
+ if(s.k!=='set'&&s.k!=='reached')return {why:s.k==='open'?leaseEndWhy():leaseUnknownWhy(),src}
+ const d=new Date(s.end*1000),m=-d.getTimezoneOffset(),a=Math.abs(m)
+ return {top:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} UTC${m<0?'−':'+'}${pad(Math.floor(a/60))}:${pad(a%60)}`,
+  utc:'UTC '+d.toISOString().slice(0,19).replace('T',' '),why:T('The renter can end earlier, or change or cancel this schedule.','租客可以提前退租，也可以修改或取消这个定时。'),src}
+}
+const ringAt=(left,all)=>RING.replace('stroke-dasharray="100 100"',`stroke-dasharray="100 100" stroke-dashoffset="${(all>0?Math.min(100,Math.max(0,100-left/all*100)):100).toFixed(2)}"`)
+// form: 'row' two lines and a bubble with the whole story (Current rentals); 'stack' two lines (a GPU's tile, small tile and list
+// row); 'line' one line (under a GPU's row on its host's card). The time left needs no pointer and no press in any of them.
+function leaseEndView(h,c,form='stack'){
+ const s=leaseEnd(h,c)
+ if(!s)return ''
+ const m=leaseEndMore(h,s),at=s.k==='set'||s.k==='reached',left=at?s.end-Math.floor(liveNow()):0
+ const when=at?`<span class="lat nb">${T('Scheduled end ','预计退租 ')}<b>${endClock(s.end)}</b></span>`:''
+ const rest=s.k==='set'?`<span class="lleft nb">${form==='line'?'':ringAt(left,s.end-s.from)}${T('Time left ','剩余 ')}<b>${spanText(left)}</b></span>`
+  :s.k==='reached'?`<span class="lleft over">${leaseReached()}</span>`
+  :`<span class="lnone nb">${s.k==='open'?T('No end time set','租客未设置结束时间'):T('End time unavailable','退租时间暂不可用')}</span>`
+ const pop=form==='row'?`<span class="lpop" role="tooltip">${m.top?`<b class="nb">${m.top}</b><span class="nb utc">${m.utc}</span>`:''}<small>${m.why}</small>${m.src?`<small class="src">${m.src}</small>`:''}</span>`:''
+ return `<span class="lend ${form} ${s.k}${s.k==='set'&&left<3600?' soon':''}"${form==='row'?' tabindex="0"':` title="${e([m.top,m.utc,m.why,m.src].filter(Boolean).join('\n'))}"`}${at?` data-until="${s.end}" data-from="${s.from}"`:''}>${when}${form==='line'&&when?'<i class="sep" aria-hidden="true">·</i>':''}${rest}${pop}</span>`
+}
+// One timer for every clock on the page: each second the time rented so far and the time left are told again from their own
+// moments and the reader's clock (whole seconds), and only a text that changed is written. A count that reaches zero stops there:
+// the words turn to "reached", and nothing goes below zero.
 function tickLeases(){
  if(document.hidden)return
- const now=liveNow()
+ const now=Math.floor(liveNow())
  for(const n of document.querySelectorAll('.lclock[data-since]')){const b=n.querySelector('b'),t=spanText(now-n.dataset.since);if(b&&b.textContent!==t)b.textContent=t}
  for(const n of document.querySelectorAll('.lend[data-until]')){
-  const left=n.dataset.until-now,all=n.dataset.until-n.dataset.from,b=n.querySelector('.left b'),t=leftText(left),ring=n.querySelector('.lring .rest')
+  const left=n.dataset.until-now,l=n.querySelector('.lleft')
+  if(left<=0){
+   if(!n.classList.contains('reached')){n.classList.remove('set','soon');n.classList.add('reached');if(l){l.classList.remove('nb');l.classList.add('over');l.textContent=leaseReached()}}
+   continue
+  }
+  const b=l?.querySelector('b'),t=spanText(left),all=n.dataset.until-n.dataset.from,ring=n.querySelector('.lring .rest')
   if(b&&b.textContent!==t)b.textContent=t
   if(ring)ring.setAttribute('stroke-dashoffset',(all>0?Math.min(100,Math.max(0,100-left/all*100)):100).toFixed(2))
   n.classList.toggle('soon',left<3600)
  }
 }
 setInterval(tickLeases,1000)
+// Back on the tab: the clocks are set right at once, not a second later.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickLeases()})
 function liveRentals(){
  const fleet=visible()
  const list=fleet.flatMap(h=>h.cards.map(c=>({c,h})))
@@ -3109,17 +3190,11 @@ function liveRentals(){
  const rows=rents.map(({c,h})=>{
   const far=listedLease(h,c),p=c.lease??far,on=!!far||p?.running,elapsed=on&&N(p.start)?Math.max(0,h.at-p.start):null
   const duration=N(elapsed)?T(Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m',Math.floor(elapsed/3600)+' 小时 '+Math.floor(elapsed%3600/60)+' 分'):'—'
-  // The lease's own clock, running on the page between readings, and when it ends. A rental at Lium has no end unless the renter set
-  // one (Lium's scheduled removal): end is that moment, null where the host's program read that none is set, and absent where the
-  // program does not read it yet (then nothing is said of an end).
-  const end=on&&c.lease&&N(c.lease.end)&&c.lease.end>p.start?c.lease.end:null,open=on&&c.lease&&c.lease.end===null
-  const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<b>${spanText(liveNow()-p.start)}</b></small>`:`<small>${duration}</small>`
-  // When the lease ends, in the row's free middle: the time alone; pointing at it, or pressing it, opens the time left, counting
-  // down. No end set says so; a host whose program does not read the end yet says that, and nothing is guessed.
-  const bubble=(top,why)=>`<span class="lpop" role="tooltip">${top}<small>${why}</small></span>`
-  const ends=!on?'':end?`<span class="lend${end-liveNow()<3600?' soon':''}" tabindex="0" data-until="${Math.floor(end)}" data-from="${Math.floor(p.start)}"><small class="nb">${T('Ends ','到期 ')}<b class="at">${stamp(end,true)}</b></small>${bubble(`<span class="nb left">${RING}<b>${leftText(end-liveNow())}</b></span>`,leaseEndWhy())}</span>`
-   :open?`<span class="lend none" tabindex="0"><small class="nb">${T('No end set','未设到期时间')}</small>${bubble('',leaseEndWhy())}</span>`
-   :`<span class="lend none" tabindex="0"><small class="nb">${T('Ends ','到期 ')}—</small>${bubble('',T('This host\'s program does not read the lease end yet. It shows here once the program is updated.','这台主机的程序还不读取租约到期时间，更新主机程序后会显示在这里。'))}</span>`
+  // The lease's own clock, running on the page between readings (whole seconds, as the time left beside it), and when the rental
+  // ends: the planned time and the time left in two lines that need no pointer (leaseEndView). The two clocks are told apart by
+  // their words and marks: "Rented" with a second hand that goes round, "Time left" with a ring that empties.
+  const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(Math.floor(liveNow())-Math.floor(p.start))}</b></small>`:`<small>${duration}</small>`
+  const ends=leaseEndView(h,c,'row')
   // As before UX-11 (the owner's choice, batch 2): the card and its start, its state and how long, its rate and what this lease
   // has earned so far, and the card's day so far on the viewer's clock (part B1's todayCard()).
   return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${N(p?.start)?T('since ','开始于 ')+(far?'≈ ':'')+stamp(p.start,true):far?T('monitoring only','只装了监控'):'—'}</small></div>
@@ -3397,7 +3472,7 @@ const gauge=(v,hot)=>N(v)?`<i class="gauge${hot?' hot':''}" aria-hidden="true"><
 function gpuTile({h,c}){
  const x=cardNow(h,c),full=specOf(c.name||h.model)?.w
  return `<div class="gputile ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
-  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}<span class="pic">${chip(h,c)}</span></div>
+  <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}${leaseEndView(h,c)}<span class="pic">${chip(h,c)}</span></div>
   <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
   <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,c.temp>=78)}</div></div>
   ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
@@ -3405,7 +3480,7 @@ function gpuTile({h,c}){
 // A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
 function gpuMini({h,c}){
  const x=cardNow(h,c),lk=x.m==='pearl'?c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:c.locked===false?`<span class="orange">${T('Not locked','未锁频')}</span>`:'':''
- return `<div class="gmini ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>
+ return `<div class="gmini ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
   <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
   <div class="gm-stats"><span${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
 }
@@ -3416,7 +3491,7 @@ function gpuTable(list){
  const rows=list.map(({h,c})=>{
   const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate)
   return `<tr data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
-  <td class="gmode">${point(x.tone)}${modeName(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
+  <td class="gmode">${point(x.tone)}${modeName(h,c)}${leaseEndView(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
   <td><span${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:''}</td>
   <td>${unit(c.watts,'W')}</td><td${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
  }).join('')
@@ -4660,9 +4735,26 @@ const pastTip=n=>n>1?T(`Count ${n} offline GPUs (no longer in a host) in the per
 // The per-GPU heading: its title with the view (按日/按月) beside it; on the right the days (daily view), the offline switch and CSV.
 // The model menu (owner, 2026-12-20, like the hosts menu at the top): all models, or one, each with its number of GPUs.
 const modelMenu=cr=>cr?.models?.length>1?`<select id="gcmodel" class="gcsel${cr.model?' on':''}" aria-label="${T('Filter GPU models','筛选显卡型号')}"><option value="">${T(`All models (${sum(cr.models,x=>x[1])})`,`全部型号（${sum(cr.models,x=>x[1])}）`)}</option>${cr.models.map(([m,n])=>`<option value="${e(m)}"${m===cr.model?' selected':''}>${e(m)} (${n})</option>`).join('')}</select>`:''
+// The tiles' order: its button beside the model menu, its menu, and the sort itself. A figure chosen starts highest first (a name: A to
+// Z); choosing it again turns it round. A tile that has no such figure comes last either way. Only the tiles follow it: the table
+// under them keeps its own order, and no total changes.
+const csortName=k=>({'':T('As reported','默认顺序'),income:T('Income','收入'),net:T('After fee and power','扣费后'),rent:T('Rental fees','租金'),idle:T('Idle pay','空闲补助'),time:T('Rented time','出租时长'),cost:T('Electricity','电费'),name:T('Name','名称')})[k]
+function setCardSort(k){
+ if(k==='none')k=''
+ csort=csort.k===k&&k?{k,d:-csort.d}:{k,d:k==='name'?1:-1}
+ try{localStorage.setItem('stelux-csort',csort.k?csort.k+':'+csort.d:'')}catch{}
+}
+const cardSortButton=n=>n>1||csort.k?button('pmgco',T('Sort','排序')+': '+csortName(csort.k),I('sortby',14)+`<span>${csort.k?csortName(csort.k):T('Sort','排序')}</span>${csort.k?`<i class="dir" aria-hidden="true">${csort.d>0?'↑':'↓'}</i>`:''}`+CARET,'pmbtn gf'+(csort.k?' ranged':''),` aria-label="${e(T('Sort','排序')+': '+csortName(csort.k))}" aria-haspopup="menu" aria-expanded="${pmAt?.kind==='gco'}"`):''
+const cardSortMenu=()=>`<div class="pmlist pick" role="menu" aria-label="${e(T('Sort','排序'))}">${CSORTS.map(k=>`<button type="button" role="menuitemradio" aria-checked="${csort.k===k}" tabindex="${csort.k===k?0:-1}" data-act="co${k||'none'}"><span>${csortName(k)}</span>${csort.k===k&&k?`<small aria-hidden="true">${csort.d>0?'↑':'↓'}</small>`:''}</button>`).join('')}<small class="pmhead">${T('Choose one again to reverse it','再选一次可反向排序')}</small></div>`
+function cardSorted(list,of){
+ if(!csort.k)return list
+ const rows=list.map((x,i)=>({x,i,v:of(x)[csort.k]}))
+ if(csort.k==='name')return rows.sort((a,b)=>String(a.v).localeCompare(String(b.v),lng,{numeric:true})*csort.d||a.i-b.i).map(r=>r.x)
+ return rows.sort((a,b)=>(N(a.v)?N(b.v)?(a.v-b.v)*csort.d:-1:N(b.v)?1:0)||a.i-b.i).map(r=>r.x)
+}
 function cardHead(g,monthly,past,cr){
  const view=g?.months?`<div class="toggle view" role="group" aria-label="${T('View','查看方式')}">${[['day',T('Daily','按日')],['month',T('Monthly','按月')]].map(([k,s])=>button('by'+k,s,s,monthly===(k==='month')?'on':'',pressed(monthly===(k==='month')))).join('')}</div>`:''
- return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${modelMenu(cr)}${g&&!monthly?periods('cards'):''}${g?moreButton(past):''}</div></div>`
+ return `<div class="spread"><div class="pctitle"><h2>${T('Per-GPU earnings','每张显卡收益')}${tipFor('split')}</h2>${view}</div><div class="row">${modelMenu(cr)}${g?cardSortButton(new Set((cr?.cards||cr?.rows||[]).map(r=>r.host+'/'+r.id)).size):''}${g&&!monthly?periods('cards'):''}${g?moreButton(past):''}</div></div>`
 }
 // The tiles as one row to page through: as many as fit side by side (3, 2 on a narrow window, 1 on a phone), the rest reached
 // with the arrows at its sides (or a swipe), a page at a time, gliding. Dots under it say which page. The first tile shown is
@@ -4938,8 +5030,11 @@ function perCard(days){
  const bare=cr.cards.filter(r=>data.hosts[r.host]).map(r=>({key:key2(r),i:r.host,h:data.hosts[r.host],id:r.id,name:r.name||data.hosts[r.host].cards.find(c=>c.id===r.id)?.name||'',label:r.label||null,units:[]}))
  const cards=[...new Map([...bare.map(l=>[l.key,l]),...L.map(l=>[l.key,l])]).values()].sort(cardOrder)
  const shared=c=>c.h.cards.length>1||L.some(x=>x.i===c.i&&x.id!==c.id)||c.units.some(u=>u.r?.basis==='time'||u.r?.basis==='even')
- const tiles=cards.map((c,n)=>{
-  const mine=L.filter(l=>l.key===c.key),t=fitKinds(tot(mine)),out=mine.every(l=>l.noCost),seen=t.rs+t.is,approx=mine.some(l=>l.c.soft||(l.open&&l.how.norate))
+ // Each tile's own figures, once: what it shows, and what the order chosen goes by.
+ const fig=new Map(cards.map(c=>{const mine=L.filter(l=>l.key===c.key),t=fitKinds(tot(mine)),out=mine.every(l=>l.noCost),seen=t.rs+t.is
+  return [c.key,{mine,t,out,seen,by:{income:t.income,net:N(t.net)&&!out?t.net:null,rent:t.rent,idle:t.idle,time:seen>=60?t.rs/seen:null,cost:N(t.cost)&&!out?t.cost:null,name:plain(cardTitle(c))}}]}))
+ const tiles=cardSorted(cards,c=>fig.get(c.key).by).map((c,n)=>{
+  const {mine,t,out,seen}=fig.get(c.key),approx=mine.some(l=>l.c.soft||(l.open&&l.how.norate))
   // The electricity by name, as the monthly view names it: metered in full, partly estimated, or the GPU's own estimate.
   const basis=mine.every(l=>l.costWhole&&!l.costOwn)?'metered':mine.some(l=>!l.costOwn)?'partly':'estimate'
   const index=c.h.cards.find(x=>x.id===c.id)?.index
@@ -5018,8 +5113,8 @@ function monthCards(days){
   const bar=splitBar(parts.map(([k,name,v,note])=>({cls:'src-'+k,name,v,text:(k==='pool'?'≈ ':'')+usd(v),note,act:`cs${c.host}.${k==='pool'?'idle':k}.${c.id}`})),T('Where this GPU\'s income came from','这张卡的收入来源'),'slim')
   return bar||`<div class="key mixkey"><span class="gray">${T('No income in this period','这段时间没有收入')}</span></div>`
  }
- const tiles=cards.map((c,i)=>{
-  const t=sums[i],seen=t.rented+t.free
+ const tiles=cardSorted(cards.map((c,i)=>({c,t:sums[i]})),({c,t})=>({income:t.recorded,net:t.net,rent:t.rent,idle:t.idle,time:t.rented+t.free?t.rented/(t.rented+t.free):null,cost:t.cost,name:plain(title(c))})).map(({c,t},i)=>{
+  const seen=t.rented+t.free
   const index=data.hosts[c.host]?.cards.find(x=>x.id===c.id)?.index
   return `<article class="gcard"><div class="spread"><div>${title(c)}<small>#${e(c.id)}${N(index)?' · GPU '+num(index):''}</small></div>${badge(shared(c)?T('Split','分摊'):T('Whole host','整机'),'gray')}</div>
   <div class="value" data-n>${usd(t.recorded)}</div>
@@ -9727,7 +9822,7 @@ document.addEventListener('click',event=>{
  if(/^pricing\d+$/.test(k))return openPricing(+k.slice(7))
  if(/^lockinfo\d+\.\d+$/.test(k)){const [a,b]=k.slice(8).split('.').map(Number);return openLock(a,b)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
- if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso|gco)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter: the page follows each one.
  if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
@@ -9745,6 +9840,8 @@ document.addEventListener('click',event=>{
   if(k.startsWith('gs')||/^pick(all|x[mg])$/.test(k))closePm(true)
   return answer(false,()=>{cardsMove(gwas);const b=pmAnchor(),m=pmOpen();if(!b||!m||!(pmAt?.kind in GF_PART))return;m.innerHTML=pickMenu(GF_PART[pmAt.kind]);pmPlace();m.querySelector(`[data-act="${k}"]`)?.focus({preventScroll:true})})
  }
+ // The order of the per-GPU earnings tiles: a choice made closes its menu, and the tiles come in again from the first.
+ if(/^co(income|net|rent|idle|time|cost|name|none)$/.test(k)){setCardSort(k.slice(2));closePm(true);gcAt=0;gcAnim=true;return answer(false)}
  if(hit.closest('#pmenu'))closePm(true)
  if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
  if(/^mkspan\d+\.\d+\.\d+$/.test(k)){const [i,a,b]=k.slice(6).split('.').map(Number);return openMarketSpan(i,a,b)}
