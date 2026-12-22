@@ -2496,3 +2496,76 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 }
 @media(pointer:coarse){.host .hnav{width:36px;height:36px}}
 @media(prefers-reduced-motion:reduce){.host .hdots i{transition:none}}
+
+/* ---- Idle reward analysis (owner, 2026-12-22): one line while closed; opened, the chosen day's figures in a grid, the rate of
+   each UTC day as a line, and the list of days. The same body in the Earnings panel and in the sheet a notice opens. ---- */
+.idlean h2 small .orange{color:var(--orange)}
+.idlebox{margin-top:14px}.idlebox[hidden]{display:none}
+#modal .idlebox{margin-top:4px}
+.idlehosts{flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.idlehosts button{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:99px;background:#ffffff08;color:var(--muted);font-size:13.5px}
+.idlehosts button:hover{background:#ffffff12;color:var(--text)}
+.idlehosts button.on{color:var(--text);border-color:#80f4d066;background:#80f4d012}
+.idlehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:16px}
+.idlehead b{font-weight:650}
+.idlehead .idlechange{font-weight:650;font-variant-numeric:tabular-nums}
+.idlenote{margin:8px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:78ch}
+.idlenone{margin:10px 0;color:var(--muted);font-size:13.5px}
+.idlegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:16px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line)}
+.idlegrid>div{min-width:0;padding:12px 14px;background:var(--panel)}
+.idlegrid>.wide{grid-column:span 2}
+.idlegrid dt{color:var(--muted);font-size:12.5px;line-height:1.35}
+.idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.idlegrid dd small{font-size:12px;font-weight:400;color:var(--muted)}
+.idlegrid dd .n{display:block;margin-top:3px;line-height:1.4}
+.idlegrid .idlewhy .v{display:block;font-size:13.5px;font-weight:500;line-height:1.5}
+.idlegrid .idlewhy .v span{display:block}
+.idlebar{margin:20px 0 6px;align-items:center}
+.idlebar h4{margin:0;font-size:13.5px;font-weight:600;color:var(--muted)}
+.idlechart{display:block;width:100%;height:auto;overflow:visible}
+.idlechart text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.idlechart text.on{fill:var(--text);font-weight:600}
+.idlechart .axis{stroke:#ffffff2e;stroke-width:1;fill:none}
+.idlechart .grid{stroke:#ffffff12;stroke-width:1;fill:none}
+.idlechart .usual{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 5;fill:none}
+.idlechart .seg{stroke:var(--mint);stroke-width:2;stroke-linecap:round;fill:none}
+.idlechart .seg.wait{stroke-dasharray:2 6}
+.idlechart .pt{fill:var(--mint);stroke:var(--panel);stroke-width:2}
+.idlechart .pt.wait{fill:var(--panel);stroke:var(--mint)}
+.idlechart .pt.late{fill:var(--orange)}
+.idlechart .pt.on{stroke:var(--text)}
+.idlechart .gapmark{fill:var(--gray)}
+.idlechart .hit{fill:transparent;cursor:pointer}
+.idlechart .hit:hover{fill:#ffffff0a}
+.idlekey{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;padding:0;list-style:none;color:var(--muted);font-size:12.5px}
+.idlekey li{display:inline-flex;align-items:center;gap:6px}
+.idlekey b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.idlekey .k{flex:none;width:10px;height:10px;border-radius:50%;background:var(--mint)}
+.idlekey .k.wait{background:transparent;border:2px solid var(--mint)}
+.idlekey .k.late{background:var(--orange)}
+.idlekey .k.gap{width:9px;height:9px;border-radius:1px;background:var(--gray);transform:rotate(45deg)}
+.idlekey .k.usual{width:18px;height:0;border-radius:0;background:none;border-top:2px dashed var(--muted)}
+.idleacts{flex-wrap:wrap;gap:8px 18px;margin:14px 0 0}
+.idlehist{margin-top:12px}.idlehist[hidden]{display:none}
+.idletable{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.idletable th{padding:8px 10px;color:var(--muted);font-size:12.5px;font-weight:500;text-align:start;white-space:nowrap;border-bottom:1px solid var(--line)}
+.idletable td{padding:8px 10px;border-bottom:1px solid #ffffff0d;white-space:nowrap;text-align:start}
+.idletable :is(th,td):nth-child(n+2){text-align:end}
+.idletable tr.on td{background:#ffffff08}
+.idletable tr:last-child td{border-bottom:0}
+@media(max-width:900px){.idlegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#modal .idlegrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#modal .idlehist{overflow-x:auto}
+@media(max-width:520px){
+ .idlegrid dd{font-size:15px}.idlegrid>div{padding:10px 12px}
+ .idlehist{overflow-x:auto}
+ .idlebar{flex-wrap:wrap;gap:8px}
+}
+/* Under a day's state in the daily table: why it waits and when it is expected to be booked. Quiet, and it wraps between its parts. */
+.dwhy{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45;white-space:normal;text-wrap:balance}
+.dwhy .nb,.owedue .nb{white-space:nowrap}
+@media(max-width:560px){.dwhy .nb,.owedue .nb{white-space:normal}}
+/* The choice of income source over the Earnings head: all of it, Lium's alone, the owner's own mining alone. */
+.srcpick{width:max-content;max-width:100%;margin:14px 0 2px;flex-wrap:wrap}.srcpick[hidden]{display:none}
+.srcpick button{white-space:nowrap}
+.net[hidden]{display:none}
