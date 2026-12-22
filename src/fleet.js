@@ -5653,7 +5653,7 @@ const mkUnitR=u=>u<=1?T('Each column: an hour\'s lowest to highest ask','每列�
 // your ask (its place among the comparable listings, yours counted), the cheapest free comparable listing (the price to beat) and
 // the suggestion (against your ask, and what set it); then the spread of the listings in one line. The long reasons are in the tips.
 // The listings are the newest review's (h.mnow; the host's own left out), the cheapest free the review's own (h.loop), else theirs.
-function mkKpis(h,lastC){
+function mkKpis(h,lastC,at){
  const m=h.mnow,L=h.loop,ask=N(h.price)?h.price:null,a=m&&Array.isArray(m.a)&&m.a.length?m.a:null
  const n=a?sum(a,x=>x[1]):0,free=a?sum(a,x=>x[2]):0,frees=a?a.filter(x=>x[2]>0).map(x=>x[0]):[]
  const cheap=N(L?.cheapest)?L.cheapest:frees.length?Math.min(...frees):N(lastC?.cheap)?lastC.cheap:null
@@ -5662,6 +5662,7 @@ function mkKpis(h,lastC){
  if(a&&N(ask)){const less=sum(a.filter(x=>x[0]<ask-.0005),x=>x[1]),same=sum(a.filter(x=>Math.abs(x[0]-ask)<=.0005),x=>x[1])
   rank=same?T(`#${less+1} cheapest of ${n+1} (tied)`,`${n+1} 个中并列第 ${less+1} 便宜`):T(`#${less+1} cheapest of ${n+1}`,`${n+1} 个中第 ${less+1} 便宜`)}
  const cells=[]
+ let set=''
  if(N(ask))cells.push(cell('k-ask',T('Your ask','你的挂牌'),price(ask),rank))
  if(N(cheap))cells.push(cell('k-cheap',T('Cheapest free','最便宜空闲'),price(cheap),a?T(`${free} free now`,`${free} 个现在空闲`):''))
  // The median rule (owner, 2026-12-22: a suggestion from the listings' median, now and over the last days, not from the one
@@ -5678,6 +5679,7 @@ function mkKpis(h,lastC){
   const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
   const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: the median ask of the comparable listings of every region, now or over the last seven days, whichever is lower; at most a cent over the 30-day median of prices paid; never under your floor or over your ceiling. Auto pricing follows it up, a cent a day at the 13:00 (New York) review, and steps a raise back the next day if that day earned less; it lowers only on a day the cards were rented under half the time with a cheaper listing free.','定价评估每 3 分钟算一次：取全球可比挂牌的中位价，现在的和近 7 天的两者中较低的一个；最多比 30 天成交中位高 1 分；不低于你的底价、不高于上限。自动调价按它提价：每天纽约时间 13:00 评估，每次最多提一分；提价后第二天如果收益下降会自动退回；只有当天出租率低于 50% 且有更便宜的空闲同款时才降价。'))
   cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
+  set=mkSet(h,s,at)
  }else if(L&&N(L.target)){
   const s=L.target,c=x=>Math.floor(x*100+1e-6),gap=N(L.cheapest)?c(L.cheapest-.01):null,cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null
   const raw=Math.min(...[gap,cap,top].filter(N)),sc=Math.round(s*100),floor=N(h.floor)&&N(raw)&&raw<Math.round(h.floor*100)
@@ -5694,7 +5696,20 @@ function mkKpis(h,lastC){
  let line=''
  if(a){const r=middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0])))
   line=`<p class="mkline">${T(`${n} comparable listing${n>1?'s':''}`,`${n} 个可比挂牌`)} ${wide(r)?price(r.lo)+'–'+price(r.hi)+' · '+T('median ','中位 ')+price(r.mid):price(r.lo)} · <span class="nb">${T('read ','读于 ')}${clock(m.at,true)}</span></p>`}
- return `<div class="mkkpi" style="--k:${cells.length}">${cells.join('')}</div>${line}`
+ return `<div class="mkkpi" style="--k:${cells.length}">${cells.join('')}</div>${set}${line}`
+}
+// One press sets the ask to the suggestion (owner, 2026-12-22). Shown where the two differ and this sign-in may order: the
+// button, why it rests when it does, and how the last such order went. A host whose order program cannot do it says so.
+function mkSet(hm,s,i){
+ // hm is the host as the market section draws it (its samples cut to the days shown): the host itself is the one of the answer.
+ const h=data.hosts[i],to=Math.round(s*100)
+ if(!h||!canFix()||!N(h.price)||to===Math.round(h.price*100)||to<1||to>9999)return ''
+ if(h.switch?.ask!==true)return takes(i)?`<p class="mkset"><small>${T('This host\'s program is older: the price is not set from here yet.','这台主机的程序是旧版，还不能在这里一键设价。')}</small></p>`:''
+ const o=lastAsk(i),recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
+ const why=shut(i)||(ownTier(h)==='secure'&&renting(h)?T('A card is rented: a Secure host\'s price is changed only while nothing is rented.','有显卡在租：Secure 主机只在没有出租时改价。'):'')
+ const rest=!why&&o&&!underway(o)&&data.time-(o.done??o.created)<315?T('A price order was sent less than 5 minutes ago. It can be sent again after that.','5 分钟内刚下发过改价指令，过后可以再次下发。'):''
+ const name=actName('ask.'+to,i)
+ return `<div class="mkset">${button('setask'+i+'-'+to,why||rest||name,I('tick',15)+T('Set ','设为 ')+price(to/100),'inspect',why||rest||underway(o)||posting.startsWith(i+'-ask.')?' disabled':'')}${why||rest?`<small class="why">${why||rest}</small>`:''}${recent?progress(o):''}</div>`
 }
 // The Spot prices Secure hosts offer on the side for this model, free now (a Spot renter sees them beside the Spot listings).
 function mkSpotSay(h){
@@ -5814,7 +5829,7 @@ function mkLineChart(h,at,win,note){
  const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
  return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say)}
- ${mkKpis(h,lastC)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
+ ${mkKpis(h,lastC,at)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
 }
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // Sampled, but no listing of this model in its own tier had a price (a model few others rent out in that tier): say that,
@@ -6150,6 +6165,11 @@ const renting=h=>h.cards.some(c=>c.mode==='rented')
 const silent=h=>h.issues.some(x=>x==='stale'||x==='waiting')
 const lastOrder=(i,action)=>canFix()?data.orders.find(o=>o.host===i&&o.action===action):null
 const underway=o=>o?.state==='new'||o?.state==='sent'
+// A price order (owner, 2026-12-22: 「有建议价的时候…直接一键在dashboard 里设置」): the host's ask set to what its own pricing
+// review suggests, 'ask.<cents>'. The service takes it only for that very suggestion, and the host checks it once more.
+const ASK_ORDER=/^ask\.([1-9]\d{0,3})$/
+const isAsk=a=>typeof a==='string'&&ASK_ORDER.test(a)
+const lastAsk=i=>canFix()?data.orders.find(o=>o.host===i&&isAsk(o.action)):null
 // Why this host cannot be sent an order at all, or nothing.
 const shut=i=>!takes(i)?watchOnly(data.hosts[i])?T('Only monitoring is installed on this host, so repairs cannot be sent from here.','这台主机只装了监控，不能从这里下发修复。'):T('This host cannot take repair orders yet.','这台主机暂时不能接收修复指令。'):silent(data.hosts[i])?T('The host is not reporting, so an order would never arrive.','主机没有上报，指令送不到。'):''
 // A condition that normally puts itself right is raised only once it has lasted longer than this, in seconds. The service
@@ -6372,7 +6392,8 @@ function orderState(o){
  if(o.state==='sent')return [T('Sent to the host','已下发'),'violet',1]
  if(o.state==='done')return [T('Done','已完成'),'green',2]
  if(o.state==='expired')return [T('Expired','已过期'),'orange',2]
- return [o.note==='rented'?T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?T('Failed: it reached the host too late','失败：送达主机时已超时'):isTier(o.action)?T('Failed: not switched, or switched on Lium only','失败：没有切换，或只在 Lium 上切换了'):isLium(o.action)?T('Failed: Lium did not accept it','失败：Lium 没有接受'):T('Failed','失败'),'orange',2]
+ const ask=isAsk(o.action)
+ return [o.note==='rented'?ask?T('Host refused: a Secure host\'s price is changed only while nothing is rented or paused','主机拒绝：Secure 主机只在没有出租、没有暂停时改价'):T('Host refused: a card is rented','主机拒绝：有显卡在租'):o.note==='busy'?T('Host refused: just ran, try again later','主机拒绝：刚执行过，请稍后再试'):o.note==='unknown'?T('Failed: the host does not know this action','失败：主机不认识这个操作'):o.note==='late'?ask?T('Not set: the suggestion had changed by then','没有设置：到主机时建议价已经变了'):T('Failed: it reached the host too late','失败：送达主机时已超时'):ask?T('Failed: the price was not set, or Lium did not confirm it','失败：价格没有改，或 Lium 没有确认'):isTier(o.action)?T('Failed: not switched, or switched on Lium only','失败：没有切换，或只在 Lium 上切换了'):isLium(o.action)?T('Failed: Lium did not accept it','失败：Lium 没有接受'):T('Failed','失败'),'orange',2]
 }
 // Submitted → sent → how it ended, with the step reached so far marked.
 function progress(o){
@@ -6735,6 +6756,16 @@ function rentals(h){
 }
 // Asks before a repair is ordered: what runs, on which host, and what it leaves alone.
 function ask(i,action){
+ if(isAsk(action)){
+  const h=data.hosts[i],to=price(ASK_ORDER.exec(action)[1]/100)
+  pending={host:i,action}
+  return modal(T('Set the suggested price','设为建议价'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(h)}</b>${T(':',' 上运行一次：')}</p>
+  <div class="reason"><strong>${actName(action,i)}</strong>${T(`Now ${price(h.price)}. ${to} is what this host's own pricing review suggests.`,`现在是 ${price(h.price)}。${to} 是这台主机自己的定价评估给出的建议价。`)}</div>
+  <p>${T('The host picks the order up with its next report, usually within a minute. It sets the price only if its review still suggests exactly this price, inside your floor and ceiling; it tries it with Lium\'s dry run first and reads the new price back.','主机在下一次上报时领取指令（通常一分钟内）。只有当它的评估仍然给出同一个建议价、并且在你的底价和上限之内时才会改价；先用 Lium 的试运行检查，改完再读回确认。')} ${ownTier(h)==='secure'?T('A Secure host is changed only while nothing is rented.','Secure 主机只在没有出租时改价。'):T('A rental that is running keeps its own rate.','正在进行的租约保持原来的价格。')}</p>
+  <p>${T('Auto pricing takes it as a price you set: it keeps it, and waits a day before its next step.','自动调价会把它当作你手动设置的价格：保持不动，等一天后再继续调整。')}</p>
+  ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
+  <div class="row">${button('run',T('Set the price','设置价格'),T('Set ','设为 ')+to,'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
+ }
  const [name,what]=acts()[action],lium=isLium(action),tier=isTier(action),catchUp=tier&&tierBehind(data.hosts[i])&&action==='to'+data.hosts[i].platform.tier
  pending={host:i,action}
  if(tier)return modal(T('Confirm the mode change','确认切换模式'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(data.hosts[i])}</b>${T(':',' 上运行一次：')}</p>
@@ -7007,6 +7038,8 @@ const CLK_ORDER=/^clk\.([a-z0-9][a-z0-9_-]{0,31})\.(reset|.+)$/
 const hasClk=c=>thing(c?.clk)&&thing(c.clk.set)&&thing(c.clk.base)&&typeof c.clk.n==='string'
 // An order's name, as plain text: a fixed action's own, or the idle clock settings of the card it names.
 function actName(a,i){
+ const p=typeof a==='string'&&ASK_ORDER.exec(a)
+ if(p)return T(`Set the ask to ${price(p[1]/100)}`,`挂牌价设为 ${price(p[1]/100)}`)
  const m=typeof a==='string'&&CLK_ORDER.exec(a)
  if(!m)return acts()[a]?.[0]??T('Another action','其他操作')
  const c=data?.hosts[i]?.cards.find(c=>hasClk(c)&&c.clk.n===m[1]),who=c?'GPU '+c.index+(brand(c)?' · '+brand(c):''):m[1]
@@ -7150,7 +7183,7 @@ async function send({host:i,action}){
   return
  }
  if(r?.status===403)refusedNow()
- toast(r?.status===403?T('This sign-in can view only','此登录只能查看，不能下发修复动作'):r?.status===503?T('Repairs are not available right now. Nothing was run.','修复功能暂时不可用，主机上没有执行任何操作。'):name+(r?.status===409?T(': not sent. The same repair is already pending or was ordered in the last 5 minutes, or this host cannot take orders right now.','：没有提交。同一个操作已在进行、5 分钟内刚下发过，或这台主机暂时不能接收指令。'):
+ toast(r?.status===403?T('This sign-in can view only','此登录只能查看，不能下发修复动作'):r?.status===503?T('Repairs are not available right now. Nothing was run.','修复功能暂时不可用，主机上没有执行任何操作。'):name+(r?.status===409?isAsk(action)?T(': not sent. The suggestion has just changed, a price order is on its way or was sent in the last 5 minutes, or this host cannot take orders right now.','：没有提交。建议价刚变了、已有改价指令在路上或 5 分钟内刚下发过，或这台主机现在不能接收指令。'):T(': not sent. The same repair is already pending or was ordered in the last 5 minutes, or this host cannot take orders right now.','：没有提交。同一个操作已在进行、5 分钟内刚下发过，或这台主机暂时不能接收指令。'):
   r?.status===429?T(': too many requests. Try again in a minute.','：操作太频繁，请一分钟后再试。'):
   r?.status===422?T(': the service refused this order.','：服务拒绝了这个操作。'):T(': could not be sent. Nothing was run.','：没有提交成功，主机上没有执行任何操作。')),'orange')
  if(data)render()
@@ -9855,6 +9888,10 @@ document.addEventListener('click',event=>{
   return answer(false,()=>{const r=[...document.querySelectorAll('.percard .gdesk tr.gband,.percard .gphone .gdaycard')].filter(x=>x.getClientRects().length)[7];if(r){r.tabIndex=-1;r.focus({preventScroll:true})}})
  }else if(k==='records'){
   return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),`<div class="log">${repairLog()}</div>`,true,'records')
+ }else if(/^setask\d+-[1-9]\d{0,3}$/.test(k)){
+  const [i,to]=k.slice(6).split('-')
+  if(data.hosts[+i]&&canFix())ask(+i,'ask.'+to)
+  return
  }else if(/^fix\d+-[a-z]+$/.test(k)){
   const [i,action]=k.slice(3).split('-')
   if(data.hosts[+i]&&Object.hasOwn(acts(),action)&&canFix())ask(+i,action)

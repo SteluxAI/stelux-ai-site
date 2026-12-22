@@ -1743,6 +1743,11 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkkpi em.up{color:var(--mint);background:#80f4d01a}
 .mkkpi em.down{color:var(--orange);background:#f2b9761a}
 .market .mkline{margin:10px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* One press sets the ask to the suggestion (owner, 2026-12-22): the button, why it rests, how the last order went. */
+.market .mkset{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:10px 0 0}
+.market .mkset small{font-size:12.5px;color:var(--muted);line-height:1.4;min-width:0}
+.market .mkset .steps{margin-top:0}
+.market .mkset small.why{display:inline;max-width:none}
 .market>.mkspot{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
 .market>.mkspot b{color:var(--text);font-weight:600}
 @media(max-width:560px){.market .mkkpi{grid-template-columns:1fr;gap:6px}
