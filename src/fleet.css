@@ -2453,7 +2453,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .proask b{display:flex;align-items:center;gap:6px;font-size:13.5px}.proask b svg{color:#b7acff}
 .proask span{display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--muted)}
 .host .hsec{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
-.host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}
+.host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}.host .hpage i{font-style:normal}
 .host .hdots{display:inline-flex;align-items:center;gap:4px}
 .host .hdots i{width:6px;height:6px;border-radius:99px;background:#ffffff26;transition:width var(--t-mid,.2s),background-color var(--t-mid,.2s)}.host .hdots i.on{width:16px;background:var(--mint)}
 .host .hnav{display:inline-grid;place-items:center;width:28px;height:28px;padding:0 0 2px;border:1px solid var(--line);border-radius:50%;background:#ffffff08;color:var(--text);font-size:16px;line-height:1;cursor:pointer}
@@ -2462,7 +2462,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
 .host .hrows.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px}
 .host .hrows.many::-webkit-scrollbar{display:none}
-.host .hrows.many>.device{flex:0 0 calc(50% - 6px);scroll-snap-align:start}
+.host .hrows.many>:is(.device,.h24){flex:0 0 calc(50% - 6px);scroll-snap-align:start}
 .host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
 .gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .gt .gt1>div:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2544,8 +2544,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 @media(max-width:560px){
  .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
  .host .hrows::-webkit-scrollbar{display:none}
- .host .hrows>.device,.host .hrows.many>.device{flex:0 0 86%;scroll-snap-align:start}
- .host .hrows>.device:only-child{flex-basis:100%}
+ .host .hrows.many>:is(.device,.h24){flex:0 0 86%}
  .host .device.gt{font-size:13.5px;gap:10px}
  .host-title .hask b{font-size:14.5px}
  .host .auto-item{min-height:36px}
@@ -2696,3 +2695,32 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 .notice.solo{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 18px}
 .notice.solo>span{flex:1 1 320px;min-width:0}
 .notice.solo .link{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:0;padding:0}
+
+/* ---- What the host earned: the last item of its GPU row (host24()). It has a GPU tile's own size and look: the net with the
+   menu of its time, two rows of three figures on one set of columns, and a bar a GPU at the foot, where a tile has its lease bar.
+   The figures of a row share its width by what they need, so none is cut; a long name ends in dots, as a tile's do. With one GPU
+   it stands beside the tile, on a phone under it, as tall. ---- */
+.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;--tl-tick:#f2b976cc;
+ display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
+.h24 .h24t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0}
+.h24 .h24t>div{flex:1 1 0;min-width:0}
+.h24 .h24t>div>span{display:block;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h24 .h24t strong{display:block;font-size:21px;line-height:27px;font-weight:680;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.h24 .h24t strong.orange{color:var(--orange)}
+.h24 .pmbtn{position:relative;flex:none;max-width:66%;height:28px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
+.h24 .pmbtn>svg:first-child{width:12px;height:12px}
+.h24 .hstats{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:0 6px}
+.h24 .hstats+.hstats{word-spacing:-.08em}
+.h24 .hstats>div{min-width:0}
+.h24 .hstats b{display:block;font-size:15px;font-weight:650;line-height:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h24 .hstats b small{display:inline;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:-.02em}
+.h24 .hstats>div>span{display:flex;align-items:center;gap:5px;width:0;min-width:100%;font-size:12px;line-height:16px;color:var(--muted)}
+.h24 .hstats em{min-width:0;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h24 .hstats i{flex:none;width:7px;height:7px;border-radius:2px}.h24 .hstats i.tl-n{background:#ffffff26}
+.h24 .h24base{display:flex;flex-direction:column;margin-top:auto;min-width:0}
+.h24 .h24base .tl-bar{flex:none;height:var(--lane,6px);border-radius:min(3px,calc(var(--lane,6px) / 2))}
+@media(pointer:coarse){.h24 .pmbtn::after{content:"";position:absolute;inset:-8px -6px}}
+@media(max-width:560px){
+ .host .hrows.solo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;overflow:visible}
+ .host .h24{font-size:13.5px}
+}

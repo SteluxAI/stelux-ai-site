@@ -2467,7 +2467,9 @@ const cap=v=>{try{return v.charAt(0).toLocaleUpperCase(lng)+v.slice(1)}catch{ret
 const dayName=n=>cap(n===1?T('today','今天'):T(`last ${n} days`,`近 ${n} 天`))
 const hrsName=h=>cap(T(`last ${h} hours`,`近 ${h} 小时`))
 function pmChoices(kind){
- const hours=(k,h)=>[8,24].map(x=>[k+x+'h',hrsName(x),h===x])
+ const hours=(k,h)=>[8,24].map(x=>[k+x+'h',hrsName(x),h===x]),own=heHost(kind)
+ // A host's own earnings card has the choices of the page's day filter, and its own time (heOf()).
+ if(own){const s=heOf(own);return {now:heName(s),range:s.r||null,list:[...hours(kind+'-',s.h),...HE_DAYS.map(n=>[kind+'-'+n,dayName(n),s.n===n])]}}
  if(kind==='chart')return {now:mvName(mview),list:MVIEWS.map(k=>['mv'+k,mvName(k),mview===k])}
  if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
  if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
@@ -2482,6 +2484,20 @@ const pmButton=kind=>{const c=pmChoices(kind),name=(kind==='chart'?T('Kind of ch
 // the same evening: 「收益的这个 timing filter 失踪了请加回来」): both set the same days.
 // With two buttons or a long one the slot takes a row of its own on a phone (the auto-pricing page since it also chooses the chart).
 const wideSlot=()=>screen==='pulse'||screen==='overview'||screen==='tune'
+// The time of a host's own earnings card (host24()): 24 hours until another is chosen, by the host's name while the page is open. It
+// moves that card alone: it is in neither the address nor the page's own filter, and the filter does not move it.
+// {h} the last hours up to now, {n} the last UTC billing days, {r} a range of them.
+const heAt=new Map(),HE_DAYS=[7,14,30],HE_KIND=/^he(\d+)$/
+const heHost=kind=>{const m=HE_KIND.exec(kind);return m?data?.hosts[+m[1]]??null:null}
+const heOf=h=>heAt.get(hostText(h))||{h:24}
+const heName=s=>s.r?rangeText(s.r):s.h?hrsName(s.h):dayName(s.n)
+function heSet(i,s){
+ const h=data?.hosts[i]
+ if(!h)return
+ if(s.h===24)heAt.delete(hostText(h));else heAt.set(hostText(h),s)
+ // The card alone follows, where it is; its bars come in from the left, as the monitor's strips do after a choice (ease()).
+ answer(false,()=>{if(!still())for(const b of document.querySelectorAll(`#app .host[data-host="${i}"] .h24 .tl-bar`))b.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:420,easing:EASE})})
+}
 const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'?pmButton('days')+pmButton('chart'):screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
 // ---- The GPU monitor's filter (owner, 2026-12-19: several choices at once, in place of the host menu on that page) ----
 // What a card is doing now (AI rental, Pearl mining, standby, not verified) and its model, each model of the fleet listed by itself.
@@ -2812,6 +2828,11 @@ function periodHosts(days){
  const below=n>3?button('hostsall',name,(lng==='en'?`All ${n} hosts`:zh?`查看全部 ${n} 台主机`:said)+I('expand',13),'link thmore'):''
  return `<div class="todayhosts${n>5?' many':''}${n>3?' more3':''}">${all?html.replace('</th>',' '+all+'</th>'):html}${below}</div>`
 }
+// What one host's lines come to, and how each of its figures is marked, for the income card's table and the host's own earnings card
+// (host24()): has: there is anything on record; est: some of the income is not final (≈); known: the electricity, and so the net,
+// can be told; filled: some of the electricity is filled in, not metered (≈).
+const hostSum=(ls,t=tot(ls))=>({t,has:ls.length>0,est:ls.length>0&&(t.soft||ls.some(l=>l.how.norate)),filled:ls.some(l=>estOf.cost(l)),
+ known:ls.length>0&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)})
 function hostLines(days){
  // A host that changed cards in these days has a row for its present cards and one for each card it had before (owner, 2026-12-18:
  // the income and electricity before and after a card swap apart). The rows still add up to the head.
@@ -2823,7 +2844,7 @@ function hostLines(days){
  const ts=list.map(({ls})=>tot(ls))
  fitFees(ts,feeOf(sum(ts,t=>t.income-(t.pool||0))))
  const lines=list.map(({name,ls},j)=>{
-  const t=ts[j],has=ls.length>0,est=has&&(t.soft||ls.some(l=>l.how.norate)),filled=ls.some(l=>estOf.cost(l)),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
+  const {t,has,est,filled,known}=hostSum(ls,ts[j])
   const left=known?t.net/100:null
   return [name,(has?(est?'≈ ':'')+usd(t.income/100):'—')+(has&&t.pend&&t.settled?`<small class="under">${T('settled ','已结算 ')}${usd(t.settled/100)}</small>`:''),
    has&&t.fee?usd(-t.fee/100):'—',
@@ -3698,42 +3719,108 @@ function poolPop(b){
  return frame(s?.querySelector('.kp-top strong')?.textContent||ownName(),s?s.outerHTML:'')
 }
 // A host's GPUs on its card (owner, 2026-12-22, design 2): a tile a GPU, two side by side, each the same size whatever the card
-// does, so every host card is as tall as a two-GPU one. More than two are paged sideways: arrows, or a swipe; the strip itself
-// scrolls, so nothing is redrawn. The place a strip was left at is kept by the host's name while the page is open.
+// does, so every host card is as tall as a two-GPU one. More than two are paged sideways, and past the last GPU stands what the
+// host earned (host24()): arrows, or a swipe; the row itself scrolls, so nothing is redrawn. The place a row was left at is kept by
+// the host's name while the page is open.
 const hostOpen=new Set(),hostAt=new Map()
 function hostRows(h,idx){
- const n=h.cards.length
- if(!n)return `<p>${T('No telemetry','暂时没有显卡数据')}</p>`
+ const n=h.cards.length,none=`<p>${T('No telemetry','暂时没有显卡数据')}</p>`
+ // No GPU reported: the row says so; what the host earned before stands beside it where there is any.
+ if(!n)return h.ledger?.length||h.tl_days?.length?`<div class="hrows solo">${none}${host24(h,idx)}</div>`:none
  const nav=(d,name)=>`<button type="button" class="hnav" data-hnav="${d}" aria-label="${name}" title="${name}">${d<0?'‹':'›'}</button>`
- const pager=n>2?`<span class="hpage"><span><b data-hp>1–2</b> / ${num(n)}</span><span class="hdots" aria-hidden="true"></span>${nav(-1,T('Earlier GPUs','前面的显卡'))}${nav(1,T('More GPUs','后面的显卡'))}</span>`:`<span>${gpuCount(n)}</span>`
- return `<div class="hsec"><span>${T('GPUs','显卡')}</span>${pager}</div><div class="hrows${n>2?' many':''}"${n>2?` tabindex="0" role="group" aria-label="${e(hostText(h)+' · '+gpuCount(n))}"`:''}>${h.cards.map(c=>cardTile(c,h)).join('')}</div>`
+ // The count is of GPUs; the host's earnings card is the last item of the row and no GPU. With two GPUs or more it is out of
+ // sight at the end of the row, and the arrow, the dots and a swipe reach it as they reach the next GPUs (hostPaged()).
+ const pager=n>1?`<span class="hpage"><span>${n>2?`<b data-hp>1–2</b><i> / ${num(n)}</i>`:gpuCount(n)}</span><span class="hdots" aria-hidden="true"></span>${nav(-1,T('Earlier GPUs','前面的显卡'))}${nav(1,n>2?T('More GPUs','后面的显卡'):T('Earnings','收益'))}</span>`:`<span>${gpuCount(n)}</span>`
+ return `<div class="hsec"><span>${T('GPUs','显卡')}</span>${pager}</div><div class="hrows${n>1?' many':' solo'}"${n>1?` tabindex="0" role="group" aria-label="${e(hostText(h)+' · '+gpuCount(n))}"`:''}>${h.cards.map(c=>cardTile(c,h)).join('')}${host24(h,idx)}</div>`
+}
+// ---- What one host earned: the last item of its GPU row, with a time of its own (owner, 2026-12-22) ----
+// His words: 「在主机最右边再添加一张卡牌可以显示当前主机24小时的盈利，而且还能切换 drop down filter…当只有一张显卡的时候就默认显示在
+// 右边，使用一样的尺寸…当显卡2张或者大于两张的时候就会被隐藏掉，只有用户点击往右滑动才会有动画显示」. Every host has it, in the size
+// and look of a GPU's tile. Its head has the net and the menu of the page's day filter (heOf(): 24 hours until another time is
+// chosen, for this card alone). Every figure is one the page already has, for this host and that time, and none is worked out
+// here: the money is Earnings' own, its lines (series(): the hours up to now, or Lium's UTC billing days), their sum and their
+// marks (hostSum()); the energy is whIn()'s where the service metered the host; the hours are the once-a-minute record's
+// (tlCard(), tlTotals()), added over the host's GPUs, with a bar a GPU. Mining for the owner's own pool is named apart from
+// Lium's income, as an estimate, and has no fee. What is not known is a dash, never a zero.
+function host24(h,i){
+ const s=heOf(h),n=h.cards.length,days=s.h?series(1,null,s.h):series(s.n||1,s.r||null,0,true),ls=days.flatMap(d=>d.lines).filter(l=>l.h===h)
+ const {t,has:any,est,filled,known:told}=hostSum(ls),pool=t.pool||0,from=days[0].from,to=days.at(-1).to
+ // Lines with no money and no rate to go by (a host Lium has not settled a day of yet) say nothing of what it earned, and a cost
+ // with no energy behind it says nothing of its electricity: a dash for either, and for the net with it.
+ const has=any&&(t.income!==0||!ls.every(l=>l.how.norate)),power=told&&t.wh>0,known=has&&power
+ // The minutes of each state over the GPUs that have a record. The time before a GPU's first kept reading is not time without
+ // readings: nothing was kept from that far back. A host that is silent has none since its last report, up to now.
+ const cards=h.cards.map(c=>({c,x:c.id?tlCard(h,c.id):null})).filter(({x})=>x?.seg.length),end=silent(h)?to:Math.min(to,Math.max(...cards.map(({x})=>x.end))),win={from,to:end},timed=cards.length>0&&end>from
+ const min={r:0,i:0,n:0};let kept=0
+ if(timed)for(const {x} of cards){
+  const m=tlTotals(x,win),before=x.first>from+600?Math.round((Math.min(x.first,end)-from)/60):0
+  min.r+=m.r;min.i+=m.l+m.o+m.s;min.n+=Math.max(0,m.none-before)
+  if(before)kept=Math.max(kept,x.first)
+ }
+ // One GPU: hours. Several: GPU-hours, and GPU-days once they run into thousands, so three figures always fit side by side.
+ const big=n>1&&min.r+min.i+min.n>=6e4,span=m=>!timed?'—':n<2?hrs(m*60).replace(/^([\d.]+ ?)(.+)$/,'$1<small>$2</small>'):(v=>num(v,v>=100?0:1)+` <small>${big?T('GPU·days','卡·天'):T('GPU·h','卡·小时')}</small>`)(m/60/(big?24:1))
+ const ds=meteredIn(i,from,to),all=ds.length?whIn(ds,ls):null,met=sum(ds,x=>wallWh(x.d)*x.f),wh=N(all)&&all>0?all:met>0?met:null
+ const energy=N(wh)?(filled||N(all)&&all>met*1.01?'≈ ':'')+num(wh/1000,wh>=1e5?0:1,' kWh'):'—'
+ const cell=(v,label,tip='',dot='',roll=false)=>`<div${tip?` title="${e(tip)}"`:''}><b${roll?' data-n':''}>${v}</b><span>${dot?`<i class="tl-${dot}"></i>`:''}<em>${label}</em></span></div>`
+ // Lium's own part is marked by its own estimates alone, not by the mining beside it.
+ const soft=pool?Math.abs(t.erent)+Math.abs(t.eidle-pool)+Math.abs(t.eextra)+Math.abs(t.eadj)>0||ls.some(l=>l.how.norate):est
+ const cost=cell(power?(filled?'≈ ':'')+usd(-t.cost/100):'—',T('Electricity','电费'),pool&&N(wh)?energy:'','',true)
+ const money=pool?cell((soft?'≈ ':'')+usd((t.income-pool)/100),T('Lium income','Lium 收入'),'','',true)+cell('≈ '+usd(pool/100),miningName(),miningRule(),'',true)+cost
+  :cell(has?(est?'≈ ':'')+usd(t.income/100):'—',T('Income','收入'),'','',true)+cost+cell(energy,T('Energy','耗电'))
+ const [gap,why]=notes().norecord,when=clockText(from)+' – '+(end>=data.time-600?T('now','现在'):clockText(end)),lane=n>8?Math.max(1,Math.floor(23/n)):n>5?2:n===5?3:n>2?4:6
+ const bars=timed?cards.map(({c,x})=>{const say=(n>1?'GPU '+num(c.index)+' · ':'')+when+' · '+tlSum(x,win);return `<div class="tl-bar" style="${tlPaint(x,win)}" role="img" aria-label="${e(say)}" title="${e(say)}"></div>`}).join(''):`<div class="tl-bar" title="${e(gap)}"></div>`
+ const name=T('Host net','本机净收益'),net=known?t.net/100:null,fee=has&&t.fee?' · '+T('Fee '+feeTag(),'手续费 '+feeTag())+' '+usd(-t.fee/100):''
+ return `<div class="h24" data-h24 data-span="${s.r?s.r.a+'~'+s.r.b:s.h?s.h+'h':s.n}" role="group" aria-label="${e(hostText(h)+' · '+name+' · '+heName(s))}"><div class="h24t"><div title="${e(T('Net after fee and power','扣手续费和电费后净收益')+fee)}"><span>${name}</span><strong data-n${N(net)&&net<0?' class="orange"':''}>${(est||filled)&&N(net)?'≈ ':''}${usd(net)}</strong></div>${pmButton('he'+i)}</div>
+ <div class="hstats">${money}</div>
+ <div class="hstats">${cell(span(min.r),T('Rented','出租'),'','r')}${cell(span(min.i),T('Idle','空闲'),'','l')}${cell(span(min.n),gap,why+(kept?' '+T('Kept since ','从 ')+clockText(kept)+T('; each day is kept for 30 days. ',' 开始保存，每天保留 30 天。'):''),'n')}</div>
+ <div class="h24base" style="--lane:${lane}px;gap:${n>8?0:n>3?1:2}px">${bars}</div></div>`
 }
 const evenHosts=()=>!hostOpen.size
-// Where a strip of GPU tiles stands: the first tile in view and how many are in view, said in its head ("3–4 / 6"), with a dot
-// a page and the arrows that have somewhere to go.
-function hostPaged(r,keep=true){
- const box=r.closest('.host'),h=data?.hosts[+box?.dataset.host],tiles=[...r.children],n=tiles.length
- if(!box||!n)return
- const step=n>1?tiles[1].offsetLeft-tiles[0].offsetLeft:r.clientWidth,per=Math.max(1,Math.round((r.clientWidth+12)/(step||1))),first=Math.min(n-1,Math.max(0,Math.round(r.scrollLeft/(step||1))))
- if(keep&&h)hostAt.set(hostText(h),first)
- const last=Math.min(n,first+per),said=box.querySelector('[data-hp]'),dots=box.querySelector('.hdots'),pages=Math.ceil(n/per),on=Math.min(pages-1,Math.ceil(first/per))
- if(said){const t=per>1?`${num(first+1)}–${num(last)}`:num(first+1);if(said.textContent!==t)said.textContent=t}
- if(dots&&(dots.children.length!==pages||!dots.children[on]?.classList.contains('on')))dots.innerHTML=Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
- const [a,b]=box.querySelectorAll('.hnav')
- if(a)a.disabled=first<=0
- if(b)b.disabled=r.scrollLeft>=r.scrollWidth-r.clientWidth-2
+// Where a row of items stands (the GPUs' tiles, then the host's earnings card): the GPUs in view, said in its head ("3–4 / 6"),
+// with a dot a page and the arrows that have somewhere to go. What a slide needs of the row's layout is measured once, after a
+// draw or when the window changes, and kept: while the row slides, only how far it has slid is read.
+let hostSize=new WeakMap()
+addEventListener('resize',()=>{hostSize=new WeakMap()})
+const hostStrip=r=>{
+ let s=hostSize.get(r)
+ if(!s){const l=[...r.children],step=l.length>1?Math.abs(l[1].offsetLeft-l[0].offsetLeft):0;hostSize.set(r,s={n:l.length,step:step||r.clientWidth||1,per:step?Math.max(1,Math.round((r.clientWidth+12)/step)):1,end:r.scrollWidth-r.clientWidth})}
+ return s
 }
-document.addEventListener('scroll',ev=>{if(ev.target?.classList?.contains('hrows'))hostPaged(ev.target)},true)
+function hostPaged(r,keep=true){
+ const box=r.closest('.host'),h=data?.hosts[+box?.dataset.host]
+ if(!h||!r.classList.contains('many'))return
+ // Right to left the row slides the other way, and how far it has slid is counted below zero.
+ const {n:items,per,step,end}=hostStrip(r),at=Math.abs(r.scrollLeft),first=Math.min(items-1,Math.max(0,Math.round(at/step))),n=items-1,last=Math.min(n,first+per)
+ if(keep)hostAt.set(hostText(h),first)
+ const said=box.querySelector('[data-hp]'),dots=box.querySelector('.hdots'),pages=Math.ceil(items/per),on=Math.min(pages-1,Math.ceil(first/per))
+ // The host's earnings card alone in view (a phone): its name in place of a count of GPUs.
+ if(said){const t=first>=n?T('Earnings','收益'):last>first+1?`${num(first+1)}–${num(last)}`:num(first+1);if(said.textContent!==t){said.textContent=t;said.nextElementSibling.hidden=first>=n}}
+ if(dots&&(dots.children.length!==pages||!dots.children[on]?.classList.contains('on')))dots.innerHTML=Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
+ const [a,b]=box.querySelectorAll('.hnav'),stop=(x,off,other)=>{if(x.disabled===off)return;const had=off&&document.activeElement===x;x.disabled=off;if(had){other.disabled=false;other.focus({preventScroll:true})}}
+ if(a&&b){
+  stop(a,first<=0,b);stop(b,at>=end-2,a)
+  const next=last>=n?T('Earnings','收益'):T('More GPUs','后面的显卡');if(b.title!==next){b.title=next;b.setAttribute('aria-label',next)}
+ }
+}
+document.addEventListener('scroll',ev=>{
+ const r=ev.target
+ if(!r?.classList?.contains('hrows'))return
+ hostPaged(r)
+ // The menu of the card that slides away does not stay behind over the page.
+ if(HE_KIND.test(pmAt?.kind)&&r.contains(pmAnchor()))closePm(false)
+},true)
 document.addEventListener('click',ev=>{
  const b=ev.target.closest?.('[data-hnav]'),r=b?.closest('.host')?.querySelector('.hrows')
- if(r)r.scrollBy({left:+b.dataset.hnav*(r.clientWidth+12),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
+ if(r)r.scrollBy({left:(lng==='ar'?-1:1)*b.dataset.hnav*(r.clientWidth+12),behavior:calm.matches?'auto':'smooth'})
 })
-// After a draw: the footer's pool button takes the pool's name from the box, and each strip of GPU tiles stands where it was left.
+// After a draw: the footer's pool button takes the pool's name from the box, and each row of items stands where it was left. A row
+// that is still there is not touched: one put in anew (it starts at its beginning) goes back to its place.
 function hostParts(){
  for(const b of document.querySelectorAll('#app .host .poolfoot:not([data-k])')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
- for(const r of document.querySelectorAll('#app .host .hrows')){
-  const h=data?.hosts[+r.closest('.host')?.dataset.host],at=h?hostAt.get(hostText(h)):0,t=r.children[at||0]
-  if(at&&t&&Math.abs(r.scrollLeft-(t.offsetLeft-r.children[0].offsetLeft))>2)r.scrollLeft=t.offsetLeft-r.children[0].offsetLeft
+ hostSize=new WeakMap()
+ for(const r of document.querySelectorAll('#app .host .hrows.many')){
+  const h=data?.hosts[+r.closest('.host')?.dataset.host],at=Math.min(h&&hostAt.get(hostText(h))||0,r.children.length-1),{step}=hostStrip(r)
+  if(at&&Math.round(Math.abs(r.scrollLeft)/step)!==at)r.scrollLeft=r.children[at].offsetLeft-r.children[0].offsetLeft
   hostPaged(r,false)
  }
 }
@@ -7489,8 +7576,8 @@ function firstWeekday(){
 }
 function openRange(kind){
  if(!data)return
- const r=kind==='days'?dayRange:kind==='reach'?reachRange:tlRange,today=localDate(data.time),first=keptFrom()
- const n=kind==='days'?period:kind==='reach'?reach:Math.max(1,Math.round(tlSpan/24))
+ const own=heHost(kind),s=own&&heOf(own),r=own?s.r:kind==='days'?dayRange:kind==='reach'?reachRange:tlRange,today=localDate(data.time),first=keptFrom()
+ const n=own?s.n||1:kind==='days'?period:kind==='reach'?reach:Math.max(1,Math.round(tlSpan/24))
  const b=r?.b&&r.b<=today?r.b:today,a=r?.a&&r.a<=b?r.a:nextDate(b,-(Math.min(n,KEPT)-1))
  rangeDraft={kind,a:a<first?first:a,b,month:b.slice(0,7),next:'a'}
  modal(T('Custom date range','自定义日期范围'),rangeBody(),false,'range')
@@ -7562,6 +7649,8 @@ function rangeApply(){
   a<first||b>today?T(`Pick days from ${mmdd(first)} to today.`,`请选择 ${mmdd(first)} 至今天之间的日期。`):''
  if(wrong){say.textContent=wrong;say.hidden=false;return}
  const r={a,b}
+ // A host's own earnings card: its time alone changes.
+ if(HE_KIND.test(d.kind)){rangeDraft=null;$('#modal').close();return heSet(+d.kind.slice(2),{r})}
  if(d.kind==='days'){dayRange=r;period=dayCount(r);dayHrs=0}
  else if(d.kind==='reach'){reachRange=r;reach=dayCount(r);reachHrs=0}
  else tlRange=r
@@ -10275,7 +10364,7 @@ document.addEventListener('click',event=>{
  if(k.startsWith('idle')&&idlePress(k))return
  if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);return answer(false)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
- if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso|gco)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso|gco|he\d+)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter: the page follows each one.
  if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
@@ -10296,7 +10385,9 @@ document.addEventListener('click',event=>{
  // The order of the per-GPU earnings tiles: a choice made closes its menu, and the tiles come in again from the first.
  if(/^co(income|net|rent|idle|time|cost|name|none)$/.test(k)){setCardSort(k.slice(2));closePm(true);gcAt=0;gcAnim=true;return answer(false)}
  if(hit.closest('#pmenu'))closePm(true)
- if(/^(days|reach|tl)range$/.test(k))return openRange(k.slice(0,-5))
+ if(/^(days|reach|tl|he\d+)range$/.test(k))return openRange(k.slice(0,-5))
+ // The time of one host's own earnings card.
+ if(/^he\d+-(8h|24h|7|14|30)$/.test(k)){const [i,v]=k.slice(2).split('-');return heSet(+i,v.endsWith('h')?{h:+v.slice(0,-1)}:{n:+v})}
  if(/^mkspan\d+\.\d+\.\d+$/.test(k)){const [i,a,b]=k.slice(6).split('.').map(Number);return openMarketSpan(i,a,b)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
  if(k==='rprev'||k==='rnext')return rangeMonth(k==='rnext'?1:-1)
