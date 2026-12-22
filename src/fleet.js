@@ -223,7 +223,7 @@ const notes=()=>noteCache[lng]??=({
  handoff:[T('Rental handoff','租约切换'),T('A log of lock, release and platform-check events. Platform checks are included, so a release on its own does not confirm a rental.','设锁、解锁和平台检查的记录。其中也包含平台自检，所以单独一条解锁记录不能证明发生了出租。')],
  range:[T('New lease range','新租约区间'),T('The lowest and highest price auto pricing may set. Only new leases are affected.','自动调价可以设定的最低价和最高价。只影响新租约。')],
  replay:[T('Replay matched','重算一致'),T('The decision was recomputed from the saved inputs and came out the same.','用保存的数据把这次决定重新算了一遍，结果相同。')],
- market:[T('Market price','市场价格'),T('What the other listings of this model ask, in this host\'s own tier (Secure or Spot), your own left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar; North America only when it has enough of them. Green is their median ask, blue the cheapest one free to rent at the time, the violet dashes your ask now. The curve shows the median alone, with its change over the time shown and its highest and lowest point. Point at the chart (on a phone: tap it or slide along it) to read the prices of that time; click for each reading. The kind of chart is chosen at the top of the page. Under the chart: where your ask stands among the listings now, the suggested price and why, and the Spot prices Secure hosts offer on the side.','这台主机所在档位（Secure 或 Spot）同型号其他挂牌的报价，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标；北美够多时只看北美。绿色是它们的中位价，蓝色是当时最便宜的空闲挂牌，紫色虚线是你现在的挂牌价。曲线图只画中位价，写出所选时间内的涨跌，并标出最高和最低点。鼠标移到图上（手机上点一下或左右滑动）可以看当时的各个价格；点击查看每次采样。图表类型在页面上方选择。图下：你的挂牌在现在这些挂牌里的位置、建议价和理由、Secure 主机附带的 Spot 价。')],
+ market:[T('Market price','市场价格'),T('What the other listings of this model ask, in this host\'s own tier (Secure or Spot), your own left out. Comparable: the minimum GPUs per rental, memory, disk, network and reliability all meet the bar, in every region (a host whose pricing program is older: North America alone when it has enough of them). Green is their median ask, blue the cheapest one free to rent at the time, the violet dashes your ask now. The curve shows the median as one smooth line with its highest and lowest point marked. Point at the chart (on a phone: tap it or slide along it) to read the prices of that time; click for each reading. The kind of chart is chosen at the top of the page. Under the chart: where your ask stands among the listings now, the suggested price and why, and the Spot prices Secure hosts offer on the side.','这台主机所在档位（Secure 或 Spot）同型号其他挂牌的报价，不含你自己的挂牌。可比 = 每单最少显卡数、内存、硬盘、网络、可靠性都达标，不分地区（定价程序还没更新的主机：北美够多时只看北美）。绿色是它们的中位价，蓝色是当时最便宜的空闲挂牌，紫色虚线是你现在的挂牌价。曲线图把中位价画成一条平滑的线，并标出最高和最低点。鼠标移到图上（手机上点一下或左右滑动）可以看当时的各个价格；点击查看每次采样。图表类型在页面上方选择。图下：你的挂牌在现在这些挂牌里的位置、建议价和理由、Secure 主机附带的 Spot 价。')],
  yesterday:[T('Prior day median','昨日中位数'),T('The median of market readings from the full day before the pricing reference. 6/6 means all 6 expected readings arrived.','调价基准的前一个完整日里，市场报价的中位数。「6/6」表示应有的 6 次读数都已取得。')],
  morning:[T('Morning median','今日调价前中位数'),T('The median of readings taken on the reference day before the 13:00 ET review. 4 are expected.','基准日当天、美东 13:00 评估之前的市场报价中位数，应有 4 次读数。')],
  available:[T('Available median at review','调价时可租中位数'),T('The median asking price of comparable hosts that were available to rent at review time, and how many there were.','评估时市场上可租的同类主机报价的中位数，以及这些主机的数量。')],
@@ -5121,6 +5121,8 @@ function reason(d,h=null){
   need_settled_ledger_idle_pay:['A cut waits for settled idle pay in this mode','降价要先等本模式下已结算的空闲补助'],
   follows_market_reference:['A cent higher is still the cheapest free listing: raised one step','提一分后仍是最便宜的可租同款：提一档'],
   next_cent_not_cheapest_free:['A cent higher would no longer be the cheapest free listing','再提一分就不是最便宜的可租同款了'],
+  follows_market_median:['Still within the comparable listings\' median: raised one step','仍不高于可比挂牌的中位价：提一档'],
+  next_cent_over_market_median:['A cent higher would be over the comparable listings\' median','再提一分就高于可比挂牌的中位价了'],
   at_price_ceiling:['At your ceiling','已到你的上限'],
   at_paid_median_limit:['Already a cent over the 30-day paid median','已比 30 天成交中位高 1 分'],
   price_held_by_lium:['Lium holds the price for now','Lium 暂时锁定了价格'],
@@ -5662,7 +5664,21 @@ function mkKpis(h,lastC){
  const cells=[]
  if(N(ask))cells.push(cell('k-ask',T('Your ask','你的挂牌'),price(ask),rank))
  if(N(cheap))cells.push(cell('k-cheap',T('Cheapest free','最便宜空闲'),price(cheap),a?T(`${free} free now`,`${free} 个现在空闲`):''))
- if(L&&N(L.target)){
+ // The median rule (owner, 2026-12-22: a suggestion from the listings' median, now and over the last days, not from the one
+ // cheapest free listing): a review that works by it says so with a spread of 0; its reason and the tip are then the rule's own.
+ if(L&&N(L.target)&&L.spread===0){
+  const s=L.target,c=x=>Math.floor(x*100+1e-6),sc=Math.round(s*100),cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null,fl=N(h.floor)?Math.round(h.floor*100):null
+  const med=a?middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0]))).mid:null,mc=N(med)?c(med):null
+  const [why,short]=N(mc)&&N(fl)&&sc===fl&&mc<fl?[T(`The comparable listings' median (${price(med)}) is under your floor: so your floor`,`可比挂牌的中位价（${price(med)}）低于你的底价，所以按底价`),T('Held at your floor','按你的底价')]:
+   N(mc)&&sc===mc?[T(`The median ask of the comparable listings, ${price(med)}`,`可比挂牌的中位价 ${price(med)}`),T('Comparable listings\' median','可比挂牌中位价')]:
+   sc===cap?[T(`At most a cent over the 30-day median of prices paid, ${price(L.paid)}`,`最多比 30 天成交中位 ${price(L.paid)} 高 1 分`),T('A cent over the 30-day paid median','30 天成交中位高 1 分')]:
+   sc===top?[T('Your ceiling','你的上限'),T('Your ceiling','你的上限')]:
+   N(mc)&&sc<mc?[T(`The comparable listings' median over the last days, lower than now's ${price(med)}`,`近几天的可比挂牌中位价，比现在的 ${price(med)} 低`),T('Median of the last days','近几天的中位价')]:
+   [T('Within your floor and ceiling','在你的底价和上限之间'),T('Within your floor and ceiling','在你的底价和上限之间')]
+  const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
+  const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: the median ask of the comparable listings of every region, now or over the last seven days, whichever is lower; at most a cent over the 30-day median of prices paid; never under your floor or over your ceiling. Auto pricing follows it up, a cent a day at the 13:00 (New York) review, and steps a raise back the next day if that day earned less; it lowers only on a day the cards were rented under half the time with a cheaper listing free.','定价评估每 3 分钟算一次：取全球可比挂牌的中位价，现在的和近 7 天的两者中较低的一个；最多比 30 天成交中位高 1 分；不低于你的底价、不高于上限。自动调价按它提价：每天纽约时间 13:00 评估，每次最多提一分；提价后第二天如果收益下降会自动退回；只有当天出租率低于 50% 且有更便宜的空闲同款时才降价。'))
+  cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
+ }else if(L&&N(L.target)){
   const s=L.target,c=x=>Math.floor(x*100+1e-6),gap=N(L.cheapest)?c(L.cheapest-.01):null,cap=N(L.paid)?c(L.paid+.01):null,top=N(h.ceiling)?c(h.ceiling):null
   const raw=Math.min(...[gap,cap,top].filter(N)),sc=Math.round(s*100),floor=N(h.floor)&&N(raw)&&raw<Math.round(h.floor*100)
   const why=floor?T(`A cent under the cheapest free comparable listing (${price(L.cheapest)}) would be ${price(raw/100)}, under your floor: so your floor`,`比最便宜的空闲可比挂牌（${price(L.cheapest)}）低 1 分是 ${price(raw/100)}，低于你的底价，所以按底价`):
