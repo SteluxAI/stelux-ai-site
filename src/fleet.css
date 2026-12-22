@@ -2501,6 +2501,9 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase .hfi>span i{font-style:normal}
 .host .hbase .hfi>span svg{flex:none;color:var(--orange)}
 .host .hbase .hfi>span .caret{color:inherit}
+/* Power at the wall: its figure starts under the first letter of its words, not under the bolt (owner, 2026-12-22): the bolt is 13px and 5px
+   from the words. A narrower card shows no bolt (the container queries below), and then there is nothing to make up for. */
+@container (min-width:560px){.host .hbase .hostpower .hfi:has(>span>svg)>b{padding-inline-start:18px}}
 .host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
