@@ -2486,7 +2486,7 @@ const pmButton=kind=>{const c=pmChoices(kind),name=(kind==='chart'?T('Kind of ch
 const wideSlot=()=>screen==='pulse'||screen==='overview'||screen==='tune'
 // The time of a host's own earnings card (host24()): 24 hours until another is chosen, by the host's name while the page is open. It
 // moves that card alone: it is in neither the address nor the page's own filter, and the filter does not move it.
-// {h} the last hours up to now, {n} the last UTC billing days, {r} a range of them.
+// {h} the last hours up to now, {n} the last days on the reader's own clock, as the Overview's table of hosts counts them, {r} a range of them.
 const heAt=new Map(),HE_DAYS=[7,14,30],HE_KIND=/^he(\d+)$/
 const heHost=kind=>{const m=HE_KIND.exec(kind);return m?data?.hosts[+m[1]]??null:null}
 const heOf=h=>heAt.get(hostText(h))||{h:24}
@@ -3738,12 +3738,12 @@ function hostRows(h,idx){
 // 右边，使用一样的尺寸…当显卡2张或者大于两张的时候就会被隐藏掉，只有用户点击往右滑动才会有动画显示」. Every host has it, in the size
 // and look of a GPU's tile. Its head has the net and the menu of the page's day filter (heOf(): 24 hours until another time is
 // chosen, for this card alone). Every figure is one the page already has, for this host and that time, and none is worked out
-// here: the money is Earnings' own, its lines (series(): the hours up to now, or Lium's UTC billing days), their sum and their
+// here: the money is that of the Overview's table of hosts, its lines (series(): the hours up to now, or the reader's own days), their sum and their
 // marks (hostSum()); the energy is whIn()'s where the service metered the host; the hours are the once-a-minute record's
 // (tlCard(), tlTotals()), added over the host's GPUs, with a bar a GPU. Mining for the owner's own pool is named apart from
 // Lium's income, as an estimate, and has no fee. What is not known is a dash, never a zero.
 function host24(h,i){
- const s=heOf(h),n=h.cards.length,days=s.h?series(1,null,s.h):series(s.n||1,s.r||null,0,true),ls=days.flatMap(d=>d.lines).filter(l=>l.h===h)
+ const s=heOf(h),n=h.cards.length,days=s.h?series(1,null,s.h):series(s.n||1,s.r||null),ls=days.flatMap(d=>d.lines).filter(l=>l.h===h)
  const {t,has:any,est,filled,known:told}=hostSum(ls),pool=t.pool||0,from=days[0].from,to=days.at(-1).to
  // Lines with no money and no rate to go by (a host Lium has not settled a day of yet) say nothing of what it earned, and a cost
  // with no energy behind it says nothing of its electricity: a dash for either, and for the net with it.
