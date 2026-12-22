@@ -3568,7 +3568,9 @@ function liumCard(n){
 // The machine itself on its card: memory in use, the node disk's free space and what the network carries now, as the host's own
 // program reads them. A host whose program does not read them yet shows no such line: nothing is guessed.
 const gbn=v=>v>=100||Number.isInteger(v)?num(Math.round(v)):num(v,1),gb=v=>N(v)?gbn(v)+' GB':'—'
-const mbps=v=>N(v)?(v>=100?num(Math.round(v)):v>=10?num(v,1):num(v,2))+' Mbps':'—'
+// Below 1 Mbit/s the figure is given in kbit/s, so a quiet line still reads as a figure; under 5 kbit/s it says only that
+// (a host program of 2026-12 rounds to 0.01 Mbit/s, so its 0 means "under 5 kbit/s", not "nothing").
+const mbps=v=>!N(v)?'—':v>=100?num(Math.round(v))+' Mbps':v>=10?num(v,1)+' Mbps':v>=.9995?num(v,2)+' Mbps':v>=.005?num(Math.round(v*1000))+' kbps':'< 5 kbps'
 function hostSys(h){
  const s=h.sys
  if(!s||![s.mem_total,s.disk_total,s.up,s.down].some(N))return ''
