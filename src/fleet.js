@@ -2471,11 +2471,12 @@ const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'?pmButton('days')+pmButt
 // Any chosen one of a group shows a card; with both groups chosen a card matches one of each. Nothing chosen: every card.
 // The address keeps it (show=rented.pearl, model=RTX 3090|…).
 const doing=c=>c.mode in tones?c.mode:'unknown'
-// 2026-12-20 (owner: many GPUs need filters of their own): also by host, and the cards that need a look (hot, the idle clock lock
-// not holding while mining, or not verified). The groups combine: a card shows when it matches one choice of every group in use.
-const needsLook=c=>c.temp>=78||doing(c)==='pearl'&&c.locked===false||doing(c)==='unknown'
+// 2026-12-20 (owner: many GPUs need filters of their own): also by host, and the cards that need a look: those with something
+// that needs a person, by the same judgment as the alerts (cardWatch(): heat, a lock that needs checking). A card whose guard is
+// putting things right on its own schedule is not one of them, nor is one that is merely not verified (it has its own choice). The groups combine: a card shows when it matches one choice of every group in use.
+const needsLook=(h,c)=>cardWatch(h,c).tags.length>0
 const picked=()=>pick.mode.size+pick.model.size+pick.host.size+(pick.warn?1:0)
-const pickCard=(h,c)=>screen!=='pulse'||(!pick.mode.size||pick.mode.has(doing(c)))&&(!pick.model.size||pick.model.has(h.model))&&(!pick.host.size||pick.host.has(hostText(h)))&&(!pick.warn||needsLook(c))
+const pickCard=(h,c)=>screen!=='pulse'||(!pick.mode.size||pick.mode.has(doing(c)))&&(!pick.model.size||pick.model.has(h.model))&&(!pick.host.size||pick.host.has(hostText(h)))&&(!pick.warn||needsLook(h,c))
 const pickHosts=()=>visible().filter(h=>h.cards.length).map(hostText)
 const pickModels=()=>[...new Set(visible().map(h=>h.model))]
 function pickName(){
@@ -2488,7 +2489,7 @@ const pickButton=()=>{const name=T('GPUs shown','显示的显卡')+': '+pickName
 // The whole filter (the button at the top of the page), or one part of it for the panel's own small menus (gfButtons()).
 function pickMenu(part=''){
  const cards=visible().flatMap(h=>h.cards.map(c=>({h,c}))),count=f=>cards.filter(f).length
- const ms=PICK_MODES.filter(m=>pick.mode.has(m)||count(({c})=>doing(c)===m)),hs=pickHosts(),warn=count(({c})=>needsLook(c))
+ const ms=PICK_MODES.filter(m=>pick.mode.has(m)||count(({c})=>doing(c)===m)),hs=pickHosts(),warn=count(({h,c})=>needsLook(h,c))
  const box=(act,on,body,n)=>`<button type="button" role="menuitemcheckbox" aria-checked="${on}" tabindex="-1" data-act="${act}"><span>${body}</span><small>${num(n)}</small></button>`
  const all=(act,name,on)=>`<button type="button" role="menuitemradio" aria-checked="${on}" tabindex="0" data-act="${act}"><span>${name}</span><small>${num(cards.length)}</small></button>`
  const sep='<i class="pmsep" aria-hidden="true"></i>',group=(id,name,items)=>`<div role="group" aria-labelledby="${id}"><small class="pmhead" id="${id}">${name}</small>${items}</div>`
@@ -3068,14 +3069,23 @@ function hostTitle(h,top){
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
- const warning=c.locked&&c.mode!=='pearl',m=h&&powerOff(h)&&c.mode!=='rented'?'standby':c.mode in tones?c.mode:'unknown',st=h?clockState(h,c):null,eco=!st||st.k==='eco',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
- // A Pearl card without its lock says so beside the clock: "checking" while the guard is between letting go and locking again.
- const open=c.mode==='pearl'&&c.locked===false,held=open?holdSay(c):null,passing=held?held.calm:open&&['verifying','allocation','docker','executor'].includes(c.guard_note)
+ const warning=c.locked&&c.mode!=='pearl',m=h&&powerOff(h)&&c.mode!=='rented'?'standby':c.mode in tones?c.mode:'unknown',w=h?cardWatch(h,c):null,st=h?clockState(h,c):null,eco=!st||st.k==='locked',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
+ // A card without its lock says why in a line of its own under its row (watchLine()): the row's own columns stay as they are.
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`
- return `<div class="device"><div>${h&&Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
+ return `<div class="device"${w?` data-watch="${w.stale?'stale':w.k}"`:''}><div>${h&&Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${data.hosts.indexOf(h)}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div>
  <div class="mode ${tones[m]}">${point(tones[m])} ${h?modeName(h,c):modes()[m]}</div>
- <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?h&&Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${data.hosts.indexOf(h)}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:open?`<button type="button" class="unlock ${passing?'gray':'orange'}" data-name="${held?held.chip:passing?T('Being checked','核对中'):T('Not locked','未锁频')}" data-hint="${e(held?held.title+T('. ','。')+held.detail:guardWhy(c.guard_note)?.[0]||T('The lock service has not locked this card yet. A card that just went idle is usually locked a minute or so later.','锁频服务还没有锁上这张卡。刚空闲下来的卡通常一两分钟内会自动锁上。'))}">${held?held.chip:passing?T('Checking','核对中'):T('Not locked','未锁频')}</button>`:''}</div>
- <div${c.temp>=78?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div>${h&&c.mode==='rented'?`<div class="dlease">${leaseEndView(h,c,'line')}</div>`:''}</div>`
+ <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?h&&Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${data.hosts.indexOf(h)}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:''}</div>
+ <div${hot(c)?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div>${h&&c.mode==='rented'?`<div class="dlease">${leaseEndView(h,c,'line')}</div>`:''}${w?watchLine(w):''}</div>`
+}
+// What a card's lock is waiting for, or what is wrong with it, in full: for a pointer or a press.
+const watchHint=w=>w.raise?textOf(w.raise.title)+T('. ','。')+w.raise.detail:w.mend?textOf(w.mend.title)+T('. ','。')+(w.mend.told||w.mend.soon):w.line
+// The same in one line under the card's row: quiet, with the mark of things that put themselves right, while the guard is at it;
+// orange, with the alert's mark, once it needs a person. Pointing at it or pressing it gives the whole of it. A card with nothing
+// to say has no line.
+const watchLine=w=>{
+ if(w.stale||!w.line)return ''
+ const alarm=w.tags.some(t=>t!=='temperature')
+ return `<button type="button" class="dwatch ${alarm?'orange':'gray'}" data-name="${e(w.short||w.text)}" data-hint="${e(watchHint(w))}">${I(alarm?'alert':'refresh',13)}<span>${w.line}</span></button>`
 }
 // One card's day so far on the viewer's clock (its line of the 1-day view): its income, estimates included (≈), and that less its
 // electricity.
@@ -3452,8 +3462,9 @@ function cardNow(h,c){
  // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
  const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Idle pay','空闲补助')+avgName(idle):T('Earnings','收益')
  const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?unsaid(h)?'—':`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
- const lock=m==='pearl'?c.locked===true?`<small class="green">${lockButton(h,c,`${I('shield',12)} ${T('Locked','已锁频')}`)}</small>`:c.locked===false?`<small class="orange">${T('Not locked','未锁频')}</small>`:'':m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:''
- return {m,tone:powerOff(h)&&m!=='rented'?'gray':tones[m]||'orange',cost,own,idle,earn,net,what,value,lock}
+ const w=cardWatch(h,c),alarm=w.tags.some(t=>t!=='temperature'),word=!w.stale&&w.short?`<small class="${alarm||w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(w))}">${w.short}</small>`:''
+ const lock=m==='pearl'&&c.locked===true?`<small class="green">${lockButton(h,c,`${I('shield',12)} ${T('Locked','已锁频')}`)}</small>`:word||(m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:'')
+ return {m,tone:powerOff(h)&&m!=='rented'?'gray':tones[m]||'orange',cost,own,idle,earn,net,what,value,lock,w,alarm,word}
 }
 const netText=(x,short)=>N(x.net)?`<small${x.net<0?' class="orange"':''}>${short?'':x.own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:N(x.cost)&&!short?`<small>${T('power ','电费 ')}${price(x.cost)}${T(' / h',' / 小时')}</small>`:''
 // The cards the GPU monitor shows, in the order chosen; a card with no figure for the order goes last either way.
@@ -3471,18 +3482,18 @@ function shownCards(){
 const gauge=(v,hot)=>N(v)?`<i class="gauge${hot?' hot':''}" aria-hidden="true"><i style="width:${Math.round(Math.max(.04,Math.min(1,v))*100)}%"></i></i>`:''
 function gpuTile({h,c}){
  const x=cardNow(h,c),full=specOf(c.name||h.model)?.w
- return `<div class="gputile ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
+ return `<div class="gputile ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><div class="spread"><div><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small></div>${badge(modeName(h,c),x.tone)}</div>
   <div class="earn"><span>${x.what}${x.own?tipFor('ownjob'):x.m==='pearl'?tipFor('pearlcard'):''}</span><strong>${x.value}</strong>${netText(x)}${leaseEndView(h,c)}<span class="pic">${chip(h,c)}</span></div>
-  <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
-  <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,c.temp>=78)}</div></div>
+  <div class="stats"><div><span>${T('Memory / core','显存 / 核心')}</span><b><i${x.alarm&&c.locked===false?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</i> / ${unit(c.core,'MHz')}</b>${x.lock}</div>
+  <div><span>${T('Power','功耗')}</span><b>${unit(c.watts,'W')}</b>${full?gauge(N(c.watts)?c.watts/full:null):''}</div><div><span>${T('Temp','温度')}</span><b${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</b>${gauge(N(c.temp)?(c.temp-30)/60:null,hot(c))}</div></div>
   ${todayCard(h,c)||'<small class="today" aria-hidden="true"></small>'}</div>`
 }
 // A small tile: its name, what it does, its hour now and after costs, and its temperature, draw and lock in one line.
 function gpuMini({h,c}){
- const x=cardNow(h,c),lk=x.m==='pearl'?c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:c.locked===false?`<span class="orange">${T('Not locked','未锁频')}</span>`:'':''
- return `<div class="gmini ${x.tone}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
+ const x=cardNow(h,c),lk=x.m==='pearl'&&c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?`<span class="${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</span>`:''
+ return `<div class="gmini ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}" title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
   <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
-  <div class="gm-stats"><span${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
+  <div class="gm-stats"><span${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
 }
 // The list: one row a card, the columns its headers sort by.
 function gpuTable(list){
@@ -3490,10 +3501,10 @@ function gpuTable(list){
   return `<th${first?' class="gname"':''}${on?` aria-sort="${dir}"`:''}><button type="button" class="gsort${on?' on':''}" data-act="gs${k}" title="${e(T('Sort by ','按此排序：')+sortName(k))}">${label}${on?`<i aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}</button></th>`}
  const rows=list.map(({h,c})=>{
   const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate)
-  return `<tr data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
+  return `<tr data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostText(h)))}</small></td>
   <td class="gmode">${point(x.tone)}${modeName(h,c)}${leaseEndView(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
-  <td><span${c.locked===false&&x.m==='pearl'?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:''}</td>
-  <td>${unit(c.watts,'W')}</td><td${c.temp>=78?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
+  <td><span${x.alarm&&c.locked===false?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?` <small class="gwatch ${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</small>`:''}</td>
+  <td>${unit(c.watts,'W')}</td><td${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
  }).join('')
  return `<div class="scroll glistwrap"><table class="glist"><thead><tr>${th('name',T('GPU','显卡'),1)}<th class="gmode">${T('Status','状态')}</th>${th('earn',T('Per hour','每小时'))}${th('net',T('After fee & power','扣费后'))}<th>${T('Memory / core','显存 / 核心')}</th>${th('watts',T('Power','功耗'))}${th('temp',T('Temp','温度'))}${th('today',T('Today','今天收入'))}</tr></thead><tbody>${rows}</tbody></table></div>`
 }
@@ -5420,22 +5431,107 @@ const tierFrom=h=>N(h?.platform?.since)?day(h.platform.since+86399):null
 // The lock runs per card: a rental lifts its own card's lock and no other. "Power-save lock" only with all the evidence:
 // the card mines Pearl, its guard runs, it reports the lock, and the readings are current. A clock of 810 MHz alone proves
 // nothing, and a rented card at a low clock is no fault. Nothing here offers to force a lock.
-function clockState(h,c){
- const held=holdSay(c),busy=['verifying','allocation','docker','executor'].includes(c.guard_note)
- if(!upToDate(h))return {k:'stale',tone:'gray',text:T('Readings out of date','数据已过期')}
- if(c.mode==='rented')return c.locked===true?{k:'conflict',tone:'orange',text:T('Rented, yet marked locked · check','出租中仍有锁定标记 · 需要核实')}:
-  c.locked===false?{k:'free',tone:'violet',text:T('Rented · protective lock released','出租中 · 保护锁已释放')}:{k:'unknown',tone:'gray',text:T('Rented · lock state unknown','出租中 · 锁状态未知')}
- if(held){const kind={output:T('Output guard','输出保护'),thermal:T('Heat guard','温度保护'),telemetry:T('Readings guard','读数保护')}[c.hold.kind]
-  return {k:'hold',tone:held.calm?'gray':'orange',text:(kind?kind+' · ':'')+held.chip}}
- if(c.guard===false)return {k:'guard',tone:'orange',text:T('Guard stopped','守护已停止')}
- if(c.mode==='pearl'){
-  if(c.locked===true&&c.guard===true)return {k:'eco',tone:'green',text:T('Power-save lock','节能锁定')}
-  if(c.locked===true)return {k:'unknown',tone:'gray',text:T('Locked · guard state unknown','有锁 · 守护状态未知')}
-  if(c.locked===false)return busy?{k:'switch',tone:'gray',text:T('Changing over · being checked','切换中 · 核对中')}:{k:'open',tone:'orange',text:T('Mining Pearl without the lock','Pearl 未锁定')}
+// ---- One card's clock lock and its recovery, judged in one place (owner, 2026-12-22) ----
+// The overview, the host's card, the GPU monitor, the lock sheet, the bell and "Needs a look" all read this one answer, so a card
+// says the same everywhere. What the guard is putting right on its own schedule is told quietly (mend); only what needs a person
+// is raised (raise) and counted, once for each thing (tags). In this order: the renter first; then what needs a person at once
+// (a hold only a person lifts, a guard that gave up, a guard that is stopped); then a hold the guard lifts by itself; then its
+// ordinary cooldown; then every other reason, as before. Heat is judged apart from all of these and none of them hides it.
+// The cooldown: after a clock change the guard waits 25 s or 600 s by its own rule (its settings, and how lately the clocks
+// last changed). A report carries the reason's code only: not when this wait began, nor how long it is. So the page says for how
+// long the card has been seen without its lock, by the host's own samples, and raises it only when a sample taken later than the
+// longest wait, plus the room one report needs, still shows the cooldown. No countdown is made up, for no model and no clock.
+const COOL={wait:600,slack:120}
+const hot=c=>N(c.temp)&&c.temp>=78
+// For how long a card has been seen without its lock at the host's newest sample: from when the service first received this
+// unlocked run (a few seconds after that sample was taken, so a little under nothing counts as nothing) to the newest sample's
+// own time. Not the time of asking: an answer that is newer than the sample proves nothing more about the card. null where the
+// service did not time the run, or the two times cannot both be right.
+function unlockedFor(h,c){
+ const from=h.since?.['lock:'+c.index]
+ if(!N(from)||!N(h.at)||from-h.at>COOL.slack)return null
+ return Math.max(0,h.at-from)
+}
+// "about 6 min", "under a minute": a length of observing, never a promise of when it ends.
+const seenFor=s=>s<60?T('seen for under a minute','已观察到不足 1 分钟'):T('seen for about '+lasts(s),'已观察到约 '+lasts(s))
+const BUSY=['verifying','allocation','docker','executor']
+function cardWatch(h,c){
+ const out={k:'unknown',tone:'gray',text:T('Unknown','未知'),short:'',line:'',tags:[],raise:null,mend:null,age:null,stale:false}
+ // Readings that stopped coming prove nothing: no lock, no recovery, no heat. The host's own notice says that they stopped.
+ if(silent(h)){out.k='stale';out.stale=true;out.text=T('Readings out of date','数据已过期');return out}
+ out.stale=!upToDate(h)
+ const name=cardName(c),at=c.index
+ const end=(k,tone,text,short='',line='')=>{out.k=k;out.tone=tone;out.text=text;out.short=short;out.line=line;if(hot(c))out.tags.push('temperature');return out}
+ const raise=(tag,key,title,detail,fix=null,more={})=>{out.tags.push(tag);out.raise={key:key+at,title,detail,fix,...more}}
+ // 1. The renter first: a rented card is no longer waiting for any idle lock, whatever its guard last said.
+ if(c.mode==='rented'){
+  if(c.locked===true){
+   const say=T('Rented, yet marked locked · check','出租中仍有锁定标记，需核实')
+   raise('renter-lock-conflict','held',name+T(': ','：')+say,T('A rented card should run unlocked. The recovery check puts the locks back in step.','出租中的卡不应该上锁。恢复检查会把锁频状态重新对齐。'),'recover')
+   return end('conflict','orange',say,T('Marked locked','有锁定标记'),say)
+  }
+  if(c.guard===false)raise('guard','guard',name+T(': the guard service is not running','：锁频服务没有运行'),T('The rental is not affected. Without the guard the card is not locked when the rental ends and it goes idle.','不影响这次出租。锁频服务不运行时，租约结束、卡空闲下来后不会上锁。'))
+  return c.locked===false?end('rented','violet',T('Rented · unlocked','出租中 · 已解锁')):end('rented','gray',T('Rented · lock state unknown','出租中 · 锁状态未知'))
  }
- if(c.mode==='standby')return c.locked===true?{k:'odd',tone:'orange',text:T('Locked, but not mining Pearl','有锁，但不在跑 Pearl')}:{k:'idle',tone:'gray',text:T('Standby','待机')}
- if(!c.mode||c.mode==='unknown'||!N(c.mem))return {k:'gap',tone:'gray',text:T('Readings incomplete','数据不全')}
- return {k:'unknown',tone:'gray',text:T('Unknown','未知')}
+ const held=holdSay(c),kind=held?{output:T('Output guard','输出保护'),thermal:T('Heat guard','温度保护'),telemetry:T('Readings guard','读数保护')}[c.hold.kind]:null
+ // 2. What needs a person at once, even while the guard's newest line still says cooldown.
+ if(held&&!held.calm){
+  raise(c.hold.state,'open',name+T(': ','：')+held.title,held.detail+(c.guard===false?T(' The guard service is not running either.',' 锁频服务也没有在运行。'):''))
+  return end(c.hold.state,'orange',(kind?kind+' · ':'')+held.chip,held.chip,held.title)
+ }
+ if(c.guard===false){
+  raise('guard','guard',name+T(': the guard service is not running','：锁频服务没有运行'),T('Without it the card is not locked when it goes idle.','它不运行时，卡空闲下来也不会上锁。'),'relock')
+  return end('guard-stopped','orange',T('Guard stopped','守护已停止'),T('Guard stopped','守护已停止'),T('Guard stopped','守护已停止'))
+ }
+ // 3. A hold the guard lifts itself: it waits for healthy output, for as long as that takes. No limit of minutes fits it.
+ if(held){
+  out.age=unlockedFor(h,c)
+  out.mend={key:'open'+at,title:name+T(': ','：')+held.title,soon:held.soon,calm:true,age:out.age}
+  return end(c.hold.left===0?'health-recheck':'health-wait','gray',(kind?kind+' · ':'')+held.chip,held.chip,held.title)
+ }
+ if(c.mode==='pearl'&&c.locked===false){
+  const age=out.age=unlockedFor(h,c),why=guardWhy(c.guard_note)
+  // 4. The guard's ordinary cooldown, on a card whose guard runs.
+  if(c.guard===true&&c.guard_note==='cooldown'){
+   // A probe that reports holds says there is none here; an older one cannot tell a cooldown from a hold, and promises nothing.
+   const sure='hold' in c,limit=COOL.wait+COOL.slack
+   if(age===null){
+    raise('unlocked','open',name+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),T('The guard has paused the clock lock for safety and checks the card again by itself. When this began is not known here, so it is told at once.','锁频守护出于安全暂停了锁频，会自行复核。这里不知道这次是从什么时候开始的，所以直接提醒。'))
+    return end('unknown-wait','orange',T('Mining Pearl without the lock','Pearl 未锁定'),T('Not locked','未锁频'),T('Mining Pearl without the clock lock','挖 Pearl 时没有锁频'))
+   }
+   if(age>limit){
+    const say=T('Still not locked after the cooldown · check','冷却后仍未确认锁频，请检查')
+    raise('unlocked','open',name+T(': ','：')+say,T('The guard waits at most '+lasts(COOL.wait)+' after a clock change before it checks the card again. A reading taken after that still shows the cooldown: ','频率变化后，锁频守护最长等待 '+lasts(COOL.wait)+'就会复核。之后的新读数仍显示冷却中：')+seenFor(age)+T('. Look at this card\'s guard on the host, its temperature and its Pearl output.','。请到主机上查看这张卡的锁频守护、温度和 Pearl 出力。'))
+    return end('overdue','orange',T('Mining Pearl without the lock','Pearl 未锁定'),T('Not locked','未锁频'),say+' · '+seenFor(age))
+   }
+   const title=sure?T('Clock lock cooling down · waiting for the guard to check again','锁频冷却中 · 等待守护程序复核'):T('Cooling down or on a safety hold · waiting for its state','冷却或保护中，等待状态确认')
+   const soon=sure?T('the guard checks the card again by itself','守护程序会自行复核'):T('this host\'s program cannot tell a short cooldown from a safety hold','这台主机的程序分不清短暂冷却和安全保护')
+   out.mend={key:'open'+at,title:name+T(': ','：')+title,soon,age,limit,told:seenFor(age)+' · '+soon+T('; raised if a later reading is still not locked after '+lasts(limit),'；之后的读数超过 '+lasts(limit)+'仍未锁频会提醒你')}
+   const word=sure?T('Cooling down','锁频冷却中'):T('Cooldown or hold','冷却或保护中')
+   return end(sure?'cooldown':'unconfirmed','gray',word,word,title+' · '+seenFor(age))
+  }
+  // 5. Every other reason keeps its own waiting time and its own alert.
+  const quiet=mending(h,'lock:'+at),busy=BUSY.includes(c.guard_note)
+  const soon=why?why[1]:T('A card that just went idle is usually locked a little later','卡刚空闲下来时，锁频通常稍后自动加上')
+  out.raise={key:'open'+at,title:name+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),detail:why?why[0]:T('It draws more power than it needs to.','功耗会比需要的高。'),fix:why&&!why[2]?null:'relock',wait:'lock:'+at,soon}
+  if(!quiet)out.tags.push('unlocked')
+  return end(quiet?busy?'checking':'open':'unlocked',busy&&quiet?'gray':'orange',busy?T('Changing over · being checked','切换中 · 核对中'):T('Mining Pearl without the lock','Pearl 未锁定'),busy?T('Checking','核对中'):T('Not locked','未锁频'),quiet?soon:T('Mining Pearl without the clock lock','挖 Pearl 时没有锁频'))
+ }
+ if(c.mode==='pearl'&&c.locked===true)return c.guard===true?end('locked','green',T('Power-save lock','节能锁定')):end('locked-unsure','gray',T('Locked · guard state unknown','有锁 · 守护状态未知'))
+ // A lock on a card that is not mining Pearl (and not rented: that is the conflict above).
+ if(c.locked){
+  const say=T('Locked, but not mining Pearl','有锁，但不在跑 Pearl')
+  raise('lock-without-job','held',name+T(' has the clock lock on but is not mining Pearl',' 锁频开着，但没有在挖 Pearl'),T('The lock is meant for Pearl mining only. The recovery check puts things back in step.','锁频只用于挖 Pearl。恢复检查会把状态重新对齐。'),'recover')
+  return end('odd','orange',say,'',say)
+ }
+ if(c.mode==='standby')return end('standby','gray',T('Standby','待机'))
+ // A low clock alone proves no lock: without a known job and a lock the card says so, and nothing more.
+ return end('unknown','gray',!c.mode||c.mode==='unknown'||!N(c.mem)?T('Readings incomplete','数据不全'):T('Unknown','未知'))
+}
+// The lock in a word, for a mark or a badge. Old readings say so and nothing else.
+function clockState(h,c){
+ const w=cardWatch(h,c)
+ return w.stale?{k:'stale',tone:'gray',text:T('Readings out of date','数据已过期')}:{k:w.k,tone:w.tone,text:w.text}
 }
 // The clock lock of a host's cards in a line: how many are power-save locked, how many rented with the lock released, and the
 // rest one by one.
@@ -5451,11 +5547,14 @@ function clockSum(h){
 function lockSum(h){
  if(!h.cards.length)return {tone:'gray',text:T('No GPU readings','没有显卡数据')}
  if(!upToDate(h))return {tone:'gray',text:T('Readings out of date','数据已过期')}
- const s=h.cards.map(c=>({c,x:clockState(h,c)})),n=k=>s.filter(v=>v.x.k===k).length,eco=n('eco'),free=n('free'),parts=[]
+ // Each card keeps its own word; only the two plain states are counted together. Orange only where a lock needs a person:
+ // a card the guard is putting right on its own schedule does not colour the line.
+ const s=h.cards.map(c=>({c,w:cardWatch(h,c)})),eco=s.filter(v=>v.w.k==='locked').length,free=s.filter(v=>v.w.k==='rented'&&v.c.locked===false).length,parts=[]
  if(eco)parts.push(T(`${eco} power-save locked`,`${eco} 张节能锁定`))
  if(free)parts.push(T(`${free} rented · lock released`,`${free} 张出租 · 已解锁`))
- for(const v of s)if(v.x.k!=='eco'&&v.x.k!=='free')parts.push(`GPU ${num(v.c.index)} ${v.x.text}`)
- return {tone:s.some(v=>v.x.tone==='orange')?'orange':'',text:parts.join(' · ')}
+ // (A hold is named by its state alone here: which guard set it is on the card's own line and sheet.)
+ for(const v of s)if(v.w.k!=='locked'&&!(v.w.k==='rented'&&v.c.locked===false))parts.push(`GPU ${num(v.c.index)} ${v.c.hold&&v.w.short?v.w.short:v.w.text}`)
+ return {tone:s.some(v=>v.w.tags.some(t=>t!=='temperature'))?'orange':'',text:parts.join(' · ')}
 }
 // Auto pricing in a line: the asking price and the latest decision with its reason.
 function priceSum(h){
@@ -5475,11 +5574,12 @@ function autoStrip(h){
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
 // events only), what it waits for, and when it was sampled. No unlock timings: the page has no reliable pair of stamps for them.
 function cardSheet(h,c){
- const s=clockState(h,c),evs=(h.events||[]).filter(x=>x&&x.id&&x.id===c.id&&N(x.at))
+ const s=clockState(h,c),w=cardWatch(h,c),evs=(h.events||[]).filter(x=>x&&x.id&&x.id===c.id&&N(x.at))
  const lastOf=k=>evs.filter(x=>x.event===k).sort((a,b)=>b.at-a.at)[0]
  const lock=lastOf('lock'),free=lastOf('reset')
  const check={read:T('810 MHz read back','已读回 810 MHz'),short:T('released before readback','读回前已解锁'),unknown:T('not verified','未核实')}
- const why=holdSay(c)?.title||guardWhy(c.guard_note)?.[0]||(s.k==='open'?T('The lock service has not locked this card yet.','锁频服务还没有锁上这张卡。'):'')
+ // What it waits for, as every other view says it; and for how long it has been seen unlocked, never a time it will end at.
+ const why=w.stale?'':w.raise?textOf(w.raise.title.replace(cardName(c),'')).replace(/^[:：\s]+/,'')+T('. ','。')+w.raise.detail:w.mend?textOf(w.mend.title.replace(cardName(c),'')).replace(/^[:：\s]+/,'')+T('. ','。')+(w.mend.told||w.mend.soon):w.line
  return `<article class="clockcard"><div class="spread"><b>${cardName(c)}</b>${badge(e(s.text),s.tone||'gray')}</div>
  <div class="kvs">${kv(T('Workload','任务'),modeName(h,c))}
  ${kv(T('Memory / core','显存 / 核心'),unit(c.mem,'MHz')+' / '+unit(c.core,'MHz'))}
@@ -5488,7 +5588,8 @@ function cardSheet(h,c){
  ${kv(T('Guard','守护'),c.guard===true?T('Running','运行中'):c.guard===false?T('Stopped','已停止'):T('Unknown','未知'))}
  ${kv(T('Last lock','最近锁定'),lock?stamp(lock.at,true)+(check[lock.check]?' · '+check[lock.check]:''):T('No record','没有记录'))}
  ${kv(T('Last release','最近解锁'),free?stamp(free.at,true):T('No record','没有记录'))}
- ${kv(T('Waiting for','等待原因'),why?e(why):'—')}
+ ${why?`<div class="kv wide"><span>${T('Waiting for','等待原因')}</span><b>${e(why)}</b></div>`:kv(T('Waiting for','等待原因'),'—')}
+ ${!w.stale&&N(w.age)&&c.locked===false&&c.mode!=='rented'?kv(T('Seen unlocked','已观察到未锁频'),w.age<60?T('just started','刚出现'):lasts(w.age)):''}
  ${kv(T('Sampled','采样时间'),stamp(h.at,true))}</div>
  ${s.k==='conflict'?`<p class="orange">${T('A rental and the lock mark show together. Check the host first; this page offers no way to force a lock.','租约和锁定标记同时出现，请先核实主机状态。本页不提供强制锁频。')}</p>`:''}</article>`
 }
@@ -5500,7 +5601,7 @@ function openLock(i,idx){
  if(!c)return
  const s=clockState(h,c)
  // A mark that is not the plain power-save lock (rented yet locked, a stopped guard, old readings) has its own full record.
- if(s.k!=='eco')return openClocks(i,idx)
+ if(s.k!=='locked')return openClocks(i,idx)
  const sup=Array.isArray(c.clk?.sup)?c.clk.sup.map(r=>r[0]).filter(N):[],full=sup.length?Math.max(...sup):null,rated=specOf(c.name||h.model)?.w,part=N(c.watts)&&rated?Math.round(c.watts/rated*100):null
  const mine=(h.events||[]).filter(x=>x&&x.id&&x.id===c.id&&N(x.at)),last=k=>Math.max(...mine.filter(x=>x.event===k).map(x=>x.at)),since=last('lock')>last('reset')?last('lock'):null
  const why=(icon,name,text)=>`<li>${I(icon,18)}<div><b>${name}</b><span>${text}</span></div></li>`
@@ -6358,18 +6459,15 @@ function conditions(h){
  const md=modeOf(h)
  if(md.k!=='stale'&&(md.set==='flex'||md.eff==='flex')&&md.cfg!=='flex')add('flex',T('Lium moved this host to FLEX','Lium 把这台主机转成了 FLEX'),T('Lium does this when a node\'s whole GPU set is replaced by another of the same model and count. FLEX idle pay is about midway between Spot and Secure, and its rented extra is 75% of Secure\'s. It can go back to Secure at Lium after 24 hours, once no Secure rental pins it. Auto pricing holds the price while its settings say otherwise.','整组显卡被换成同型号、同数量的另一组时，Lium 会自动这样做。FLEX 的空闲补助约在 Spot 和 Secure 之间，出租奖励是 Secure 的 75%。24 小时后、并且没有 Secure 租约时，才能在 Lium 改回 Secure。定价配置和平台不一致时，自动调价保持价格。'))
  const before=out.length
+ // Each card's lock: one line at most, raised or told quietly as cardWatch() judges it (the same answer every view shows).
  for(const c of h.cards){
-  if(c.mode==='pearl'&&c.locked===false){
-   // The guard says why. A restart helps only where it cannot read the containers or gives no reason.
-   const why=guardWhy(c.guard_note),held=holdSay(c)
-   if(held){add('open'+c.index,cardName(c)+T(': ','：')+held.title,held.detail,null,held.calm?{calm:true,mending:true,age:lasting(h,'lock:'+c.index),soon:held.soon}:{});continue}
-   add('open'+c.index,cardName(c)+T(' is mining Pearl without the clock lock',' 挖 Pearl 时没有锁频'),why?why[0]:T('It draws more power than it needs to.','功耗会比需要的高。'),why&&!why[2]?null:'relock',
-    {wait:'lock:'+c.index,soon:why?why[1]:T('A card that just went idle is usually locked a little later','卡刚空闲下来时，锁频通常稍后自动加上')})
-  }else if(c.locked&&c.mode!=='pearl')add('held'+c.index,cardName(c)+T(' has the clock lock on but is not mining Pearl',' 锁频开着，但没有在挖 Pearl'),c.mode==='rented'?T('A rented card should run unlocked. The recovery check puts the locks back in step.','出租中的卡不应该上锁。恢复检查会把锁频状态重新对齐。'):T('The lock is meant for Pearl mining only. The recovery check puts things back in step.','锁频只用于挖 Pearl。恢复检查会把状态重新对齐。'),'recover')
-  else if(c.guard===false)add('guard'+c.index,cardName(c)+T(': the guard service is not running','：锁频服务没有运行'),T('Without it the card is not locked when it goes idle.','它不运行时，卡空闲下来也不会上锁。'),'relock')
+  const w=cardWatch(h,c)
+  if(w.raise){const {key,title,detail,fix,...more}=w.raise;add(key,title,detail,fix,more)}
+  else if(w.mend){const {key,title,...more}=w.mend;add(key,title,'',null,{...more,mending:true})}
  }
  if(has('clocks')&&out.length===before)add('clocks',issueName('clocks'),T('The guard service may have stopped.','锁频服务可能停了。'),'relock',{wait:'clocks',soon:T('The guard usually corrects this by itself','锁频服务通常会自己校正')})
- for(const c of h.cards)if(c.temp>=78)add('hot'+c.index,cardName(c)+T(' is running hot · ',' 温度偏高 · ')+num(c.temp,0,'°C'),T('Nothing can be done from here. Check the fans and the airflow, clear dust, cool the room, or lower the power limit.','这里无法远程处理。请检查风扇和风道、清灰、降低环境温度，或调低功耗上限。'))
+ // Heat is told for every card that is hot, whatever its lock is doing: nothing above stands in its way.
+ for(const c of h.cards)if(hot(c))add('hot'+c.index,cardName(c)+T(' is running hot · ',' 温度偏高 · ')+num(c.temp,0,'°C'),T('Nothing can be done from here. Check the fans and the airflow, clear dust, cool the room, or lower the power limit.','这里无法远程处理。请检查风扇和风道、清灰、降低环境温度，或调低功耗上限。'))
  if(has('ledger'))add('ledger',issueName('ledger'),T('Nothing to do. It settles by itself, usually at the next report.','不需要操作，通常下一次上报就会恢复。'),null,{wait:'ledger',soon:T('It usually settles at the next report','通常下一次上报就会恢复'),stuck:T('It usually settles at the next report and has not this time. There is no repair to order from here. If it lasts, look at the node on Lium.','通常下一次上报就会恢复，这次还没有。这里没有可以下发的修复操作；长时间不恢复请到 Lium 后台查看这个节点。')})
  if(has('split'))add('split',issueName('split'),T('Nothing to do. The host ledger is unaffected, and the split is worked out again at the next report.','不需要操作。主机账单不受影响，下次上报会重新分摊。'),null,{wait:'split',soon:T('It is usually worked out again at the next report','通常下次上报会重新分摊'),stuck:T('It is usually worked out again at the next report and has not been this time. The host ledger is unaffected.','通常下次上报会重新分摊，这次还没有。主机账单不受影响。')})
  // Not on a host with every card rented: there no idle pay is what should happen.
@@ -6448,19 +6546,25 @@ function holdSay(c){
  if(!['recovering','review','manual'].includes(state))return null
  const what={output:T('low Pearl output or rejected shares','出力偏低或拒绝份额'),thermal:T('high heat','过热'),telemetry:T('missing telemetry','遥测缺失')}[x.kind]||T('a fault','故障')
  if(state==='recovering'){
-  const n=N(x.left)?Math.max(1,Math.ceil(x.left/60)):null
-  return {calm:true,chip:T('Safety hold','安全保持中'),
-   title:n?T('Clock lock on a safety hold; resumes by itself in about '+n+' min','锁频安全保持中，约 '+n+' 分钟后自动恢复'):T('Clock lock on a safety hold; resumes by itself','锁频安全保持中，会自动恢复'),
+  // left: the seconds of healthy output still wanted, as the host last reported them. It can stand still or start over, so it is
+  // said as reported and never counted down here. 0: enough, the guard is about to check. null: not known just now.
+  const n=N(x.left)&&x.left>0?Math.max(1,Math.ceil(x.left/60)):null
+  return {calm:true,chip:T('Safety hold','安全保护中'),
+   title:x.left===0?T('Safety hold · output has stayed healthy, waiting for the guard to check','安全保护中 · 输出已持续正常，等待守护程序复核'):
+    n?T('Safety hold · waiting for Pearl output to stay healthy, about '+n+' min more','安全保护中 · 等待 Pearl 输出持续正常，还需约 '+n+' 分钟'):T('Safety hold · waiting for Pearl output to stay healthy','安全保护中 · 等待 Pearl 输出持续正常'),
    detail:T('After '+what+' the guard holds the lock off for safety, and lifts the hold by itself once Pearl output has stayed healthy for a while. Nothing to do.','出现'+what+'之后，锁频守护出于安全原因暂不上锁；Pearl 出力持续正常一段时间后会自行解除。不需要操作。'),
-   soon:T('Nothing to do: the guard lifts the hold by itself','不需要操作，锁频守护会自行解除')}
+   soon:x.left===0?T('the guard checks the card next; if the output drops again it starts over','接下来由守护程序复核；出力再次异常会重新计时'):
+    T('the time is healthy output still needed, as the host last reported it: it can stand still or start over','所需时间以主机最新上报为准，可能停住或重新计时')}
  }
  const faults=N(x.faults)&&x.faults>1?T(' ('+x.faults+' times)','（共 '+x.faults+' 次）'):''
  const why=state==='manual'?T('This card has a hold that only a person lifts (set by hand, or by an older guard).','这张卡有一个只能人工解除的安全保持（手动设置，或由旧版锁频守护设置）。'):
   x.reason==='off'?T('After '+what+' the guard held the lock off, and its automatic recovery is turned off.','出现'+what+'之后，锁频守护停止了锁频；它的自动恢复已关闭。'):
   x.reason==='settings'?T('After '+what+' the guard held the lock off, and cannot lift the hold by itself: this card\'s guard settings were refused.','出现'+what+'之后，锁频守护停止了锁频；这张卡的锁频设置未被接受，无法自动解除。'):
-  T('After '+what+faults+' the guard gave up restoring the lock by itself.','出现'+what+faults+'之后，锁频守护已放弃自动恢复。')
- return {calm:false,chip:T('Needs review','需确认'),title:T('Clock lock stopped; resumes after review (or a reboot)','锁频已停止，需要确认后恢复（或重启后恢复）'),
-  detail:why+T(' Check the card (fans, temperature, Pearl output), then lift the hold on the host, or reboot it. Restarting the guard does not lift it.',' 请检查这张卡（风扇、温度、Pearl 出力），然后在主机上解除保持，或重启主机。重启锁频服务不能解除。')}
+  x.reason==='gave_up'?T('After '+what+faults+' the guard gave up restoring the lock by itself.','出现'+what+faults+'之后，锁频守护已放弃自动恢复。'):
+  T('After '+what+' the guard holds the lock off until a person has checked. It gave no further reason.','出现'+what+'之后，锁频守护停止了锁频，等待人工核查；没有给出更多原因。')
+ return {calm:false,chip:state==='manual'?T('Manual hold','人工保护'):T('Needs review','需人工核查'),
+  title:state==='manual'?T('Held off by hand · needs a person to check','人工保护中，需要人工核查'):T('Clock lock stopped · needs a person to check','锁频已停止，需要人工核查'),
+  detail:why+T(' Check the card: fans, temperature, Pearl output. The lock stays off until the hold has been reviewed on the host; restarting the guard does not lift it.',' 请检查这张卡的风扇、温度和 Pearl 出力。在主机上核实之前，锁频保持停止；重启锁频服务不能解除。')}
 }
 // What needs attention on a host: every condition except those still inside their grace period.
 function problems(h){return conditions(h).filter(p=>!p.mending)}
@@ -6479,7 +6583,7 @@ function mendList(h){
  ${list.map(p=>{
   // A repair ordered for it all the same shows how far it got.
   const o=p.fix?lastOrder(p.host,p.fix):null,recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
-  return `<div class="mend"><span class="sign">${I('refresh',17)}</span><div class="what"><b>${p.title}</b><small>${p.age==null?'':(p.age<60?T('just started','刚出现'):T('for ','已 ')+lasts(p.age))+' · '}${p.soon}${p.calm?'':T('; raised after ','；超过 ')+lasts(p.limit)+T('','会提醒你')}</small>${recent?progress(o):''}</div></div>`}).join('')}`:''}</section>`
+  return `<div class="mend" data-mend="${e(p.key)}"><span class="sign">${I('refresh',17)}</span><div class="what"><b>${p.title}</b><small>${p.told||(p.age==null?'':(p.age<60?T('just started','刚出现'):T('for ','已 ')+lasts(p.age))+' · ')+p.soon+(p.calm?'':T('; raised after ','；超过 ')+lasts(p.limit)+T('','会提醒你'))}</small>${recent?progress(o):''}</div></div>`}).join('')}`:''}</section>`
 }
 // An order's state in words, its colour, and how far along it is (0 submitted, 1 sent, 2 ended).
 function orderState(o){

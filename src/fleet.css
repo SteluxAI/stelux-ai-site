@@ -205,6 +205,14 @@ svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
 .device>:nth-child(5){text-align:right}
 /* Under a rented GPU's row: when its rental ends and the time left, in one compact line. */
 .device>.dlease{grid-column:1/-1;margin-top:-3px;min-width:0}
+/* What a card's lock waits for, or what is wrong with it, in a line of its own under the card's row: the columns above keep
+   their width, so the temperature and the draw are never squeezed by it. Quiet while the guard is putting it right. */
+.device>.dwatch{grid-column:1/-1;justify-self:start;max-width:100%;margin-top:-3px;min-width:0;display:flex;align-items:flex-start;gap:6px;font:inherit;font-size:12.5px;line-height:1.45;color:var(--muted);text-align:left;background:none;border:0;padding:0;cursor:help}
+.device>.dwatch:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+.device>.dwatch svg{flex:none;margin-top:2px;opacity:.8}
+.device>.dwatch span{min-width:0;overflow-wrap:anywhere}
+.device>.dwatch.orange{color:var(--orange)}
+.glist .gwatch{white-space:nowrap}
 .mark{display:inline-flex;vertical-align:middle;color:var(--mint)}
 .hot{color:var(--orange);font-weight:700}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
@@ -1183,7 +1191,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .sbar.slim{height:22px;margin-top:12px}
 .sbar.slim .seg{border-radius:5px}
 .sbar.slim .in{height:16px;padding:0 7px;line-height:16px}
-@media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}.clocks .unlock{border:13px solid transparent;background-clip:padding-box;margin:-13px -13px -13px -7px}}
+@media(pointer:coarse){.sbar{height:32px}.sbar.slim{height:28px}.sbar .in{height:20px;line-height:20px}}
 .power.wall>.sbar{grid-column:1/-1;margin:2px 0 0}
 .sbar+.key.mixkey{margin-top:8px}
 /* A bar draws itself in from the left when its view appears or a choice changes it, like the charts. It grows by a transform,
@@ -1297,9 +1305,6 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .tl .tl-bar[role=button]:hover{box-shadow:0 0 0 1px #ffffff33}
 .moving .tl .tl-bar[role=button]:hover{box-shadow:none}
 /* A Pearl card without its lock, beside its memory clock: "checking" while the guard is between letting go and locking again. */
-.clocks .unlock{display:inline-flex;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:12px;background:#ffffff0d}
-.clocks .unlock.orange{background:#f2b9761a;color:var(--orange)}
-.clocks .unlock.gray{color:var(--muted)}
 .hour.loss>span{color:var(--orange)}
 /* High contrast: the parts' colours are replaced, so each part gets an outline and its figures always show. */
 @media(forced-colors:active){.sbar .seg{border:1px solid CanvasText;forced-color-adjust:none}.key i,.tl-bar{forced-color-adjust:none}}
@@ -1523,6 +1528,11 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .clockcard{padding:14px 16px 8px;margin:12px 0}
 .pricesheet .value{font-size:28px;font-weight:650}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
 .clockcard .kvs{margin-top:6px}
+/* What the lock waits for can be a sentence or two: it takes the sheet's whole width under its own label, so the label is never
+   squeezed into a column of single letters beside it. */
+.clockcard .kv.wide{grid-column:1/-1;display:block;text-align:start}
+.clockcard .kv.wide span{display:block;margin-bottom:3px}
+.clockcard .kv.wide b{display:block;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
 @media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
 /* On touch the mode label and a GPU's name take a finger-sized tap (44 px) through an invisible margin; what is drawn stays the same. */
 @media(pointer:coarse){:is(.tierchip,.gpuopen){position:relative}:is(.tierchip,.gpuopen)::after{content:"";position:absolute;inset:-6px -4px;min-height:44px;top:50%;bottom:auto;transform:translateY(-50%)}}
