@@ -5719,8 +5719,9 @@ function mkSpread(l,gap,lo,hi){
 function mkPlot(at,kind,cols,S,win,ask,say){
  const n=cols.length,got=cols.filter(Boolean)
  if(!got.length)return ''
- const curve=mview==='curve',MKH=curve?170:150,dips=got.some(c=>N(c.cheap))
- const all=[...got.flatMap(c=>[c.mid,c.cheap]),ask].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*(curve?1.52:1.36),hi*.06,.04),base=curve?(lo+hi-span)/2:Math.max(0,(lo+hi-span)/2)
+ // One frame for the three kinds (owner, 2026-12-21: the same size, place and notes whichever is chosen): only the ink differs.
+ const curve=mview==='curve',MKH=150,dips=got.some(c=>N(c.cheap))
+ const all=[...got.flatMap(c=>[c.mid,c.cheap]),ask].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*1.36,hi*.06,.04),base=Math.max(0,(lo+hi-span)/2)
  const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),px=v=>top(v)/100*MKH,x=i=>i/n*1000
  const runs=[];cols.forEach((c,i)=>{if(!c)return;const r=runs.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else runs.push([i])})
  const lines=!curve?[]:runs.map(r=>mkCurve([[x(r[0]),top(cols[r[0]].mid)],...r.map(i=>[x(i+.5),top(cols[i].mid)]),[x(r.at(-1)+1),top(cols[r.at(-1)].mid)]]))
@@ -5755,15 +5756,14 @@ function mkPlot(at,kind,cols,S,win,ask,say){
  const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
  const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%"`:''}>${word(k)}</span>`}).join('')
  const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
- if(!curve)for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
- const tags=curve?[]:mkSpread([['mid',last.mid],['ask',ask],['cheap',last.cheap]].filter(t=>N(t[1])).map(([k,v])=>({k,v,at:px(v)})),19,9,MKH-9)
+ for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
+ const tags=mkSpread([['mid',last.mid],['ask',ask],['cheap',last.cheap]].filter(t=>N(t[1])).map(([k,v])=>({k,v,at:px(v)})),19,9,MKH-9)
  const dot=(v,cls='')=>`<i${cls} style="left:${(x(mview==='bars'?end+.5:end+1)/10).toFixed(1)}%;top:${y(v)}%"></i>`
- const ends=curve?`${dot(last.mid)}<b class="mid" style="top:${yM.toFixed(1)}px">${price(last.mid)}</b>${N(ask)?`<span class="ask${over?' over':''}" style="top:${yA.toFixed(1)}px"><b>${T(`Yours ${price(ask)}`,`你的 ${price(ask)}`)}</b><small>${vs}</small></span>`:''}`:
+ const ends=
   `${mview==='bars'?'':(N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
  const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c?`<i><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
-  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs><path class="area" fill="url(#mkfade${at})" d="${area}"/>${!curve&&dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?lines.join(''):steps(c=>c.mid)}"/></svg>`
- return `${curve?`<div class="mkbig"><strong>${price(last.mid)}</strong><span>${medName}</span>${chip}</div>`:''}
- <div class="mkplot ${kind} v-${mview}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" data-w="${word1}" aria-hidden="true"><div>${ink}</div></div>
+  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs><path class="area" fill="url(#mkfade${at})" d="${area}"/>${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?lines.join(''):steps(c=>c.mid)}"/></svg>`
+ return `<div class="mkplot ${kind} v-${mview}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" data-w="${word1}" aria-hidden="true"><div>${ink}</div></div>
  ${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
  <div class="mkends" aria-hidden="true">${ends}</div>
  <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${tip(c,i)}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
@@ -5949,7 +5949,7 @@ function pricing(h){
  <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(hm,win,S.u<1),offSay=off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
   // The count, the readings left out and what one point stands for are in the tip; the curve names its own marks,
   // the other two have a key.
-  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3>${mview==='curve'?'':`<small class="mkkey ${mview}"><span class="kmid">${T('Comparable median','可比中位价')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small>`}</div>`
+  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3>${`<small class="mkkey ${mview}"><span class="kmid">${T('Comparable median','可比中位价')}</span>${rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small>`}</div>`
   return `<div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${offSay?`<p class="tiernote">${offSay}</p>`:''}`})()}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
