@@ -3605,9 +3605,9 @@ const pearlText=n=>n?`${n.approx?'≈ ':''}${price(n.pay)} <small>${T('/ h','/ �
 function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
- const body=!n?unsaid(h)?`<b>${paidDay(h)}</b>`:`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>${n.how==='model'?`<small>${T('model average','同型号平均')}</small>`:''}`
+ const body=!n?unsaid(h)?`<b>${paidDay(h)}</b>`:`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>`
  // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both).
- return `<button type="button" class="pearl poolfoot" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${CARET}</span>${body}</button>`
+ return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${n?.how==='model'?`<small class="hday">${T('model average','同型号平均')}</small>`:''}${CARET}</span>${body}</button>`
 }
 // The idle pay's details: a day of it for the GPUs mining now, what is left of the rate after Lium's fee and electricity, today's
 // part, the settled days the rate comes from, and what it is.
@@ -3681,7 +3681,7 @@ function hostCard(h){
  ${pearlLine(h)}
  ${poolFoot(h)}
  ${unsaid(h)||allOut(h)&&restPay(h.paid)?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}
- ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></div></section>`
+ ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+`<span class="mname">${T('Manage','管理')}</span>`+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></div></section>`
 }
 // The host's own pool in the footer, beside the asking price (owner, 2026-12-20: 「和 空闲补助的显示方向类似，点击后下拉弹出」):
 // what it pays a card an hour by the pool's estimate. A click drops its details down in the page's menu (openPm()), so the card
@@ -3689,7 +3689,7 @@ function hostCard(h){
 function poolFoot(h){
  if(!ownJob(h)&&!h.pool)return ''
  const r=poolRate(h)
- return `<button type="button" class="poolfoot" data-act="pmpool" aria-haspopup="dialog" aria-expanded="false"><span><i>${ownName()}</i>${CARET}</span><b${N(r)?'':' class="gray"'}>${N(r)?`≈ ${price(r)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:allOut(h)?T('Rented','出租中'):'—'}</b></button>`
+ return `<button type="button" class="poolfoot hfi" data-act="pmpool" aria-haspopup="dialog" aria-expanded="false"><span><i>${ownName()}</i>${CARET}</span><b${N(r)?'':' class="gray"'}>${N(r)?`≈ ${price(r)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:allOut(h)?T('Rented','出租中'):'—'}</b></button>`
 }
 function poolPop(b){
  const box=b.closest('.host'),h=data.hosts[+box?.dataset.host],frame=(name,body)=>`<div class="poolpop" role="dialog" tabindex="-1" aria-label="${e(name)}">${body}</div>`
@@ -3742,7 +3742,7 @@ function hostPower(i,h){
  const [L]=localDays(1),p=h.power_now,ds=meteredIn(i,L.from,L.to),own=(series(1)[0]?.lines||[]).filter(l=>l.h===h),ot=tot(own)
  if(!N(p?.wall_w)&&!ds.length)return ''
  // Today on the viewer's clock: each UTC day's metered cost placed in the hours it covers, as the income panel counts it.
- return `<div class="hostpower"><span>${I('bolt',14)}${notes().wall[0]} <b data-n>${N(p?.wall_w)?num(p.wall_w,0,' W'):'—'}</b></span><span>${T('Electricity today','今天电费')} <b data-n>${N(spentIn(ds,own))?usd(spentIn(ds,own)):'—'}</b></span></div>`
+ return `<div class="hostpower"><div class="hfi"><span>${I('bolt',13)}<i>${notes().wall[0]}</i></span><b data-n>${N(p?.wall_w)?num(p.wall_w,0,' W'):'—'}</b></div><div class="hfi"><span><i>${T('Electricity today','今天电费')}</i></span><b data-n>${N(spentIn(ds,own))?usd(spentIn(ds,own)):'—'}</b></div></div>`
 }
 // Lium's all-time totals are for the whole account and count only the days Lium has finished settling, so they trail the daily rows.
 // The day they reach is worked out from the rows this page has: the day where the running rent and the running settled idle pay

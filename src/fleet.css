@@ -2488,6 +2488,55 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase .host-foot{flex:1 1 auto;justify-content:flex-end;gap:10px 28px;margin:0;padding:0;border:0}
 .host .hbase .host-foot>:is(.pearl,.poolfoot)::before{inset-inline-start:-14px}
 .host .hbase .host-foot b>small{display:inline}
+/* The host card's last line is one row (owner, 2026-12-22: 「都放在一行」): power at the wall, electricity today and what the idle hours
+   earn are each a label over its value, with Manage at the end. A narrow card steps down by the width of the line itself (a
+   container query, so two cards side by side in a small window step down as a phone's card does): first the bolt and the word
+   "Manage" go, and under 485px the figures keep the first row and Manage takes a second. A money value is never cut: figures
+   that cannot share a row (a language with long labels) fall back to the rows this line had before, the earning item on its own. */
+.host .hbase{container-type:inline-size;align-items:center;gap:10px 16px}
+.host .hbase .hostpower{flex:none;flex-wrap:nowrap;align-items:center;gap:16px;font-size:inherit;color:inherit}
+.host .hbase .host-foot{flex:1 1 auto;min-width:0;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:16px}
+.host .hbase :is(.hfi,.pay){display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:4px;flex:none;min-width:0;height:40px;margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;text-align:start}
+.host .hbase :is(.hfi,.pay)>span{display:flex;align-items:center;gap:5px;height:16px;margin:0;font-size:12px;line-height:16px;font-weight:400;color:var(--muted);white-space:nowrap}
+.host .hbase .hfi>span i{font-style:normal}
+.host .hbase .hfi>span svg{flex:none;color:var(--orange)}
+.host .hbase .hfi>span .caret{color:inherit}
+.host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
+.host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
+.host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
+.host .hbase :is(.hfi,.pay)>b.green{color:var(--mint)}.host .hbase :is(.hfi,.pay)>b.orange{color:var(--orange)}.host .hbase :is(.hfi,.pay)>b.yellow{color:var(--yellow)}.host .hbase :is(.hfi,.pay)>b.red{color:var(--red)}
+.host .hbase .hday{font-size:12px;line-height:16px;color:var(--muted)}
+.host .hbase .hday::before{content:"·";margin-inline-end:5px}
+.host .hbase button.hfi{cursor:pointer}
+.host .hbase button.hfi:hover>span,.host .hbase button.hfi:hover .hday{color:var(--mint)}
+.host .hbase button.hfi:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+.host .hbase .host-foot>:is(.pearl,.poolfoot)::before{content:none}
+.host .hbase .host-foot>:is(.pearl,.poolfoot,.pay){flex:0 1 auto}
+.host .hbase .host-foot>:is(.pearl,.poolfoot)>span{max-width:100%}
+.host .hbase .host-foot>:is(.pearl,.poolfoot)>b,.host .hbase .host-foot>:is(.pearl,.poolfoot)>span>i{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:16px;border-inline-start:1px solid var(--line)}
+.host .hbase .host-foot>.inspect{align-self:center;position:relative}
+@media(pointer:coarse){.host .hbase button.hfi{position:relative}.host .hbase button.hfi::after{content:"";position:absolute;inset:-8px -6px}}
+@container (min-width:485px) and (max-width:559px){
+ .host .hbase .hostpower,.host .hbase .host-foot{gap:12px}
+ .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:12px}
+ .host .hbase .hostpower svg{display:none}
+ .host .hbase .host-foot>.inspect{padding:0 10px}
+ .host .hbase .host-foot>.inspect>.mname{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@container (max-width:484px){
+ .host .hbase .hostpower,.host .hbase .host-foot{display:contents}
+ .host .hbase .hostpower svg{display:none}
+ .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):first-child{flex:1 1 0;min-width:88px}
+ .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:14px}
+ .host .hbase .host-foot::after{content:"";order:1;flex:0 0 100%;height:0}
+ .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):not(:first-child),.host .hbase .host-foot>.inspect{order:2}
+}
+@container (max-width:300px){
+ .host .hbase .host-foot>:is(.pearl,.poolfoot)>b>small{display:none}
+}
+@media(max-width:520px){.host .hbase{column-gap:10px}.host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:10px}}
 /* A phone: one tile in view with the next one showing at the side, for any host with more than one GPU. */
 @media(max-width:560px){
  .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
