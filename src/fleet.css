@@ -2723,22 +2723,23 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 /* A narrow card (a phone, two hosts side by side in a small window): the name and the menu share the first line and the net has the
    next one to itself, so an amount with many digits, or a language with a long name for the time, never runs under the menu. */
 .host .h24{container-type:inline-size}
-@container (max-width:276px){
+@container (max-width:246px){
  .h24 .h24t{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px}
  .h24 .h24t>div{display:contents}
  .h24 .h24t>div>span{grid-area:1/1}
  .h24 .h24t strong{grid-area:2/1/3/3}
  .h24 .pmbtn{grid-area:1/2;max-width:none}
+ /* Several GPUs count in GPU-hours, a long unit in most languages: it stands under its number there. */
+ .hrows.many>.h24:not(:lang(zh-CN)) .hstats+.hstats b small{display:block;line-height:13px;letter-spacing:0}
 }
-@container (max-width:250px){
+.h24:lang(ru) .pmbtn>svg:first-child{display:none}
+@container (max-width:222px){
  .h24 .hstats{gap:0 4px}
  .h24 .hstats b{font-size:13.5px;letter-spacing:-.01em}
- .h24 .hstats b small{font-size:11px}
- .h24 .hstats>div>span{font-size:11.5px;gap:4px}
- /* Several GPUs count in GPU-hours, a long unit in many languages: it stands under its number. */
+ .h24 .hstats>div>span{gap:4px;letter-spacing:-.01em}
  .hrows.many>.h24 .hstats+.hstats b small{display:block;line-height:13px;letter-spacing:0}
 }
-@container (max-width:215px){
+@container (max-width:186px){
  .h24 .hstats b{font-size:12.5px;letter-spacing:-.02em}
 }
 @media(max-width:560px){
