@@ -4000,7 +4000,6 @@ const inPick=(x,k)=>k==='all'||(k==='pending'?x.pending!==0||['pending','partial
 // the payment records. A service without that list (the demo, the invite beta) is read from the hosts' own ledgers instead, as far
 // as those reach. The rows are of every date, whatever period the page shows, and are never added to the period's totals again:
 // a day inside the period is in them already.
-let owedAll=false
 function owedRows(){
  const b=payBook(),shown=hosts(),whole=shown.length===data.hosts.length,byTag=new Map(shown.map(h=>[TAGS[data.hosts.indexOf(h)],h])),rows=[]
  const kept=b.c?.ready===true&&Array.isArray(b.c.owed)?b.c.owed:null
@@ -4033,21 +4032,6 @@ const owedWhy=s=>s==='awaiting'?T('This reward was previously reported by Lium b
  :s==='partial'?T('Lium\'s ledger has a booked line for this day, and still lists the day as open. The rest stays tracked.','Lium 账本里这一天已有一笔记账，但仍把这一天列为未结算。剩余部分继续追踪。')
  :s==='booked'?T('Lium\'s ledger has a booked line of this very day. Booked by Lium is not money received in your wallet: that is confirmed under Payouts.','Lium 账本里已有这一天的记账记录。Lium 已记账不等于钱包已到账，到账在「付款记录」里另行确认。'):''
 const owedLeft=o=>o.state==='booked'||o.state==='not_payable'?0:Math.max(0,(o.usd||0)-(o.booked||0))
-function owedPanel(){
- const all=owedRows(),open=all.filter(o=>owedLeft(o)>0),done=all.filter(o=>!(owedLeft(o)>0))
- if(!all.length)return ''
- const b=payBook(),sumOf=s=>sum(open.filter(o=>o.state===s),owedLeft),total=sum(open,owedLeft),days=new Set(open.map(o=>o.date)).size,name=T('Outstanding rewards','未结清奖励')
- const kinds=o=>o.part==='rent'?T('Rent','租金'):T('Idle pay','空闲补助')
- const when=o=>o.state==='booked'?`${T('booked ','记账于 ')}${o.bookedAt?stamp(o.bookedAt,true):'—'}`:o.state==='delayed'||o.state==='partial'?`${T('expected about ','预计 ')}${dword(R.bookBy(o.date))}`:o.left?`${T('left Lium\'s list ','移出 Lium 列表于 ')}${stamp(o.left,true)}`:T('past Lium\'s 7-day list','已超出 Lium 的 7 天列表')
- const row=o=>`<tr class="${o.state}"><td class="lt">${button('mxday-'+o.date+(o.account?' '+o.account:''),T('Open this UTC day','查看这个 UTC 日'),dword(o.date),'link')}</td><td class="lt">${o.h?hostName(o.h):T('Rest of the account','账户其余部分')}<small class="kind">${kinds(o)}</small></td><td>${owedLeft(o)>0||o.state!=='booked'?'<span class="ap">≈</span>':''}<b>${um(o.state==='booked'?o.booked??o.usd:owedLeft(o))}</b>${N(o.first)&&N(o.usd)&&o.first!==o.usd?`<small class="was">${T('first ','最初 ')}${um(o.first)}</small>`:''}</td><td class="lt"><span class="badge ${OWED_TONE[o.state]||'gray'}">${point(OWED_TONE[o.state]||'gray')}${owedName(o.state)}</span>${owedWhy(o.state)?hint(owedName(o.state),owedWhy(o.state)):''}</td><td class="lt due"><small>${when(o)}</small></td></tr>`
- const tile=(label,v,cls='')=>`<div class="otile ${cls}"><small>${label}</small><b>${v}</b></div>`
- const read=Math.max(0,...b.accounts.map(x=>x.raw.at||0))
- const list=owedAll?all:open
- return `<section class="panel full owed"><div class="spread"><h2>${name} <small>${T('all dates','全部日期')}</small>${hint(name,T('Rewards Lium has left open past its usual two days, of any date. Each stays here until Lium\'s ledger shows a booked line of that very day. They are estimates, not a promise of payment, and are not added to the period\'s totals a second time.','Lium 超过通常两天仍未结算的奖励，不限日期。每一笔都会保留在这里，直到 Lium 账本出现当天的记账记录。它们是估算金额，不代表保证付款，也不会在所选时间范围的合计里重复计入。'))}</h2>${done.length?`<div class="row">${button('owedall',T('Show resolved ones too','同时显示已解决的'),owedAll?T('Hide resolved','隐藏已解决'):T(`Resolved ${done.length}`,`已解决 ${done.length}`),'link',` aria-pressed="${owedAll}"`)}</div>`:''}</div>
- <div class="otiles">${tile(name,(total?'≈ ':'')+um(total),'main')}${tile(T('Awaiting Lium booking','等待 Lium 记账'),um(sumOf('delayed')))}${tile(T('Awaiting reconciliation','等待核实'),um(sumOf('awaiting')))}${tile(T('Partially booked','部分已记账'),um(sumOf('partial')))}${tile(T('Days affected','涉及天数'),num(days))}</div>
- ${list.length?`<div class="scroll"><table class="owedt"><thead><tr><th class="lt">${T('UTC date','UTC 日期')}</th><th class="lt">${T('Host','主机')}</th><th>${T('Amount','金额')}</th><th class="lt">${T('Status','状态')}</th><th class="lt"></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:`<p class="hidden-note">${T('Nothing is outstanding.','目前没有未结清的奖励。')}</p>`}
- <p class="dnote">${read?T('Lium\'s ledger last read ','Lium 账本上次读取于 ')+stamp(read,true)+' · ':''}${T('Booked by Lium is not money received: a payout is confirmed on its own.','Lium 已记账不等于已到账，到账需另行确认。')}</p></section>`
-}
 function payPanel(days){
  const list=payDays(days),bill=byBill(),about=T(`Lium's UTC billing days (a day starts at ${utcMidnight()} your time), for the figures on top and for the table, so they add up to each other. The overview counts the days on your own clock, so its figure can differ a little. What Lium has not settled yet is estimated (≈). "Booked by Lium" is the ledger alone. This is not a payout balance.`,
   `按 Lium 的 UTC 账单日统计（本地 ${utcMidnight()} 换日），上方的数字和下面的表用同一口径，所以对得上。总览按你的本地时间计天，数字会略有出入。Lium 尚未结算的部分为估算（≈）。「Lium 已记账」只算账单已记下的金额。实际到账以付款记录为准。`)
@@ -4176,12 +4160,24 @@ function payDaily(days,list){
   const subs=open?d.set.map(s=>Object.assign(['',name(s)+(s.status===x.status||d.today?'':stateMark(s)),...cells(s)],{cls:'uday sub1'})):[]
   return Object.assign([dlink(d.date),when(d.date)+who+stateMark(x),...cells(x)],{keys:{0:d.date,...Object.fromEntries(kinds.map((k,i)=>[i+2,um(x.parts[k].usd)]))},src:d.set.map(s=>({date:d.date,x:s,state:x.status})),cls:'uday'+(group?' many':''),act:(group?'mxopen-':'mxday-')+d.date,subs})
  })
+ // Rewards of earlier days that Lium has still not booked (owner, 2026-12-21: here in the daily table, host by host, not in a
+ // panel of their own): each stays listed above the chosen days until Lium's ledger books that very day, whatever time is chosen.
+ // They are estimates, no promise of payment, and are in no total of the chosen days.
+ const inDays=new Set(list.map(d=>d.date)),owedOpen=dayPick==='all'||dayPick==='delayed'?owedRows().filter(o=>owedLeft(o)>0&&!inDays.has(o.date)):[]
+ const owedLine=o=>{
+  const tone=OWED_TONE[o.state]||'gray',amt=`<span class="amts"><span class="amt"><span class="ap">≈</span>${um(owedLeft(o))}</span></span>`,at=o.part==='rent'?'rent':'idle'
+  const due=o.state==='delayed'||o.state==='partial'?T('expected about ','预计 ')+dword(R.bookBy(o.date)):T('past Lium\'s 7-day list','已超出 Lium 的 7 天列表')
+  return Object.assign([dlink(o.date),when(o.date)+(o.h?hostName(o.h):restName())+` <small class="mark dstate"><span class="badge ${tone}">${point(tone)}${owedName(o.state)}</span></small>${hint(owedName(o.state),owedWhy(o.state))}<small class="owedue">${due}</small>`,
+   ...kinds.map(k=>`<small class="only6 lab">${kindName(k)}</small>`+(k===at?amt:none())),bookCell({booked:o.booked||0})],{keys:{0:o.date},cls:'uday owedrow',act:'mxday-'+o.date+(o.account?' '+o.account:'')})
+ }
+ const owedHead=owedOpen.length?[Object.assign([T('Earlier','更早'),`<b>${T('Outstanding rewards of earlier days','更早日期的未结清奖励')}</b> <small class="mark dstate"><span class="badge orange">${point('orange')}≈ ${um(sum(owedOpen,owedLeft))}</span></small>${hint(T('Outstanding rewards of earlier days','更早日期的未结清奖励'),T('Rewards of days before the chosen time that Lium has left open past its usual two days. Each stays here until Lium\'s ledger shows a booked line of that very day. They are estimates, not a promise of payment, and are not in the totals of the chosen days.','所选时间之前、Lium 超过通常两天仍未结算的奖励。每一笔都会保留在这里，直到 Lium 账本出现当天的记账记录。它们是估算金额，不代表保证付款，也不计入所选日期的合计。'))}`,...kinds.map(()=>''),''],{cls:'sumrow owedhead uday'})]:[]
  if(shown.length>1){
   const sums=Object.fromEntries(kinds.map(k=>[k,mix(shown.map(d=>d.all.parts[k]))])),pend=sum(shown,d=>d.all.pending),booked=sum(shown,d=>d.all.booked),whole=sum(shown,d=>d.all.total),unsure=sum(shown,d=>d.all.open)
   const fitted=umKinds(Object.fromEntries(['rent','idle','extra','adj'].map(k=>[k,sum(shown,d=>d.all.parts[k].usd||0)])))
   const flat=k=>`<small class="only6 lab">${kindName(k)}</small><span class="amts"><span class="amt">${sums[k].est?'<span class="ap">≈</span>':''}${fitted[k]}</span></span>`
   lines.push(Object.assign([T('Total','合计'),`<b>${T('Billing days ','账单日 ')}${dword(shown.at(-1).date)} – ${dword(shown[0].date)}</b>${pend?` <small class="mark dstate"><span class="badge yellow">${point('yellow')}${shown.some(d=>d.all.est)?'≈ ':''}${T(`${umPend(whole,booked,unsure,pend)} pending`,`${umPend(whole,booked,unsure,pend)} 待结算`)}</span></small>`:''}`,...kinds.map(flat),bookCell({booked,soft:shown.some(d=>d.all.soft)})],{cls:'sumrow total uday'}))
  }
+ lines.unshift(...owedHead,...owedOpen.map(owedLine))
  const all=daysOut(),turn=many?button('mxhosts',all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'),(all?T('Hide all hosts','收起全部主机'):T('Show all hosts','展开全部主机'))+CARET,'link hostsbtn'+(all?' up':''),` aria-expanded="${all}"`):''
  return `<div class="spread pickrow"${chips.length>1||turn?'':' hidden'}>${turn}<div class="picks" role="group" aria-label="${T('Filter by settlement','按结算状态筛选')}">${chips.length>1?chips.join(''):''}</div></div>
  ${lines.length?table(cols,lines,cls,'ledger/d'+(extra?'x':'')+(adj?'a':''),14):`<div class="empty slim">${dayPick==='all'?T('No ledger entries in this period','这段时间没有账单'):T('No day in this state','没有这种状态的日子')}</div>`}`
@@ -4955,19 +4951,7 @@ function perCard(days){
   <small class="when">${seen>=60?T('Rented ','出租时间 ')+pct(t.rs/seen)+' · '+hrs(t.rs):T('No hourly record','没有逐时记录')}</small>
   <div class="stats"><span>${powerName({basis})}${n?'':tipFor('cardpower')}<b>${N(t.cost)&&!out?usd(-t.cost/100):'—'}</b></span><span>${T('Net after fee and power','扣手续费和电费后净收益')}<b class="${N(t.net)&&!out&&t.net<0?'orange':''}">${N(t.net)&&!out?(approx||basis!=='metered'?'≈ ':'')+usd(t.net/100):'—'}</b></span></div></article>`
  }).join('')
- // Host and per-GPU totals side by side, whenever they differ: what the GPUs listed here earned, what a GPU that is no longer in
- // the host earned (swapped out, or the machine under an earlier node ID), and what belongs to no GPU. Each from the same lines as
- // the daily earnings above, so the parts add up to the host's total; a cent that rounding leaves is said as such, never hidden.
- const every=days.flatMap(d=>d.lines),old=every.filter(l=>l.id!==null&&gone({host:l.i,id:l.id})),loose=every.filter(l=>l.id===null)
- const A=tot(every),B=tot(L),C=tot(old),D=tot(loose),cell=(v,ap)=>N(v)?(ap?'<span class="ap">≈</span>':'')+usd(v/100):'—'
- // The parts in cents beside the host's own cents: each part from its exact amount, and where rounding each one by itself would leave
- // a cent over, that cent goes to the parts with the largest remainders. A difference that rounding cannot explain is shown as it is.
- const exact=(t,k)=>k==='income'?(t.m.rent+t.m.idle+t.m.extra+t.m.adj)/1e4:k==='rent'||k==='idle'?t.m[k]/1e4:t[k]
- const fitTo=(H,vals)=>{const f=vals.map(Math.floor),left=H-sum(f,x=>x);if(!Number.isInteger(left)||left<0||left>vals.length)return null;const order=vals.map((v,n)=>[v-f[n],n]).sort((x,y)=>y[0]-x[0]||x[1]-y[1]);return f.map((v,n)=>v+(order.findIndex(o=>o[1]===n)<left?1:0))}
- const line=(name,k)=>{const all=[A,B,C,D].every(t=>N(t[k])),fit=all?fitTo(A[k],[B,C,D].map(t=>exact(t,k))):null,v=fit||[B,C,D].map(t=>t[k]),d=all?A[k]-sum(v,x=>x):null;return `<tr><th class="lt">${name}</th><td><b>${cell(A[k])}</b></td><td>${cell(v[0])}</td><td>${cell(v[1])}</td><td>${cell(v[2])}</td><td class="${d?'orange':''}">${cell(d)}</td></tr>`}
- const lead=old.length||loose.length?`<div class="reconbox"><div class="spread"><b>${T('Host total and per-GPU totals','主机合计与单卡合计对账')}${hint(T('Host total and per-GPU totals','主机合计与单卡合计对账'),T('The host\'s total counts every GPU the machine had on these UTC days. A GPU that was swapped out, or the machine under an earlier Lium node ID, is not among the GPUs listed here, so its earnings and electricity are shown apart. Nothing is moved onto a GPU that did not earn it.','主机合计包含这台机器在这些 UTC 日里用过的每一张显卡。已换下的显卡，或这台机器在更早的 Lium 节点 ID 下的收益，不属于这里列出的显卡，所以它的收益和电费单独显示。不会把收益挪到没有赚到它的显卡上。'))}</b>${left?button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show swapped-out GPUs','显示已换下的显卡'),'link'):''}</div>
- <div class="scroll"><table class="recont"><thead><tr><th class="lt"></th><th>${T('Host total','主机合计')}</th><th>${T('GPUs listed here','这里列出的显卡')}</th><th>${T('Swapped-out GPUs','已换下的显卡')}</th><th>${T('Not assigned to a GPU','未归属到显卡')}</th><th>${T('Unreconciled','未对上')}</th></tr></thead>
- <tbody>${line(T('Total income','总收入'),'income')}${line(T('Rental fees','租金'),'rent')}${line(T('Idle pay','空闲补助'),'idle')}${line(T('Electricity','电费'),'cost')}${line(T('Net income','净收益'),'net')}</tbody></table></div></div>`:''
+ const lead=''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
  return `<section class="panel full percard">${head}${lead}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
@@ -7902,16 +7886,78 @@ function restyle(el,was,chart){
 // the left over the one before (also inside a part that was put in whole), and an activity strip repaints from the left.
 // Nothing is dimmed and nothing fades in late: where the parts are and how tall they are is fly()'s, on the same clock.
 const EASE='cubic-bezier(.22,1,.36,1)'
-// A market chart of another window or kind: one short cross-fade of the lines, the chart before going as the new one comes, on
-// one clock (owner, 2026-12-21: the sweep over a fading chart, with the scale and the prices coming in later, read as flicker).
-// The scale and the prices at the ends are simply the new ones at once: nothing blinks out and in again.
+// A market chart of another window: its lines move from where they were to where they are now, as the overview's chart does
+// (owner, 2026-12-21: "the same animation as the overview page"; before that a sweep over a fading chart read as flicker).
+// The scale and the prices at the ends are the new ones at once; the end points come in as the lines arrive. Where there is no
+// line on one side (bars, or no chart before) the two are cross-faded, shortly, on one clock.
+// A drawn path as MK_N places across its own width: [x, y] in the chart's own units. null when it holds no line.
+const MK_N=280
+function mkLine(d){
+ if(!d)return null
+ const pts=[];let x=0,y=0
+ for(const [,c,rest] of d.matchAll(/([MLHVCZ])([^MLHVCZ]*)/g)){
+  const v=rest.trim().split(/[ ,]+/).filter(Boolean).map(Number)
+  if(c==='M'||c==='L'){x=v[0];y=v[1];pts.push([x,y])}
+  else if(c==='H'){x=v[0];pts.push([x,y])}
+  else if(c==='V'){y=v[0];pts.push([x,y])}
+  else if(c==='C'){const [a,b,e,f,X,Y]=v;for(let q=1;q<=8;q++){const t=q/8,u=1-t;pts.push([u*u*u*x+3*u*u*t*a+3*u*t*t*e+t*t*t*X,u*u*u*y+3*u*u*t*b+3*u*t*t*f+t*t*t*Y])}x=X;y=Y}
+ }
+ if(pts.length<2||!pts.every(q=>N(q[0])&&N(q[1])))return null
+ const x0=pts[0][0],x1=pts.at(-1)[0],out=[]
+ if(!(x1>x0))return null
+ let k=0
+ for(let n=0;n<MK_N;n++){
+  const X=x0+(x1-x0)*n/(MK_N-1)
+  // (a step up or down: the level after it, as the eye reads the line)
+  while(k<pts.length-2&&pts[k+1][0]<=X)k++
+  const [a,b]=pts[k],[c,e]=pts[k+1]
+  out.push([X,c>a?b+(e-b)*Math.min(1,Math.max(0,(X-a)/(c-a))):e])
+ }
+ return out
+}
 function grow(el,old){
  const box=el.firstElementChild,o={duration:200,easing:'linear',fill:'backwards'}
  if(still()||!box?.firstElementChild)return
  const plot=el.parentNode
  for(const g of plot.querySelectorAll(':scope>.mkwas'))g.remove()
- // The chart before stays where it was and fades as the new one comes: never an empty chart in between.
  const ink=old?.nodeType===1?old.firstElementChild:null
+ const of=(root,c)=>root?.querySelector('svg path.'+c)||null,line=n=>mkLine(n?.getAttribute('d'))
+ const mid=of(box,'mid'),cheap=of(box,'cheap'),area=of(box,'area'),from=line(of(ink,'mid')),to=line(mid)
+ if(from&&to){
+  // The lines flow. The chart's own paths are the pen: each gets its real shape back at the end, or when another choice comes.
+  const cFrom=line(of(ink,'cheap')),cTo=line(cheap),real=[mid,cheap,area].map(n=>n?.getAttribute('d'))
+  const L=(a,b,e)=>a+(b-a)*e,at=(A,B,e)=>A.map((q,k)=>[L(q[0],B[k][0],e),L(q[1],B[k][1],e)])
+  const path=ps=>'M'+ps.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(2)).join('L')
+  const run=[],t0=performance.now()
+  if(cheap&&!(cFrom&&cTo))run.push(cheap.animate({opacity:[0,1]},{duration:FLOW.duration*.5,delay:FLOW.duration*.3,easing:'ease-out',fill:'backwards'}))
+  for(const n of plot.querySelectorAll(':scope>.mkends>i'))run.push(n.animate({opacity:[0,1]},{duration:FLOW.duration*.38,delay:FLOW.duration*.62,easing:'ease-out',fill:'backwards'}))
+  const draw=e=>{
+   const m=at(from,to,e),c=cFrom&&cTo?at(cFrom,cTo,e):null
+   mid.setAttribute('d',path(m))
+   if(c)cheap.setAttribute('d',path(c))
+   if(area)area.setAttribute('d',path(m)+(c?'L'+[...c].reverse().map(q=>q[0].toFixed(1)+' '+q[1].toFixed(2)).join('L'):`L${m.at(-1)[0].toFixed(1)} 100L${m[0][0].toFixed(1)} 100`)+'Z')
+  }
+  let frame=0
+  const end=()=>{
+   if(el.flow!==end)return
+   el.flow=null
+   cancelAnimationFrame(frame)
+   ;[mid,cheap,area].forEach((n,k)=>{if(n&&real[k]!=null)n.setAttribute('d',real[k])})
+  }
+  const step=now=>{
+   if(el.flow!==end)return
+   if(!el.isConnected)return end()
+   const q=Math.min(1,(now-t0)/FLOW.duration)
+   if(q<1){draw(flowEase(q));frame=requestAnimationFrame(step)}else end()
+  }
+  el.flow=end
+  draw(0)
+  frame=requestAnimationFrame(step)
+  // A net under the frames (a tab put away stops them): the chart is whole again however the motion ended.
+  setTimeout(end,FLOW.duration*3)
+  return
+ }
+ // The chart before stays where it was and fades as the new one comes: never an empty chart in between.
  if(ink){
   const was=document.createElement('div')
   was.className='mkdraw mkwas'
@@ -7920,10 +7966,9 @@ function grow(el,old){
   was.append(ink)
   el.before(was)
   const done=()=>was.remove()
-  was.animate({opacity:[1,0]},{duration:200,easing:'linear',fill:'forwards'}).finished.then(done,done)
+  was.animate({opacity:[1,0]},o).finished.then(done,done)
   setTimeout(done,900)
  }
- // With no chart before (a first drawing) the lines simply come up.
  el.animate({opacity:[0,1]},o)
 }
 function ease(moved){
@@ -8585,7 +8630,7 @@ function page(){
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))?'':logLink()}</div></div>
  <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
- screen==='earn'?payPanel(days)+owedPanel()+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
+ screen==='earn'?payPanel(days)+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`
  view+=`<footer>${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  return view
@@ -9808,7 +9853,6 @@ document.addEventListener('click',event=>{
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
  else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
- else if(k==='owedall')owedAll=!owedAll
  else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
  else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
