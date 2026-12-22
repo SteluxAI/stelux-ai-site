@@ -515,3 +515,117 @@ export function shortfall(idleUsd,idleHours,rate){
  const usual=Math.round(idleHours*rate),less=usual-idleUsd
  return less>=100000&&less>=usual*.1?{usual,less}:null
 }
+// ---- Idle pay per idle hour against the same machine's own settled days (owner, 2026-12-22) ----
+// A day's idle pay is judged by its rate: Lium's own figure over the idle hours it could pay, beside the same machine's settled
+// days. What this says is an observation ("lower than its own earlier days"), never that Lium owes anything: a day that still
+// settles is provisional, and the difference from the usual rate is an estimate for reading that enters no total.
+// see: idle hours a rate needs at all. raise: idle hours a notice needs (a 1.7-hour day once was a false alarm: a few verification
+// cycles decide so short a day). days: settled days a usual rate needs. base: the newest settled days it is the median of.
+// watch, warn, major: how far under the usual rate; high: how far over. far: the days looked back. rest: hours after a day ended
+// before its preliminary figure is looked at.
+export const IDLE={see:2,raise:6,days:3,base:7,watch:.15,warn:.3,major:.5,high:.5,far:30,rest:1}
+export const median=xs=>{const v=xs.filter(num).sort((a,b)=>a-b),n=v.length;return n?n%2?v[(n-1)/2]:(v[n/2-1]+v[n/2])/2:null}
+// A day here: {day, pay, secs, blind, settled, today, over, mining, odd, tier, guess}. pay: Lium's own figure of the idle reward in
+// micro-dollars (null: it has none yet; an amount worked out by this dashboard is never given here). secs: the idle seconds
+// (null: not known, which is not the same as none). blind: those of them for which Lium is known to have got no validator
+// reports: it pays nothing for them, so they are no part of the rate. over: seconds since the day ended. mining: the machine ran
+// the owner's own pool that day, so its idle time was not Lium's to pay. odd: a day Lium itself declared wrong account-wide.
+// tier: the rental tier that day, as a word: days of another tier are never compared. guess: the idle time was not on record in full.
+const idleSecs=d=>num(d.secs)&&d.secs>=0?Math.max(0,d.secs-(num(d.blind)&&d.blind>0?d.blind:0)):null
+// Micro-dollars per idle hour, from the raw amount and the raw seconds. null: no figure, or too little idle time to say.
+export function idleRate(d,rule=IDLE){
+ const secs=d?idleSecs(d):null
+ return d&&!d.mining&&num(d.pay)&&d.pay>=0&&secs!==null&&secs>=rule.see*HOUR?d.pay*HOUR/secs:null
+}
+const sameTier=(a,b)=>(a.tier??null)===(b.tier??null)
+// A day the usual rate may be worked out from: settled and over, nothing known to be wrong with it.
+const idleFit=(d,rule)=>!!d.settled&&!d.today&&!d.mining&&!d.odd&&!(d.blind>0)&&idleRate(d,rule)!==null
+// The usual rate for days[k], from the days before it: {rate, how, n, m7, m14, m30, last, prev, moved}.
+//  how 'median': the median of the newest `base` fitting days of the last `far`, `days` of them or more.
+//      'last':   fewer than that: the newest fitting day alone (low confidence).
+//      'prev':   none at all: the day before that has a rate, though it still settles (low confidence).
+//      null:     nothing to go by.
+//  m7 is that median whatever n is; m14 and m30 are the medians of the fitting days of the last 14 and 30 days.
+//  prev: the newest earlier day with a rate, settled or not: what "against the day before" is measured by.
+//  moved: there are earlier days in another tier, so the usual rate started over.
+export function idleBase(days,k,rule=IDLE){
+ const d=days[k],from=n=>shift(d.day,-n),old=days.filter(x=>x.day<d.day&&x.day>=from(rule.far)).sort((a,b)=>a.day<b.day?-1:1)
+ const fit=old.filter(x=>sameTier(x,d)&&idleFit(x,rule)),rates=list=>list.map(x=>idleRate(x,rule)),newest=fit.slice(-rule.base)
+ const face=x=>x?{day:x.day,rate:idleRate(x,rule),secs:idleSecs(x),pay:x.pay,settled:!!x.settled}:null
+ const prev=face(old.filter(x=>sameTier(x,d)&&!x.today&&!x.odd&&idleRate(x,rule)!==null).at(-1)),last=face(fit.at(-1))
+ const m7=median(rates(newest)),m14=median(rates(fit.filter(x=>x.day>=from(14)))),m30=median(rates(fit))
+ const how=newest.length>=rule.days&&m7>0?'median':last&&last.rate>0?'last':prev&&prev.rate>0?'prev':null
+ return {rate:how==='median'?m7:how==='last'?last.rate:how==='prev'?prev.rate:null,how,n:newest.length,m7,m14,m30,last,prev,moved:old.some(x=>!sameTier(x,d))}
+}
+const EPS=1e-9
+const idleLevel=(c,rule)=>c<=-rule.major+EPS?'major':c<=-rule.warn+EPS?'warning':c<=-rule.watch+EPS?'watch':c>=rule.high-EPS?'high':'normal'
+const under=l=>l==='watch'||l==='warning'||l==='major'
+// What days[k] comes to. {day, pay, secs, hours, rate, settled, base, change, vs, level, kind, state, expected, less, low, notice, why}:
+//  kind   'open' (the day is not over, or only just), 'mining', 'unpaid' (Lium has no figure yet), 'unknown' (the idle time is not
+//         known), 'short' (too little idle time), 'new' (nothing to compare with), 'zero' (settled, idle, nothing paid), 'low',
+//         'high', 'ok'
+//  level  'normal', 'watch', 'warning', 'major', 'high'; null where nothing can be said
+//  state  'none' (nothing to say), 'normal', 'monitoring' (a little under, or under with too little to go by: watched),
+//         'awaiting' (the day, or the day after it, still settles: nothing is final), 'confirmed' (settled, a usual rate from
+//         enough days, and low with the day after added as well)
+//  change the rate against the usual rate, a fraction (-0.8: 80% under). vs: against the day before, where both have a rate.
+//  expected, less: what the idle hours come to at the usual rate, and that less the pay. An estimate for reading only.
+//  low    confidence is low: a usual rate from one day, idle time not on record in full, a short day
+//  notice the day is worth telling the owner unasked: 30% under or more on `raise` idle hours or more
+//  why    [{k, sure}], what is known about it: 'settling', 'reports' (hours without validator reports, already left out of the
+//         rate), 'tier' (the tier changed, so there is little to compare with), 'shifted' (the day after carries the rest),
+//         'level' (the day before was as low and is settled: the rate itself may have changed), 'unknown'. sure: a fact on
+//         record; else no more than a possible reason.
+// Lium pays idle time by verification cycle, so idle that ends near the end of a UTC day is partly paid on the next day: a
+// settled day is called low only with the next day added (the rate of the two together), and waits while that day still settles.
+export function idleJudge(days,k,rule=IDLE){
+ const d=days[k],secs=idleSecs(d),hours=secs===null?null:secs/HOUR,rate=idleRate(d,rule),settled=!!d.settled&&!d.today
+ const out={day:d.day,pay:num(d.pay)?d.pay:null,secs,hours,rate,settled,base:null,change:null,vs:null,level:null,kind:'ok',state:'none',expected:null,less:null,low:false,notice:false,why:[]}
+ if(d.today||!settled&&num(d.over)&&d.over<rule.rest*HOUR)return {...out,kind:'open'}
+ if(d.mining)return {...out,kind:'mining',why:[{k:'mining',sure:true}]}
+ if(!num(d.pay))return {...out,kind:'unpaid',why:settled?[]:[{k:'settling',sure:true}]}
+ if(secs===null)return {...out,kind:'unknown'}
+ if(rate===null)return {...out,kind:'short',why:d.blind>0?[{k:'reports',sure:true}]:[]}
+ const base=idleBase(days,k,rule),why=[]
+ out.base=base
+ if(base.prev&&base.prev.rate>0)out.vs=(rate-base.prev.rate)/base.prev.rate
+ if(!settled)why.push({k:'settling',sure:true})
+ if(d.blind>0)why.push({k:'reports',sure:true})
+ if(base.moved&&base.how!=='median')why.push({k:'tier',sure:true})
+ const zero=settled&&d.pay===0&&hours>=rule.raise
+ if(!base.how)return zero?{...out,kind:'zero',level:'major',state:'monitoring',low:true,notice:true,why:[...why,{k:'unknown',sure:false}]}:{...out,kind:'new',why}
+ const change=(rate-base.rate)/base.rate,low=base.how!=='median'||!!d.guess||hours<rule.raise
+ let level=idleLevel(change,rule),state=level==='normal'?'normal':level==='watch'?'monitoring':!settled?'awaiting':level==='high'||base.how==='median'?'confirmed':'monitoring'
+ if(under(level)&&settled){
+  // The day after decides with it: while that one is open nothing is final; once it has settled the two are judged together.
+  const next=days.find(x=>x.day===shift(d.day,1)),ns=next&&!next.mining?idleSecs(next):null
+  if(!next||next.today||!next.settled||!num(next.pay)||ns===null){if(state==='confirmed')state='awaiting'}
+  else if(!under(idleLevel(((d.pay+next.pay)*HOUR/(secs+ns)-base.rate)/base.rate,rule))){level='normal';state='normal';why.push({k:'shifted',sure:true})}
+ }
+ if(under(level)){
+  const p=base.how==='median'&&base.prev&&base.prev.settled?idleLevel((base.prev.rate-base.rate)/base.rate,rule):null
+  if(p==='warning'||p==='major')why.push({k:'level',sure:false})
+  if(!why.some(w=>w.k==='reports'||w.k==='tier'||w.k==='level'))why.push({k:'unknown',sure:false})
+ }
+ const told=under(level)||level==='high',expected=told?Math.round(base.rate*hours):null
+ return {...out,change,level,kind:under(level)?zero?'zero':'low':level==='high'?'high':'ok',state,expected,less:expected===null?null:expected-d.pay,low,
+  notice:(level==='warning'||level==='major')&&hours>=rule.raise,why}
+}
+// Every day of one machine judged, oldest first. Days that are no dates are left out.
+export const idleDays=(days,rule=IDLE)=>{const list=days.filter(d=>isDay(d?.day)).sort((a,b)=>a.day<b.day?-1:1);return list.map((_,k)=>idleJudge(list,k,rule))}
+// The same day as it read with another figure of Lium's: the first one it showed for the day, which the service keeps. That day
+// was not settled then; every other day is taken as it reads now.
+export function idleThen(days,day,pay,rule=IDLE){
+ const list=days.filter(d=>isDay(d?.day)).sort((a,b)=>a.day<b.day?-1:1),k=list.findIndex(d=>d.day===day)
+ if(k<0||!num(pay))return null
+ list[k]={...list[k],pay,settled:false,today:false,over:null}
+ return idleJudge(list,k,rule)
+}
+// Where a day stands, from what it reads now and what it read at first (idleThen; null where no first figure was kept):
+// 'monitoring', 'awaiting', 'confirmed' as now's state; 'resolved' once a day that was worth telling reads normal; else 'none'.
+// moved: Lium's figure is another than the first one ('up' or 'down'), which is a correction of Lium's own.
+export function idleLife(now,then=null){
+ const told=j=>!!j&&(j.kind==='low'||j.kind==='zero')
+ const moved=then&&num(then.pay)&&num(now.pay)&&then.pay!==now.pay?now.pay>then.pay?'up':'down':null
+ return {state:told(now)?now.state:told(then)&&then.notice&&now.state==='normal'?'resolved':'none',moved}
+}

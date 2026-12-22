@@ -290,19 +290,36 @@ h1[tabindex]:focus{outline:none;animation:none}
 
 .leases{margin-bottom:18px}
 .leases .spread{padding-bottom:8px}
-/* Current rentals as before UX-11 (the owner's choice, batch 2): the card and its start, its state, its rate and the money. */
-.leases>small{display:block;margin-top:11px}
-.lease{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}
-.lease>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.lease>div:last-child{justify-content:flex-end}
-/* A rental's own clock: the time rented so far beside a second hand that goes round, and under it when the lease ends, with the time
-   left and a ring that empties. */
-.lease .lrun{gap:6px 12px}
-.lease .lclock{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+/* Current rentals as a time line (the owner's choice of 2026-12-22, design A): who is rented and since when; a bar from the
+   rental's start to its planned end, the time rented so far over its left end and the time left over its right; the rate and
+   what the rental has earned. A rental with no end set has an open track, one whose end cannot be told an empty one. */
+.leases>small{display:block;margin-top:12px}
+.leases .lsum{color:var(--muted);font-size:14px;font-weight:400}.leases .lsum b{color:var(--text);font-weight:600}
+.lease{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.2fr) minmax(0,.9fr);align-items:center;gap:8px 30px;padding:15px 0;border-top:1px solid var(--line)}
+.lease .lwho{display:flex;align-items:center;gap:12px;min-width:0}
+.lease .lwho>div{min-width:0}
+.lease .lwho b{display:block;font-size:15px;font-weight:600}
+.lease .lwho small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.lease .ldot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 4px #b7acff22}
+.lease .ldot.wait{background:var(--orange);box-shadow:0 0 0 4px #f2b97622}
+.lease .ltime{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 8px auto;gap:7px 12px;align-items:center;min-width:0}
+.lease .lclock{grid-area:1/1;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .lease .lclock b{font-weight:600;color:var(--text)}
 .lease .lclock .lsaid{margin-inline-end:-2px}
-.lease{grid-template-columns:minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1fr)}
-.lease .lrun{flex-wrap:nowrap}
+.lease .lbar{grid-area:2/1/3/-1}
+.lbar{height:8px;border-radius:99px;background:#ffffff12;position:relative;overflow:hidden}
+.lbar i{position:absolute;inset:0 auto 0 0;min-width:8px;border-radius:99px;background:linear-gradient(90deg,#8f83e6,#b7acff);transition:width 1s linear}
+.lbar.soon i{background:linear-gradient(90deg,#d99a4e,#f2b976)}
+.lbar.open{background:repeating-linear-gradient(90deg,#ffffff14 0 10px,transparent 10px 16px)}
+.lbar.open i{width:100%;background:linear-gradient(90deg,#b7acff99,#b7acff22 55%,transparent)}
+.lbar.unknown{background:#ffffff0a}
+.lease .lstart{grid-area:3/1;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lease .lpay{text-align:end;min-width:0}
+.lease .lpay>b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lease .lpay>b small{font-size:13px;color:var(--muted);font-weight:400}
+.lease .lpay>small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.lease .lpay>small i{font-style:normal;color:var(--mint);font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.lbar i{transition:none}}
 /* When a rental ends, the same pair wherever a rented card shows: the planned time, and under it the time left, counting down.
    No pointer and no press is needed for either. Tabular figures, so the seconds do not make the line dance. */
 .lend{font-size:12px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0}
@@ -315,8 +332,11 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lend .lleft.over{white-space:normal}
 .lend .sep{font-style:normal;opacity:.55}
 .lend .lring{width:14px;height:14px}
-.lease .lend{position:relative;margin-inline-start:auto;padding:3px 9px;border-radius:8px;align-items:flex-end;text-align:end;font-size:13px;cursor:default;outline:0;transition:background-color var(--t-fast)}
-.lease .lend:hover,.lease .lend:focus{background:#ffffff0d}.lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
+/* In a rental's row the pair stands at the bar's right end, the time left over it and the planned end under it (they are written
+   the other way round, the planned time first, as everywhere else). */
+.lease .lend{grid-area:1/2/4/3;position:relative;z-index:1;align-self:stretch;flex-direction:column-reverse;justify-content:space-between;align-items:flex-end;gap:22px;text-align:end;font-size:12.5px;cursor:default;outline:0;border-radius:8px}
+.lease .lend .lleft,.lease .lend .lnone{font-size:14px;font-weight:600}.lease .lend .lnone{color:var(--muted)}
+.lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
 .lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
 .lease .lend:hover .lpop,.lease .lend:focus .lpop,.lease .lend:focus-within .lpop{display:block;animation:pmup .16s ease-out}
 .lease .lpop>b{display:block;font-size:13px;font-weight:600;color:var(--text)}.lease .lpop .utc{display:block;font-size:12px;margin-top:2px}
@@ -333,10 +353,11 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lring .rest{transition:stroke-dashoffset 1s linear}
 @keyframes lhand{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.lhand .hand{animation:none}.lring .rest{transition:none}}
-@media(max-width:900px){.lease .lrun{flex-wrap:wrap}.lease .lend{margin-inline-start:-9px;align-items:flex-start;text-align:start}.lease .lpop{inset-inline:0 auto}}
 @media(prefers-reduced-motion:reduce){.lease .lend:hover .lpop,.lease .lend:focus .lpop{animation:none}}
-@media(max-width:900px){.lease>div{flex-direction:column;align-items:flex-start;gap:4px}.lease>div:last-child{align-items:flex-end}.tools .guide{display:none}}
-@media(max-width:520px){.lease{font-size:13px;grid-template-columns:1.45fr .85fr 1fr}.lease small{font-size:11px}.lease .badge{padding:3px 7px;font-size:12px}.lease>div:nth-child(2){align-items:center}}
+@media(max-width:900px){.tools .guide{display:none}}
+/* Narrow: the card and its rate on one line, the time line under them across the row. */
+@media(max-width:760px){.lease{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}.lease .ltime{grid-area:2/1/3/-1}.lease .lpay>b{font-size:16px}.lease .lwho b{font-size:14.5px}.lease .lwho small,.lease .lpay>small{font-size:12px}}
+@media(max-width:420px){.lease .lclock,.lease .lend{font-size:12px}.lease .lend .lleft,.lease .lend .lnone{font-size:13px}}
 /* Below 700 px the header keeps to what is needed (UX-08): no breadcrumb, the tab's name kept for screen readers only (the tab
    bar shows it), help left to the footer. The language stays as a globe icon (2026-12-18: Settings no longer repeats it; the icon
    leaves room for the product name), so the top bar holds the language, the settings and, on the demo, sign-in; signing out
@@ -1007,15 +1028,6 @@ tr[data-act]{outline:0}
 :root{--gutter:clamp(20px,4vw,52px)}
 .wrap{width:min(1280px,100% - 2*var(--gutter))}
 @media(max-width:370px){.panel{padding:14px}}
-/* Current rentals on a phone: the card's name on its own line, then its state on the left and the money on the right,
-   so no column is squeezed into a narrow strip. */
-@media(max-width:520px){
- .lease{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);row-gap:8px}
- .lease>div:first-child{grid-column:1/-1}
- .lease>div:nth-child(2){align-items:flex-start}
- .lease>div:last-child{text-align:right}
- .lease small{font-size:12px}
-}
 /* The phone's tab bar keeps its labels further from the screen's sides where the labels still fit. */
 @media(min-width:360px) and (max-width:600px){nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
 /* GPU monitor: one tile per card, first. */
@@ -1041,7 +1053,7 @@ tr[data-act]{outline:0}
 .gputile .stats b{font-size:14px;white-space:nowrap}
 .gputile .stats small{display:block;font-size:12px;margin-top:3px;white-space:nowrap}
 /* Current rentals: the card's day so far under the lease estimate. */
-.lease small.today{flex-basis:100%;margin-top:-8px;text-align:right}
+.lease .lpop small.today{margin-top:7px}
 .gputile small.today{display:block;margin-top:11px;font-size:12px;color:var(--muted)}.gputile small.today:empty{margin-top:0}
 /* Its look (owner, 2026-12-21: the tiles were too plain; same layout, same figures). The colour of what the card does lies softly over
    the tile's upper right corner and on its border, the card's own picture stands in the free space beside the hour's figure (its fans
@@ -1053,7 +1065,8 @@ tr[data-act]{outline:0}
 :is(.gputile,.gmini).orange{--ink:#f2b97633;--glow:#f2b97617;--halo:#f2b97622}
 .gputile .earn{position:relative;padding-right:92px;min-height:62px;align-content:flex-start}
 .gputile .earn>small{flex-basis:100%}
-.gputile .earn .pic{position:absolute;right:-6px;top:50%;width:92px;height:62px;margin-top:-31px;display:grid;place-items:center;pointer-events:none;background:radial-gradient(closest-side,var(--halo),transparent)}
+/* The picture stands beside the price on every tile: lines under the price (when a rental ends) do not move it (owner, 2026-12-22). */
+.gputile .earn .pic{position:absolute;right:-6px;top:2px;width:92px;height:62px;display:grid;place-items:center;pointer-events:none;background:radial-gradient(closest-side,var(--halo),transparent)}
 .gputile .pic svg.gpu{width:80px;filter:none}
 .gputile.gray .pic svg.gpu{opacity:.62}
 .gputile .stats .gauge{display:block;height:3px;border-radius:2px;margin-top:9px;background:#ffffff14;overflow:hidden;max-width:64px}
@@ -2111,7 +2124,6 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
    (--h2, measured after a draw) with a button for all of them; the mining pool's details drop down from the footer (openPm()).
    With nothing opened, every row of cards is as tall as the tallest, so all cards match. */
 @media(min-width:921px){.pair.hosts.even{grid-auto-rows:1fr}}
-.hrows.many:not(.open){max-height:var(--h2,96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .host .hmore{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;margin:2px 0 4px;padding:6px 0;font-size:13px}
 .host .hmore .caret{transition:transform .2s}
 .host .hmore.open .caret{transform:rotate(180deg)}
@@ -2413,3 +2425,74 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .hasest{margin-inline-start:-24px;padding:1px 9px;border-radius:20px;font-size:12px;line-height:17px;font-weight:500;color:var(--orange);background:#ffc97812;white-space:nowrap}.hasest[hidden]{display:none}
 @media(max-width:600px){.profits{grid-template-columns:1fr}}
 @media(max-width:700px){.figs.three{grid-template-columns:1fr 1fr}.figs.three:not(.more) .fig:nth-child(3){grid-column:1/-1;border-inline-start:0}}
+
+/* ---- A host's card (owner, 2026-12-22, design 2): the asking price beside its name; the two automatic settings as pills; the
+   machine's three figures; its GPUs as tiles, two side by side and paged sideways past two; and one last line for the power,
+   the pay and the way to its settings. Every card has this one form, whatever its GPUs do. ---- */
+.host-title .hask{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--muted);white-space:nowrap}
+.host-title :is(.badge,.protop)~.hask{margin-inline-start:0}
+.host-title .hask span{display:block;font-size:12.5px}
+.host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.host-title .hask b small{font-size:12.5px;color:var(--muted);font-weight:400}
+.host .autos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.host .auto-item{display:inline-flex;align-items:center;gap:7px;width:auto;min-width:0;max-width:100%;min-height:32px;margin:0;padding:5px 12px;border:1px solid var(--line);border-radius:99px;background:#ffffff0a}
+.host .auto-item::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--mint)}
+.host .auto-item:has(b.orange)::before{background:var(--orange)}.host .auto-item:has(b.gray)::before{background:#85919d}
+.host .auto-item span{flex:none;white-space:nowrap}
+.host .auto-item b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.host .auto-item:hover{background:#ffffff12}
+@media(min-width:521px){
+ .host .hsys{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:10px;margin:0 0 12px}
+ .host .hsys-cell{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 6px;align-items:baseline;padding:8px 12px;border-radius:12px}
+ .host .hsys-cell span{grid-area:1/1}.host .hsys-cell small{grid-area:1/2;margin:0}.host .hsys-cell b{grid-area:2/1/3/-1;margin:0}
+ .host .hsys-cell.net span{grid-area:1/1/2/-1}.host .hsys-cell.net b{grid-area:2/1}.host .hsys-cell.net small{grid-area:2/2;font-size:14.5px;font-weight:600;color:var(--text)}
+}
+.host .hsec{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}
+.host .hdots{display:inline-flex;align-items:center;gap:4px}
+.host .hdots i{width:6px;height:6px;border-radius:99px;background:#ffffff26;transition:width var(--t-mid,.2s),background-color var(--t-mid,.2s)}.host .hdots i.on{width:16px;background:var(--mint)}
+.host .hnav{display:inline-grid;place-items:center;width:28px;height:28px;padding:0 0 2px;border:1px solid var(--line);border-radius:50%;background:#ffffff08;color:var(--text);font-size:16px;line-height:1;cursor:pointer}
+.host .hnav:hover:not(:disabled){background:#ffffff14}.host .hnav:disabled{opacity:.35;cursor:default}
+.host .hnav:focus-visible,.host .hrows:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.host .hrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.host .hrows>.device:only-child{grid-column:1/-1}
+.host .hrows.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px}
+.host .hrows.many::-webkit-scrollbar{display:none}
+.host .hrows.many>.device{flex:0 0 calc(50% - 6px);scroll-snap-align:start}
+.host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
+.gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.gt .gt1>div:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt .gt1 small{display:inline;font-size:12.5px;color:var(--muted)}
+.gt .gt1 .mode{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap}
+.gt .gstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
+.gt .gstats>div{min-width:0}
+.gt .gstats b{display:flex;align-items:baseline;gap:3px;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt .gstats b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}
+.gt .gstats span{display:block;margin-top:1px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt .gstats .hot b{color:var(--orange)}
+.host .device.gt .mark{display:inline-flex;align-self:center;margin-inline-start:2px}
+.gt .gbase{display:flex;flex-direction:column;justify-content:flex-end;gap:7px;min-height:38px;margin-top:auto;min-width:0}
+.gt .lbar{height:6px}
+.gt .dlease{min-width:0;font-size:12.5px}
+.gt .gnow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:9px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
+.gt .gnow span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt .gnow b{flex:none;font-size:14px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt .gnow b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .gnow.green b{color:var(--mint)}.gt .gnow b .gray{color:var(--muted);font-weight:500;font-size:12.5px}
+.host .device.gt>.dwatch{margin-top:-3px}
+.host .hbase{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
+.host .hbase .hostpower{flex:0 1 auto;justify-content:flex-start;gap:4px 18px;margin:0;padding:0;border:0}
+.host .hbase .host-foot{flex:1 1 auto;justify-content:flex-end;gap:10px 28px;margin:0;padding:0;border:0}
+.host .hbase .host-foot>:is(.pearl,.poolfoot)::before{inset-inline-start:-14px}
+.host .hbase .host-foot b>small{display:inline}
+/* A phone: one tile in view with the next one showing at the side, for any host with more than one GPU. */
+@media(max-width:560px){
+ .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
+ .host .hrows::-webkit-scrollbar{display:none}
+ .host .hrows>.device,.host .hrows.many>.device{flex:0 0 86%;scroll-snap-align:start}
+ .host .hrows>.device:only-child{flex-basis:100%}
+ .host .device.gt{font-size:13.5px;gap:10px}
+ .host-title .hask b{font-size:14.5px}
+ .host .auto-item{min-height:36px}
+}
+@media(pointer:coarse){.host .hnav{width:36px;height:36px}}
+@media(prefers-reduced-motion:reduce){.host .hdots i{transition:none}}

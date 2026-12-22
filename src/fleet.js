@@ -3065,7 +3065,7 @@ const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverifie
 function hostTitle(h,top){
  const pro=top&&canPro(h)
  return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
- ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}</div>`
+ ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}${top?`<div class="hask"><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>`:''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
@@ -3076,6 +3076,21 @@ function cardLine(c,h){
  <div class="mode ${tones[m]}">${point(tones[m])} ${h?modeName(h,c):modes()[m]}</div>
  <div class="clocks ${warning?'hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}>${unit(c.mem,'MHz')} ${c.locked?h&&Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${data.hosts.indexOf(h)}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`:''}</div>
  <div${hot(c)?` class="hot" title="${T('High temperature','温度偏高')}"`:''}>${num(c.temp,0,'°C')}</div><div>${unit(c.watts,'W')}</div>${h&&c.mode==='rented'?`<div class="dlease">${leaseEndView(h,c,'line')}</div>`:''}${w?watchLine(w):''}</div>`
+}
+// One GPU on its host's card (owner, 2026-12-22, design 2): a tile of one size whatever the card does. Its name and what it is
+// doing; six figures in two rows, first how the card is (heat, fan, draw), then what it is set to and how busy it is (core clock,
+// memory clock with the lock's mark, load); and a last line for what it brings in: a rental's time line with its end, or what the
+// card is paid an hour while it idles or mines. A card without its lock says why under that (watchLine()).
+function cardTile(c,h){
+ const i=data.hosts.indexOf(h),warning=c.locked&&c.mode!=='pearl',m=powerOff(h)&&c.mode!=='rented'?'standby':c.mode in tones?c.mode:'unknown',w=cardWatch(h,c),st=clockState(h,c),eco=!st||st.k==='locked',locked=st?st.text:T('Idle clock lock on','空闲锁频生效中')
+ const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`,mhz=v=>N(v)?`${num(v)}<small>MHz</small>`:'—',fig=(v,label,more='')=>`<div${more}><b>${v}</b><span>${label}</span></div>`
+ const mark=!c.locked?'':Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${i}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`
+ const x=cardNow(h,c),s=leaseEnd(h,c),now=Math.floor(liveNow())
+ const foot=s?`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div><div class="dlease">${leaseEndView(h,c,'line')}</div>`
+  :`<div class="gnow ${x.tone}"><span>${x.what}</span><b>${x.value}</b></div>`
+ return `<div class="device gt" data-watch="${w.stale?'stale':w.k}"><div class="gt1"><div>${Number.isInteger(c.index)?`<button type="button" class="gpuopen" data-act="gpu${i}.${c.index}" aria-label="${e(plain(name)+T(' · clock lock details',' · 自动调频详情'))}">${name}</button>`:name}</div><div class="mode ${tones[m]}">${point(tones[m])} ${modeName(h,c)}</div></div>
+ <div class="gstats">${fig(num(c.temp,0,'°C'),T('Temp','温度'),hot(c)?` class="hot" title="${T('High temperature','温度偏高')}"`:'')}${fig(num(c.fan,0,'%'),T('Fan','风扇'))}${fig(unit(c.watts,'W'),T('Power','功耗'))}${fig(mhz(c.core),T('Core clock','核心频率'))}${fig(mhz(c.mem)+mark,T('Memory clock','显存频率'),` class="clocks${warning?' hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}`)}${fig(num(c.load,0,'%'),T('Load','使用率'))}</div>
+ <div class="gbase">${foot}</div>${watchLine(w)}</div>`
 }
 // What a card's lock is waiting for, or what is wrong with it, in full: for a pointer or a press.
 const watchHint=w=>w.raise?textOf(w.raise.title)+T('. ','。')+w.raise.detail:w.mend?textOf(w.mend.title)+T('. ','。')+(w.mend.told||w.mend.soon):w.line
@@ -3156,17 +3171,18 @@ function leaseEndMore(h,s){
   utc:'UTC '+d.toISOString().slice(0,19).replace('T',' '),why:T('The renter can end earlier, or change or cancel this schedule.','租客可以提前退租，也可以修改或取消这个定时。'),src}
 }
 const ringAt=(left,all)=>RING.replace('stroke-dasharray="100 100"',`stroke-dasharray="100 100" stroke-dashoffset="${(all>0?Math.min(100,Math.max(0,100-left/all*100)):100).toFixed(2)}"`)
-// form: 'row' two lines and a bubble with the whole story (Current rentals); 'stack' two lines (a GPU's tile, small tile and list
-// row); 'line' one line (under a GPU's row on its host's card). The time left needs no pointer and no press in any of them.
-function leaseEndView(h,c,form='stack'){
+// form: 'row' the pair at the right end of a rental's time line, with a bubble that has the whole story (Current rentals; more: a
+// last line for that bubble); 'stack' two lines (a GPU's tile, small tile and list row); 'line' one line (a GPU on its host's
+// card). The time left needs no pointer and no press in any of them.
+function leaseEndView(h,c,form='stack',more=''){
  const s=leaseEnd(h,c)
  if(!s)return ''
- const m=leaseEndMore(h,s),at=s.k==='set'||s.k==='reached',left=at?s.end-Math.floor(liveNow()):0
- const when=at?`<span class="lat nb">${T('Scheduled end ','预计退租 ')}<b>${endClock(s.end)}</b></span>`:''
- const rest=s.k==='set'?`<span class="lleft nb">${form==='line'?'':ringAt(left,s.end-s.from)}${T('Time left ','剩余 ')}<b>${spanText(left)}</b></span>`
+ const m=leaseEndMore(h,s),at=s.k==='set'||s.k==='reached',left=at?s.end-Math.floor(liveNow()):0,row=form==='row'
+ const when=at?`<span class="lat nb">${T('Scheduled end ','预计退租 ')}<b>${endClock(s.end)}</b></span>`:row?`<span class="lgo">${s.k==='open'?T('Rental continues','持续出租中'):T('This rental\'s end is not read yet','还没读到这一单的结束时间')}</span>`:''
+ const rest=s.k==='set'?`<span class="lleft nb">${form==='line'||row?'':ringAt(left,s.end-s.from)}${T('Time left ','剩余 ')}<b>${spanText(left)}</b></span>`
   :s.k==='reached'?`<span class="lleft over">${leaseReached()}</span>`
   :`<span class="lnone nb">${s.k==='open'?T('No end time set','租客未设置结束时间'):T('End time unavailable','退租时间暂不可用')}</span>`
- const pop=form==='row'?`<span class="lpop" role="tooltip">${m.top?`<b class="nb">${m.top}</b><span class="nb utc">${m.utc}</span>`:''}<small>${m.why}</small>${m.src?`<small class="src">${m.src}</small>`:''}</span>`:''
+ const pop=row?`<span class="lpop" role="tooltip">${m.top?`<b class="nb">${m.top}</b><span class="nb utc">${m.utc}</span>`:''}<small>${m.why}</small>${m.src?`<small class="src">${m.src}</small>`:''}${more}</span>`:''
  return `<span class="lend ${form} ${s.k}${s.k==='set'&&left<3600?' soon':''}"${form==='row'?' tabindex="0"':` title="${e([m.top,m.utc,m.why,m.src].filter(Boolean).join('\n'))}"`}${at?` data-until="${s.end}" data-from="${s.from}"`:''}>${when}${form==='line'&&when?'<i class="sep" aria-hidden="true">·</i>':''}${rest}${pop}</span>`
 }
 // One timer for every clock on the page: each second the time rented so far and the time left are told again from their own
@@ -3186,8 +3202,12 @@ function tickLeases(){
   if(b&&b.textContent!==t)b.textContent=t
   if(ring)ring.setAttribute('stroke-dashoffset',(all>0?Math.min(100,Math.max(0,100-left/all*100)):100).toFixed(2))
   n.classList.toggle('soon',left<3600)
+  const bar=n.closest('.ltime,.device')?.querySelector('.lbar')
+  if(bar){bar.classList.toggle('soon',left<3600);const i=bar.firstElementChild,w=barAt(now,+n.dataset.from,+n.dataset.until);if(i&&i.style.width!==w)i.style.width=w}
  }
 }
+// How far a rental is on its way from its start to its planned end, as the width of its bar.
+const barAt=(now,from,until)=>(until>from?Math.min(100,Math.max(0,(now-from)/(until-from)*100)):100).toFixed(2)+'%'
 setInterval(tickLeases,1000)
 // Back on the tab: the clocks are set right at once, not a second later.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickLeases()})
@@ -3197,23 +3217,24 @@ function liveRentals(){
  const rents=list.filter(({c})=>c.mode==='rented')
  const incomplete=fleet.some(h=>!h.cards.length||h.cards.some(c=>c.mode==='unknown')||h.issues.some(x=>['sync','allocation','platform','pods'].includes(x)))
  const count=incomplete?T('Partial data','数据不完整'):T(rents.length+' of '+list.length+' rented',list.length+' 张中 '+rents.length+' 张在租')
+ let hourly=0
  const rows=rents.map(({c,h})=>{
   const far=listedLease(h,c),p=c.lease??far,on=!!far||p?.running,elapsed=on&&N(p.start)?Math.max(0,h.at-p.start):null
-  const duration=N(elapsed)?T(Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m',Math.floor(elapsed/3600)+' 小时 '+Math.floor(elapsed%3600/60)+' 分'):'—'
-  // The lease's own clock, running on the page between readings (whole seconds, as the time left beside it), and when the rental
-  // ends: the planned time and the time left in two lines that need no pointer (leaseEndView). The two clocks are told apart by
-  // their words and marks: "Rented" with a second hand that goes round, "Time left" with a ring that empties.
-  const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(Math.floor(liveNow())-Math.floor(p.start))}</b></small>`:`<small>${duration}</small>`
-  const ends=leaseEndView(h,c,'row')
-  // As before UX-11 (the owner's choice, batch 2): the card and its start, its state and how long, its rate and what this lease
-  // has earned so far, and the card's day so far on the viewer's clock (part B1's todayCard()).
-  return `<div class="lease"><div><b>${hostName(h)} · ${cardName(c)}</b><small>${N(p?.start)?T('since ','开始于 ')+(far?'≈ ':'')+stamp(p.start,true):far?T('monitoring only','只装了监控'):'—'}</small></div>
-  <div class="lrun">${badge(far?T('Rented','出租中'):on?T('Running','运行中'):T('Allocated','已分配'),on?'violet':'orange')}${ran}${ends}</div>
-  <div>${price(p?.rate)}${T(' / h',' / 小时')}<small>${T('Earned so far ≈ ','本次已赚约 ')}${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate*SHARE/3600):'—'}</small>${far?`<small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small>`:todayCard(h,c)}</div></div>`
+  // Design A (owner, 2026-12-22): the card and since when; a bar from the rental's start to its planned end with the lease's own
+  // clock over its left end (running on the page between readings, whole seconds) and the time left over its right, the start
+  // and the planned end under it; the rate and what this rental has earned. A rental with no end set has an open track, one
+  // whose end cannot be told an empty one: the three are never shown alike. The card's day so far is in the bubble.
+  const s=leaseEnd(h,c)||{k:'unknown'},now=Math.floor(liveNow()),begun=N(p?.start)?(far?'≈ ':'')+stamp(p.start,true):''
+  const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(now-Math.floor(p.start))}</b></small>`:`<small class="lclock">${on?'—':T('Allocated','已分配')}</small>`
+  const bar=`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div>`
+  if(N(p?.rate)&&on)hourly+=p.rate
+  return `<div class="lease"><div class="lwho"><i class="ldot${on?'':' wait'}" aria-hidden="true"></i><div><b>${hostName(h)} · ${cardName(c)}</b><small>${begun?T('since ','开始于 ')+begun:far?T('monitoring only','只装了监控'):'—'}</small></div></div>
+  <div class="ltime">${ran}${leaseEndView(h,c,'row',far?'':todayCard(h,c))}${bar}<span class="lstart">${begun||'—'}</span></div>
+  <div class="lpay"><b>${price(p?.rate)}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate*SHARE/3600):'—'}</i></small>${far?`<small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small>`:''}</div></div>`
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
- return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}</strong></div>
+ return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}${hourly>0?`<span class="lsum"> · ${T('together ','合计 ')}<b>${price(hourly)}</b>${T(' / h',' / 小时')}</span>`:''}</strong></div>
  ${rows}
  ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate × 95% (Lium keeps 5% of rent). A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价 × 95%（Lium 收取租金的 5%）估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
 }
@@ -3575,24 +3596,24 @@ function hostSys(h){
  const s=h.sys
  if(!s||![s.mem_total,s.disk_total,s.up,s.down].some(N))return ''
  const full=N(s.mem_used)&&N(s.mem_total)&&s.mem_total>0?s.mem_used/s.mem_total:null,left=N(s.disk_free)&&N(s.disk_total)&&s.disk_total>0?s.disk_free/s.disk_total:null
- const cell=(name,value,sub,tone,tip)=>`<div class="hsys-cell" title="${e(tip)}"><span>${name}</span><b${tone?` class="${tone}"`:''}>${value}</b><small>${sub}</small></div>`
+ const cell=(name,value,sub,tone,tip,cls='')=>`<div class="hsys-cell${cls}" title="${e(tip)}"><span>${name}</span><b${tone?` class="${tone}"`:''}>${value}</b><small>${sub}</small></div>`
  return `<div class="hsys" data-sys>${cell('RAM',N(s.mem_used)&&N(s.mem_total)?gbn(s.mem_used)+' / '+gb(s.mem_total):gb(s.mem_total),N(s.mem_used)&&N(s.mem_total)?T('in use','已用'):T('in all','总量'),full!==null&&full>.9?'orange':'',T('Memory in use on this machine, of its total','这台机器已用的内存，以及总内存'))}
  ${cell(T('Node disk','节点磁盘'),N(s.disk_free)&&N(s.disk_total)?gbn(s.disk_free)+' / '+gb(s.disk_total):gb(s.disk_free),T('free','可用'),left!==null&&left<.1?'orange':'',T('Free space on the disk the rentals use, and its size','出租任务所用磁盘的可用空间，以及磁盘大小'))}
- ${cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(s.up)}`,`<i class="down">↓</i> ${mbps(s.down)}`,'',T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'))}</div>`
+ ${cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(s.up)}`,`<i class="down">↓</i> ${mbps(s.down)}`,'',T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'),' net')}</div>`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
  return `<section class="panel host" data-host="${idx}">${hostTitle(h,true)}
  ${autoStrip(h)}
  ${hostSys(h)}
- ${deviceHead()}
  ${hostRows(h,idx)}
+ <div class="hbase">
  ${hostPower(idx,h)}
- <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
+ <div class="host-foot">
  ${pearlLine(h)}
  ${poolFoot(h)}
  ${unsaid(h)||allOut(h)&&restPay(h.paid)?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}
- ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></section>`
+ ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+T('Manage','管理')+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></div></section>`
 }
 // The host's own pool in the footer, beside the asking price (owner, 2026-12-20: 「和 空闲补助的显示方向类似，点击后下拉弹出」):
 // what it pays a card an hour by the pool's estimate. A click drops its details down in the page's menu (openPm()), so the card
@@ -3608,20 +3629,45 @@ function poolPop(b){
  const s=box?.querySelector('.kp')
  return frame(s?.querySelector('.kp-top strong')?.textContent||ownName(),s?s.outerHTML:'')
 }
-// A host's GPU rows (owner, 2026-12-20: every host card the size of a two-GPU one): past two GPUs the rows scroll inside the
-// height of two, and a button shows them all (kept while the page is open, by the host's name).
-const hostOpen=new Set()
+// A host's GPUs on its card (owner, 2026-12-22, design 2): a tile a GPU, two side by side, each the same size whatever the card
+// does, so every host card is as tall as a two-GPU one. More than two are paged sideways: arrows, or a swipe; the strip itself
+// scrolls, so nothing is redrawn. The place a strip was left at is kept by the host's name while the page is open.
+const hostOpen=new Set(),hostAt=new Map()
 function hostRows(h,idx){
- const n=h.cards.length,open=hostOpen.has(hostText(h))
+ const n=h.cards.length
  if(!n)return `<p>${T('No telemetry','暂时没有显卡数据')}</p>`
- const more=n>2?button('hrows'+idx,open?T('Show fewer GPUs','收起显卡'):T(`Show all ${n} GPUs`,`显示全部 ${n} 张显卡`),(open?T('Show fewer','收起'):T(`All ${n} GPUs`,`全部 ${n} 张显卡`))+CARET,'link hmore'+(open?' open':''),` aria-expanded="${open}"`):''
- return `<div class="hrows${n>2?' many':''}${open?' open':''}">${h.cards.map(c=>cardLine(c,h)).join('')}</div>${more}`
+ const nav=(d,name)=>`<button type="button" class="hnav" data-hnav="${d}" aria-label="${name}" title="${name}">${d<0?'‹':'›'}</button>`
+ const pager=n>2?`<span class="hpage"><span><b data-hp>1–2</b> / ${num(n)}</span><span class="hdots" aria-hidden="true"></span>${nav(-1,T('Earlier GPUs','前面的显卡'))}${nav(1,T('More GPUs','后面的显卡'))}</span>`:`<span>${gpuCount(n)}</span>`
+ return `<div class="hsec"><span>${T('GPUs','显卡')}</span>${pager}</div><div class="hrows${n>2?' many':''}"${n>2?` tabindex="0" role="group" aria-label="${e(hostText(h)+' · '+gpuCount(n))}"`:''}>${h.cards.map(c=>cardTile(c,h)).join('')}</div>`
 }
 const evenHosts=()=>!hostOpen.size
-// After a draw: the footer's pool button takes the pool's name from the box, and a folded list of GPU rows is as tall as its first two rows.
+// Where a strip of GPU tiles stands: the first tile in view and how many are in view, said in its head ("3–4 / 6"), with a dot
+// a page and the arrows that have somewhere to go.
+function hostPaged(r,keep=true){
+ const box=r.closest('.host'),h=data?.hosts[+box?.dataset.host],tiles=[...r.children],n=tiles.length
+ if(!box||!n)return
+ const step=n>1?tiles[1].offsetLeft-tiles[0].offsetLeft:r.clientWidth,per=Math.max(1,Math.round((r.clientWidth+12)/(step||1))),first=Math.min(n-1,Math.max(0,Math.round(r.scrollLeft/(step||1))))
+ if(keep&&h)hostAt.set(hostText(h),first)
+ const last=Math.min(n,first+per),said=box.querySelector('[data-hp]'),dots=box.querySelector('.hdots'),pages=Math.ceil(n/per),on=Math.min(pages-1,Math.ceil(first/per))
+ if(said){const t=per>1?`${num(first+1)}–${num(last)}`:num(first+1);if(said.textContent!==t)said.textContent=t}
+ if(dots&&(dots.children.length!==pages||!dots.children[on]?.classList.contains('on')))dots.innerHTML=Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
+ const [a,b]=box.querySelectorAll('.hnav')
+ if(a)a.disabled=first<=0
+ if(b)b.disabled=r.scrollLeft>=r.scrollWidth-r.clientWidth-2
+}
+document.addEventListener('scroll',ev=>{if(ev.target?.classList?.contains('hrows'))hostPaged(ev.target)},true)
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest?.('[data-hnav]'),r=b?.closest('.host')?.querySelector('.hrows')
+ if(r)r.scrollBy({left:+b.dataset.hnav*(r.clientWidth+12),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
+})
+// After a draw: the footer's pool button takes the pool's name from the box, and each strip of GPU tiles stands where it was left.
 function hostParts(){
  for(const b of document.querySelectorAll('#app .host .poolfoot:not([data-k])')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
- for(const r of document.querySelectorAll('#app .hrows.many:not(.open)')){const [a,b]=r.children;if(a&&b)r.style.setProperty('--h2',a.offsetHeight+b.offsetHeight+'px')}
+ for(const r of document.querySelectorAll('#app .host .hrows')){
+  const h=data?.hosts[+r.closest('.host')?.dataset.host],at=h?hostAt.get(hostText(h)):0,t=r.children[at||0]
+  if(at&&t&&Math.abs(r.scrollLeft-(t.offsetLeft-r.children[0].offsetLeft))>2)r.scrollLeft=t.offsetLeft-r.children[0].offsetLeft
+  hostPaged(r,false)
+ }
 }
 // On a host's card: what it draws at the wall now and what its electricity has cost today (the viewer's day).
 function hostPower(i,h){
@@ -10110,7 +10156,6 @@ document.addEventListener('click',event=>{
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
- else if(/^hrows\d+$/.test(k)&&data.hosts[+k.slice(5)]){const n=hostText(data.hosts[+k.slice(5)]);hostOpen.has(n)?hostOpen.delete(n):hostOpen.add(n)}
  else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
  else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
