@@ -6666,11 +6666,11 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
   `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area was" d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
  const to=cols.findIndex((c,i)=>c&&!c.was&&cols.slice(0,i).some(q=>q?.was)),turn=now.includes(false)?to<0?n:to:0,edge=turn?cols.slice(0,turn).findLast(Boolean):null
  const swap=turn&&sw?`<div class="mksw${turn/n<.3?' r':''}${top(edge.mid)<50?' b':''}" style="left:${(x(turn)/10).toFixed(1)}%" aria-hidden="true"><small>${sw}</small></div>`:''
- return `<div class="mkplot ${kind} v-${mview}${band?' ranged':''}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" data-w="${word1}" aria-hidden="true"><div>${ink}</div></div>
+ return `<div class="mkplot ${kind} v-${mview}${band?' ranged':''}" data-w="${word1}" data-s="${[S.list[0].from,S.list.at(-1).end,base.toFixed(5),span.toFixed(5)]}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" aria-hidden="true"><div>${ink}</div></div>
  ${avg?`<i class="avg" style="top:${y(avg.v)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${swap}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
  <div class="mkends" aria-hidden="true">${ends}</div>
  <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${tip(c,i)}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
- <div class="mkx v-${mview}" aria-hidden="true">${times}</div>`
+ <div class="mkx v-${mview}" data-w="${word1}" aria-hidden="true">${times}</div>`
 }
 // What the pricing review read last, where the days shown run to now: the line's last point stands for it, so the chart's "now" and
 // the figures under it are the same. Null when that is old, or clearly older than the last reading kept.
@@ -9417,98 +9417,187 @@ const EASE='cubic-bezier(.22,1,.36,1)'
 // (owner, 2026-12-21: "the same animation as the overview page"; before that a sweep over a fading chart read as flicker).
 // The scale and the prices at the ends are the new ones at once; the end points come in as the lines arrive. Where there is no
 // line on one side (bars, or no chart before) the two are cross-faded, shortly, on one clock.
-// A drawn path as MK_N places across its own width: [x, y] in the chart's own units. null when it holds no line.
-const MK_N=280
-function mkLine(d){
- if(!d)return null
- const pts=[];let x=0,y=0
- for(const [,c,rest] of d.matchAll(/([MLHVCZ])([^MLHVCZ]*)/g)){
-  const v=rest.trim().split(/[ ,]+/).filter(Boolean).map(Number)
-  if(c==='M'||c==='L'){x=v[0];y=v[1];pts.push([x,y])}
-  else if(c==='H'){x=v[0];pts.push([x,y])}
-  else if(c==='V'){y=v[0];pts.push([x,y])}
-  else if(c==='C'){const [a,b,e,f,X,Y]=v;for(let q=1;q<=8;q++){const t=q/8,u=1-t;pts.push([u*u*u*x+3*u*u*t*a+3*u*t*t*e+t*t*t*X,u*u*u*y+3*u*u*t*b+3*u*t*t*f+t*t*t*Y])}x=X;y=Y}
- }
- if(pts.length<2||!pts.every(q=>N(q[0])&&N(q[1])))return null
- const x0=pts[0][0],x1=pts.at(-1)[0],out=[]
- if(!(x1>x0))return null
- let k=0
- for(let n=0;n<MK_N;n++){
-  const X=x0+(x1-x0)*n/(MK_N-1)
-  // (a step up or down: the level after it, as the eye reads the line)
-  while(k<pts.length-2&&pts[k+1][0]<=X)k++
-  const [a,b]=pts[k],[c,e]=pts[k+1]
-  out.push([X,c>a?b+(e-b)*Math.min(1,Math.max(0,(X-a)/(c-a))):e])
- }
- return out
+// ---- The market chart's motion (owner, 2026-12-23: 「现在的annimation看上去也不太对需要修复」) ----
+// Another time chosen for a market chart is another stretch of the same record, so the chart moves as a map does: the stretch in
+// view glides from the old one to the new one, and at every frame all that is drawn stands at its own time and its own price. Where
+// the old and the new drawing cover the same hours, the one fades into the other; the hours only one of them has, it draws whole:
+// nothing is dim or empty on the way. What both charts have (your ask, the average, the tags, a mark or a price beside it that says
+// the same) goes from its old place to its new one; what is new comes in as what is gone goes. On the overview chart's length and
+// curve (FLOW). Pressed again on the way, the next glide starts from what is seen at that moment. Bars, and a change between line and
+// bars: the old drawing fades and the bars grow, as in the overview's chart (restyle()). (Before, the median alone was bent into its
+// new shape: the band between the lowest and the highest price fell to the chart's foot and sprang back, and the rest jumped.)
+// All charts are drawn by one clock, a frame at a time, into the page as it lies: animations of the browser's own would put each of
+// the small parts on a layer of its own, thirty-five times the work to paint.
+const mkRuns=new Set()
+let mkClock=0
+// ms: how long; draw(t): the picture t milliseconds in; end(): the chart as it stays. The first frame is the start itself.
+function mkRun(run){
+ run.draw(0)
+ mkRuns.add(run)
+ mkClock||=requestAnimationFrame(mkFrame)
+ // A net under the motion (a tab put away stops the frames): the chart is whole again however it ended.
+ setTimeout(()=>mkStop(run),FLOW.duration*3)
 }
-function grow(el,old){
- const box=el.firstElementChild,o={duration:200,easing:'linear',fill:'backwards'}
- if(still()||!box?.firstElementChild)return
- const plot=el.parentNode
- for(const g of plot.querySelectorAll(':scope>.mkwas'))g.remove()
- const ink=old?.nodeType===1?old.firstElementChild:null
- const of=(root,c)=>root?.querySelector('svg path.'+c)||null,line=n=>mkLine(n?.getAttribute('d'))
- const mid=of(box,'mid'),cheap=of(box,'cheap'),area=of(box,'area'),from=line(of(ink,'mid')),to=line(mid)
- if(from&&to){
-  // The lines flow. The chart's own paths are the pen: each gets its real shape back at the end, or when another choice comes.
-  const cFrom=line(of(ink,'cheap')),cTo=line(cheap),real=[mid,cheap,area].map(n=>n?.getAttribute('d'))
-  const L=(a,b,e)=>a+(b-a)*e,at=(A,B,e)=>A.map((q,k)=>[L(q[0],B[k][0],e),L(q[1],B[k][1],e)])
-  const path=ps=>'M'+ps.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(2)).join('L')
-  const run=[],t0=performance.now()
-  if(cheap&&!(cFrom&&cTo))run.push(cheap.animate({opacity:[0,1]},{duration:FLOW.duration*.5,delay:FLOW.duration*.3,easing:'ease-out',fill:'backwards'}))
-  for(const n of plot.querySelectorAll(':scope>.mkends>i'))run.push(n.animate({opacity:[0,1]},{duration:FLOW.duration*.38,delay:FLOW.duration*.62,easing:'ease-out',fill:'backwards'}))
-  const draw=e=>{
-   const m=at(from,to,e),c=cFrom&&cTo?at(cFrom,cTo,e):null
-   mid.setAttribute('d',path(m))
-   if(c)cheap.setAttribute('d',path(c))
-   if(area)area.setAttribute('d',path(m)+(c?'L'+[...c].reverse().map(q=>q[0].toFixed(1)+' '+q[1].toFixed(2)).join('L'):`L${m.at(-1)[0].toFixed(1)} 100L${m[0][0].toFixed(1)} 100`)+'Z')
-  }
-  let frame=0
-  const end=()=>{
-   if(el.flow!==end)return
-   el.flow=null
-   cancelAnimationFrame(frame)
-   ;[mid,cheap,area].forEach((n,k)=>{if(n&&real[k]!=null)n.setAttribute('d',real[k])})
-  }
-  const step=now=>{
-   if(el.flow!==end)return
-   if(!el.isConnected)return end()
-   const q=Math.min(1,(now-t0)/FLOW.duration)
-   if(q<1){draw(flowEase(q));frame=requestAnimationFrame(step)}else end()
-  }
-  el.flow=end
-  draw(0)
-  frame=requestAnimationFrame(step)
-  // A net under the frames (a tab put away stops them): the chart is whole again however the motion ended.
-  setTimeout(end,FLOW.duration*3)
+function mkFrame(now){
+ mkClock=0
+ for(const r of [...mkRuns]){r.t0??=now;if(now-r.t0>=r.ms)mkStop(r);else r.draw(now-r.t0)}
+ if(mkRuns.size)mkClock=requestAnimationFrame(mkFrame)
+}
+const mkStop=run=>{if(mkRuns.delete(run))run.end()}
+// mkView(): a chart's first and last second, the price at its foot and its height in prices. mkMid(): the view p of the way from one
+// to another; what is seen moves evenly, so the shares are taken of the scale, not of the seconds. mkSeen(): the part of a drawing
+// made for the view w that the view c shows (its viewBox).
+const mkView=n=>{const v=(n?.dataset?.s||'').split(',').map(Number);return v.length===4&&v.every(N)&&v[1]>v[0]&&v[3]>0?v:null}
+const mkMid=(a,b,p)=>{const go=(x,w,X,W)=>{const k=1/w+(1/W-1/w)*p;return [(x/w+(X/W-x/w)*p)/k,1/k]},[t,l]=go(a[0],a[1]-a[0],b[0],b[1]-b[0]),[v,h]=go(a[2],a[3],b[2],b[3]);return [t,t+l,v,h]}
+const mkSeen=(w,c)=>{const l=w[1]-w[0];return [(c[0]-w[0])/l*1000,(1-(c[2]+c[3]-w[2])/w[3])*100,(c[1]-c[0])/l*1000,c[3]/w[3]*100].map(x=>x.toFixed(3)).join(' ')}
+// The parts laid over the drawing, what each is (the same part in two charts has the same name), and where its style puts it, in
+// pixels: nothing is laid out to know it. mkOther(): where that place of the view a stands in the view b.
+const mkParts=n=>[...n.querySelectorAll(':scope>:is(.ask,.avg,.mksw),:scope>.mkgrid>i,:scope>.mkpks>.mkpk,:scope>.mkends>*')]
+const mkName=n=>n.parentNode.classList[0]+'|'+n.localName+n.className+'|'+(n.matches('.mkends>*')?'':n.textContent)
+const mkPlace=(n,[w,h])=>{const of=(v,l)=>v?v.endsWith('%')?parseFloat(v)/100*l:parseFloat(v)||0:0;return [of(n.style.getPropertyValue('--x')||n.style.left,w),of(n.style.top,h)]}
+const mkOther=(n,[x,y],a,b,[w,h])=>[n.matches('.mkpk,.mksw,.mkends>i')?(a[0]+x/w*(a[1]-a[0])-b[0])/(b[1]-b[0])*w:x,n.matches('.mksw')?y:(1-(a[2]+(1-y/h)*a[3]-b[2])/b[3])*h]
+// size: the chart's width and height, read by ease() for all charts at once.
+function grow(el,old,size){
+ if(still()||old&&old.dataset.w===el.dataset.w&&!old.glide)return
+ if(!old){el.animate({opacity:[0,1]},{duration:200,easing:'linear',fill:'backwards'});return}
+ // steps: what each frame does, given its time and how far the glide is. What a style was before is put back at the end.
+ const steps=[],kept=new Map(),set=(n,k,v)=>{if(!kept.has(n))kept.set(n,n.getAttribute('style'));n.style.setProperty(k,v)}
+ const back=()=>kept.forEach((v,n)=>{n.setAttribute('style',v??'');if(v===null)n.removeAttribute('style')}),part=(t,a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a)))
+ const fade=(n,a,b,gone)=>{let was=-1;steps.push(t=>{const p=part(t,a,b);if(p!==was)set(n,'opacity',(gone?1-p:p).toFixed(3));was=p})}
+ const start=(end,me={})=>mkRun({ms:FLOW.duration,draw(t){me.e=flowEase(t/FLOW.duration);for(const f of steps)f(t,me.e)},end})
+ old.querySelectorAll('.mkwas').forEach(n=>n.remove())
+ // The times under the chart: one that both rows have stays, the others go and come where they stand,
+ // the ones before the others, so no two are ever read over each other.
+ if(el.classList.contains('mkx')){
+  const was=[...old.children],now=[...el.children],both=(n,l)=>l.some(x=>x.outerHTML===n.outerHTML),gone=was.filter(n=>!both(n,now))
+  now.filter(n=>!both(n,was)).forEach(n=>fade(n,130,400))
+  old.replaceChildren(...gone)
+  old.classList.add('mkwas')
+  old.removeAttribute('data-w')
+  el.append(old)
+  fade(old,0,130,true)
+  start(()=>{old.remove();back()})
   return
  }
- // The chart before stays where it was and fades as the new one comes: never an empty chart in between.
- if(ink){
-  const was=document.createElement('div')
-  was.className='mkdraw mkwas'
-  was.inert=true
-  was.setAttribute('aria-hidden','true')
-  was.append(ink)
-  el.before(was)
-  const done=()=>was.remove()
-  was.animate({opacity:[1,0]},o).finished.then(done,done)
-  setTimeout(done,900)
+ const draw=el.querySelector(':scope>.mkdraw'),box=draw?.firstElementChild,who=n=>n.querySelector(':scope>.cols')?.dataset.mkey?.split('|').slice(0,2).join('|')
+ // What is seen now: the old chart's own view and places, or those of the moment, where it was itself on its way.
+ const way=old.glide,left=way?1-way.e:0,own=mkView(old),to=mkView(el),from=own&&way?mkMid(way.from,own,way.e):own,off=way?.off
+ way?.end()
+ const ink=old.querySelector(':scope>.mkdraw>div')
+ if(!box||!ink||!size?.[0]||!size[1])return
+ const same=who(old)===who(el),bars=n=>!!n.querySelector(':scope>.mkbars'),both=from&&to?Math.min(from[1],to[1])-Math.max(from[0],to[0]):0
+ const glide=same&&!bars(box)&&!bars(ink)&&both>.02*Math.min(from[1]-from[0],to[1]-to[0]),moves=new Map()
+ // The parts: each new one beside its old self, if it has one. What has none left stays with the old chart, which goes under the new.
+ const mine=mkParts(el),rest=mkParts(old),twin=new Map()
+ if(same)for(const n of mine){const i=rest.findIndex(o=>mkName(o)===mkName(n));if(i>=0)twin.set(n,rest.splice(i,1)[0])}
+ const at=n=>{const [x,y]=mkPlace(n,size),d=off?.get(n)||[0,0];return [x+d[0]*left,y+d[1]*left]}
+ // From one place to another, seen only inside the chart and never outside it: a part that came from a day long before the view, or a
+ // mark's own line as wide as the chart, would stretch the page beyond its edge and have the whole of it painted anew at every frame.
+ // (So a mark's dot and words are moved, not the line they stand on. lean: how far its words, which lean to the side that has room,
+ // stood off their place, in hundredths of their width.)
+ const slide=(n,here,[x,y],[X,Y],lean=0)=>{
+  if(Math.abs(x-here[0])+Math.abs(y-here[1])+Math.abs(X-here[0])+Math.abs(Y-here[1])<.2)return
+  const keep=(v,l)=>Math.min(l+8,Math.max(-8,v)),body=n.matches('.mkpk')?[...n.children]:[n]
+  steps.push((_,e)=>{
+   const a=x+(X-x)*e,b=y+(Y-y)*e,p=keep(a,size[0]),q=keep(b,size[1]),dx=(p-here[0]).toFixed(2),dy=(q-here[1]).toFixed(2)
+   for(const k of body)set(k,'translate',lean&&k.localName==='b'?`calc(${dx}px + ${(lean*(1-e)).toFixed(2)}%) ${dy}px`:`${dx}px ${dy}px`)
+   set(n,'visibility',p===a&&q===b?'visible':'hidden')
+  })
  }
- el.animate({opacity:[0,1]},o)
+ for(const n of mine){
+  const o=twin.get(n),here=mkPlace(n,size),then=o?at(o):glide?mkOther(n,here,to,from,size):here
+  const x=n=>parseFloat(n.style.getPropertyValue('--x'))||0
+  slide(n,here,then,here,o?x(n)-x(o):0)
+  moves.set(n,[then[0]-here[0],then[1]-here[1]])
+  if(!o)n.matches('.mksw')?fade(n,330,560):n.matches('.mkpk')?fade(n,260,520):fade(n,90,350)
+ }
+ for(const n of rest){
+  const here=mkPlace(n,size),now=at(n),then=glide?mkOther(n,here,own,to,size):now
+  slide(n,here,now,then)
+  fade(n,0,170,true)
+ }
+ twin.forEach(o=>o.remove())
+ old.querySelectorAll(':scope>:is(.cols,.mkdraw)').forEach(n=>n.remove())
+ old.classList.add('mkwas')
+ old.inert=true
+ for(const k of ['data-w','data-s'])old.removeAttribute(k)
+ disarm(old)
+ el.prepend(old)
+ // The two drawings, the old one under the new. In the hours both have, the one fades into the other: the lines one after the other,
+ // so a line both draw never pales, and the grounds and their edges against each other, so a ground both fill keeps its shade. The
+ // hours only one of them has are drawn by a copy of it that does not fade. Each is cut to its part of the chart.
+ ink.className='mkold'
+ draw.prepend(ink)
+ const out=[],plain=()=>{ink.remove();out.forEach(c=>c.n.remove());out.length=0}
+ if(glide){
+  const hours=[Math.max(own[0],to[0]),Math.min(own[1],to[1])],alone=w=>w[0]<hours[0]-1||w[1]>hours[1]+1
+  const inks=[{n:ink,w:own,old:true,cut:alone(own)},{n:box,w:to,cut:alone(to)}],see=(c,v)=>c.n.firstElementChild.setAttribute('viewBox',mkSeen(c.w,v))
+  for(const c of inks){
+   c.lines=[...c.n.querySelectorAll('path')].map(n=>[n,n.matches('.mid,.cheap'),n.matches('.area')?'fill-opacity':'stroke-opacity'])
+   if(!c.cut)continue
+   const n=c.n.cloneNode(true)
+   n.className='mkold'
+   c.n.after(n)
+   out.push({n,w:c.w,old:c.old})
+  }
+  let faded=false
+  steps.push((t,e)=>{
+   const v=mkMid(from,to,e),[a,b]=hours.map(x=>Math.round((x-v[0])/(v[1]-v[0])*size[0])),f=part(t,0,280),W=size[0]
+   for(const c of inks)if(!faded||!c.old)see(c,v)
+   for(const c of out){
+    see(c,v)
+    // Outside the shared hours: before them, after them, or both.
+    set(c.n,'clip-path',b>=W?`inset(-9px ${W-a}px -9px 0)`:a<=0?`inset(-9px 0 -9px ${b}px)`:`polygon(evenodd,0 -9px,100% -9px,100% 200%,0 200%,0 -9px,${a}px -9px,${a}px 200%,${b}px 200%,${b}px -9px,${a}px -9px)`)
+   }
+   if(faded)return
+   for(const c of inks){
+    if(c.cut)set(c.n,'clip-path',`inset(-9px ${W-b}px -9px ${a}px)`)
+    for(const [n,line,k] of c.lines)set(n,k,(c.old?line?Math.min(1,2-2*f):1-f:line?Math.min(1,2*f):f).toFixed(3))
+   }
+   if(f<1)return
+   // Faded over: the new drawing is whole by itself, and of the old one only the hours of its own are left.
+   faded=true
+   ink.remove()
+   if(inks[1].cut)set(box,'clip-path','none')
+   for(const c of [...out])if(!c.old){c.n.remove();out.splice(out.indexOf(c),1)}
+  })
+ }else{fade(ink,0,240,true);fade(box,0,240)}
+ if(bars(box)){
+  // A range grows out of its median, a bar without one from the foot.
+  const list=[...box.querySelectorAll('.mkbars>i')],late=Math.min(14,160/Math.max(1,list.length)),of=(n,k)=>parseFloat(n?.style[k])||0
+  list.forEach((c,i)=>{
+   const u=c.querySelector('u'),b=c.querySelector('b'),h=of(u,'height')
+   if(!u)return
+   set(u,'transform-origin','50% '+(c.classList.contains('rg')&&h?(of(b,'top')-of(u,'top'))/h*100:100).toFixed(1)+'%')
+   steps.push(t=>set(u,'scale',`1 ${(1-(1-part(t,i*late,i*late+420))**3).toFixed(4)}`))
+   if(b)fade(b,i*late,i*late+200)
+  })
+ }
+ const me={from:glide?from:to,off:moves,e:0,end(){
+  if(el.glide!==me)return
+  el.glide=null
+  old.remove()
+  plain()
+  if(glide)box.firstElementChild.setAttribute('viewBox','0 0 1000 100')
+  back()
+ }}
+ el.glide=me
+ start(me.end,me)
 }
 function ease(moved){
+ // The market charts' sizes, read together before the first of them is touched. One out of sight has none and stands as it will be.
+ const size=new Map()
+ for(const [el] of moved)if(el.nodeType===1)for(const n of el.matches('.mkplot')?[el]:el.querySelectorAll('.mkplot')){const r=n.getBoundingClientRect();if(r.bottom>-200&&r.top<innerHeight+200)size.set(n,[n.clientWidth,n.clientHeight])}
  for(const [el,was] of moved){
   if(el.nodeType!==1)continue
   if(el.classList.contains('plot'))sweep(el,was)
-  else if(el.dataset.w)grow(el,was)
+  else if(el.dataset.w)grow(el,was?.nodeType===1&&was.dataset.w?was:null,size.get(el))
   else if(el.classList.contains('tl-bar'))el.animate([{clipPath:'inset(0 100% 0 0 round 5px)'},{clipPath:'inset(0 0 0 0 round 5px)'}],{duration:420,easing:EASE})
   else{
    const old=was?.nodeType===1?was.querySelectorAll('.plot'):[]
    el.querySelectorAll('.plot').forEach((p,i)=>sweep(p,old[i]))
    const charts=was?.nodeType===1?was.querySelectorAll('[data-w]'):[]
-   el.querySelectorAll('[data-w]').forEach((g,i)=>grow(g,charts[i]))
+   el.querySelectorAll('[data-w]').forEach((g,i)=>grow(g,charts[i],size.get(g)))
   }
  }
 }
@@ -11093,8 +11182,8 @@ function used(){
  if(OLD()){clearTimeout(soonly);soonly=setTimeout(()=>{if(OLD())askSoon()},350);return}
  if(idle&&!busy)arm(fetched+jitter(PACE_USED)-now)
 }
-// What a choice set moving: its parts (fly()), its chart's sweep and its rolling figures.
-const astir=()=>!!flight||rolling.length>0||!!$('#app .plot.sweep')
+// What a choice set moving: its parts (fly()), its chart's sweep, the market charts (grow()) and its rolling figures.
+const astir=()=>!!flight||rolling.length>0||mkRuns.size>0||!!$('#app .plot.sweep')
 // The owed redraw waits a moment after the selection clears, so the click that cleared it still lands.
 let owed=0,owing=false,poll=0
 document.addEventListener('selectionchange',()=>{

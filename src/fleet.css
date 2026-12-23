@@ -1950,7 +1950,10 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .v-lines .mkdraw path.mid{stroke-width:2.25}
 .mkdraw .a{stop-color:var(--mid);stop-opacity:.32}.mkdraw .b{stop-color:var(--mid);stop-opacity:0}
 :is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
-:is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
+:is(.swap,.mix,.draw) .mkdraw :is(svg,.mkbars){animation:unwipe var(--t-draw) var(--ease-out) backwards}
+:is(.swap,.mix,.draw) :is(.mkpks,.mkends){animation:appear var(--t-mid) var(--ease-out) 200ms backwards}
+/* The market chart on its way from one choice to the next (grow()): the chart being left lies under the new one. */
+.mkplot>.mkplot.mkwas,.mkx>.mkx.mkwas{position:absolute;inset:0;height:auto;margin:0;pointer-events:none}
 .mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
 .mkplot.ranged{margin-top:16px}.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
 .mkplot>.avg{position:absolute;left:0;right:0;border-top:2px dotted #dfe6eab8;transform:translateY(-50%);pointer-events:none}
