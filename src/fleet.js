@@ -7088,7 +7088,7 @@ const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b
 // buttons; the market's chart; one line at the foot. Everything else stands in the price sheet (openPricing()), one press away.
 function pricing(h){
  // A host that sends its price and nothing of its reviews has no market to work out, unless its listings are read all the same.
- if(unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window)return priceCard(h,h.mh?.length?marketPart(h):{k:{},brief:h.auto?ownReview():T('No market readings yet','还没有市场报价')})
+ if(unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window)return priceCard(h,h.mh?.length?marketPart(h):{k:{},brief:h.auto?T('Market readings stay on this host','市场报价留在这台主机上'):T('No market readings yet','还没有市场报价')})
  return priceCard(h,marketPart(h))
 }
 function priceCard(h,p){
