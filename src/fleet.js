@@ -586,9 +586,10 @@ function demo(){
     const base=i?{mem:'auto',cap:2400,eco:null,off:0,temp:78}:{mem:810,cap:1800,eco:null,off:0,temp:76},own=!i&&c.index===1,set=own?{...base,cap:1785,eco:1650}:base
     c.clk={n:'gpu'+c.index,set,base,own,eco:false,sup,offr:i?[-1000,1000]:[-500,1000],held:c.locked?{memory:set.mem,core:set.cap,offset:set.off}:null}
    }
+   const fanCtl={at:time-2,on:!!i,min:i?60:null,target:i?70:null,gpus:cards.map(c=>({i:c.index,want:i?62:null,by:i?'min':'driver'}))}
    const history=Array.from({length:7},(_,k)=>({at:time-86400*k-2160,action:'hold',reason:'collecting_seven_days_at_current_price',price:floor,ok:true}))
    return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:i?[]:['observer'],since:i?{'lock:0':time-140}:{observer:time-95},cpu:{watts:i?38:62,meter:i?412873.2:688102.5},
-     ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
+     ledger,cards,fanCtl,fanSet:true,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
      peers:8,available:floor+.02,window:{coverage:.96,occupancy_lower_bound:i?.61:.73,median:34,completed_waits:6,longest_open_minutes:32,fresh:true},
      market:Array.from({length:180},(_,k)=>({at:time-(180-k)*14400,price:floor+Math.sin((k-158)/2)*.017,...k>=120&&{secure:{median:+(floor+.04+Math.sin((k-158)/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
      ...demoMarket(time,i,floor),
@@ -5764,8 +5765,7 @@ function cardSheet(h,c){
  const check={read:T('810 MHz read back','已读回 810 MHz'),short:T('released before readback','读回前已解锁'),unknown:T('not verified','未核实')}
  // What it waits for, as every other view says it; and for how long it has been seen unlocked, never a time it will end at.
  const why=w.stale?'':w.raise?textOf(w.raise.title.replace(cardName(c),'')).replace(/^[:：\s]+/,'')+T('. ','。')+w.raise.detail:w.mend?textOf(w.mend.title.replace(cardName(c),'')).replace(/^[:：\s]+/,'')+T('. ','。')+(w.mend.told||w.mend.soon):w.line
- return `<article class="clockcard"><div class="spread"><b>${cardName(c)}</b>${badge(e(s.text),s.tone||'gray')}</div>
- <div class="kvs">${kv(T('Workload','任务'),modeName(h,c))}
+ return `<div class="clockcard"><div class="kvs">${kv(T('Workload','任务'),modeName(h,c))}
  ${kv(T('Memory / core','显存 / 核心'),unit(c.mem,'MHz')+' / '+unit(c.core,'MHz'))}
  ${kv(T('Draw','功耗'),unit(c.watts,'W'))}
  ${kv(T('Temperature','温度'),num(c.temp,0,'°C'))}
@@ -5775,7 +5775,7 @@ function cardSheet(h,c){
  ${why?`<div class="kv wide"><span>${T('Waiting for','等待原因')}</span><b>${e(why)}</b></div>`:kv(T('Waiting for','等待原因'),'—')}
  ${!w.stale&&N(w.age)&&c.locked===false&&c.mode!=='rented'?kv(T('Seen unlocked','已观察到未锁频'),w.age<60?T('just started','刚出现'):lasts(w.age)):''}
  ${kv(T('Sampled','采样时间'),stamp(h.at,true))}</div>
- ${s.k==='conflict'?`<p class="orange">${T('A rental and the lock mark show together. Check the host first; this page offers no way to force a lock.','租约和锁定标记同时出现，请先核实主机状态。本页不提供强制锁频。')}</p>`:''}</article>`
+ ${s.k==='conflict'?`<p class="orange">${T('A rental and the lock mark show together. Check the host first; this page offers no way to force a lock.','租约和锁定标记同时出现，请先核实主机状态。本页不提供强制锁频。')}</p>`:''}</div>`
 }
 // ---- One GPU in full (owner, 2026-12-22: 「每张显卡的卡牌加上可以点击，用户点击后会有弹窗显示这个显卡的所有更加详细的信息，对租客来说
 // 有用价值大的信息，弹窗的排版和设计要和这个卡牌一样好看」). The card's own head again, in the card's own look (what it does, what it earns
@@ -5830,7 +5830,7 @@ function openLock(i,idx){
  if(!c)return
  const s=clockState(h,c)
  // A mark that is not the plain power-save lock (rented yet locked, a stopped guard, old readings) has its own full record.
- if(s.k!=='locked')return openClocks(i,idx)
+ if(s.k!=='locked')return openClocks(i,idx,'log')
  const sup=Array.isArray(c.clk?.sup)?c.clk.sup.map(r=>r[0]).filter(N):[],full=sup.length?Math.max(...sup):null,rated=specOf(c.name||h.model)?.w,part=N(c.watts)&&rated?Math.round(c.watts/rated*100):null
  const mine=(h.events||[]).filter(x=>x&&x.id&&x.id===c.id&&N(x.at)),last=k=>Math.max(...mine.filter(x=>x.event===k).map(x=>x.at)),since=last('lock')>last('reset')?last('lock'):null
  const why=(icon,name,text)=>`<li>${I(icon,18)}<div><b>${name}</b><span>${text}</span></div></li>`
@@ -5842,14 +5842,7 @@ function openLock(i,idx){
  ${why('cpu',T('Capped core','核心限频'),T('The core\'s last few hundred MHz cost the most power and add little work. A ceiling leaves them out.','核心最后那几百 MHz 最费电，多出来的产出却很少。设一个上限，把这部分省掉。'))}
  ${why('therm',T('Less heat','温度更低'),T('Nearly all the power a card uses turns into heat. With less of it the card runs cooler, and its fans can turn slower and quieter.','显卡用的电几乎全部变成热量。用电少了，温度就低，风扇也能转得更慢、更安静。'))}
  ${why('bolt',T('Full speed for renters','出租时全速'),T('The lock is lifted as soon as this card is rented and comes back by itself after the rental.','这张卡一被租用就自动解锁，租约结束后再自动锁上，不影响租客。'))}</ul>
- <div class="lockfoot">${button(`gpu${i}.${idx}`,T('Lock record','锁定记录'),T('Lock record','锁定记录')+I('next',14),'link')}</div>`,true,'lock')
-}
-function openClocks(i,idx=null){
- const h=data.hosts[i]
- if(!h)return
- const list=idx===null?h.cards:h.cards.filter(c=>c.index===idx)
- if(!list.length)return
- modal(`${hostName(h)} · ${T('Auto clock lock','自动调频')}`,`${proFirst(h)}<p class="dnote">${T('The lock runs per card: a rental lifts the lock of its own card only, and the other card keeps its own state. "Power-save lock" shows only when the card mines Pearl, its guard runs, it reports the lock and the readings are current. A clock of 810 MHz alone is no proof, and a rented card at a low clock is no fault.','自动调频按卡独立运行：一张卡出租只解除这张卡的锁，另一张卡保持自己的状态。只有在跑 Pearl、守护正常、有锁定记录且数据新鲜时才显示“节能锁定”。频率 810 MHz 本身不能证明已锁定，出租中的卡低频运行也不是故障。')}</p>${list.map(c=>cardSheet(h,c)).join('')}`,true,'clocks')
+ <div class="lockfoot">${button(`clog${i}.${idx}`,T('Lock record','锁频记录'),T('Lock record','锁频记录')+I('next',14),'link')}</div>`,true,'lock')
 }
 // ---- Changing the rental mode: the rules, where to do it, and a check of the result (owner, 2026-12-18) ----
 // The page cannot change a mode (the service holds read and price access only), so it explains, sends the owner to Lium's own
@@ -6818,7 +6811,8 @@ function conditions(h){
  }
  if(has('clocks')&&out.length===before)add('clocks',issueName('clocks'),T('The guard service may have stopped.','锁频服务可能停了。'),'relock',{wait:'clocks',soon:T('The guard usually corrects this by itself','锁频服务通常会自己校正')})
  // Heat is told for every card that is hot, whatever its lock is doing: nothing above stands in its way.
- for(const c of h.cards)if(hot(c))add('hot'+c.index,cardName(c)+T(' is running hot · ',' 温度偏高 · ')+num(c.temp,0,'°C'),T('Nothing can be done from here. Check the fans and the airflow, clear dust, cool the room, or lower the power limit.','这里无法远程处理。请检查风扇和风道、清灰、降低环境温度，或调低功耗上限。'))
+ for(const c of h.cards)if(hot(c))add('hot'+c.index,cardName(c)+T(' is running hot · ',' 温度偏高 · ')+num(c.temp,0,'°C'),...h.fanSet===true&&thing(h.fanCtl)&&canFix()&&!shut(data.hosts.indexOf(h))?[T('The fans can be set higher here. Check the airflow and clear dust too.','可以在这里调高风扇转速，也请检查风道、清理灰尘。'),null,{go:['fans'+data.hosts.indexOf(h)+'.'+h.cards.indexOf(c),T('Set the fans','调整风扇')]}]:
+  [T('Nothing can be done from here. Check the fans and the airflow, clear dust, cool the room, or lower the power limit.','这里无法远程处理。请检查风扇和风道、清灰、降低环境温度，或调低功耗上限。')])
  if(has('ledger'))add('ledger',issueName('ledger'),T('Nothing to do. It settles by itself, usually at the next report.','不需要操作，通常下一次上报就会恢复。'),null,{wait:'ledger',soon:T('It usually settles at the next report','通常下一次上报就会恢复'),stuck:T('It usually settles at the next report and has not this time. There is no repair to order from here. If it lasts, look at the node on Lium.','通常下一次上报就会恢复，这次还没有。这里没有可以下发的修复操作；长时间不恢复请到 Lium 后台查看这个节点。')})
  if(has('split'))add('split',issueName('split'),T('Nothing to do. The host ledger is unaffected, and the split is worked out again at the next report.','不需要操作。主机账单不受影响，下次上报会重新分摊。'),null,{wait:'split',soon:T('It is usually worked out again at the next report','通常下次上报会重新分摊'),stuck:T('It is usually worked out again at the next report and has not been this time. The host ledger is unaffected.','通常下次上报会重新分摊，这次还没有。主机账单不受影响。')})
  // Not on a host with every card rented: there no idle pay is what should happen.
@@ -7578,25 +7572,34 @@ function rangeApply(){
  history.replaceState(null,'',address())
  answer(false)
 }
-// ---- Idle overclock settings (owner, 2026-12-18: 「做空闲超频参数的编辑面板」) ----
+// ---- Clocks and fans of a host in one sheet (owner, 2026-12-22: 「点击调频后的弹窗用户就可以直接在弹窗中调整显卡超频参数包括风扇超频」) ----
 // Each card's settings for its Pearl clock lock, which is only ever on while the card is idle: a rented card runs at stock
 // clocks, whatever is set here. The host reports them (card.clk: the values in use, those its model gives, the clocks the card
 // supports, the core offsets its driver accepts, what its lock holds now). A change goes to the host as one order of plain
 // numbers (clk.<card>.<memory>.<core cap>.<eco cap>.<offset>.<max temp>, or clk.<card>.reset), which the host's program checks
-// with the clock guard's own rules for that card before it writes them. Power is Lium's Pearl job's, the fan the driver's: shown only.
+// with the clock guard's own rules for that card before it writes them. The power limit is Lium's Pearl job's.
+// The fans have one setting for the whole host (fan.<lowest speed>.<from this temperature on faster>, or fan.auto: the driver
+// drives them), on a host that runs the fan program (h.fanCtl: what it goes by) and for a sign-in that may order (h.fanSet).
 const CLK_TEMP=[60,85],CLK_SHIFT=300,CLK_FLOOR=210
 const CLK_ORDER=/^clk\.([a-z0-9][a-z0-9_-]{0,31})\.(reset|.+)$/
+const FAN_ORDER=/^fan\.(?:auto|(50|55|60|65|70|75|80|85|90|95|100)\.(5[5-9]|6\d|7\d|80))$/
+const FAN_MIN=[50,100,80],FAN_FROM=[55,80,70]
 const hasClk=c=>thing(c?.clk)&&thing(c.clk.set)&&thing(c.clk.base)&&typeof c.clk.n==='string'
-// An order's name, as plain text: a fixed action's own, or the idle clock settings of the card it names.
+// An order's name, as plain text: a fixed action's own, or the idle clock settings of the card it names, or the fans.
 function actName(a,i){
  const p=typeof a==='string'&&ASK_ORDER.exec(a)
  if(p)return T(`Set the ask to ${price(p[1]/100)}`,`挂牌价设为 ${price(p[1]/100)}`)
+ const f=typeof a==='string'&&FAN_ORDER.exec(a)
+ if(f)return f[1]?T(`Fans: at least ${f[1]}%, faster from ${f[2]}°C`,`风扇：最低 ${f[1]}%，${f[2]}°C 起加速`):T('Fans back to the driver','风扇交还驱动')
  const m=typeof a==='string'&&CLK_ORDER.exec(a)
  if(!m)return acts()[a]?.[0]??T('Another action','其他操作')
  const c=data?.hosts[i]?.cards.find(c=>hasClk(c)&&c.clk.n===m[1]),who=c?'GPU '+c.index+(brand(c)?' · '+brand(c):''):m[1]
  return (m[2]==='reset'?T('Idle clocks back to model defaults','空闲超频参数恢复默认'):T('Idle clock settings','空闲超频参数'))+' · '+who
 }
-const clkOrder=(i,n)=>canFix()?data.orders.find(o=>o.host===i&&typeof o.action==='string'&&o.action.startsWith('clk.'+n+'.')):null
+// The orders this sign-in may see, also while its only host is quiet and takes none.
+const ordersNow=()=>data&&can('orders')&&Array.isArray(data.orders)?data.orders:[]
+const clkOrder=(i,n)=>ordersNow().find(o=>o.host===i&&typeof o.action==='string'&&o.action.startsWith('clk.'+n+'.'))
+const fanOrder=i=>ordersNow().find(o=>o.host===i&&FAN_ORDER.test(o.action))
 // The core range at a memory clock, as the guard allows it: [lowest, highest] MHz, or null for a clock the card does not list.
 // Automatic memory is the lowest memory clock (other than the card's top one) whose core range still reaches 90% of the card's
 // highest core clock, as the guard picks it.
@@ -7637,92 +7640,382 @@ function idleClocks(h){
   <div class="last">${badge(text,tone)}</div>
   <div class="fix">${button('clk'+i+'.'+k,T('Change the idle clock settings of ','修改空闲超频参数：')+cardName(c),I('wrench',15)+T('Change','修改'),'inspect')}</div></div>`}).join('')}</section>`
 }
-// The editor of one card's settings. clkAt: which card it is open for.
-let clkAt=null
-function openClk(i,k){
- const h=data.hosts[i],c=h?.cards[k]
- if(!hasClk(c))return
- clkAt={i,k}
- const x=c.clk,s=x.set,o=clkOrder(i,x.n),busy=!!o&&underway(o)
- const ro=readOnly()||!canFix()||!!shut(i),off=ro?' disabled':''
- const sup=(Array.isArray(x.sup)?x.sup:[]).slice().sort((a,b)=>b[0]-a[0]),high=sup[0]?.[0]
- const mems=[['auto',T('Automatic','自动')+(clkMem(x,'auto')?' · '+clkMhz(clkMem(x,'auto')[0]):'')],...sup.filter(r=>r[0]!==high).map(r=>[String(r[0]),clkMhz(r[0])+' · '+T('core up to ','核心最高 ')+clkMhz(r[2])])]
- const eco=x.eco||s.eco!=null||x.base.eco!=null,sh=clkShift(x)
- const field=(id,name,unit,v,min,max,none,noneOn,lock)=>`<label class="field">${name} <small>${unit}</small><input id="${id}" type="number" inputmode="numeric" step="1" min="${min}" max="${max}" value="${N(v)?v:''}"${off||(noneOn?' disabled':'')}></label>
-  ${none?`<label class="clknone"><input type="checkbox" id="${id}-none"${noneOn?' checked':''}${off||(lock?' disabled':'')}> ${none}</label>`:''}`
- const now=[T('core ','核心 ')+clkMhz(c.core),T('memory ','显存 ')+clkMhz(c.mem),num(c.watts,0,' W'),num(c.temp,0,' °C'),T('fan ','风扇 ')+num(c.fan,0,'%')].join(' · ')
- modal(T('Idle overclock settings','空闲超频参数')+' · '+cardName(c),`<form class="tariff clkform" id="clkform" novalidate>
- ${!cloud?`<p class="quiet">${T('Sample data: saving runs nothing.','示例数据：保存后不会执行任何操作。')}</p>`:''}
- ${ro?`<p class="orange">${readOnly()?looker?T('This sign-in can view only. The settings are shown as they are.','此登录只能查看，设置不能修改。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置，下面按现状显示。'):canFix()?shut(i):T('Changes cannot be sent from this view.','这个视图不能下发修改。')}</p>`:''}
- <p class="line">${T('Now: ','现在：')}${now}${c.mode==='rented'?' · '+T('rented, at stock clocks','出租中，出厂设置'):''}</p>
- <h3>${T('Clocks while idle','空闲时的频率')}</h3>
- <label class="field">${T('Memory clock lock','显存锁定频率')}<select id="k-mem"${off}>${opts(mems,s.mem==='auto'?'auto':String(s.mem))}</select></label>
- <p class="line">${T('Pearl needs little memory speed: a low memory clock saves the most power.','Pearl 对显存速度要求很低：显存频率越低越省电。')}</p>
- ${field('k-cap',T('Core clock cap','核心频率上限'),'MHz',s.cap,CLK_FLOOR,9999,x.eco?'':T('No cap','不限'),s.cap==null&&!x.eco,false)}
- <p class="line" id="k-caprange"></p>
- ${eco?`${field('k-eco',T('Eco core cap','省电核心上限'),'MHz',s.eco,CLK_FLOOR,9999,x.eco?'':T('Not used','不使用'),!x.eco&&s.eco==null,false)}
- <p class="line">${T('Used while Lium confirms the idle pay as paid; at most the core clock cap.','Lium 确认空闲补助已发放时使用；不能高于核心频率上限。')}</p>`:''}
- ${field('k-off',T('Core clock offset','核心频率偏移'),'MHz',s.off,sh[0],sh[1])}
- <p class="line">${sh[0]===sh[1]?T('This card\'s driver does not say which offsets it takes: only 0 is possible.','这张卡的驱动没有给出可用的偏移范围：只能设为 0。'):T(`From ${sh[0]} to +${sh[1]} MHz.`,`范围 ${sh[0]} 到 +${sh[1]} MHz。`)}</p>
- ${field('k-temp',T('Temperature limit','温度上限'),'°C',s.temp,CLK_TEMP[0],CLK_TEMP[1])}
- <p class="line">${x.heat==='oc'?T('From 60 to 85 °C. At this temperature only an overclock (a core offset above 0) is let go, and set again once the card has cooled. The memory clock lock stays on: it keeps the card cooler.','范围 60–85 °C。达到这个温度时只解除超频（核心偏移大于 0），显卡降温后再恢复；显存锁频保持开启，因为它让显卡更凉。'):T('From 60 to 85 °C. At this temperature the lock is let go, and the guard locks again once the card has cooled.','范围 60–85 °C。达到这个温度时解除锁频，显卡降温后锁频程序再重新锁定。')}</p>
- <h3>${T('Shown only','只显示')}</h3>
- <p class="line">${T('Power limit: set by Lium\'s Pearl job itself, now ','功耗上限：由 Lium 的 Pearl 任务自己设定，当前 ')}${num(c.cap,0,' W')}${T('.','。')}</p>
- <p class="line">${T('Fan: automatic, by the driver, now ','风扇：由驱动自动调节，当前 ')}${num(c.fan,0,'%')}${T('.','。')}</p>
- <p class="line">${x.own?T('This card has settings of its own. Back to model defaults: ','这张卡有自己的设置。恢复型号默认后为：')+clkLine(x,x.base)+T('.','。'):T('These are the defaults for this card\'s model.','现在用的是这个型号的默认设置。')}</p>
- <p class="line">${T('After you save, the host picks the change up with its next report, usually within a minute. It checks each value with its clock guard\'s own rules for this card and writes them only if all pass, keeping the old file. With no card on the host rented, the card locks again at once with the new values (its Pearl output pauses for about a minute); otherwise they apply from its next lock.','保存后，主机在下次上报时领取（通常一分钟内）。主机先用锁频程序自己的规则逐项检查这张卡，全部通过才写入，并保留原文件。主机上没有显卡在租时，这张卡会立即用新参数重新锁频（Pearl 产出暂停约一分钟）；否则从下次锁频起生效。')}</p>
- ${busy?`<p class="line">${T('A change for this card is on its way to the host.','这张卡的修改正在下发。')}</p>`:''}
- <p class="orange" id="k-error" role="alert" hidden></p>
- <div class="row">${ro?button('close',T('Close','关闭'),T('Close','关闭'),'inspect'):`<button class="inspect primary"${busy?' disabled':''}>${T('Save','保存')}</button>${x.own?button('clkreset',T('Back to model defaults','恢复型号默认'),T('Back to model defaults','恢复型号默认'),'link',busy?' disabled':''):''}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}`}</div>
- </form>`,true,'clk')
- clkHints()
-}
-// The core range under the cap, for the memory clock chosen; a box ticked for no cap leaves its number out.
-function clkHints(){
- const c=clkAt&&data?.hosts[clkAt.i]?.cards[clkAt.k],f=$('#clkform')
- if(!hasClk(c)||!f)return
- const v=$('#k-mem').value,r=clkRange(c.clk,v==='auto'?'auto':+v),out=$('#k-caprange')
- if(out)out.textContent=r?T(`From ${r[0]} to ${r[1]} MHz at this memory clock.`,`这个显存频率下范围为 ${r[0]}–${r[1]} MHz。`):''
- for(const id of ['k-cap','k-eco']){const box=$('#'+id),none=$('#'+id+'-none');if(box&&r){box.min=r[0];box.max=r[1]}if(box&&none&&!none.disabled)box.disabled=none.checked}
- if($('#k-cap-none')?.checked&&$('#k-eco')&&!$('#k-eco-none')){$('#k-eco').disabled=true}
-}
-function clkRead(x){
- const t=id=>{const b=$('#'+id);if(!b||b.disabled)return null;const s=String(b.value).trim();return /^-?\d{1,5}$/.test(s)?+s:NaN}
- const m=$('#k-mem').value
- return {mem:m==='auto'?'auto':+m,cap:$('#k-cap-none')?.checked?null:t('k-cap'),eco:!$('#k-eco')||$('#k-eco-none')?.checked||$('#k-cap-none')?.checked?null:t('k-eco'),off:t('k-off')??0,temp:t('k-temp')}
-}
-function clkError(x,v){
+// What is wrong with a card's five values, by the guard's own rules for it: [which one, the sentence], or null.
+function clkWrong(x,v){
  const r=clkRange(x,v.mem),sh=clkShift(x),whole=n=>Number.isInteger(n)
- if(!r)return T('The card does not list this memory clock.','这张卡不支持这个显存频率。')
- if(v.cap!==null&&!(whole(v.cap)&&v.cap>=r[0]&&v.cap<=r[1]))return T(`Core clock cap: a whole number from ${r[0]} to ${r[1]} MHz.`,`核心频率上限：请填 ${r[0]}–${r[1]} MHz 之间的整数。`)
- if(x.eco&&(v.cap===null||v.eco===null))return T('This model\'s output check needs both a core clock cap and an eco core cap.','这个型号的产出检查需要同时设置核心上限和省电上限。')
- if(v.eco!==null&&!(whole(v.eco)&&v.cap!==null&&v.eco>=r[0]&&v.eco<=v.cap))return T(`Eco core cap: a whole number from ${r[0]} MHz up to the core clock cap.`,`省电核心上限：请填 ${r[0]} MHz 到核心上限之间的整数。`)
- if(!(whole(v.off)&&v.off>=sh[0]&&v.off<=sh[1]))return T(`Core clock offset: a whole number from ${sh[0]} to ${sh[1]} MHz.`,`核心频率偏移：请填 ${sh[0]} 到 ${sh[1]} MHz 之间的整数。`)
- if(!(whole(v.temp)&&v.temp>=CLK_TEMP[0]&&v.temp<=CLK_TEMP[1]))return T('Temperature limit: a whole number from 60 to 85 °C.','温度上限：请填 60–85 °C 之间的整数。')
- return ''
+ if(!r)return ['mem',T('The card does not list this memory clock.','这张卡不支持这个显存频率。')]
+ if(v.cap!==null&&!(whole(v.cap)&&v.cap>=r[0]&&v.cap<=r[1]))return ['cap',T(`Core clock cap: a whole number from ${r[0]} to ${r[1]} MHz.`,`核心上限：请填 ${r[0]}–${r[1]} MHz 之间的整数。`)]
+ if(x.eco&&(v.cap===null||v.eco===null))return [v.cap===null?'cap':'eco',T('This model\'s output check needs both a core clock cap and an eco core cap.','这个型号的产出检查需要同时设置核心上限和省电上限。')]
+ if(v.eco!==null&&!(whole(v.eco)&&v.cap!==null&&v.eco>=r[0]&&v.eco<=v.cap))return ['eco',T(`Eco core cap: a whole number from ${r[0]} MHz up to the core clock cap.`,`省电上限：请填 ${r[0]} MHz 到核心上限之间的整数。`)]
+ if(!(whole(v.off)&&v.off>=sh[0]&&v.off<=sh[1]))return ['off',T(`Core clock offset: a whole number from ${sh[0]} to ${sh[1]} MHz.`,`核心偏移：请填 ${sh[0]} 到 ${sh[1]} MHz 之间的整数。`)]
+ if(!(whole(v.temp)&&v.temp>=CLK_TEMP[0]&&v.temp<=CLK_TEMP[1]))return ['temp',T('Temperature limit: a whole number from 60 to 85 °C.','温度上限：请填 60–85 °C 之间的整数。')]
+ return null
 }
 const clkAction=(n,v)=>v==='reset'?'clk.'+n+'.reset':['clk',n,v.mem==='auto'?'a':v.mem,v.cap??'x',v.eco??'x',v.off,v.temp].join('.')
-function clkSave(reset=false){
- const c=clkAt&&data?.hosts[clkAt.i]?.cards[clkAt.k]
- if(!hasClk(c))return $('#modal').close()
- const v=reset?'reset':clkRead(c.clk),wrong=reset?'':clkError(c.clk,v),say=$('#k-error')
- if(say){say.textContent=wrong;say.hidden=!wrong}
- if(wrong)return say?.scrollIntoView({block:'nearest'})
- const i=clkAt.i
- $('#modal').close()
- send({host:i,action:clkAction(c.clk.n,v)})
+// The one sheet of a host. ck: which host and card it shows, and what was changed and not saved yet, by card (draft) and for the
+// fans (fan): only the values a reader touched, laid over those the host reports, so everything else goes on following the host.
+// typed: a value that was typed and is not moved to fit another one. raw: what stands in a box that cannot be read. no: the parts
+// of the last save the service did not take, and why. mine: the orders this sheet placed. Nothing is sent before Save.
+let ck=null
+const CLK_KEYS=['mem','cap','eco','off','temp'],CAP_STEP=15,OFF_STEP=5
+// The sheet's host. One that stops reporting has no cards in the answer: the sheet then stays with those it showed last.
+const ckHost=()=>{const h=data?.hosts[ck.i];return h?.cards.length?ck.host=h:h&&ck.host}
+const cardKey=c=>String(c.id??c.index)
+const ckCard=h=>h.cards.find(c=>cardKey(c)===ck.card)||h.cards[0]
+const between=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
+// The five values an order carries.
+function clkSent(action,x){
+ const [mem,cap,eco,off,temp]=action.split('.').slice(2),n=s=>s==='x'?null:+s
+ return mem==='reset'?{...x.base}:{mem:mem==='a'?'auto':+mem,cap:n(cap),eco:n(eco),off:+off,temp:+temp}
 }
-// Places the order. Only the signed-in private page sends anything. The sample page says so and stops.
-async function send({host:i,action}){
- const name=actName(action,i)
- if(!cloud)return toast(T('Sample data: nothing was run.','这是示例数据，没有执行任何操作。'),'gray')
- posting=i+'-'+action
- render()
+// Whether an order has ended well after the readings on the page were taken: they still show what was set before it.
+const ckAhead=(h,o)=>o?.state==='done'&&N(o.done)&&!(h.at>o.done)
+// Why nothing can be set here, in one line, or ''.
+const ckShut=i=>readOnly()?looker?T('This sign-in can view only.','此登录只能查看。'):T('This connection cannot change the settings. They are shown as they are.','这个连接不能修改设置。'):canFix()?shut(i):Array.isArray(data.control)&&unsaid(data.hosts[i])?T('The host is not reporting, so an order would never arrive.','主机没有上报，指令送不到。'):T('Changes cannot be sent from this view.','这个视图不能下发修改。')
+// One card as the sheet shows it: the values the host goes by (an order on its way counts as set, and holds the rows until it
+// has ended), what the reader made of them, whether that differs, and what is wrong with it.
+function ckClk(i,c){
+ const x=c.clk,o=clkOrder(i,x.n),wait=underway(o),ahead=ckAhead(ck.host,o),base=wait||ahead?clkSent(o.action,x):x.set,d=wait?null:ck.draft.get(x.n),v=d?.reset?{...x.base}:{...base,...d?.v}
+ if(d&&!d.reset){
+  // A cap that does not fit the memory clock just chosen, or an eco cap above the core cap, moves to the nearest that does.
+  const r=clkRange(x,v.mem),moved=k=>k in d.v
+  if(r&&moved('mem')&&!d.typed.cap&&N(v.cap))v.cap=between(v.cap,...r)
+  if(v.cap===null)v.eco=null
+  else if(r&&!d.typed.eco&&N(v.eco)&&(moved('mem')||moved('cap'))&&v.cap>=r[0])v.eco=between(v.eco,r[0],Math.min(v.cap,r[1]))
+ }
+ const changed=!!d&&(d.reset?x.own===true&&!(ahead&&o.action.endsWith('.reset')):CLK_KEYS.some(k=>(v[k]??null)!==(base[k]??null)))
+ return {c,x,o,wait,ahead,base,v,d,changed,wrong:changed&&!d.reset?clkWrong(x,v):null}
+}
+// The same for the fans, null on a host without the fan program.
+function ckFan(i,h){
+ if(!thing(h.fanCtl))return null
+ const f=h.fanCtl,o=fanOrder(i),wait=underway(o),m=(wait||ckAhead(h,o))&&FAN_ORDER.exec(o.action),now={on:f.on===true,min:N(f.min)?f.min:FAN_MIN[2],target:N(f.target)?f.target:FAN_FROM[2]}
+ const base=!m?now:m[1]?{on:true,min:+m[1],target:+m[2]}:{...now,on:false},d=wait?{}:ck.fan,v={...base,...d}
+ const changed=v.on!==base.on||v.on&&(v.min!==base.min||v.target!==base.target)
+ const wrong=!changed||!v.on?null:!(v.min%5===0&&v.min>=FAN_MIN[0]&&v.min<=FAN_MIN[1])?['min',T('Lowest fan speed: 50 to 100%, in steps of 5.','最低转速：50–100%，每 5% 一档。')]:
+  !(Number.isInteger(v.target)&&v.target>=FAN_FROM[0]&&v.target<=FAN_FROM[1])?['from',T('Speeds up from: a whole number from 55 to 80 °C.','开始加速：请填 55–80 °C 之间的整数。')]:null
+ return {o,wait,base,v,changed,wrong,can:h.fanSet===true,gpus:things(f.gpus)}
+}
+const fanAction=v=>v.on?`fan.${v.min}.${v.target}`:'fan.auto'
+// How fast the fans of a card turn at a temperature, by the host's own rule: the lowest speed, from the target on in a straight
+// line to 100% ten degrees later, and never under the host's floors, which count whatever is set: by temperature, and at 70% for
+// a card that draws 60% of its rated power or more, or whose memory runs hot without saying so (GDDR6X).
+const FAN_FLOOR=[[60,50],[70,60],[78,80],[84,100]]
+function fanFloor(t){
+ if(t<FAN_FLOOR[0][0])return 0
+ for(let k=1;k<FAN_FLOOR.length;k++){const [a,p]=FAN_FLOOR[k-1],[b,q]=FAN_FLOOR[k];if(t<=b)return p+(q-p)*(t-a)/(b-a)}
+ return 100
+}
+const fanLow=(h,c)=>{const w=specOf(c.name||h.model)?.w;return N(c.watts)&&(w&&c.watts>=w*.6||c.watts>80&&/RTX (3070 Ti|3080|3090|4070 Ti|4080|4090)/i.test(c.name||h.model))?70:0}
+const fanBoost=(t,v)=>v.min+(100-v.min)*between((t-v.target)/10,0,1)
+const fanAt=(t,v,low)=>Math.min(100,Math.max(fanBoost(t,v),fanFloor(t),low))
+// The curve: that rule for this card over 40 to 90 °C, the card as it is now, and where the values not saved yet would take it.
+function fanCurve(h,c,f){
+ const v=f.wrong?f.base:f.v,low=fanLow(h,c),x=t=>between((t-40)/50*100,0,100),y=p=>between((100-p)/70*100,0,100),at=n=>+n.toFixed(2)
+ const line=Array.from({length:101},(_,k)=>{const t=40+k/2;return at(x(t))+' '+at(y(fanAt(t,v,low)))}).join('L'),base=Math.max(v.min,low),full=v.target+10
+ const t=c.temp,seen=N(t)&&N(c.fan),next=N(t)&&f.changed&&!f.wrong?Math.ceil(fanAt(t,v,low)-1e-9):null
+ // The words of the higher dot stand above it, those of the lower one below: they never meet, and stay inside at both ends.
+ const up=next!==null&&next<c.fan,side=x(t)>82?' end':x(t)<18?' start':''
+ const dot=(p,cls,text,over)=>`<i class="ck-dot ${cls}${over?' up':''}${side}" style="left:${at(x(t))}%;top:${at(y(p))}%"><span>${text}</span></i>`
+ const nowSay=T(`now ${num(c.fan)}%`,`现在 ${num(c.fan)}%`),nextSay=T(`after saving ≈ ${num(next)}%`,`保存后约 ${num(next)}%`)
+ const marks=[40,v.target,...full<=86?[full]:[],...full===90||v.target>=80?[]:[90]]
+ return `<div class="ck-plot" role="img" aria-label="${e([cardName(c)+' '+num(t,0,'°C'),seen?nowSay:'',next===null?'':nextSay].filter(Boolean).join(', '))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="ck-area" d="M${line}L100 100L0 100Z"/><path class="ck-line" d="M${line}"/></svg>
+ ${base>=88?'':'<u style="top:0">100%</u>'}<u style="top:${at(y(base))}%">${num(base,0,'%')}</u>
+ ${[...marks,...v.target>=80?[90]:[]].filter((m,k,all)=>all.indexOf(m)===k).map(m=>`<s style="left:${at(x(m))}%">${m}°C</s>`).join('')}
+ ${seen?dot(c.fan,'now',nowSay,up||c.fan<46):''}${next===null?'':dot(next,'next',nextSay,!up)}</div>`
+}
+// ---- What became of a save, part by part ----
+const ckCount=s=>{s=Math.max(0,Math.floor(s));const m=Math.floor(s/60);return m?T(`${m} min ${s%60} s`,`${m} 分 ${s%60} 秒`):s+T(' s',' 秒')}
+// The service's own time now. An answer can be a minute old already (it is kept while nothing changed), so the furthest ahead of
+// this browser's clock that any answer or any order of this sheet has shown is the one that counts (ck.ahead, in ckDraw).
+const ckNow=()=>Date.now()/1000+ck.ahead
+function ckState(o,c,ahead){
+ // Taken with the host's minute report, answered with its next one: one to two minutes are usual.
+ if(underway(o))return ckNow()-o.created>150?[T('Slower than usual','比平时慢'),'orange',true]:[o.state==='sent'?T('Host confirming','主机确认中'):T('Waiting for the host','等主机领取'),'violet',true]
+ if(o.state==='expired')return [T('Expired: the host did not answer','已过期：主机没有回应'),'orange']
+ if(o.state!=='done')return [o.note==='failed'||!o.note?T('Not set: the host\'s check did not pass','没有生效：主机检查没有通过'):orderState(o)[0],'orange']
+ if(!c)return [T('In use','已生效'),'green']
+ if(ahead&&c.mode!=='rented')return [T('Saved','已保存'),'green']
+ if(c.mode==='rented')return [T('Saved, from the next idle time','已保存，下次空闲时生效'),'green']
+ return clkState(c,null)[1]==='green'?[T('In use','已生效'),'green']:[T('Saved, from the next lock','已保存，下次锁频时生效'),'green']
+}
+// The lines over the buttons: each part of the last save. Cards that wait for the same thing share a line, by their numbers.
+function ckLines(h,i,clks,fan){
+ const many=h.cards.length>1,rows=[],put=(id,what,[text,tone,count],from)=>{
+  const same=id!==null&&rows.find(r=>r.what===what&&r.text===text&&r.ids)
+  if(same){same.ids.push(id);same.from=Math.min(same.from,from)}else rows.push({ids:id===null?null:[id],what,text,tone,count,from})}
+ const part=(key,id,what,x,c)=>{
+  const no=ck.no.get(key),o=x.o
+  // An order that shows up after all answers a save that had no answer.
+  if(no&&o&&o.id>no.after)ck.no.delete(key)
+  else if(no)return put(id,what,[no.text,'orange'],0)
+  if(!o||o.state==='done'&&x.changed||!underway(o)&&ckNow()-(o.done||o.created)>900)return
+  put(id,what,ckState(o,c,x.ahead),o.created)
+ }
+ for(const x of clks)part('clk.'+x.x.n,many?x.c.index:null,T('Clocks','频率'),x,x.c)
+ if(fan)part('fan',null,T('Fan','风扇'),fan,null)
+ return rows.map(r=>`<p class="ck-said ${r.tone}"><b>${r.ids?'GPU '+r.ids.map(n=>num(n)).join(', ')+' · ':''}${r.what}</b><span>${r.text}</span>${r.count?`<i aria-live="off" data-from="${r.from}">${ckCount(ckNow()-r.from)}</i>`:''}</p>`).join('')
+}
+setInterval(()=>{if(ck&&data)for(const n of document.querySelectorAll('#ck-say [data-from]')){const t=ckCount(ckNow()-n.dataset.from);if(n.textContent!==t)n.textContent=t}},1000)
+// ---- The sheet itself ----
+// part: 'fan' opens it at the fans, 'log' at the lock record, 'more' with that record open below. k: the card by its place, for a card without a number.
+function openClocks(i,idx=null,part='',k=-1){
+ const h=data.hosts[i],c=h?.cards[k]||h?.cards.find(c=>c.index===idx)||h?.cards[0]
+ if(!c)return h&&toast(T('No GPU readings','没有显卡数据'),'gray')
+ ck={i,host:h,tag:TAGS[i],card:cardKey(c),draft:new Map(),fan:{},no:new Map(),mine:[],ahead:-Infinity,note:'',busy:false,shape:''}
+ modal(`${hostName(h)} · ${T('Clocks and fans','调频')}`,`<div class="ck"><div id="ck-pro"></div>
+ <div class="ck-tabs" id="ck-tabs" role="tablist" aria-label="GPU" hidden></div>
+ <div class="ck-now" id="ck-now"></div><p class="ck-why" id="ck-why" hidden></p><div class="ck-form" id="ck-form"></div>
+ <div class="ck-foot" id="ck-foot"><div class="ck-say" id="ck-say" role="status" tabindex="-1"></div><div class="ck-acts" id="ck-acts">${button('ckreset',T('Back to model defaults','恢复默认'),T('Back to model defaults','恢复默认'),'link')}<div>${button('close',T('Cancel','取消'),T('Cancel','取消'),'ck-no')}<button type="button" class="ck-yes" id="ck-save" data-act="cksave" disabled>${T('Save','保存')}</button></div></div></div>
+ <details class="ck-log" id="ck-log"><summary>${T('Lock record','锁频记录')}</summary><p class="dnote">${T('Each GPU has its own lock: a rental lifts only that one, and it comes back once the GPU is idle.','每张卡单独锁频：出租只解锁这一张，空闲后自动恢复。')}</p><div id="ck-rec"></div></details></div>`,true,'clocks')
+ const el=$('#modal'),mine=ck
+ el.scrollTop=0
+ const gone=()=>{if(el.open)return;el.removeEventListener('close',gone);if(ck===mine)ck=null}
+ el.addEventListener('close',gone)
+ ckDraw()
+ // With nothing to set the record is what the sheet is for.
+ if(part==='log'||part==='more'||!hasClk(c)&&!thing(h.fanCtl))$('#ck-log').open=true
+ const to=part==='fan'?$('#ck-fans'):part==='log'?$('#ck-log'):null
+ if(to){
+  el.scrollTop+=to.getBoundingClientRect().top-el.getBoundingClientRect().top-80
+  ;[...to.querySelectorAll('input[type=range],[role=switch],summary')].find(n=>!n.disabled&&n.getClientRects().length)?.focus({preventScroll:true})
+ }
+}
+const ckRow=(id,name,unit,tip='')=>`<div class="ck-row" id="ck-r-${id}"><label for="ck-${id}"${tip?` title="${e(tip)}"`:''}>${name}</label><span class="ck-sl"><input type="range" id="ck-${id}"></span><span class="ck-box"><input type="text" id="ck-${id}-n" aria-label="${e(name+' ('+unit+')')}" inputmode="${id==='off'?'text':'numeric'}" autocomplete="off" spellcheck="false" maxlength="5"><i aria-hidden="true">${unit}</i></span></div>`
+// The rows a card and its host have. Their values are put in by ckPut(), so a refresh never takes a control out of a hand.
+function ckForm(own,fan,mems){
+ const x=own?.x,eco=x&&(x.eco||x.set.eco!=null||x.base.eco!=null)
+ return `${own?`<div class="ck-head"><h3>${T('Clocks','频率')}</h3><small id="ck-when"></small></div>
+ <div class="ck-row" id="ck-r-mem"><label for="ck-mem" title="${e(T('Pearl needs little memory speed: a low memory clock saves the most power.','Pearl 对显存速度要求很低：显存频率越低越省电。'))}">${T('Memory clock','显存频率')}</label><span class="ck-pick"><select id="ck-mem">${mems}</select></span></div>
+ ${ckRow('cap',T('Core clock cap','核心上限'),'MHz')}
+ ${eco?ckRow('eco',T('Eco core cap','省电上限'),'MHz',T('Used while Lium confirms the idle pay as paid; at most the core clock cap.','Lium 确认空闲补助已发放时使用；不能高于核心上限。')):''}
+ ${ckRow('off',T('Core clock offset','核心偏移'),'MHz')}
+ ${ckRow('temp',T('Temperature limit','温度上限'),'°C',x.heat==='oc'?T('At this temperature an overclock is let go until the card has cooled.','达到这个温度时解除超频，降温后恢复。'):T('At this temperature the lock is let go until the card has cooled.','达到这个温度时解除锁频，降温后恢复。'))}`:''}
+ <div class="ck-head" id="ck-fans"><h3>${T('Fan','风扇')}</h3>${fan?`<small id="ck-all"></small><button type="button" role="switch" class="ck-switch" id="ck-on" data-act="ckfan"><span>${T('Automatic boost','自动加速')}</span><i></i></button>`:'<small id="ck-drv"></small>'}</div>
+ ${fan?`<div class="ck-row" id="ck-r-drv"><small id="ck-drv"></small></div>
+ ${ckRow('min',T('Lowest speed','最低转速'),'%')}
+ ${ckRow('from',T('Speeds up from','开始加速'),'°C')}
+ <div id="ck-curve"></div><p class="ck-note" id="ck-fnote" hidden></p>`:''}`
+}
+// One slider and its box, brought up to date: the ends, the place, the words a screen reader says, whether it can be used, and
+// whether it was changed or is wrong. A box being typed in is left alone.
+function ckPut(id,s){
+ const r=$('#ck-'+id),b=$('#ck-'+id+'-n'),row=$('#ck-r-'+id)
+ if(!r)return
+ for(const k of ['min','max','step'])if(r[k]!==String(s[k]))r[k]=s[k]
+ const at=between(s.at,s.min,s.max),share=n=>s.max>s.min?(n-s.min)/(s.max-s.min):0
+ if(r.value!==String(at))r.value=at
+ r.style.setProperty('--v',share(at).toFixed(4));r.style.setProperty('--z',share(s.zero??s.min).toFixed(4))
+ r.setAttribute('aria-valuetext',s.say)
+ r.classList.toggle('mid',s.zero!==undefined)
+ r.parentNode.classList.toggle('mid',s.zero!==undefined);r.parentNode.style.setProperty('--z',share(s.zero??s.min).toFixed(4))
+ if((document.activeElement!==b||ck.let===b.id)&&b.value!==s.text)b.value=s.text
+ b.placeholder=s.none||''
+ r.disabled=b.disabled=!!s.off
+ b.setAttribute('aria-invalid',String(!!s.bad))
+ row.classList.toggle('on',!!s.changed);row.classList.toggle('bad',!!s.bad&&document.activeElement!==b)
+}
+// Everything the sheet shows, from the host's newest readings and what was changed here. Called when it opens, after each press
+// and each refresh. Only what differs is touched: the value being edited, the focus and the place in the sheet stay.
+function ckDraw(){
+ const m=$('#modal'),form=ck&&data&&m?.open&&m.dataset.kind==='clocks'?$('#ck-form'):null
+ if(!form)return
+ // The host by its own letter: its place in the list can change while the sheet is open.
+ if(TAGS[ck.i]!==ck.tag)ck.i=TAGS.indexOf(ck.tag)
+ const h=ckHost()
+ if(!h)return m.close()
+ // An answer that left before the order was placed does not know it yet.
+ if(Array.isArray(data.orders))for(const o of ck.mine)if(data.orders.every(x=>x.id<o.id))data.orders.unshift(o)
+ ck.ahead=Math.max(ck.ahead,data.time-fetched/1000,...ck.mine.map(m=>(ordersNow().find(o=>o.id===m.id&&o!==m)?.created??-Infinity)-m.at))
+ const i=ck.i,c=ckCard(h),why=ckShut(i),many=h.cards.length>1
+ // A save that has ended: taken by the host, its values are the host's own now; refused, they are not saved again.
+ for(const [n,d] of ck.draft){const o=d.sent&&ordersNow().find(o=>o.id===d.sent);if(o&&!underway(o)){if(o.state==='done')ck.draft.delete(n);else d.sent=false}}
+ {const o=ck.sent&&ordersNow().find(o=>o.id===ck.sent);if(o&&!underway(o)){if(o.state==='done')ck.fan={};ck.sent=false}}
+ const clks=h.cards.filter(hasClk).map(c=>ckClk(i,c)),own=clks.find(x=>x.c===c),fan=ckFan(i,h),x=own?.x
+ const ask=proFirst(h)
+ fill($('#ck-pro'),ask)
+ const tabs=$('#ck-tabs')
+ tabs.hidden=!many
+ if(many)fill(tabs,h.cards.map((g,k)=>{const on=g===c,open=!!clks.find(x=>x.c===g)?.changed;return `<button type="button" role="tab" data-act="ckgpu${k}" aria-selected="${on}" aria-controls="ck-form" tabindex="${on?0:-1}"${open?` title="${T('Not saved yet','有未保存的修改')}"`:''}>GPU ${num(g.index)}<i${open?'':' hidden'}><span class="sr">${T('Not saved yet','有未保存的修改')}</span></i></button>`}).join(''))
+ const s=clockState(h,c)
+ fill($('#ck-now'),`${badge(e(s.text),s.tone||'gray')}<b class="${hot(c)?'orange':''}">${num(c.temp,0,'°C')}</b><b>${unit(c.watts,'W')}</b><span>${T('Fan','风扇')} <b>${num(c.fan,0,'%')}</b></span><span>${T('Core','核心')} <b>${unit(c.core,'MHz')}</b></span><span>${T('Memory','显存')} <b>${unit(c.mem,'MHz')}</b></span>`)
+ const reason=$('#ck-why'),any=!!(own||fan)
+ reason.textContent=why;reason.hidden=!any||!why||!!ask
+ // The rows are drawn anew only when the card, or what it can be set to, is another one.
+ const sup=(Array.isArray(x?.sup)?x.sup:[]).slice().sort((a,b)=>b[0]-a[0]),top=Math.max(0,...sup.map(r=>r[2])),auto=x&&clkMem(x,'auto')
+ const list=sup.slice(1).map(r=>[String(r[0]),clkMhz(r[0])+(r[2]<top*.9?' · '+T('core up to ','核心最高 ')+clkMhz(r[2]):'')])
+ // A clock that is set now and stands in no list of the card is still shown as what is set.
+ if(own&&own.base.mem!=='auto'&&!list.some(r=>r[0]===String(own.base.mem)))list.unshift([String(own.base.mem),clkMhz(own.base.mem)])
+ const mems=own?opts([['auto',T('Automatic','自动')+(auto?' · '+clkMhz(auto[0]):'')],...list],''):'',shape=JSON.stringify([lng,cardKey(c),mems,x&&[x.eco,x.heat,x.set.eco!=null||x.base.eco!=null],!!fan])
+ const held=document.activeElement?.id
+ if(ck.shape!==shape){ck.shape=shape;const at=m.scrollTop;form.innerHTML=ckForm(own,fan,mems);m.scrollTop=at}
+ const put=(id,v)=>{const n=$('#'+id);if(n&&n.innerHTML!==v)n.innerHTML=v}
+ if(own){
+  const {v,base,d,wrong}=own,off=!!why||own.wait||ck.busy||!sup.length,r=clkRange(x,v.mem)||[CLK_FLOOR,Math.max(3000,top)],sh=clkShift(x),fixed=sh[0]===sh[1],none=!x.eco,raw=k=>d?.raw?.[k]
+  const last=r[0]+CAP_STEP*(none?Math.floor((r[1]-r[0])/CAP_STEP)+1:Math.ceil((r[1]-r[0])/CAP_STEP)),bad=k=>wrong?.[0]===k,differs=k=>(v[k]??null)!==(base[k]??null)
+  put('ck-when',!sup.length?T('This card does not say which clocks it takes','这张卡没有上报可用的频率'):c.mode==='rented'?T('From the next idle time','下次空闲时生效'):T('Used while idle · renters get stock clocks','空闲时使用，出租自动恢复原厂'))
+  const pick=$('#ck-mem')
+  if(pick.value!==String(v.mem))pick.value=String(v.mem)
+  pick.disabled=off;$('#ck-r-mem').classList.toggle('on',differs('mem'))
+  const mhz=(k,word)=>v[k]==null?word:clkMhz(v[k])
+  ckPut('cap',{min:r[0],max:last,step:CAP_STEP,at:v.cap===null?last:N(v.cap)?v.cap:r[0],text:raw('cap')??(N(v.cap)?String(v.cap):''),say:mhz('cap',T('No cap','不限')),none:none?T('No cap','不限'):'',off,changed:differs('cap'),bad:bad('cap')})
+  ckPut('eco',{min:r[0],max:last,step:CAP_STEP,at:v.eco==null?last:N(v.eco)?v.eco:r[0],text:raw('eco')??(N(v.eco)?String(v.eco):''),say:mhz('eco',T('Not used','不使用')),none:none?T('Not used','不使用'):'',off:off||v.cap===null,changed:differs('eco'),bad:bad('eco')})
+  ckPut('off',{min:fixed?-CLK_SHIFT:Math.ceil(sh[0]/OFF_STEP)*OFF_STEP,max:fixed?CLK_SHIFT:Math.floor(sh[1]/OFF_STEP)*OFF_STEP,step:OFF_STEP,zero:0,at:N(v.off)?v.off:0,text:raw('off')??(N(v.off)?(v.off>0?'+':v.off<0?'−':'')+Math.abs(v.off):''),say:clkSigned(v.off),off:off||fixed,changed:differs('off'),bad:bad('off')})
+  ckPut('temp',{min:CLK_TEMP[0],max:CLK_TEMP[1],step:1,at:N(v.temp)?v.temp:CLK_TEMP[0],text:raw('temp')??(N(v.temp)?String(v.temp):''),say:num(v.temp,0,' °C'),off,changed:differs('temp'),bad:bad('temp')})
+ }
+ const driver=T('Set by the driver','由驱动自动调节')+(N(c.fan)?' · '+num(c.fan,0,'%'):'')
+ put('ck-drv',driver)
+ if(fan){
+  const {v,base}=fan,off=!!why||!fan.can||fan.wait||ck.busy,sw=$('#ck-on'),raw=k=>ck.fanRaw?.[k],by=v.on&&base.on?fan.gpus.find(g=>g.i===c.index)?.by:''
+  sw.setAttribute('aria-checked',String(v.on));sw.disabled=off
+  put('ck-all',!why&&!fan.can?T('This host cannot take fan settings yet','这台主机还不能接收风扇设置'):many?T('Shared by every GPU of this host','这台主机的所有显卡共用'):c.mode==='rented'?T('Also while rented','出租时也生效'):'')
+  $('#ck-r-drv').hidden=v.on;for(const id of ['ck-r-min','ck-r-from','ck-curve'])$('#'+id).hidden=!v.on
+  ckPut('min',{min:FAN_MIN[0],max:FAN_MIN[1],step:5,at:N(v.min)?v.min:FAN_MIN[0],text:raw('min')??(N(v.min)?String(v.min):''),say:num(v.min,0,'%'),off,changed:!base.on||v.min!==base.min,bad:fan.wrong?.[0]==='min'})
+  ckPut('from',{min:FAN_FROM[0],max:FAN_FROM[1],step:1,at:N(v.target)?v.target:FAN_FROM[0],text:raw('target')??(N(v.target)?String(v.target):''),say:num(v.target,0,' °C'),off,changed:!base.on||v.target!==base.target,bad:fan.wrong?.[0]==='from'})
+  if(v.on)fill($('#ck-curve'),fanCurve(h,c,fan))
+  const set=fan.wrong?base:v,low=fanLow(h,c),floor=v.on&&low>set.min,say=by==='fault'?T('The fans did not follow. The driver has them; tried again every 5 minutes.','风扇没有按设置转动，已交还驱动，每 5 分钟重试。'):by==='none'?T('The fans of this card cannot be set.','这张卡的风扇不能设置。'):floor?T(`At this load the host keeps at least ${low}%.`,`当前负载下，主机保持至少 ${low}%。`):''
+  const note=$('#ck-fnote');note.textContent=say;note.hidden=!say;note.classList.toggle('orange',by==='fault')
+ }
+ // The foot: what became of the last save, what is wrong, and the buttons. With nothing that can be set and nothing to say, none.
+ const all=[...clks,...(fan?[fan]:[])],typing=/^ck-\w+-n$/.test(document.activeElement?.id||''),wrong=all.find(x=>x.wrong),some=all.some(x=>x.changed)
+ const err=wrong&&!(typing&&(wrong===own||wrong===fan))?`<p class="ck-said orange">${many&&wrong.c?`<b>${'GPU '+num(wrong.c.index)}</b>`:''}<span>${wrong.wrong[1]}</span></p>`:'',said=ckLines(h,i,clks,fan)+err+(ck.note?`<p class="ck-said"><span>${ck.note}</span></p>`:'')
+ fill($('#ck-say'),said)
+ const edit=!why&&(clks.length>0||!!fan?.can),save=$('#ck-save')
+ $('#ck-foot').hidden=!edit&&!said;$('#ck-acts').hidden=!edit
+ save.disabled=ck.busy||!some||!!wrong;save.textContent=ck.busy?T('Saving…','正在保存…'):T('Save','保存')
+ const back=$('#ck-acts [data-act=ckreset]');back.hidden=x?.own!==true;back.disabled=!own||!!own.d?.reset||own.wait||ck.busy
+ fill($('#ck-rec'),cardSheet(h,c))
+ if(held&&document.activeElement?.id!==held&&held.startsWith('ck-')&&(document.activeElement===document.body||document.activeElement===m))$('#'+held)?.focus({preventScroll:true})
+}
+// A slider moved, a box typed in or a clock picked: one value of the draft.
+function ckInput(el){
+ const h=ck&&ckHost(),[,id,box]=el.id.split('-')
+ if(!h||ck.busy)return
+ ck.note=''
+ const text=el.value.trim().replace('−','-'),whole=/^[+-]?\d{1,4}$/.test(text)?+text:NaN
+ if(id==='min'||id==='from'){
+  const k=id==='min'?'min':'target',n=box?whole:+el.value
+  ck.fan[k]=n;ck.no.delete('fan')
+  ck.fanRaw={...ck.fanRaw,[k]:box&&!N(n)?el.value:undefined}
+  return ckDraw()
+ }
+ const c=ckCard(h),own=hasClk(c)?ckClk(ck.i,c):null
+ if(!own||own.wait)return
+ const {x,v}=own,none=!x.eco,r=clkRange(x,v.mem)||[CLK_FLOOR,CLK_FLOOR]
+ let d=ck.draft.get(x.n)
+ // Edited after "back to model defaults": those values stay, as values of the card's own.
+ if(!d||d.reset)ck.draft.set(x.n,d={v:d?{...x.base}:{},typed:{},raw:{}})
+ let n
+ if(id==='mem')n=el.value==='auto'?'auto':+el.value
+ else if(box)n=text===''&&none&&(id==='cap'||id==='eco')?null:whole
+ else{
+  n=+el.value
+  if(id==='cap')n=n>r[1]?none?null:r[1]:n
+  // The eco cap stops at the core cap; only the last stop of all means that it is not used.
+  if(id==='eco')n=n>r[1]&&none?null:Math.min(n,N(v.cap)?v.cap:r[1])
+ }
+ d.v[id]=n;d.typed[id]=!!box;d.raw[id]=box&&n!==null&&!N(n)?el.value:undefined;d.sent=false
+ ck.no.delete('clk.'+x.n)
+ ckDraw()
+}
+function ckPress(k){
+ const h=ck&&ckHost(),at=ck
+ if(!h||!$('#ck-form'))return
+ if(k==='cksave')return ckSave()
+ if(k.startsWith('ckgpu')){
+  const c=h.cards[+k.slice(5)]
+  if(!c)return
+  ck.card=cardKey(c);ckDraw()
+  // The chosen one is brought into the row of a host with many, without moving the sheet.
+  const row=$('#ck-tabs'),b=row.querySelector('[aria-selected=true]'),a=row.getBoundingClientRect(),z=b.getBoundingClientRect()
+  if(z.left<a.left+4)row.scrollLeft+=z.left-a.left-24;else if(z.right>a.right-4)row.scrollLeft+=z.right-a.right+24
+  return b.focus({preventScroll:true})
+ }
+ if(at.busy)return
+ ck.note=''
+ if(k==='ckfan'){const f=ckFan(ck.i,h);if(!f||f.wait||!f.can||ckShut(ck.i))return;ck.fan={...ck.fan,on:!f.v.on};ck.no.delete('fan')}
+ if(k==='ckreset'){const c=ckCard(h);if(!hasClk(c)||underway(clkOrder(ck.i,c.clk.n)))return;ck.draft.set(c.clk.n,{reset:true,v:{},typed:{},raw:{}});ck.no.delete('clk.'+c.clk.n)}
+ ckDraw()
+}
+// Save: one order for each card that was changed, then the fans', one after the other. A part that is not taken says so by its
+// name and stays as it was typed; the others are not held up by it.
+async function ckSave(){
+ const at=ck,i=at.i,h=ckHost()
+ if(at.busy||ckShut(i))return
+ const clks=h.cards.filter(hasClk).map(c=>ckClk(i,c)),fan=ckFan(i,h),jobs=clks.filter(x=>x.changed).map(x=>({key:'clk.'+x.x.n,n:x.x.n,action:clkAction(x.x.n,x.d.reset?'reset':x.v)}))
+ if(clks.some(x=>x.wrong)||fan?.wrong)return ckDraw()
+ if(fan?.changed&&fan.can)jobs.push({key:'fan',action:fanAction(fan.v)})
+ if(!jobs.length)return
+ if(!cloud){at.note=T('Sample data: nothing was run.','示例数据，没有执行任何操作。');return ckDraw()}
+ at.busy=true;at.note='';at.no.clear();ckDraw()
+ let stop='',left=0
+ for(const j of jobs){
+  let text=stop
+  const after=Math.max(0,...ordersNow().map(o=>o.id))
+  if(!stop){
+   const {r,id}=await postOrder(i,j.action),status=r?.status
+   if(status===401){data=null;location.replace(signin());return}
+   if(status===201&&id!=null){
+    const o={id,host:i,action:j.action,state:'new',created:Math.floor(Date.now()/1000+at.ahead),done:null,note:null,at:Date.now()/1000}
+    at.mine.push(o)
+    if(Array.isArray(data?.orders)&&!data.orders.some(o=>o.id===id))data.orders.unshift(o)
+    if(j.n){const d=at.draft.get(j.n);if(d)d.sent=id}else at.sent=id
+    ckDraw();continue
+   }
+   const said=status===409?(await r.json().catch(()=>null))?.why:''
+   text=status===403?T('Not sent: this sign-in can view only','没有提交：此登录只能查看'):status===429?T('Not sent: too many requests, try again in a minute','没有提交：操作太频繁，请一分钟后再试'):
+    status===409?said==='fan'?T('Not sent: this host cannot take fan settings','没有提交：这台主机还不能接收风扇设置'):j.key==='fan'?T('Not sent: one was sent just now, try again in a minute','没有提交：刚刚提交过一次，请一分钟后再试'):T('Not sent: the same setting was ordered in the last 5 minutes, or the host takes none now','没有提交：5 分钟内下发过同样的设置，或主机暂时不接收'):
+    status===422?T('Not sent: the service refused these values','没有提交：服务没有接受这些数值'):status===503?T('Not sent: not available right now','没有提交：暂时不可用'):T('No answer: look here again in a minute','没有收到回执，请一分钟后再看')
+   if(status===403)refusedNow()
+   if(status===403||status===429)stop=text
+  }
+  left++
+  at.no.set(j.key,{text,after,name:actName(j.action,i)})
+  ckDraw()
+ }
+ at.busy=false
+ // The sheet was closed meanwhile: the page itself says how it went.
+ if(ck!==at)left?[...at.no.values()].forEach(x=>toast(x.name+T(': ','：')+x.text,'orange')):toast(T('Saved. The host picks it up with its next report.','已提交，主机下次上报时领取。'))
+ if(data)render()
+ ckDraw()
+ // Save is off now: the focus goes to the lines that say how it went.
+ if(ck===at&&[document.body,$('#modal'),$('#ck-save')].includes(document.activeElement))$('#ck-say')?.focus({preventScroll:true})
+ refresh(true)
+}
+document.addEventListener('focusout',ev=>{if(ck&&/^ck-\w+-n$/.test(ev.target.id||''))setTimeout(ckDraw)})
+document.addEventListener('keydown',ev=>{
+ const el=ev.target
+ if(!ck||!el.closest?.('.ck')||ev.ctrlKey||ev.metaKey||ev.altKey)return
+ const rtl=lng==='ar'?-1:1
+ if(el.getAttribute('role')==='tab'){
+  const all=[...el.parentNode.children],n=all.indexOf(el),to={ArrowRight:n+rtl,ArrowLeft:n-rtl,Home:0,End:all.length-1}[ev.key]
+  if(to===undefined)return
+  ev.preventDefault();return ckPress('ckgpu'+(to+all.length)%all.length)
+ }
+ // Up and down in a box move its slider by one stop.
+ if(/^ck-\w+-n$/.test(el.id)&&(ev.key==='ArrowUp'||ev.key==='ArrowDown')){
+  const r=$('#'+el.id.slice(0,-2))
+  ev.preventDefault()
+  if(r.disabled)return
+  r[ev.key==='ArrowUp'?'stepUp':'stepDown']()
+  ck.let=el.id;ckInput(r);ck.let=''
+ }
+})
+// Places an order: the answer and the order's number. Only the signed-in private page sends anything: the sample page says so and stops.
+async function postOrder(i,action){
  let r=null,id=null
  try{
   r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({host:i,action}),signal:within(12000)})
   if(r.status===201)id=(await r.json()).id
  }catch{}
+ return {r,id}
+}
+async function send({host:i,action}){
+ const name=actName(action,i)
+ if(!cloud)return toast(T('Sample data: nothing was run.','这是示例数据，没有执行任何操作。'),'gray')
+ posting=i+'-'+action
+ render()
+ const {r,id}=await postOrder(i,action)
  posting=''
  if(r?.status===401){data=null;location.replace(signin());return}
  if(r?.status===201){
@@ -10099,6 +10392,7 @@ async function refresh(more=false){
   if(data&&!failed)tierRedraw()
   if(data&&!failed)setupRedraw()
   if(data&&!failed)proRedraw()
+  if(data&&!failed)ckDraw()
   if(data&&!failed)askCash()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
@@ -10285,7 +10579,7 @@ document.addEventListener('click',event=>{
  if(k.startsWith('ginfo')){const own=event.target.closest('button,a,input,select,summary,[tabindex]');if(own&&own!==hit&&hit.contains(own))return;const j=k.indexOf('.');return openGpu(+k.slice(5,j),k.slice(j+1))}
  if(k.startsWith('idle')&&idlePress(k))return
  if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);return answer(false)}
- if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b)}
+ if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b,'more')}
  if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso|gco)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter: the page follows each one.
  if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
@@ -10311,8 +10605,10 @@ document.addEventListener('click',event=>{
  if(/^mkspan\d+\.\d+\.\d+$/.test(k)){const [i,a,b]=k.slice(6).split('.').map(Number);return openMarketSpan(i,a,b)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
  if(k==='rprev'||k==='rnext')return rangeMonth(k==='rnext'?1:-1)
- if(/^clk\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClk(a,b)}
- if(k==='clkreset')return clkSave(true)
+ if(/^clk\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,null,'',b)}
+ if(/^clog\d+\.\d+$/.test(k)){const [a,b]=k.slice(4).split('.').map(Number);return openClocks(a,b,'log')}
+ if(/^fans\d+\.\d+$/.test(k)){const [a,b]=k.slice(4).split('.').map(Number);return openClocks(a,null,'fan',b)}
+ if(/^ck(gpu\d+|fan|reset|save)$/.test(k))return ckPress(k)
  if(/^sample\d+\.\d+$/.test(k)){const [a,b]=k.slice(6).split('.').map(Number);return openSample(a,b)}
  // A press asks at once, but never before the service's Retry-After (C-2): askSoon() then arms the ask for that moment.
  if(k==='refresh'){
@@ -10489,6 +10785,7 @@ document.addEventListener('click',event=>{
 // Step 2's form: what is typed shows at once in the line to paste.
 function sshShow(){const o=$('#sshout');if(o&&setupNow?.code)o.innerHTML=sshOut(setupNow.code)}
 document.addEventListener('input',e=>{
+ if(/^ck-(cap|eco|off|temp|min|from)(-n)?$/.test(e.target.id))return ckInput(e.target)
  const id=e.target?.id
  if(id==='ssh-host'||id==='ssh-user'||id==='ssh-port'){
   sshAt[id.slice(4)]=e.target.value.trim()
@@ -10511,7 +10808,7 @@ document.addEventListener('change',e=>{
  if(e.target.name==='s-hide'){hideAfter=+e.target.value;showAll=false;try{localStorage.setItem('stelux-hide',String(hideAfter))}catch{};savePref({hide:hideAfter});answer(false);return}
  if(e.target.name==='p-lang'){pickLang(e.target.value).then(()=>{if($('#modal').open&&$('#modal [name=p-lang]'))panelPrefs()});return}
  if(e.target.id==='t-zone'){const o=$('#t-zone-other');if(o){o.hidden=e.target.value!=='other';if(!o.hidden)o.focus()}return}
- if(/^k-(mem|cap-none|eco-none)$/.test(e.target.id))return clkHints()
+ if(e.target.id==='ck-mem')return ckInput(e.target)
  if(e.target.id==='r-a'||e.target.id==='r-b')return rangeTyped()
  if(e.target.id==='mx-pm')prefMethod(e.target.value)
  if(e.target.id==='mx-file'){const f=e.target.files?.[0],m=$('#mx-imethod')?.value;if(f&&f.size<=2e6)f.text().then(t=>{payDraft={csv:t,method:m,account:$('#mx-acc')?.value};payImport()});else if(f)toast(T('That file is larger than 2 MB.','文件超过 2 MB。'),'orange');return}
@@ -10532,7 +10829,6 @@ addEventListener('popstate',()=>{if(signedOut)return;readAddress();history.repla
 $('#modal').addEventListener('submit',e=>{
  e.preventDefault()
  if(e.target.id==='pmeform')return saveMe(e.target)
- if(e.target.id==='clkform'&&data)return clkSave()
  if(e.target.id==='rangeform'&&data)return rangeApply()
  if(e.target.id==='nodeform'&&data)return addById()
  if(e.target.id==='payform'&&data)return void paySave()
