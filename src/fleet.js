@@ -228,12 +228,12 @@ const notes=()=>noteCache[lng]??=({
  norecord:[T('No record','无记录'),T('Time with no readings from a card after its first one: the machine was off, offline, or its monitoring was not running. The hours before a newly added machine\'s first reading are not counted.','显卡有了第一次读数之后、没有读数的时间：机器关机、断网，或监控没有运行。新加入的机器在第一次读数之前的时间不算在内。')],
  lock:[T('Idle clock lock','空闲锁频'),T('While a GPU mines Pearl, the guard locks its memory to 810 MHz and caps the core clock to cut power. Both locks are released when a rental order arrives.','显卡挖 Pearl 时，锁频服务把显存锁在 810 MHz 并限制核心频率，以降低功耗。接到租约时会解除这两种锁。')],
  clock:[T('Memory clock','显存频率'),T('810 MHz means the idle clock lock is on: the card is mining Pearl at reduced power. Wide screens add a shield beside it. A rented card runs unlocked at its normal clock.','显示 810 MHz 时，空闲锁频正在生效：这张卡在低功耗挖 Pearl（宽屏上旁边有盾牌图标）。出租中的卡不上锁，按正常频率运行。')],
- nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at 95% of its lease rate (Lium keeps 5% of rent), each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. "≈" marks a lease whose rate is not known yet, counted at the asking price, or a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价的 95%（Lium 收取租金的 5%），其余的卡按 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。「≈」表示有租约单价暂时未知，按挂牌价计；或有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
+ nowrate:[T('Net per hour now','现在每小时净赚'),T('What the fleet earns this hour: each rented card at 95% of its lease rate (Lium keeps 5% of rent), each other card at its Pearl idle pay (its average per idle hour on settled days), less the electricity the hosts draw now. A rental whose contract rate is not known is named and not counted. "≈" marks a card with no settled idle hour of its own yet, counted at its host\'s (or its model\'s) average idle pay, or a rate from days whose idle time was not all on record. When the hour comes out below zero it says "Losing per hour now": the income this hour is below what the hosts draw in electricity. With nothing rented the only income is Pearl idle pay, so a small loss then is normal; the days with rentals are what the earnings panel adds up.','这一小时整个机队赚多少：在租的卡按租约单价的 95%（Lium 收取租金的 5%），其余的卡按 空闲补助（已结算日每空闲小时的平均值），再减去主机现在的电费。合同价未知的租约会注明，不计入。「≈」表示有显卡还没有自己已结算的空闲小时，按这台主机（或同型号）的平均补助计，或单价来自空闲时间记录不完整的日子。结果低于零时显示「现在每小时亏损」：这一小时的收入低于主机此刻的电费。没有出租时收入只有 空闲补助，这时小亏属于正常；有出租的日子赚多少，看收益面板的合计。')],
  pearlday:[T('Idle pay','空闲补助'),T('Lium\'s pay for the card\'s idle hours while it ran the Pearl default job, at a rate set by GPU model and tier. Under it: that day\'s pay per idle hour. On a multi-GPU host each card gets the host\'s pay in proportion to its idle hours.','显卡空闲、跑 Pearl 默认任务时 Lium 发的补助，单价由显卡型号和档位决定。下方小字是当天每个空闲小时的金额。多卡主机按每张卡的空闲小时分摊。')],
  pearlcard:[T('Idle pay','空闲补助'),T('Idle pay Lium booked for this card per idle hour, over its last 3 settled days. "After fee and power" takes off Lium\'s 5% payout fee and this card\'s electricity now. ≈ marks an average of its host or model, or days whose idle time is not all on record.','这张卡最近 3 个已结算日，Lium 按每个空闲小时记账的补助。「扣费后」再减去 Lium 的 5% 付款手续费和这张卡现在的电费。「≈」表示用的是主机或同型号的平均值，或当天空闲时间记录不完整。')],
  ownjob:[T('Own pool estimate','矿池预估'),T('With no renter, this host mines Pearl for your own pool account, not Lium\'s paid default job, so Lium pays no idle subsidy for these hours. The figure is your pool\'s day estimate from its last 30 minutes of hashrate, split evenly over the cards mining now: an estimate, not a payment.','没有租客时，这台主机挖的 Pearl 进你自己的矿池账户，不是 Lium 付补助的默认任务，所以这段时间 Lium 不付空闲补助。数字是矿池按近 30 分钟算力估的日收益，平均分到正在挖矿的显卡上，是预估，不是到账。')],
  pearlpay:[T('Idle pay','空闲补助'),T('With no renter, Lium runs its default job (Pearl) and pays for the idle hours: that idle pay is the income, not the mined Pearl. The rate is what Lium booked per idle GPU hour over the host\'s last 3 settled days. A new host shows "Settling" until its first day settles.','没有租客时，Lium 跑默认任务（Pearl），并按空闲小时付补助：收入来自这笔补助，不是挖出的 Pearl。单价是这台主机最近 3 个已结算日里，Lium 按每张显卡每个空闲小时记账的金额。新主机在第一天结算前显示「待结算」。')],
- ask:[T('Asking price','当前挂牌'),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
+ ask:[listName(),T('The hourly price per GPU a new renter pays now. Leases already running keep their own rate.','新租客现在租用时，每张显卡每小时的价格。已在运行的租约仍按各自的单价。')],
  eligible:[T('Idle pay status','空闲补助资格'),T('Whether this host currently qualifies for idle pay. While every card is rented it earns rent instead, so no idle pay is the normal state then.','这台主机目前是否符合领取空闲补助的条件。显卡全部出租时赚的是租金，这时不计空闲补助属于正常。')],
  guard:[T('Guard service','锁频服务'),T('The program on the host that sets and releases the clock locks.','主机上负责设锁和解锁的程序。')],
  marker:[T('Memory lock marker','显存锁定标记'),T('A marker the guard leaves while a card is locked. Expect Present while mining Pearl and Absent on a rented card.','锁频服务设锁时留下的标记。挖 Pearl 时应为「有锁」，出租中的卡应为「无锁」。')],
@@ -1522,7 +1522,7 @@ function series(n,r=null,h=0){
   const rows=hosts().flatMap(h=>(h.ledger||[]).filter(r=>utc.includes(r.date)))
   const has=mine.length>0
   return {...w,lines:mine,t,utc,rows,value:has?t.income/100:null,rec:has?t.rec/100:null,est:has?t.est/100:null,pending:mine.some(l=>l.pending),
-   open:mine.some(l=>l.open)||w.today,late:has&&Object.values(lateOf(mine)).some(v=>v>0),approx:has&&(t.soft||mine.some(l=>l.how.norate))}
+   open:mine.some(l=>l.open)||w.today,late:has&&Object.values(lateOf(mine)).some(v=>v>0),approx:has&&(t.soft||mine.some(l=>l.how.norate||l.how.unrated))}
  })
  b.memo.set(k,out)
  return out
@@ -1732,16 +1732,37 @@ function leasesOf(i,id){
  }
  return out
 }
+// ---- What a GPU is offered at, and what it is rented at ----
+// Four values (contract 25, 2026-12-23), all from recon.js and never one for the other: the node's listing for new renters
+// (R.listingOf), the rate of one GPU's own contract (contractOf), what the running contracts bring an hour (hostRents), and what a full
+// machine would bring (hostFull, an estimate). A contract whose rate is not known is named as that and is in no sum.
+const leaseRecs=h=>{const tag=TAGS[data.hosts.indexOf(h)];return things(data.power?.leases).filter(l=>l.tag===tag)}
+const contractOf=(h,c)=>R.contractRate(c,leaseRecs(h))
+const hostRents=h=>R.rentNow(h,leaseRecs(h))
+const hostFull=h=>R.ifFull(h,leaseRecs(h))
+const noRate=()=>T('Contract rate unavailable','合同价暂无')
+const unrated=n=>n>1?T(`${n} GPUs unknown`,`${n} 张未知`):T('1 GPU unknown','1 张未知')
+const listName=()=>T('New rental listing','新租约挂牌价')
+const nowName=()=>T('Rent now','当前租金')
+const fullText=x=>`≈ ${price(x.usd)} <small>${T('/ h','/ 小时')}${x.unknown?' + '+unrated(x.unknown):''}</small>`
+const fullName=()=>T('If fully rented','若全部租出')
 // The hours of a settled card day that were idle. A day whose time was not all on record (the card was not sampled all day: its
 // free and rented time fall well short of the day, as before a host's first readings) counts 24 h less its rented hours (its rent
-// at the asking price, or the rented time on record, whichever is more): more hours than it may have had, so a lower rate, never a
-// higher one. guess: counted that way.
-function idleHours(r,ask){
+// at its contract's rate, or the rented time on record, whichever is more): more hours than it may have had, so a lower rate, never a
+// higher one. guess: counted that way. pay: that rate (paidAt()).
+function idleHours(r,pay){
  const span=N(r.span)&&r.span>0?r.span:86400,free=Math.max(0,N(r.free)?r.free:0),rented=Math.max(0,N(r.rented)?r.rented:0)
  if(free+rented>=span*.9)return {h:free/3600,guess:false}
- // Lium's rent is the owner's 95% of the price: its rented hours are rent ÷ (asking price × 95%).
- const out=Math.max(rented/3600,N(ask)&&ask>0&&N(r.rent)&&r.rent>0?r.rent/(ask*SHARE):0)
+ // Lium's rent is the owner's 95% of the price: its rented hours are rent ÷ (rate × 95%).
+ const out=Math.max(rented/3600,N(pay)&&pay>0&&N(r.rent)&&r.rent>0?r.rent/(pay*SHARE):0)
  return {h:Math.max(free/3600,span/3600-out),guess:true}
+}
+// The rate a card was rented at on a UTC day, to tell its rented hours from its rent: its own contracts' (the dearest of several). A day
+// from before the service had its contracts has none: only there today's listing stands in. It then sizes hours of a day that is marked as
+// a guess, and is no rent, no rate and in no sum of money.
+function paidAt(i,id,date){
+ const a=Date.parse(date+'T00:00:00Z')/1000,rates=leasesOf(i,id).filter(l=>l.start<a+86400&&l.end>a).map(l=>l.rate)
+ return rates.length&&rates.every(N)?Math.max(...rates):R.listingOf(data.hosts[i])
 }
 // Lium's announcement of 17 December 2026 (its Discord): through a calculation error, incentives paid from 9 to 15 December 2026
 // were about 20% too high, and from then some models' idle pay is lower. Those days are marked where a day's figures show, and
@@ -1760,7 +1781,7 @@ function idleStats(h,ids,skip=null,any=false){
  let side=skip?basisSide(i,skip):null
  for(const r of cardHistory()?.days||[]){
   if(r.host!==i||!ids.has(r.id)||r.pending||r.date===today||r.date===skip||!N(r.idle)||r.idle<0||r.date<from||first&&r.date<first)continue
-  const x=idleHours(r,h.price)
+  const x=idleHours(r,paidAt(i,r.id,r.date))
   if(x.h>0&&!idleOff(i,r.date))rows.push({date:r.date,pay:r.idle,h:x.h,guess:x.guess,blind:gaps.length>0&&R.gapIn(r.date,gaps)>0,side:basisSide(i,r.date)})
  }
  // One booking basis only: that of the day it is for, else that of the newest day. Days of two bases are never averaged together.
@@ -1890,7 +1911,7 @@ function cardDays(){
 // Where a card day's money goes in time: its runs inside the day, rented ones weighted by the lease's rate, and the time with no
 // readings (gaps: before a host's first readings, or while it was away).
 function placeDay(u){
- const {h,i,id,start,end}=u,ask=N(h.price)?h.price:null
+ const {h,i,id,start,end}=u
  const ids=id===null?[...new Set([...(h.timeline?.cards||[]).map(t=>t.id),...(h.tl_days||[]).map(d=>d.card)])]:[id]
  const leases=leasesOf(i,id),runs=[]
  for(const c of ids)for(const [a,b,s] of cardRuns(h,c)){
@@ -1898,8 +1919,11 @@ function placeDay(u){
   if(y<=x)continue
   if(s!=='r'){runs.push([x,y,'i',1]);continue}
   const mine=l=>id!==null||l.gpu===c,mid=(x+y)/2,l=leases.find(l=>mine(l)&&l.start<=mid&&l.end>=mid)||leases.find(l=>mine(l)&&l.start<y&&l.end>x)
-  runs.push([x,y,'r',(l&&N(l.rate)?l.rate:ask)||1])
+  runs.push([x,y,'r',l&&N(l.rate)&&l.rate>0?l.rate:null])
  }
+ // Where the rate of one of the day's rentals is not known, its rented minutes count alike.
+ const alike=runs.some(r=>r[3]===null)
+ if(alike)for(const r of runs)r[3]=1
  runs.sort((p,q)=>p[0]-q[0])
  const W={r:0,i:0,s:0},cover=[]
  let rented=0,idle=0
@@ -1930,24 +1954,18 @@ function blindIdle(u,idle=u.idleSecs){
 // The estimates of a card day that is not settled, where Lium has no figure yet. Only a part that still waits is estimated: never one
 // that is final, nor one that is off Lium's list of open days without a booked line (that keeps Lium's figure, marked unverified).
 function guess(u){
- const {h,i,id,start,end,est}=u,ask=N(h.price)?h.price:null,how={},waits=k=>['today','pending','delayed'].includes(u.word[k].key)&&(k==='rent'||u.word[k].why!=='unknown')
+ const {h,i,id,start,end,est}=u,how={},waits=k=>['today','pending','delayed'].includes(u.word[k].key)&&(k==='rent'||u.word[k].why!=='unknown')
  // Rent: Lium books it as a rental runs, at the owner's 95%, and only idle pay settles later (idle_settling). So a past day
  // Lium has booked rent on keeps Lium's figure; today, and a day with none booked yet, add what the leases say is still to
- // come: 95% of their rate × their time in the day so far.
- let byLease=0,asked=false,leased=0
- for(const l of u.leases){
-  const o=Math.min(l.end,end)-Math.max(l.start,start)
-  if(o<=0)continue
-  leased+=o
-  const rate=N(l.rate)?l.rate:ask
-  if(!N(rate))continue
-  if(!N(l.rate))asked=true
-  byLease+=o/3600*rate*SHARE
- }
+ // come: 95% of their rate × their time in the day so far. A lease whose rate is not known is in no sum (how.unrated: how many).
+ const {usd:gross,secs:leased,unknown}=R.leaseRent(u.leases,start,end),byLease=N(gross)?gross*SHARE:0
  // A day with no minute-by-minute record takes its rented time from the leases where the samples have none.
  if(!u.recorded&&!(u.rentedSecs>0))u.rentedSecs=Math.min(leased,end-start)
  const rent=N(u.rent)?u.rent:0
- if(waits('rent')&&(u.today||!(rent>0))&&byLease>rent+.0005){est.rent=byLease;how.lease=true;how.asked=asked}
+ if(waits('rent')&&(u.today||!(rent>0))){
+  if(byLease>rent+.0005){est.rent=byLease;how.lease=true}
+  if(unknown)how.unrated=unknown
+ }
  // Idle pay: Lium's preliminary figure (a zero for a card that idled is Lium not having worked it out yet), else the idle time ×
  // the card's rate.
  const idleSecs=u.recorded?u.idleSecs:u.r&&N(u.r.free)?u.idleSecs:Math.max(0,end-start-u.rentedSecs)
@@ -2420,7 +2438,7 @@ function partialNote(){
 // the two things taken off. What the parts mean and how far the money has come are not written out here (owner, 2026-12-22: too many
 // words): pointing at a figure or at a part of the bar says it in a line or two, a press opens the breakdown (openEarnings()).
 function income(n,gross,days,stack='',view='all'){
- const t=tot(days.flatMap(d=>d.lines)),approx=N(gross)&&(view==='pool'||(view==='lium'?(M=>M.rent+M.idle+M.extra+M.adj-M.pool!==M.rrent+M.ridle+M.rextra+M.radj)(t.m)||days.some(d=>d.lines.some(l=>l.how?.norate)):days.some(d=>d.approx)))
+ const t=tot(days.flatMap(d=>d.lines)),approx=N(gross)&&(view==='pool'||(view==='lium'?(M=>M.rent+M.idle+M.extra+M.adj-M.pool!==M.rrent+M.ridle+M.rextra+M.radj)(t.m)||days.some(d=>d.lines.some(l=>l.how?.norate||l.how?.unrated)):days.some(d=>d.approx)))
  // Days with no line have no breakdown (openEarnings()): nothing in the head offers one.
  const whole=view==='all',known=N(n.left),cest=N(t.costEst)&&known?t.costEst:0,some=days.some(d=>d.lines.length),act=stack||!some?'':' data-act="earnmore"'
  const bit=(cls,name,value,note,off)=>`<button type="button" class="sumbit ${cls}"${act} data-name="${e(name)}" data-hint="${e(note)}" aria-label="${e(name+' '+value)}"${off?' hidden':''}><span>${name}</span><b data-n>${value}</b></button>`
@@ -2453,6 +2471,7 @@ function estNote(days){
  return T('Days Lium has not settled yet are estimated: ','Lium 还没结算的日子先按估算计入：')+(by.length?by.join(T('; ','；')):T('nothing to add so far','目前没有要补的'))+T('. Once a day settles, Lium\'s own figures replace the estimate.','。结算后换成 Lium 的实际金额。')
   +(L.some(l=>l.how.rate?.apart)?' '+apartSay():'')
   +(how('norate')?T(' A card with no settled idle pay to go by yet has its idle time left out.',' 还没有已结算补助可参照的显卡，空闲时间暂不计入。'):'')
+  +(how('unrated')?T(' The rent of a GPU without a contract rate is left out.',' 合同价暂无的显卡，租金不计入。'):'')
   +(data.hosts.some(h=>tierFrom(h)&&tierFrom(h)>day(data.time-14*86400))?T(' A host that changed its rental mode has its idle pay estimated from its settled days in the new mode; until one has settled, from the days before, so the figure is only a guide.',' 切换过租赁模式的主机，空闲补助只按新模式下已结算的日子估算；新模式还没有结算日时先按切换前的日子估算，仅供参考。'):'')
 }
 // One bar for a total split into parts, each a button in its colour, with its legend under it (batch 2, the owner: concise,
@@ -2942,7 +2961,7 @@ function openHour(k){
  if(!H||H.ahead)return
  const mark=x=>x.how.rate?.how==='host'?` <small class="under">${T('host avg.','主机平均')}</small>`:x.how.rate?.how==='model'?` <small class="under">${T('model avg.','同型号平均')}</small>`:''
  const rows=H.cards.map(x=>[`<b>${hostName(x.h)}${x.c?' · GPU '+num(x.c.index):x.id?' · #'+e(x.id):''}</b>`,x.r>=.5?T('rented ','出租 ')+minutes(Math.round(x.r)):'—',x.f>=.5?T('idle ','空闲 ')+minutes(Math.round(x.f)):'—',
-  (x.soft.rent?'≈ ':'')+usd(x.rent),(x.soft.idle||x.open&&x.how.norate?'≈ ':'')+usd(x.idle)+mark(x)])
+  x.r>=.5&&!x.rent&&x.open&&x.how.unrated?noRate():(x.soft.rent?'≈ ':'')+usd(x.rent),(x.soft.idle||x.open&&x.how.norate?'≈ ':'')+usd(x.idle)+mark(x)])
  const unrated=H.cards.some(x=>x.how.norate),spread=H.cards.some(x=>x.spread),ap=k=>H.cards.some(x=>x.soft[k])?'≈ ':''
  modal(hourName(H.date)+(H.today?T(' · this hour so far',' · 本小时进行中'):''),
   `<div class="dsum"><strong>${H.est?'≈ ':''}${usd(H.value)}</strong><span>${T('rent ','租金 ')+ap('rent')+usd(H.rent)} · ${T('Idle pay ','空闲补助 ')+ap('idle')+usd(H.idle)}${H.extra?' · '+heads()[2]+' '+ap('extra')+usd(H.extra):''}</span></div>
@@ -3054,7 +3073,7 @@ function hostLines(days){
  const ts=list.map(({ls})=>tot(ls))
  fitFees(ts,feeOf(sum(ts,t=>t.income-(t.pool||0))))
  const lines=list.map(({name,ls},j)=>{
-  const t=ts[j],has=ls.length>0,est=has&&(t.soft||ls.some(l=>l.how.norate)),filled=ls.some(l=>estOf.cost(l)),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
+  const t=ts[j],has=ls.length>0,est=has&&(t.soft||ls.some(l=>l.how.norate||l.how.unrated)),filled=ls.some(l=>estOf.cost(l)),known=has&&N(t.cost)&&!ls.some(l=>l.costMissing)&&!ls.every(l=>l.noCost)
   const left=known?t.net/100:null
   return [name,(has?(est?'≈ ':'')+usd(t.income/100):'—')+(has&&t.pend&&t.settled?`<small class="under">${T('settled ','已结算 ')}${usd(t.settled/100)}</small>`:''),
    has&&t.fee?usd(-t.fee/100):'—',
@@ -3322,7 +3341,7 @@ const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverifie
 function hostTitle(h,top,say=''){
  const pro=top&&canPro(h)
  return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${say}${privateView?'<span class="ht-at"> · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span></span>':''}</span></div>
- ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}${top?`<div class="hask"><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>`:''}</div>`
+ ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}${top?`<div class="hask" title="${e(notes().ask[1])}"><span>${listName()}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>`:''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
 function cardLine(c,h){
@@ -3343,7 +3362,7 @@ function cardTile(c,h){
  const name=`<strong>GPU ${num(c.index)}</strong> <small>${e(brand(c))}</small>`,mhz=v=>N(v)?`${num(v)}<small>MHz</small>`:'—',fig=(v,label,more='')=>`<div${more}><b>${v}</b><span>${label}</span></div>`
  const mark=!c.locked?'':Number.isInteger(c.index)?`<button type="button" class="mark${eco?'':' '+(st.tone==='orange'?'orange':'gray')}" data-act="lockinfo${i}.${c.index}" title="${locked}" aria-label="${locked+T(' · details',' · 查看详情')}">${I('shield',14)}</button>`:`<span class="mark" role="img" title="${locked}" aria-label="${locked}">${I('shield',14)}</span>`
  const x=cardNow(h,c),s=leaseEnd(h,c),now=Math.floor(liveNow())
- const foot=s?`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div><div class="dlease">${leaseEndView(h,c,'line')}</div>`
+ const foot=s?`<div class="lrow"><div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div><b class="lrate${N(x.earn)?'':' none'}"${N(x.earn)?` title="${e(x.what)}"`:''}>${x.bare}</b></div><div class="dlease">${leaseEndView(h,c,'line')}</div>`
   :`<div class="gnow ${x.tone}"><span>${x.what}</span><b>${x.value}</b></div>`
  return `<div class="device gt" data-watch="${w.stale?'stale':w.k}" data-act="ginfo${gpuKey(h,c)}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="ginfo${gpuKey(h,c)}" aria-label="${e(plain(name)+T(' · details',' · 查看详情'))}">${name}</button></div><div class="mode ${tones[m]}">${point(tones[m])} ${modeName(h,c)}</div></div>
  <div class="gstats">${fig(num(c.temp,0,'°C'),T('Temp','温度'),hot(c)?` class="hot" title="${T('High temperature','温度偏高')}"`:'')}${fig(num(c.fan,0,'%'),T('Fan','风扇'))}${fig(unit(c.watts,'W'),T('Power','功耗'))}${fig(mhz(c.core),T('Core clock','核心频率'))}${fig(mhz(c.mem)+mark,T('Memory clock','显存频率'),` class="clocks${warning?' hot':''}"${warning?` title="${T('The clock lock is on, but this GPU is not mining Pearl','锁频已开，但这张卡不在跑 Pearl')}"`:''}`)}${fig(num(c.load,0,'%'),T('Load','使用率'))}</div>
@@ -3364,19 +3383,20 @@ const watchLine=w=>{
 function todayCard(h,c){
  const l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id)
  if(!l)return ''
- const est=l.c.soft||l.how.norate,fill=!l.costWhole||l.costOwn
+ const est=l.c.soft||l.how.norate||l.how.unrated,fill=!l.costWhole||l.costOwn
  // Each of its two figures stays whole with its words (a narrow line breaks only between them, never after a ≈).
  return `<small class="today"><span class="nb">${T('Today ','今天收入 ')}${est?'≈ ':''}${usd(l.c.income/100)}</span>${N(l.c.net)?` · <span class="nb">${T('after fee and power ','扣费后 ')}<span${l.c.net<0?' class="orange"':''}>${est||fill?'≈ ':''}${usd(l.c.net/100)}</span></span>`:''}</small>`
 }
-// A host that only watches does not read its lease. Its account does say whether Lium has it rented and at what price it is listed,
-// and the kept minutes say since when the card has been held (never before the machine was at Lium). null: Lium does not say so.
+// A host that only watches does not read its lease. Its account does say whether Lium has it rented, and the kept minutes say since when
+// the card has been held (never before the machine was at Lium). What its renter pays nobody says: the price the machine is listed at
+// is not it. null: Lium does not say that it is rented.
 function listedLease(h,c){
  const n=h.added===true&&!c.lease?h.lium_node:null
  if(!n||!(n.rented>0||n.state==='rented'))return null
  const t=tlCard(h,c.id),run=t?.raw.at(-1),held=run&&run[2]==='r'&&h.at-run[1]<=900?run[0]:null
  // Held since before the first minute on record: how long is not known.
  const start=held===null?null:N(n.created)&&n.created>held?n.created:held-t.first>120?held:null
- return {rate:N(n.price)&&n.price>0?n.price:null,start}
+ return {start}
 }
 // The clocks of the rentals run between readings: a second hand that goes round, the time rented so far, and for a lease with an end
 // the time left and a ring that empties. Told to the second by the reader's own clock.
@@ -3469,8 +3489,8 @@ setInterval(tickLeases,1000)
 // Back on the tab: the clocks are set right at once, not a second later.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickLeases()})
 // The rentals on the account's machines that run no host program, as the dashboard's own reading of Lium has them: the card's
-// short name, since when, and the end its renter set (a time, none set, or not known: never a guess). The rate shown is the
-// machine's asking price now, and says so. h and c: the two things the end's view asks for.
+// short name, since when, and the end its renter set (a time, none set, or not known: never a guess). The rate of the contract is not
+// read there. h and c: the two things the end's view asks for.
 function liumRents(){
  if(host>=0||!data?.account)return []
  const at=N(data.account.at)?data.account.at:null,out=[]
@@ -3493,7 +3513,10 @@ function liveRentals(){
  const incomplete=fleet.some(h=>!h.cards.length||h.cards.some(c=>c.mode==='unknown')||h.issues.some(x=>['sync','allocation','platform','pods'].includes(x)))
  const far2=liumRents(),own=host<0?addedNodes():[],all=list.length+sum(own,n=>N(n.n)?n.n:0),out=rents.length+sum(own,n=>N(n.rented)?n.rented:0)
  const count=incomplete?T('Partial data','数据不完整'):T(`${out} of ${all} rented`,`${all} 张中 ${out} 张在租`)
- let hourly=0
+ // Rent now: the contracts' own rates, and how many are not known (every one of a machine that is only read from the account).
+ const nowAll=R.rentSum(fleet.map(hostRents)),blank=nowAll.unknown+sum(own,n=>N(n.rented)?n.rented:0)
+ // What one of them pays, and what it has brought so far; without its rate, that and no amount.
+ const pays=(rate,secs)=>N(rate)?`<b>${price(rate)}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${N(secs)?usd(secs*rate*SHARE/3600):'—'}</i></small>`:`<small class="norate">${noRate()}</small>`
  const rows=rents.map(({c,h})=>{
   const far=listedLease(h,c),p=c.lease??far,on=!!far||p?.running,elapsed=on&&N(p.start)?Math.max(0,h.at-p.start):null
   // Design A (owner, 2026-12-22): the card and since when; a bar from the rental's start to its planned end with the lease's own
@@ -3503,21 +3526,19 @@ function liveRentals(){
   const s=leaseEnd(h,c)||{k:'unknown'},now=Math.floor(liveNow()),begun=N(p?.start)?(far?'≈ ':'')+stamp(p.start,true):''
   const ran=N(elapsed)?`<small class="lclock" data-since="${Math.floor(p.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(now-Math.floor(p.start))}</b></small>`:`<small class="lclock">${on?'—':T('Allocated','已分配')}</small>`
   const bar=`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div>`
-  if(N(p?.rate)&&on)hourly+=p.rate
   return `<div class="lease"><div class="lwho"><i class="ldot${on?'':' wait'}" aria-hidden="true"></i><div><b>${hostName(h)} · ${cardName(c)}</b><small>${begun?T('since ','开始于 ')+begun:far?T('monitoring only','只装了监控'):'—'}</small></div></div>
   <div class="ltime">${ran}${leaseEndView(h,c,'row',far?'':todayCard(h,c))}${bar}<span class="lstart">${begun||'—'}</span></div>
-  <div class="lpay"><b>${price(p?.rate)}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${N(elapsed)&&N(p.rate)?usd(elapsed*p.rate*SHARE/3600):'—'}</i></small>${far?`<small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small>`:''}</div></div>`
+  <div class="lpay">${pays(contractOf(h,c),elapsed)}</div></div>`
  }).join('')+far2.map(({n,l,h,c})=>{
-  const s=leaseEnd(h,c)||{k:'unknown'},now=Math.floor(liveNow()),begun=stamp(l.start,true),rate=N(n.price)&&n.price>0?n.price:null
+  const s=leaseEnd(h,c)||{k:'unknown'},now=Math.floor(liveNow()),begun=stamp(l.start,true)
   const bar=`<div class="lbar ${s.k}${s.k==='set'&&s.end-now<3600?' soon':''}" aria-hidden="true">${s.k==='unknown'?'':`<i${s.k==='open'?'':` style="width:${s.k==='set'?barAt(now,s.from,s.end):'100%'}"`}></i>`}</div>`
-  if(rate)hourly+=rate
   return `<div class="lease liumrent"><div class="lwho"><i class="ldot" aria-hidden="true"></i><div><b>${liumRentName(n,l)}</b><small>${T('since ','开始于 ')+begun} · ${T('From your Lium account','来自你的 Lium 账户')}</small></div></div>
   <div class="ltime"><small class="lclock" data-since="${Math.floor(l.start)}" title="${e(T('Time rented so far','已出租时长'))}">${CLOCK}<span class="lsaid">${T('Rented ','已出租 ')}</span><b>${spanText(now-Math.floor(l.start))}</b></small>${leaseEndView(h,c,'row')}${bar}<span class="lstart">${begun}</span></div>
-  <div class="lpay"><b>${rate?price(rate):'—'}<small>${T(' / h',' / 小时')}</small></b><small>${T('Earned so far ≈ ','本次已赚约 ')}<i>${rate?usd((now-l.start)*rate*SHARE/3600):'—'}</i></small><small class="today">${T('at the price listed at Lium','按 Lium 挂牌价算')}</small></div></div>`
+  <div class="lpay">${pays(null)}</div></div>`
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
- return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}${rows?tipFor('est'):''}</h2><strong class="${rows?'violet':'gray'}">${count}${hourly>0?`<span class="lsum"> · ${T('together ','合计 ')}<b>${price(hourly)}</b>${T(' / h',' / 小时')}</span>`:''}</strong></div>
+ return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}${rows?tipFor('est'):''}</h2><strong class="${rows?'violet':'gray'}">${count}${N(nowAll.usd)?`<span class="lsum"> · <span class="nb">${nowName()} <b>${price(nowAll.usd)}</b>${T(' / h',' / 小时')}</span>${blank?` <span class="nb">+ ${unrated(blank)}</span>`:''}</span>`:''}</strong></div>
  ${rows}
  </section>`
 }
@@ -3786,14 +3807,16 @@ function setSort(k){
 function cardNow(h,c){
  const m=c.mode in tones?c.mode:'unknown',cost=cardCost(h,c),own=m==='pearl'&&ownJob(h),idle=m==='pearl'&&!own?idleRate(h,c):null
  // A card mining for the owner's own pool is counted at the pool's estimate: no Lium fee comes off it.
- const pool=own?poolRate(h):null,earn=m==='rented'?c.lease?.rate:own?pool:idle?idle.pay:null
+ const pool=own?poolRate(h):null,earn=m==='rented'?contractOf(h,c):own?pool:idle?idle.pay:null
  const net=N(earn)&&N(cost)?(own?earn:afterFee(m==='rented'?earn*SHARE:earn))-cost:null
  // A card with no settled idle hour of its own is counted at its host's average, as the hour now and the 1-day chart count it.
- const what=m==='rented'?T('Rent','租金'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Idle pay','空闲补助')+avgName(idle):T('Earnings','收益')
- const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?unsaid(h)?'—':`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?'—':`<span class="gray">${T('None while idle','待机无收入')}</span>`
+ const what=m==='rented'?T('Contract rate','合同价'):own?T('Own pool estimate','矿池预估'):m==='pearl'?T('Idle pay','空闲补助')+avgName(idle):T('Earnings','收益')
+ const value=N(earn)?`${idle?.approx||own?'≈ ':''}${price(earn)}<small>${T(' / h',' / 小时')}</small>`:own?`<span class="gray">${T('Waiting for pool','等待矿池数据')}</span>`:m==='pearl'?unsaid(h)?'—':`<span class="gray">${T('Settling','待结算')}</span>`:m==='rented'?`<span class="gray">${T('unavailable','暂无')}</span>`:`<span class="gray">${T('None while idle','待机无收入')}</span>`
+ // The same where no name stands beside it (the list, the small tile).
+ const bare=m==='rented'&&!N(earn)?`<span class="gray">${noRate()}</span>`:value
  const w=cardWatch(h,c),alarm=w.tags.some(t=>t!=='temperature'),word=!w.stale&&w.short?`<small class="${alarm||w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(w))}">${w.short}</small>`:''
  const lock=m==='pearl'&&c.locked===true?`<small class="green">${lockButton(h,c,`${I('shield',12)} ${T('Locked','已锁频')}`)}</small>`:word||(m==='rented'?`<small class="gray">${T('Free for the renter','出租不锁')}</small>`:'')
- return {m,tone:powerOff(h)&&m!=='rented'?'gray':tones[m]||'orange',cost,own,idle,earn,net,what,value,lock,w,alarm,word}
+ return {m,tone:powerOff(h)&&m!=='rented'?'gray':tones[m]||'orange',cost,own,idle,earn,net,what,value,bare,lock,w,alarm,word}
 }
 const netText=(x,short)=>N(x.net)?`<small${x.net<0?' class="orange"':''}>${short?'':x.own?T('after power ','扣电费后 '):T('after fee and power ','扣费后 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:N(x.cost)&&!short?`<small>${T('power ','电费 ')}${price(x.cost)}${T(' / h',' / 小时')}</small>`:''
 // The cards the GPU monitor shows, in the order chosen; a card with no figure for the order goes last either way.
@@ -3825,7 +3848,7 @@ function gpuTile({h,c}){
 function gpuMini({h,c}){
  const x=cardNow(h,c),lk=x.m==='pearl'&&c.locked===true?`<span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?`<span class="${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</span>`:''
  return `<div class="gmini ${x.tone}" data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"${gpuAct(h,c)} title="${e(brand(c,c.name||hostText(h))||'')}"><b>${hostName(h)} · GPU ${num(c.index)}</b><span class="gm-mode">${point(x.tone)}${modeName(h,c)}</span>${leaseEndView(h,c)}
-  <div class="gm-earn"><strong>${x.value}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
+  <div class="gm-earn"><strong>${x.bare}</strong>${N(x.net)?`<small${x.net<0?' class="orange"':''}>${T('net ','净 ')}${x.net<0?'−':''}${price(Math.abs(x.net))}</small>`:''}</div>
   <div class="gm-stats"><span${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</span><span>${unit(c.watts,'W')}</span>${lk}</div></div>`
 }
 // The list: one row a card, the columns its headers sort by.
@@ -3833,9 +3856,9 @@ function gpuTable(list){
  const th=(k,label,first)=>{const on=gsort.k===k,dir=on?gsort.d>0?'ascending':'descending':''
   return `<th${first?' class="gname"':''}${on?` aria-sort="${dir}"`:''}><button type="button" class="gsort${on?' on':''}" data-act="gs${k}" title="${e(T('Sort by ','按此排序：')+sortName(k))}">${label}${on?`<i aria-hidden="true">${gsort.d>0?'↑':'↓'}</i>`:''}</button></th>`}
  const rows=list.map(({h,c})=>{
-  const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate)
+  const x=cardNow(h,c),l=series(1)[0]?.lines.find(l=>l.h===h&&l.id===c.id),est=l&&(l.c.soft||l.how.norate||l.how.unrated)
   return `<tr data-watch="${x.w.stale?'stale':x.w.k}" data-g="${data.hosts.indexOf(h)}.${e(String(c.index??c.id))}"><td class="gname"><button type="button" class="gpuopen" data-act="ginfo${gpuKey(h,c)}" aria-label="${e(hostText(h)+' · GPU '+num(c.index)+T(' · details',' · 查看详情'))}"><b class="${x.tone}">${hostName(h)} · GPU ${num(c.index)}</b></button><small>${e(brand(c,c.name||hostText(h)))}</small></td>
-  <td class="gmode">${point(x.tone)}${modeName(h,c)}${leaseEndView(h,c)}</td><td class="gearn">${x.value}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
+  <td class="gmode">${point(x.tone)}${modeName(h,c)}${leaseEndView(h,c)}</td><td class="gearn">${x.bare}</td><td>${N(x.net)?`<span${x.net<0?' class="orange"':''}>${x.net<0?'−':''}${price(Math.abs(x.net))}</span>`:'—'}</td>
   <td><span${x.alarm&&c.locked===false?' class="orange"':''}>${N(c.mem)?num(c.mem):'—'}</span> / ${unit(c.core,'MHz')}${x.m==='pearl'&&c.locked===true?` <span class="green">${lockButton(h,c,I('shield',12))}</span>`:x.word?` <small class="gwatch ${x.alarm||x.w.tone==='orange'?'orange':'gray'}" title="${e(watchHint(x.w))}">${x.w.short}</small>`:''}</td>
   <td>${unit(c.watts,'W')}</td><td${hot(c)?' class="orange"':''}>${num(c.temp,0,'°C')}</td><td>${l?`${est?'≈ ':''}${usd(l.c.income/100)}`:'—'}</td></tr>`
  }).join('')
@@ -3866,35 +3889,37 @@ function pearlLine(h){
  // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both).
  return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${n?.how==='model'?`<small class="hday">${T('model average','同型号平均')}</small>`:''}${CARET}</span>${body}</button>`
 }
-// What the rented GPUs of a host bring, a GPU's hour (owner, 2026-12-22: 「即使是出租的也要在下面显示一样的整机的 卡小时 收入，并且点击以后
-// 一样会给你弹窗显示预测日收入」): the leases' own rates, their mean where they differ. A lease whose rate is not read yet counts at the
-// host's asking price, and the figure then says ≈. null: nothing is rented, or no price at all is known.
+// What the rented GPUs of a host bring an hour, the whole machine (owner, 2026-12-22: 「即使是出租的也要在下面显示一样的整机的 卡小时 收入，
+// 并且点击以后一样会给你弹窗显示预测日收入」; 2026-12-23: each at its own contract, never at what the machine asks today): the sum of the
+// known contract rates, and how many are not known. rows: each GPU with its rate, since when, and what is left of the rate after Lium's
+// share, the fee and electricity. null: nothing is rented.
 function rentNow(h){
- const out=h.cards.filter(c=>c.mode==='rented')
- if(!out.length)return null
- const rows=out.map(c=>{const p=c.lease??listedLease(h,c),read=N(c.lease?.rate)&&c.lease.rate>0?c.lease.rate:null,rate=read??(N(p?.rate)&&p.rate>0?p.rate:N(h.price)&&h.price>0?h.price:null),cost=cardCost(h,c)
-  return {c,rate,guess:read===null,start:N(p?.start)&&(c.lease?p.running!==false:true)?p.start:null,net:N(rate)&&N(cost)?afterFee(rate*SHARE)-cost:null}})
- const known=rows.filter(r=>N(r.rate)),nets=rows.filter(r=>N(r.net))
- return {rows,n:out.length,rate:known.length?sum(known,r=>r.rate)/known.length:null,approx:known.some(r=>r.guess)||known.length<rows.length,net:nets.length===rows.length?sum(nets,r=>r.net)/nets.length:null}
+ const now=hostRents(h)
+ if(!now.n)return null
+ const rows=h.cards.filter(R.isRented).map(c=>{const p=c.lease??listedLease(h,c),rate=contractOf(h,c),cost=cardCost(h,c)
+  return {c,rate,start:N(p?.start)&&(c.lease?p.running!==false:true)?p.start:null,net:N(rate)&&N(cost)?afterFee(rate*SHARE)-cost:null}})
+ return {...now,rows,net:rows.every(r=>N(r.net))?sum(rows,r=>r.net):null}
 }
 function rentLine(h){
  const r=rentNow(h)
  if(!r)return ''
- return `<button type="button" class="poolfoot rentfoot hfi" data-act="pmpool" data-k="rent" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Rent','租金')}</i>${CARET}</span><b${N(r.rate)?'':' class="gray"'}>${N(r.rate)?`${r.approx?'≈ ':''}${price(r.rate)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:'—'}</b></button>`
+ return `<button type="button" class="poolfoot rentfoot hfi" data-act="pmpool" data-k="rent" aria-haspopup="dialog" aria-expanded="false"><span><i>${nowName()}</i>${CARET}</span><b${N(r.usd)?'':' class="gray"'}>${N(r.usd)?`${price(r.usd)} <small>${T('/ h','/ 小时')}</small>${r.unknown?` <em>+ ${unrated(r.unknown)}</em>`:''}`:unrated(r.unknown)}</b></button>`
 }
-// Its details: a day at these rates, what is left of the rate after Lium's share, the fee and electricity, today's rent, what the
-// running rentals have brought, and when each ends.
+// Its details: a day at these rates, what is left of them after Lium's share, the fee and electricity, today's rent, what the running
+// rentals have brought, each GPU's own rate and when it ends; and apart from all that what a full machine would bring, and the listing.
 function rentPop(h){
- const r=rentNow(h),unit=T('/ GPU·h','/ 卡·小时'),name=T('Rent','租金'),now=Math.floor(liveNow())
+ const r=rentNow(h),full=hostFull(h),name=nowName(),now=Math.floor(liveNow())
  if(!r)return `<div class="ipop"><div class="iptop"><strong>${name}</strong><small>${T('Nothing rented now','现在没有出租')}</small></div></div>`
- const mine=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&(l.m.rent||l.c.rent)),today=centOf(sum(mine,l=>l.m.rent))/100,time=sum(mine,rentSecs),est=mine.some(l=>estOf.rent(l))
+ const mine=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&(l.m.rent||l.c.rent)),today=centOf(sum(mine,l=>l.m.rent))/100,time=sum(mine,rentSecs),est=mine.some(l=>estOf.rent(l)),lack=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&l.how.unrated).length
  const ran=r.rows.filter(x=>N(x.start)&&N(x.rate)),so=sum(ran,x=>Math.max(0,now-x.start)*x.rate*SHARE/3600)
  return `<div class="ipop rent"><div class="iptop"><strong>${name}</strong><small>${T('AI rental','AI 出租')} ${stamp(h.at)}</small></div>
- <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="violet">${N(r.rate)?'≈ '+usd(r.rate*24*r.n):'—'}</strong><small>${gpuCount(r.n)} × ${lasts(86400)}</small></div>
- <div><small>${T('After fee and power','扣费和电费后')}</small><strong${N(r.net)&&r.net<0?' class="orange"':''}>${N(r.net)?'≈ '+(r.net<0?'−':'')+price(Math.abs(r.net)):'—'}</strong><small>${unit}</small></div></div>
- <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length?`${(est?'≈ ':'')+usd(today)} · ${num(time/3600,1)+' '+unit.replace(/^\/\s*/,'')}`:'—'}</b></div>
+ <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="violet">${N(r.usd)?'≈ '+usd(r.usd*24):'—'}</strong><small>${r.known?`${gpuCount(r.known)} × ${lasts(86400)}`:''}${r.unknown?(r.known?' · ':'')+unrated(r.unknown):''}</small></div>
+ <div><small>${T('After fee and power','扣费和电费后')}</small><strong${N(r.net)&&r.net<0?' class="orange"':''}>${N(r.net)?'≈ '+(r.net<0?'−':'')+price(Math.abs(r.net)):'—'}</strong><small>${T('/ h','/ 小时')}</small></div></div>
+ <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length?`${(est?'≈ ':'')+usd(today)} · ${num(time/3600,1)+' '+T('/ GPU·h','/ 卡·小时').replace(/^\/\s*/,'')}${lack?' + '+unrated(lack):''}`:lack?unrated(lack):'—'}</b></div>
  ${ran.length?`<div class="ipline"><span>${T('Earned so far (est.)','本次已赚（估算）')}</span><b>≈ ${usd(so)}</b></div>`:''}
- ${r.rows.map(x=>`<div class="ipline"><span>GPU ${num(x.c.index)}${r.n>1&&N(x.rate)?` · ${price(x.rate)}`:''}</span>${leaseEndView(h,x.c,'line')}</div>`).join('')}
+ ${r.rows.map(x=>`<div class="ipline"><span>GPU ${num(x.c.index)} · ${N(x.rate)?`<b>${price(x.rate)}</b>`:noRate()}</span>${leaseEndView(h,x.c,'line')}</div>`).join('')}
+ ${full?`<div class="ipline"><span>${fullName()}</span><b>${fullText(full)}</b></div>`:''}
+ <div class="ipline"><span>${listName()}</span><b>${price(R.listingOf(h))} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  <small>${T('Per day: the rental price × 24 hours, as long as the renter stays. Lium keeps 5% of rent.','日收益 = 租约单价 × 24 小时，以租客不退租为前提。Lium 收取租金的 5%。')}</small>
  <div class="ipline">${button('earn',T('View ledger','查看明细'),T('View ledger','查看明细')+I('next',14),'link')}</div></div>`
 }
@@ -3927,7 +3952,7 @@ function liumCard(n){
  return `<section class="panel host liumonly"><div class="host-title row">${chip({model:n.model,online:n.online,cards:[]})}<div><h2>${e(nodeName(n))} <span class="tierchip ${tier} m-ok">${n.tier?tierText(n.tier):T('Mode unknown','模式未知')}</span></h2>
  <span>${n.label?e(n.label)+' · ':''}${T('From your Lium account','来自你的 Lium 账户')}${N(data.account?.at)?' · <span class="nb">'+T('read ','读于 ')+stamp(data.account.at)+'</span>':''}</span></div>${badge(nodeState(n),nodeTone(n))}</div>
  <p class="liumnote">${T('The dashboard\'s programs are not on this machine yet, so only what Lium lists is shown. With them it gets power, electricity, GPU readings, auto pricing and the clock lock like your other hosts.','这台机器还没装看板程序，所以只显示 Lium 上的信息。装上后会和其他主机一样显示功耗、电费、显卡读数，并可开启自动调价和锁频。')}${why?`<br><small>${why}</small>`:''}</p>
- <div class="host-foot"><div><span>${T('Asking price','当前挂牌')}</span><b>${N(n.price)?price(n.price):'—'} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
+ <div class="host-foot"><div><span>${listName()}</span><b>${N(n.price)?price(n.price):'—'} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>
  <div><span>${T('GPUs rented','出租显卡')}</span><b>${N(n.rented)&&N(n.n)?n.rented+' / '+n.n:'—'}</b></div>
  <div><span>${T('Idle pay','空闲补助')}</span><b>${n.paid==='pending_first_check'?T('Waiting for first check','等待首次检查'):n.paid?paidName(n.paid):'—'}</b></div>
  <div><span>${T('On Lium since','加入 Lium')}</span><b>${N(n.created)?stamp(n.created,true):'—'}</b></div>
@@ -3985,7 +4010,7 @@ function poolFoot(h){
 }
 function poolPop(b){
  const box=b.closest('.host'),h=data.hosts[+box?.dataset.host],frame=(name,body)=>`<div class="poolpop" role="dialog" tabindex="-1" aria-label="${e(name)}">${body}</div>`
- if(b.dataset.k==='rent')return frame(T('Rent','租金'),h?rentPop(h):'')
+ if(b.dataset.k==='rent')return frame(nowName(),h?rentPop(h):'')
  if(b.dataset.k==='idle')return frame(T('Idle pay','空闲补助'),h?idlePop(h):'')
  const s=box?.querySelector('.kp')
  return frame(s?.querySelector('.kp-top strong')?.textContent||ownName(),s?s.outerHTML:'')
@@ -4481,7 +4506,7 @@ const wordBadge=w=>`<span${w.why?` title="${e(w.why)}"`:''}>${stateBadge(w.k,w.w
 // same model's: how.rate.how). A settled day: what that rule predicts for it, the day itself left out of the rate (P4 compares
 // it with what Lium paid); its idle time is then counted as the rate's days are (idleHours: Lium's own figures for the day), so
 // the two sides of the comparison are measured alike. null: not in the answer, or nothing settled to go by.
-const settledIdle=u=>u.r?idleHours(u.r,u.h.price).h*3600:u.idleSecs
+const settledIdle=u=>u.r?idleHours(u.r,paidAt(u.i,u.id,u.date)).h*3600:u.idleSecs
 function idleEstimate(i,id,date){
  const u=book().units.find(u=>u.i===i&&u.id===id&&u.date===date)
  if(!u)return null
@@ -6016,7 +6041,7 @@ function rentWhy(l){
 // was counted over (idleHours). guess: the second.
 function idleTime(l){
  if(l.is>=60||l.open)return {s:l.is,guess:false}
- const h=l.units.reduce((a,u)=>a+(u.r?idleHours(u.r,l.h.price).h:0),0)
+ const h=l.units.reduce((a,u)=>a+(u.r?idleHours(u.r,paidAt(u.i,u.id,u.date)).h:0),0)
  return {s:h*3600,guess:h>0}
 }
 // A card day's rented time as the tables show it: the minutes on record, or where those show none, the lease samples' (the two are
@@ -6026,8 +6051,11 @@ const rentSecs=l=>l.rs>=60?l.rs:l.units.reduce((a,u)=>a+(u.r&&N(u.r.rented)&&u.r
 // The cost is estimated where any of its cents are (costEst): the metered hours of a day metered only in part are not (the present
 // card's hours on the day of a card swap).
 const estOf={rent:l=>l.c.erent!==0,idle:l=>l.c.eidle!==0||(l.open&&!!l.how.norate),extra:l=>l.c.eextra!==0,adj:l=>l.c.eadj!==0,cost:l=>l.costOwn||(N(l.c.costEst)?l.c.costEst>0:!l.costWhole)}
-estOf.net=l=>l.c.soft||estOf.cost(l)||(l.open&&!!l.how.norate)
-estOf.inc=l=>l.c.soft||(l.open&&!!l.how.norate)
+estOf.net=l=>l.c.soft||estOf.cost(l)||lacks(l)
+estOf.inc=l=>l.c.soft||lacks(l)
+// Rentals of the day whose contract rate is not known: their rent is in no figure, and the line says so.
+const lacks=l=>!!(l.open&&(l.how.norate||l.how.unrated))
+const blankOf=ls=>new Set(ls.filter(l=>l.open&&l.how.unrated).map(l=>l.key)).size
 const noRent=l=>!l.c.rent&&!l.rent&&rentSecs(l)<60&&!estOf.rent(l),noIdle=l=>!l.c.idle&&!l.idle&&idleTime(l).s<60&&!estOf.idle(l)
 // The pay per idle hour a line shows: the rate an estimate used, or what the settled pay comes to per idle hour.
 // The part of a line's idle time in hours for which Lium got no reports, in seconds.
@@ -6057,8 +6085,8 @@ function gpuLedger(days,gone){
  const rentCell=l=>{
   const x=!!(l.c.extra||l.extra)
   if(noRent(l)&&!x)return none()
-  const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
-  return `<div class="v rent">${money(centOf(l.m.rent+l.m.extra),estOf.rent(l)||x&&estOf.extra(l),{ls:[l],k:['rent','extra']},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?` · <span class="xtra">${T('extra ','含奖励 ')}${estOf.extra(l)?'≈':''}${usd(l.c.extra===0&&l.m.extra>0?l.m.extra/1e6:l.c.extra/100)}</span>`:''}</small>`
+  const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null,blank=l.open&&l.how.unrated
+  return `<div class="v rent">${blank&&!l.c.rent&&!l.c.extra?`<span class="muted">—</span>`:money(centOf(l.m.rent+l.m.extra),estOf.rent(l)||x&&estOf.extra(l),{ls:[l],k:['rent','extra']},l.rent+(l.extra||0))}</div><small>${why?`<span class="note" title="${e(why.long)}">${why.short}</span>`:hrs(rentSecs(l))}${x?` · <span class="xtra">${T('extra ','含奖励 ')}${estOf.extra(l)?'≈':''}${usd(l.c.extra===0&&l.m.extra>0?l.m.extra/1e6:l.c.extra/100)}</span>`:''}${blank?` · <span class="nb">${noRate()}</span>`:''}</small>`
  }
  const idleCell=l=>{
   if(noIdle(l))return none()
@@ -6082,7 +6110,7 @@ function gpuLedger(days,gone){
  const sums=d=>{const any=f=>d.ls.some(f);return {t:fit.get(d),rent:any(estOf.rent),idle:any(estOf.idle),extra:any(estOf.extra),cost:any(estOf.cost),net:any(estOf.net),inc:any(estOf.inc)}}
  const body=list.map(d=>{
   const s=sums(d),t=s.t
-  const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra,false,sum(d.ls,l=>l.rent+(l.extra||0)))}</span></td><td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,d.ls.some(estOf.adj),false,sum(d.ls,l=>l.adj))}</td>`:''}<td class="inc">${money(t.income,s.inc)}${t.fee?`<small class="fee">${T('fee ','手续费 ')}${usd(-t.fee/100)}</small>`:''}</td><td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
+  const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra,false,sum(d.ls,l=>l.rent+(l.extra||0)))}</span>${blankOf(d.ls)?`<small class="fee">+ ${unrated(blankOf(d.ls))}</small>`:''}</td><td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,d.ls.some(estOf.adj),false,sum(d.ls,l=>l.adj))}</td>`:''}<td class="inc">${money(t.income,s.inc)}${t.fee?`<small class="fee">${T('fee ','手续费 ')}${usd(-t.fee/100)}</small>`:''}</td><td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
   const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm"><b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}</div>${dayBar(l,d.w,act(l))}</td><td>${rentCell(l)}</td><td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,estOf.adj(l),false,l.adj)}</td>`:''}<td class="inc">${incCell(l)}</td><td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(e(act(l)),e(label(l,d.w)),I('chev',16),'chev')}</td></tr>`).join('')
   return band+rows
  }).join('')
@@ -6100,10 +6128,10 @@ function gpuLedger(days,gone){
  <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th><th scope="col">${T('Idle pay · hours','空闲补助 · 时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col" class="inc">${T('Before power','扣电费前')}</th><th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After fee and power','扣手续费和电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
  const phone=wide?'':list.map(d=>{
   const s=sums(d),t=s.t,marks=[s.idle?T('idle estimated','空闲为估算'):'',s.cost?T('power estimated','电费为估算'):''].filter(Boolean).join(' · ')
-  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra)}</b></span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span class="inc">${T('Income','总收入')} <b>${money(t.income,s.inc)}</b></span>${t.fee?`<span>${T('Fee','手续费')} <b>${usd(-t.fee/100)}</b></span>`:''}<span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
+  const top=`<header><div class="dh">${head(d)}</div>${marks?`<small class="marks">${marks}</small>`:''}<p class="dsums"><span>${T('Rental','出租')} <b class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra)}</b>${blankOf(d.ls)?` <small>+ ${unrated(blankOf(d.ls))}</small>`:''}</span><span>${T('Idle','空闲')} <b class="idle">${money(t.idle,s.idle)}</b></span><span class="inc">${T('Income','总收入')} <b>${money(t.income,s.inc)}</b></span>${t.fee?`<span>${T('Fee','手续费')} <b>${usd(-t.fee/100)}</b></span>`:''}<span>${T('Net','净收益')} <b>${N(t.net)?money(t.net,s.net):none()}</b></span></p></header>`
   const cards=d.ls.map(l=>{
    const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
-   const rent=noRent(l)?`${T('Rental','出租')} ${none()}`:`${T('Rental','出租')} <b class="rent">${money(centOf(l.m.rent+l.m.extra),estOf.rent(l)||estOf.extra(l))}</b> · ${why?why.short:hrs(rentSecs(l))}`
+   const rent=noRent(l)?`${T('Rental','出租')} ${none()}`:`${T('Rental','出租')} ${l.open&&l.how.unrated?l.c.rent||l.c.extra?`<b class="rent">${money(centOf(l.m.rent+l.m.extra),true)}</b> · ${noRate()}`:noRate():`<b class="rent">${money(centOf(l.m.rent+l.m.extra),estOf.rent(l)||estOf.extra(l))}</b> · ${why?why.short:hrs(rentSecs(l))}`}`
    return `<button type="button" class="gday" data-act="${e(act(l))}"><span class="nm"><b>${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}<span class="go">${I('chev',16)}</span></span>${dayBar(l,d.w,act(l))}<span class="line"><span>${rent}</span><span>${T('Idle','空闲')} ${noIdle(l)?none():!l.c.idle&&l.open&&l.how.norate?settlingWord(l.date,l.i):`<b class="idle">${money(l.c.idle,estOf.idle(l))}</b>`}</span><span>${T('Net','净')} <b>${N(fit.get(l).net)?money(fit.get(l).net,estOf.net(l)):none()}</b></span></span></button>`
   }).join('')
   return `<section class="gdaycard${d.w.today?' today':''}">${top}${cards}</section>`
@@ -6138,15 +6166,16 @@ function openGpuDay(k){
  const t=idleTime(l),why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null,state=dayWord(date,l.i),r=l.how.rate,blind=blindSecs(l)
  const whose=r?.how==='own'?T('this card\'s','这张卡'):r?.how==='host'?T('its host\'s','这台主机'):T('the same model\'s','同型号显卡')
  const said=[why?why.long:'',blind?blindName()+(cjk()?'。':'. ')+blindWhy():l.how.blind?T(`${hrs(l.how.blind)} idle without reports, amount not known`,`另有 ${hrs(l.how.blind)}空闲没有验证报告，金额未知`):'',
-  l.c.erent?l.how.lease?T(`Rent: Lium shows ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))} so far, not booked yet; the leases' rate × their time on this day × 95% (Lium keeps 5% of rent) comes to ${usd(l.c.rent/100)}${l.how.asked?' (a lease whose rate is not known yet counted at the asking price)':''}.`,`租金：Lium 目前显示 ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))}，尚未记账；按租约单价 × 当天时长 × 95%（Lium 收取租金的 5%）是 ${usd(l.c.rent/100)}${l.how.asked?'（有租约单价未知，按挂牌价计）':''}。`)
+  l.c.erent?l.how.lease?T(`Rent: Lium shows ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))} so far, not booked yet; the leases' rate × their time on this day × 95% (Lium keeps 5% of rent) comes to ${usd(l.c.rent/100)}.`,`租金：Lium 目前显示 ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))}，尚未记账；按租约单价 × 当天时长 × 95%（Lium 收取租金的 5%）是 ${usd(l.c.rent/100)}。`)
    :T(`Rent: Lium's figure, ${usd(l.c.rent/100)}, not settled yet.`,`租金：Lium 显示的 ${usd(l.c.rent/100)}，尚未结算。`):'',
+  l.open&&l.how.unrated?T('The contract rate of a rental is not known, so its rent is not counted.','有一单的合同价暂无，它的租金不计入。'):'',
   l.c.eidle?l.how.prelim?T(`Idle pay: Lium's preliminary figure, ${usd(l.c.idle/100)}.`,`空闲补助：Lium 的预估数 ${usd(l.c.idle/100)}。`)
    :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`)+(r?.apart?gapSp()+apartSay():''):'',
   l.open&&l.how.norate?T('No settled idle pay to go by yet, so its idle time is not counted.','还没有已结算的补助可参照，空闲时间暂不计入。'):'',
   !why&&!l.units.some(x=>x.recorded)?T('This day has no hour-by-hour record of the card, so its rented and idle hours are from the lease samples.','这一天没有这张卡的逐时记录，出租和空闲时长来自租约采样。'):'',
   l.c.soft?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):'',
   overpaid(date)?T('Lium announced that the incentives it paid from 9 to 15 December 2026 were about 20% too high (a calculation error); this day is left out of the idle pay estimates.','Lium 公告：2026-12-09 到 12-15 因计算错误，激励奖励多发了约 20%；这一天不用来估算空闲补助。'):''].filter(Boolean)
- const rows=[kv(T('Rent','租金'),money(l.c.rent,estOf.rent(l),{ls:[l],k:['rent']},l.rent)),kv(T('Rented time','出租时长'),rentSecs(l)>=60?hrs(rentSecs(l)):why?why.short:none()),
+ const rows=[kv(T('Rent','租金'),l.open&&l.how.unrated?l.c.rent?money(l.c.rent,true,{ls:[l],k:['rent']},l.rent)+` <small>${noRate()}</small>`:noRate():money(l.c.rent,estOf.rent(l),{ls:[l],k:['rent']},l.rent)),kv(T('Rented time','出租时长'),rentSecs(l)>=60?hrs(rentSecs(l)):why?why.short:none()),
   ...(l.c.extra||l.extra?[kv(heads()[2],money(l.c.extra,estOf.extra(l),{ls:[l],k:['extra']},l.extra))]:[]),
   kv(T('Idle pay','空闲补助'),noIdle(l)?none():money(l.c.idle,estOf.idle(l),{ls:[l],k:['idle']},l.idle)),kv(T('Idle time','空闲时长'),t.s>=60?(t.guess?'≈ ':'')+hrs(t.s):none()),...(blind?[kv(T('Idle time with reports','有上报的空闲时长'),hrs(t.s-blind))]:[]),
   ...(l.c.adj||l.adj?[kv(notes().adj[0],money(l.c.adj,estOf.adj(l),{ls:[l],k:['adj']},l.adj))]:[]),
@@ -6177,7 +6206,7 @@ function perCard(days){
  const fig=new Map(cards.map(c=>{const mine=L.filter(l=>l.key===c.key),t=fitKinds(tot(mine)),out=mine.every(l=>l.noCost),seen=t.rs+t.is
   return [c.key,{mine,t,out,seen,by:{income:t.income,net:N(t.net)&&!out?t.net:null,rent:t.rent,idle:t.idle,time:seen>=60?t.rs/seen:null,cost:N(t.cost)&&!out?t.cost:null,name:plain(cardTitle(c))}}]}))
  const tiles=cardSorted(cards,c=>fig.get(c.key).by).map((c,n)=>{
-  const {mine,t,out,seen}=fig.get(c.key),approx=mine.some(l=>l.c.soft||(l.open&&l.how.norate))
+  const {mine,t,out,seen}=fig.get(c.key),approx=mine.some(l=>l.c.soft||lacks(l))
   // The electricity by name, as the monthly view names it: metered in full, partly estimated, or the GPU's own estimate.
   const basis=mine.every(l=>l.costWhole&&!l.costOwn)?'metered':mine.some(l=>!l.costOwn)?'partly':'estimate'
   const index=c.h.cards.find(x=>x.id===c.id)?.index
@@ -6789,7 +6818,7 @@ function openGpu(i,key){
  ${cell(notes().guard[0],c.guard===true?T('Running','运行中'):c.guard===false?T('Stopped','已停止'):T('Unknown','未知'),'','',notes().guard[1])}</div>`
  // Its last seven days on the viewer's clock, as the Earnings page counts them (series()): the day's income, estimates marked.
  const days=series(7).map(w=>({w,l:w.lines.find(l=>l.h===h&&l.id===c.id)})),top=Math.max(0,...days.map(d=>d.l?d.l.c.income:0))
- const soft=d=>!!d.l&&(d.l.c.soft||d.l.how.norate),all=sum(days,d=>d.l?d.l.c.income:0),nets=days.filter(d=>d.l&&N(d.l.c.net)),net=nets.length?sum(nets,d=>d.l.c.net):null
+ const soft=d=>!!d.l&&(d.l.c.soft||d.l.how.norate||d.l.how.unrated),all=sum(days,d=>d.l?d.l.c.income:0),nets=days.filter(d=>d.l&&N(d.l.c.net)),net=nets.length?sum(nets,d=>d.l.c.net):null
  const week=days.some(d=>d.l)?`<h3>${T('Income','收入')} <small>${T('7 days','7 天')} · ${days.some(soft)?'≈ ':''}${usd(all/100)}${net===null?'':` · ${T('after fee and power ','扣费后 ')}${days.some(soft)?'≈ ':''}${usd(net/100)}`}</small></h3>
  <div class="gsdays">${days.map(d=>{const v=d.l?d.l.c.income:null,say=N(v)?(soft(d)?'≈ ':'')+usd(v/100):'—'
   return `<div class="gsd${d.w.today?' today':''}" title="${e((d.w.today?T('Today','今天'):d.w.date)+' · '+say+(d.l&&N(d.l.c.net)?' · '+T('after fee and power ','扣费后 ')+usd(d.l.c.net/100):''))}"><b>${say}</b><div class="gsbar"><i style="height:${N(v)&&top>0?Math.max(2,Math.round(v/top*100)):0}%"></i></div><span>${d.w.today?T('Today','今天'):d.w.date.slice(5)}</span></div>`}).join('')}</div>`:''
@@ -6799,7 +6828,7 @@ function openGpu(i,key){
  ${cell(T('Memory bandwidth','显存带宽'),sp?num(sp.bw)+' <small>GB/s</small>':'—',T('Sets large-model inference speed','决定大模型推理速度'))}
  ${cell(T('Architecture','架构'),sp?sp.arch:'—',sp?T('Compute capability ','计算能力 ')+sp.cc:'')}
  ${cell(T('Rated power','额定功耗'),sp?num(sp.w)+' <small>W</small>':'—',N(cost)?T(`Cost ≈ ${price(cost)}/h`,`电费 ≈ ${price(cost)}/时`):'')}
- ${cell(T('Asking price','当前挂牌'),N(h.price)&&h.price>0?`${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:'—',plain(modeChip(h)))}
+ ${cell(listName(),N(h.price)&&h.price>0?`${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:'—',plain(modeChip(h)),'',notes().ask[1])}
  ${sys?cell('RAM',N(sys.mem_used)&&N(sys.mem_total)?gbn(sys.mem_used)+' / '+gb(sys.mem_total):gb(sys.mem_total),N(sys.mem_used)&&N(sys.mem_total)?T('in use','已用'):T('in all','总量'))
   +cell(T('Node disk','节点磁盘'),N(sys.disk_free)&&N(sys.disk_total)?gbn(sys.disk_free)+' / '+gb(sys.disk_total):gb(sys.disk_free),T('free','可用'))
   +cell(T('Network now','当前网络'),`<i class="up">↑</i> ${mbps(sys.up)}`,`<i class="down">↓</i> ${mbps(sys.down)}`):''}</div>`
@@ -6842,13 +6871,13 @@ const LIUM_NODES='https://provider.lium.io/nodes'
 // on it 24 hours of its price (a notice or a quick restart does not waive it) and the node switches to FLEX; replaced while
 // idle, no penalty, but FLEX all the same, back to Secure after 24 hours once no Secure rental pins it.
 const swapRule=()=>T('Since 17 December 2026 (Secure rentals from 14:00 UTC): replacing the node\'s whole GPU set with another of the same model and count during a Secure rental costs 24 hours of that rental\'s price, even with a notice or a quick restart, and the node switches to FLEX. Replaced while idle: no penalty, but it still switches to FLEX and can go back to Secure after 24 hours, once no Secure rental pins it. Clock locks and unlocks are not a swap.','2026-12-17 起（UTC 14:00 之后开始的 Secure 租约）：Secure 出租期间把整组显卡换成同型号、同数量的另一组，罚该租约 24 小时租金，提前发维护通知或马上恢复都不能免，节点还会转成 FLEX。没人租时换卡不罚，但同样转成 FLEX，24 小时后且没有 Secure 租约时才能改回 Secure。锁频和解锁不算换卡。')
-// On a Secure host's page, above its maintenance: with a rental running, what a swap would cost now (each rented card's lease
-// rate, else the asking price, × 24 h); idle, that a swap moves it to FLEX.
+// On a Secure host's page, above its maintenance: with a rental running, what a swap would cost now (each rented card's contract
+// rate × 24 h; no amount where one of them is not known); idle, that a swap moves it to FLEX.
 function swapNote(h){
  if(modeOf(h).tier!=='secure')return ''
- const out=h.cards.filter(c=>c.mode==='rented'),fine=sum(out,c=>(N(c.lease?.rate)?c.lease.rate:N(h.price)?h.price:0)*24)
+ const out=h.cards.filter(c=>c.mode==='rented'),now=hostRents(h),fine=N(now.usd)&&!now.unknown?now.usd*24:0
  const rule=` <a href="https://docs.lium.io/providers/rewards/penalties" target="_blank" rel="noopener noreferrer">${T('Lium\'s rule','Lium 规则')} <span aria-hidden="true">↗</span></a>`
- return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按现价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
+ return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按合同价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
   :`<p class="dnote swapnote">${T('Swapping GPUs: on a Secure node, replacing the whole GPU set switches it to FLEX even while idle (no penalty then); it can go back to Secure after 24 hours.','换卡提示：Secure 主机换整组显卡，即使没人租也会转成 FLEX（空闲时不罚款），24 小时后才能改回 Secure。')}${rule}</p>`
 }
 // The actions, by name. tosecure and tospot change the mode; the price band is not touched by any of them.
@@ -7081,7 +7110,7 @@ function lsNew(h,i,lead){
 }
 function lsPrice(h,i,lead){
  const may=!lead&&can('pro')&&!h.pricePlan&&(h.quick&&takes(i)||sets(h,'price')),name=may?T('Change price','改价'):T('Details','查看')
- return lsItem('price',T('Asking price','挂牌价'),[`<b>${price(h.price)}</b> <small>${T('/ GPU·h','/ 卡·小时')}</small>`],[],button('lsprice'+i,T('Asking price','挂牌价')+' · '+name,name,'ls-btn'))
+ return lsItem('price',listName(),[`<b>${price(h.price)}</b> <small>${T('/ GPU·h','/ 卡·小时')}</small>`],[],button('lsprice'+i,listName()+' · '+name,name,'ls-btn'))
 }
 function lsCheck(h,i,lead){
  const now=lsNow(h,i,'check'),direct=sets(h,'recheck'),way=lsWay(h,i,'recheck'),o=lsOrder(i,'check'),q=lsAsked(TAGS[i],'check')
@@ -7736,15 +7765,15 @@ function pricing(h){
 // The rentals running on a host, by their own rates. on: there is one; many: more than one; list: their rates, each once, empty
 // unless every one was read (a rate is never worked out here); apart: the listing asks another price than they pay.
 function rateRuns(h){
- const run=h.cards.filter(c=>c.mode==='rented'||c.lease?.running===true),rate=run.map(c=>c.lease?.rate)
- const list=rate.every(x=>N(x)&&x>0)?[...new Set(rate.sort((a,b)=>a-b).map(price))]:[]
- return {on:run.length>0,pays:run.map(c=>[c.lease?.start,N(c.lease?.rate)?price(c.lease.rate):'']),many:new Set(run.map(c=>c.lease?.start+' '+c.lease?.rate)).size>1,list,apart:N(h.price)&&list.length>0&&(list.length>1||list[0]!==price(h.price))}
+ const run=h.cards.filter(R.isRented),rate=run.map(c=>contractOf(h,c)),ask=R.listingOf(h)
+ const list=rate.every(x=>N(x)&&x>0)?[...new Set([...rate].sort((a,b)=>a-b).map(price))]:[]
+ return {on:run.length>0,pays:run.map((c,k)=>[c.lease?.start,N(rate[k])?price(rate[k]):'']),many:new Set(run.map((c,k)=>c.lease?.start+' '+rate[k])).size>1,list,apart:N(ask)&&list.length>0&&(list.length>1||list[0]!==price(ask))}
 }
 const rateRates=(r,and)=>r.list.length>2?r.list[0]+'–'+r.list.at(-1):r.list.join(and)
 // What a price saved now means for the rental that runs.
 function rateKeeps(r){
  const s=rateRates(r,T(' and ',' 和 '))
- return (s?r.many?T(`Running rentals stay at ${s}.`,`当前租约仍按 ${s}；`):T(`Running rental stays at ${s}.`,`当前租约仍按 ${s}；`):r.many?T('Running rentals keep their prices.','当前租约价格不变；'):T('The running rental keeps its price.','当前租约价格不变；'))+T(' The new price starts with the next one.','新价从下一个租约开始。')
+ return (s?r.many?T(`Running rentals stay at ${s}.`,`当前租约仍按 ${s}；`):T(`Running rental stays at ${s}.`,`当前租约仍按 ${s}；`):r.many?T('Running rentals keep their prices.','当前租约价格不变；'):T('The running rental keeps its price.','当前租约价格不变；'))+T(' New rentals see a new price at once.','新租约马上看到新价。')
 }
 // The same in the pricing card, under the host's name: only where the listing asks another price now. The big price is what the next one pays.
 function paysSay(h){
@@ -7756,7 +7785,7 @@ function paysSay(h){
 function priceCard(h,p){
  const i=data.hosts.indexOf(h)
  return `<section class="panel full tunecard${p.ever?'':' brief'}" data-host="${i}"><div class="slot"><div class="tc-head">${hostTitle(h,false,paysSay(h))}
- <div class="tc-price"><b>${price(h.price)}<span class="sr"> ${T('/ GPU·h','/ 卡·小时')}</span></b>${rangeSay(h)}</div></div></div>
+ <div class="tc-price"><small class="tc-name">${listName()}</small><b>${price(h.price)}<span class="sr"> ${T('/ GPU·h','/ 卡·小时')}</span></b>${rangeSay(h)}</div></div></div>
  <div class="slot"><div class="tc-act" data-tone="${askSide(h).tone}">${autoSay(h)}${askRow(h,p.k)}</div></div>
  <div class="slot mk">${p.ever?p.head+p.body:`<p class="tc-none">${p.brief}</p>`}</div>
  <div class="slot"><div class="tc-foot"><div class="tc-told">${footSay(h,p.k)}</div>${button('pricing'+i,T('Details','详情')+' · '+hostName(h),T('Details','详情')+I('chev',14),'tc-more')}</div></div></section>`
@@ -7793,6 +7822,11 @@ function footSay(h,k){
  const c=k['k-cheap']
  return priceWarn(h)||[k['k-ask']?.cap&&`<span>${k['k-ask'].cap}</span>`,c&&`<span>${T('Cheapest free','最便宜空闲')} <b>${c.value}</b></span>`].filter(Boolean).join(' · ')
 }
+// What the running contracts bring now, and apart from it what a full machine would: two lines of the price sheet.
+function rentKvs(h){
+ const r=hostRents(h),full=hostFull(h),per=` <small>${T('/ h','/ 小时')}</small>`
+ return (!r.n?'':kv(nowName(),N(r.usd)?price(r.usd)+per+(r.unknown?` <small>+ ${unrated(r.unknown)}</small>`:''):unrated(r.unknown)))+(full&&r.n?kv(fullName(),fullText(full)):'')
+}
 // ---- The price sheet ----
 // The one sheet for prices, from a card's 详情 and from the 调价 button of a host's card on the overview (owner, 2026-12-23): the price with
 // the switch, the range, the suggestion with its buttons and its reason, the latest decision, and in folds what they rest on. Away from
@@ -7809,8 +7843,8 @@ function openPricing(i,into=modal){
  const note=sug?.tip&&!row.includes('rq-none')?`<p class="ps-note">${row.includes(`>${name}<`)&&row.includes(sug.value)?'':`${name} <b>${sug.value}</b> · `}${sug.cap}${sug.tip}</p>`:''
  const told=bare?(h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。'))
   :`<strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${h.pricePlan?'':step}`
- into(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<section class="pricesheet" data-host="${i}" data-turn="${timeKey(time)} ${mview}">${proFirst(h)}<div class="spread ps-top"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${watchOnly(h)?autoSay(h):automation(h)}</div>
- <div class="ps-rows" data-tone="${askSide(h).tone}">${fault&&!h.fixed&&automation(h)!==fault?`<div class="ps-fault">${fault}</div>`:''}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}${row}${note}</div>
+ into(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<section class="pricesheet" data-host="${i}" data-turn="${timeKey(time)} ${mview}">${proFirst(h)}<div class="spread ps-top"><div class="value"><small class="ps-name">${listName()} · ${T('USD/GPU-hour','美元/卡·小时')}</small>${price(h.price)}</div>${watchOnly(h)?autoSay(h):automation(h)}</div>
+ <div class="ps-rows" data-tone="${askSide(h).tone}">${fault&&!h.fixed&&automation(h)!==fault?`<div class="ps-fault">${fault}</div>`:''}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}${rentKvs(h)}${row}${note}</div>
  <div class="ps-last">${bare?'':`<h4>${T('Latest decision','最近决定')}</h4>`}<div class="reason">${told}</div></div>
  <div class="ps-mk"${chart?'':' hidden'}>${chart?p.head+p.body:''}</div>
  ${bare?'</section>':`<div class="ps-folds">${p.more?`<details class="ps-why"><summary>${T('Market details','市场依据')}</summary>${p.more}</details>`:''}
@@ -7966,7 +8000,7 @@ function idleBook(i){
  const h=data.hosts[i],first=tierFrom(h),groups=new Map(),b=payBook()
  for(const u of B.units)if(u.i===i)(groups.get(u.date)||groups.set(u.date,[]).get(u.date)).push(u)
  const days=[...groups].map(([date,us])=>{
-  const rows=us.map(u=>u.r).filter(Boolean),whole=rows.length>0&&rows.length===us.length&&rows.every(r=>N(r.free)&&r.free>=0&&!idleHours(r,h.price).guess)
+  const rows=us.map(u=>u.r).filter(Boolean),whole=rows.length>0&&rows.length===us.length&&rows.every(r=>N(r.free)&&r.free>=0&&!idleHours(r,null).guess)
   const secs=whole?Math.round(sum(rows,r=>r.free)):null,pay=us.some(u=>N(u.idle))?Math.round(sum(us,u=>u.idle)*1e6):null
   // Nothing earned is final too where the account's ledger is done with the day: the node's word alone settles nothing.
   const booked=(h.ledger||[]).filter(r=>r.date===date).map(r=>r.idleBooked).filter(v=>typeof v==='boolean'),acc=accountFor(b,h),done=acc?acc.a.row.get(date)?.idleOpen===0:booked.length>0&&booked.every(Boolean)
@@ -8749,19 +8783,20 @@ const cmds=(h,u=h&&unsaid(h)?'stelux-agent':'stelux-fleet')=>[[T('Is the reporti
  [T('What did the last reports say?','最近几次上报的日志'),'journalctl -u '+u+'.service -n 20'],
  [T('Start reporting again','重新启动上报'),'sudo systemctl restart '+u+'.timer'],
  [T('Does the driver still see the GPUs?','驱动还认得到显卡吗？'),'nvidia-smi']]
-// What the fleet earns in an hour right now: rented cards at their lease rate, the others at their Pearl idle pay,
+// What the fleet earns in an hour right now: rented cards at their contract rate, the others at their Pearl idle pay,
 // less what the hosts cost in electricity now. Without a power reading the hour is before electricity, and says so.
 function hourNow(a,now){
  const cards=a.flatMap(h=>h.cards.map(c=>({h,c})))
  const out=cards.filter(x=>x.c.mode==='rented'),mine=cards.filter(x=>x.c.mode==='pearl'&&ownJob(x.h)),free=cards.filter(x=>x.c.mode!=='rented'&&!mine.includes(x))
- let asked=0,open=0,avg=0
- const rent=SHARE*sum(out,({h,c})=>{if(N(c.lease?.rate))return c.lease.rate;asked++;return N(h.price)?h.price:0})
+ let open=0,avg=0
+ // A contract whose rate is not known is in no sum: it is named beside the rent.
+ const rents=R.rentSum(a.map(hostRents)),rent=SHARE*(rents.usd??0)
  const pay=sum(free,({h,c})=>{const v=idleRate(h,c);if(v){if(v.approx)avg++;return v.pay}open++;return 0})
  // The owner's own pool pays its cards (its estimate, with no Lium fee); a host without a fresh pool reading adds nothing.
  let waiting=0
  const own=sum(mine,({h})=>{const v=poolRate(h);if(N(v))return v;waiting++;return 0})
  const cost=now?.hourly,hourly=afterFee(rent+pay)+own-(N(cost)?cost:0)
- const parts=[out.length?T('rent ','租金 ')+price(rent)+(asked?'≈':''):'',free.length?T('idle pay ','空闲补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',mine.length?T('own pool ','自有矿池 ')+(waiting===mine.length?T('waiting','等待数据'):'≈ '+price(own)):'',rent+pay>0?FEE===.05&&feeKnown?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):T('Lium fee '+feeTag(),'手续费 '+feeTag())+(feeKnown?' '+price((rent+pay)*FEE):''):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
+ const parts=[out.length?T('rent ','租金 ')+(rents.known?price(rent)+(rents.unknown?' + '+unrated(rents.unknown):''):unrated(rents.unknown)):'',free.length?T('idle pay ','空闲补助 ')+(open===free.length?T('settling','待结算'):(avg?'≈ ':'')+price(pay)):'',mine.length?T('own pool ','自有矿池 ')+(waiting===mine.length?T('waiting','等待数据'):'≈ '+price(own)):'',rent+pay>0?FEE===.05&&feeKnown?T('5% fee ','5% 手续费 ')+price((rent+pay)*FEE):T('Lium fee '+feeTag(),'手续费 '+feeTag())+(feeKnown?' '+price((rent+pay)*FEE):''):'',N(cost)?T('power ','电费 ')+price(cost):T('before power','未扣电费')].filter(Boolean)
  return {hourly,parts,rented:out.length}
 }
 // Everything about one host on one page: state, problems, cards, earnings, pricing, maintenance and the repair log.
@@ -8864,8 +8899,8 @@ function rentals(h){
   const name=`<b>${partName(h,l.gpu)}</b>${running?badge(T('Running','出租中'),'violet'):''}${idle?badge(T('Mostly idle','几乎空载'),'gray'):''}<small class="under">${stamp(l.start,true)} · ${length(secs)}${running?T(' so far','，进行中'):''}</small>`
   return Object.assign([name,num(avg,0,' W'),num(kwh(l),2,' kWh'),`<span class="${idle?'green':''}">${usd(l.cost)}</span>${N(part)?`<small class="under">${T(pct(part)+' of rent','占租金 '+pct(part))}</small>`:''}`,usd(l.earned),`<b${N(left)&&left<0?' class="orange"':''}>${usd(left)}</b>`],{cls:idle?'idle':''})
  })
- const all=sum(list,l=>l.cost),earned=sum(list,l=>N(l.earned)?l.earned:0)
- rows.push(Object.assign([`<b>${T('All','合计')}</b><small class="under">${T(list.length+(list.length>1?' rentals':' rental'),list.length+' 单')}</small>`,'',num(sum(list,kwh),2,' kWh'),usd(all),usd(earned),`<b>${usd(earned-all)}</b>`],{cls:'sumrow total'}))
+ const all=sum(list,l=>l.cost),earned=sum(list,l=>N(l.earned)?l.earned:0),blank=list.filter(l=>!N(l.earned)).length
+ rows.push(Object.assign([`<b>${T('All','合计')}</b><small class="under">${T(list.length+(list.length>1?' rentals':' rental'),list.length+' 单')}</small>`,'',num(sum(list,kwh),2,' kWh'),usd(all),blank===list.length?'—':usd(earned)+(blank?`<small class="under">${T(`${blank} without a rate`,`${blank} 单没有单价`)}</small>`:''),`<b>${blank?'—':usd(earned-all)}</b>`],{cls:'sumrow total'}))
  const cols=[T('Rental','出租'),T('GPU average','显卡平均功耗'),T('Energy','耗电'),T('Electricity','电费'),T('Rent (est.)','租金（估算）'),T('Net','净收益')],cls=['','opt','opt','','opt','']
  moreFirst(cols,rows,cls)
  const capped=data.power.leases_more?.[TAGS[i]]===true
@@ -8881,7 +8916,7 @@ function ask(i,action){
   pending={host:i,action}
   return modal(T('Set the suggested price','设为建议价'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(h)}</b>${T(':',' 上运行一次：')}</p>
   <div class="reason"><strong>${actName(action,i)}</strong>${T(`Now ${price(h.price)}. ${to} is what this host's own pricing review suggests.`,`现在是 ${price(h.price)}。${to} 是这台主机自己的定价评估给出的建议价。`)}</div>
-  <p>${T('The host picks the order up with its next report, usually within a minute. It sets the price only if its review still suggests exactly this price, inside your floor and ceiling; it tries it with Lium\'s dry run first and reads the new price back.','主机在下一次上报时领取指令（通常一分钟内）。只有当它的评估仍然给出同一个建议价、并且在你的底价和上限之内时才会改价；先用 Lium 的试运行检查，改完再读回确认。')} ${ownTier(h)==='secure'?T('A Secure host is changed only while nothing is rented.','Secure 主机只在没有出租时改价。'):T('A rental that is running keeps its own rate.','正在进行的租约保持原来的价格。')}</p>
+  <p>${T('The host picks the order up with its next report, usually within a minute. It sets the price only if its review still suggests exactly this price, inside your floor and ceiling; it tries it with Lium\'s dry run first and reads the new price back.','主机在下一次上报时领取指令（通常一分钟内）。只有当它的评估仍然给出同一个建议价、并且在你的底价和上限之内时才会改价；先用 Lium 的试运行检查，改完再读回确认。')} ${ownTier(h)==='secure'?T('A Secure host is changed only while nothing is rented.','Secure 主机只在没有出租时改价。'):T('New rentals see it at once; running contracts keep their rate.','新租约马上看到新价，在租的合同价不变。')}</p>
   <p>${T('Auto pricing takes it as a price you set: it keeps it, and waits a day before its next step.','自动调价会把它当作你手动设置的价格：保持不动，等一天后再继续调整。')}</p>
   ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
   <div class="row">${button('run',T('Set the price','设置价格'),T('Set ','设为 ')+to,'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
