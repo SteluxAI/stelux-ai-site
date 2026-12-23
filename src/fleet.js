@@ -10445,12 +10445,25 @@ document.addEventListener('animationend',e=>{
 // The view being left fades out over the new one. It is moved, as it is, into a closed box of its own, where the page's
 // code and its style rules for #app do not find it twice. A very long page leaves at once instead.
 let ghost=null,rise=0,rules,warming=false
-function copyRules(){
- if(rules!==undefined)return rules
+// The copy is made in pieces, each a sheet of its own, in idle moments (warm()): all at once it held a 4x slower processor for 100 ms and more,
+// in the reader's first scroll. Where it is needed before that, the rest is made then.
+const RULES=30000
+let copying=null
+function copyPart(){
+ if(rules!==undefined)return true
  try{
-  rules=new CSSStyleSheet()
-  rules.replaceSync([...document.styleSheets].flatMap(s=>[...s.cssRules]).map(r=>r.cssText).join('\n')+'\nmain{display:block}main>:first-child{margin-top:0!important}')
- }catch{rules=null}
+  copying||={from:[...document.styleSheets].flatMap(s=>[...s.cssRules]),i:0,out:[]}
+  let text=''
+  while(copying.i<copying.from.length&&text.length<RULES)text+=copying.from[copying.i++].cssText+'\n'
+  const all=copying.i>=copying.from.length,sheet=new CSSStyleSheet()
+  sheet.replaceSync(all?text+'main{display:block}main>:first-child{margin-top:0!important}':text)
+  copying.out.push(sheet)
+  if(all){rules=copying.out;copying=null}
+ }catch{rules=copying=null}
+ return rules!==undefined
+}
+function copyRules(){
+ while(!copyPart());
  return rules
 }
 const idle=f=>(window.requestIdleCallback||setTimeout)(f)
@@ -10469,16 +10482,19 @@ function warm(){
  warming=true
  // The pricing page's New York clock is made ready too: the first one costs a time zone's data to load. Each of the two in an idle
  // moment of its own that is long enough (roomy()): together they took 76 ms on a 4x slower processor.
- roomy(copyRules)
+ roomy(function part(){if(!copyPart())roomy(part,undefined,16)})
  roomy(nextReview)
 }
 // Runs f in an idle moment of at least 40 ms: one with no frame due, so a longer piece of work holds up nothing. While the page
 // moves (figures counting, parts going in) its idle moments are short; after 4 s f runs in the next one there is.
 // Nothing of it while a view is being drawn or goes in, or while the page is not shown.
-const calmNow=()=>!pieces&&!dueNext&&!document.hidden
-function roomy(f,since=performance.now()){
- if(!calmNow())return void setTimeout(()=>roomy(f),400)
- idle(d=>!calmNow()?roomy(f):d?.timeRemaining&&d.timeRemaining()<40&&performance.now()-since<4000?roomy(f,since):f(d))
+// Nor while the reader scrolls, types or has a finger on the page (stirred). need: ms the moment has to be long, where less will do.
+let stirred=-1e4
+for(const k of ['scroll','wheel','touchmove','pointerdown','keydown'])addEventListener(k,()=>{stirred=performance.now()},{passive:true,capture:true})
+const calmNow=()=>!pieces&&!growing&&!dueNext&&!document.hidden&&performance.now()-stirred>350
+function roomy(f,since=performance.now(),need=40){
+ if(!calmNow())return void setTimeout(()=>roomy(f,undefined,need),400)
+ idle(d=>!calmNow()?roomy(f,undefined,need):d?.timeRemaining&&d.timeRemaining()<need&&performance.now()-since<4000?roomy(f,since,need):f(d))
 }
 // The first time a page shows a weight of type or a character it has not used yet, the browser loads that font then, in the
 // middle of the switch. So once per language, when the page is idle, the characters of every other page are set out of sight in
@@ -10576,7 +10592,7 @@ function leave(nodes,lead,kind){
   })
  }
  main.append(...els)
- root.adoptedStyleSheets=[rules]
+ root.adoptedStyleSheets=rules
  root.append(main)
  document.body.append(g)
  const done=()=>{g.remove();if(ghost===g)ghost=null}
