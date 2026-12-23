@@ -1,4 +1,9 @@
 import * as R from './recon.js'
+import {INTER} from './inter.js'
+// One look on Windows and Mac (owner, 2026-12-22: the fonts of his Velocity app): Apple devices have San Francisco, every other gets
+// Inter, handed over as bytes before anything is drawn: regular and half bold, as tall as the figures beside it (fleet.css). Where
+// that fails the style sheet's next font stands in.
+if(!/Mac|iPhone|iPad/.test(navigator.platform))try{{const b=Uint8Array.from(atob(INTER),c=>c.charCodeAt(0));for(const weight of ['400','600'])document.fonts.add(new FontFace('Inter',b,{weight,sizeAdjust:'96%'}))}}catch{}
 // Keep live requests on the same origin. Public demo sessions cannot request live data.
 const cloud=location.origin==='https://gpu.stelux.ai'
 const local=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('local')
@@ -5689,6 +5694,7 @@ function reason(d,h=null){
   follows_market_median:['Still within the comparable listings\' median: raised one step','仍不高于可比挂牌的中位价：提一档'],
   next_cent_over_market_median:['A cent higher would be over the comparable listings\' median','再提一分就高于可比挂牌的中位价了'],
   at_price_ceiling:['At your ceiling','已到你的上限'],
+  few_rentals_above_your_ceiling_step_back:['Little rented lately and the price is over your ceiling: one cent back','最近出租少，价格又高于你的上限：退回 1 分'],
   at_paid_median_limit:['Already a cent over the 30-day paid median','已比 30 天成交中位高 1 分'],
   price_held_by_lium:['Lium holds the price for now','Lium 暂时锁定了价格'],
   raise_stepped_back_recently:['That price was stepped back recently; not tried again for 7 days','这个价刚退回过，7 天内不再试'],
