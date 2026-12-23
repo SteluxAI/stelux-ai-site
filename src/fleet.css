@@ -1564,6 +1564,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tierchip:hover{border-color:var(--tc,var(--muted))}
 .tierchip{gap:3px}.tierchip .caret{flex:none;margin-inline-end:-2px;opacity:.75}
 .host-title h2 .tierchip{margin-left:10px;vertical-align:2px}
+/* On a phone the label's arrow takes no more room than the label had before it: the asking price stays beside the host's name. */
+@media(max-width:430px){.host-title h2 .tierchip{margin-left:8px;padding-inline:7px 6px;gap:2px}}
 .hostline small .tierchip{margin-right:6px}
 .tierchip:focus-visible,.auto-item:focus-visible,.gpuopen:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .autos{display:grid;gap:0;margin:-6px 0 8px}
@@ -1681,7 +1683,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .ls-ask dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:4px 0}
 .ls-ask dt{flex:none;margin:0;font-size:inherit;font-weight:400;color:var(--muted)}.ls-ask dd{margin:0;min-width:0;font-size:inherit;line-height:inherit;color:var(--text);text-align:end}
 .ls-ask>p{margin:4px 0 0;line-height:1.6;color:var(--text)}
-.ls-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.ls-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:12px}
 .ls-acts .ck-yes[aria-busy]{background:none;color:var(--mint);cursor:default}
 .ls-fold{margin:0}
 .ls-fold>summary{min-height:48px;padding:0;color:var(--text)}
@@ -1691,6 +1693,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .ls-fold>.dnote{margin:0 0 8px}.ls-fold>:last-child{margin-bottom:14px}
 .ls-fold .kv b small{display:block;color:var(--muted);font-weight:400}
 .ls-fold .kv:last-child{border-bottom:0}
+.ls-fold .ls-how{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 14px;margin:10px 0 4px;font-size:13.5px;line-height:1.5}.ls-how .ls-link{margin:0}
+.ls-fold .ls-steps{margin:0 0 6px;padding-inline-start:20px;font-size:13.5px;line-height:1.6;color:var(--muted)}
 .ls-foot{margin:0;padding-top:12px;font-size:12.5px;color:var(--muted)}
 .liumset{margin:18px 0}.liumset>.spread{margin-bottom:4px}
 .liumset .ls-row{--ls:150px}
@@ -1700,6 +1704,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .ls-row{grid-template-columns:minmax(0,1fr) auto;gap:0 14px}
  .ls-ctl{grid-area:1/2}.ls-row .ls-what{grid-area:2/1/auto/3;padding-top:4px}.ls-say{grid-column:1/-1}
 }
+@media(max-width:340px){.ls-acts{gap:8px}.ls-acts button{padding-inline:11px}}
 @media(prefers-reduced-motion:reduce){.ls-moving i::after,.tierchip.m-run{animation:none;opacity:.6}}
 /* Idle overclock settings (owner, 2026-12-18) */
 .idleclk .spread small{color:var(--muted)}
@@ -3032,7 +3037,14 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tc-pays{display:inline;padding:0;border-radius:4px;color:inherit;font:inherit;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tc-pays:hover{color:var(--text)}
 .tc-pays b{color:var(--text);font-weight:600}
-@container (max-width:520px){.tc-head .host-title:has(.tc-pays) .ht-at{display:none}}
+@container (max-width:520px){
+ .tc-head .host-title:has(.tc-pays) .ht-at{display:none}
+ /* The dot stands between the two only while both are on one line. */
+ .tc-head .host-title span:has(>.tc-pays){display:flex;flex-wrap:wrap;column-gap:1em;clip-path:inset(-3px)}
+ .tc-head .host-title .tc-dot{display:none}
+ .tc-head .tc-pays{position:relative;margin-inline-start:-1em;padding-inline-start:1em}
+ .tc-head .tc-pays::before{content:"·";position:absolute;inset-inline-start:.36em}
+}
 /* The second row: auto pricing at its start, the suggested price and its buttons at its end. Its height is that of its longest state (a
    second line of a few words), so that no order, question or answer moves the card. Beside a card that needs two lines here it stands in
    the middle of its part. */
