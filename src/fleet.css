@@ -128,9 +128,14 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 .full .net{margin-bottom:4px}
 .hint{display:inline-flex;vertical-align:-3px;padding:8px;margin:-8px -7px -8px -4px;border-radius:50%;color:var(--gray)}
 .hint:hover,.hint:focus-visible{color:var(--mint)}
-#tip{position:fixed;z-index:9;width:max-content;max-width:min(300px,calc(100vw - 16px));padding:10px 12px;border:1px solid #45515a;border-radius:10px;background:#28333b;color:#e3e9ee;font-size:13px;line-height:1.6;box-shadow:0 10px 30px #0009;pointer-events:none}
-#tip b{display:block;color:#fff;margin-bottom:2px}
-#tip{white-space:pre-line}
+#tip{position:fixed;z-index:9;width:max-content;max-width:min(300px,calc(100% - 16px));padding:10px 12px;border:1px solid #45515a;border-radius:10px;background:#28333b;color:#e3e9ee;font-size:13px;line-height:1.6;box-shadow:0 10px 30px #0009;pointer-events:none}
+#tip>b{display:block;color:#fff;margin-bottom:2px}
+#tip{white-space:pre-line;overflow-wrap:anywhere}
+/* A text too long for the room at its term: a wider note, then smaller letters in it, and for the longest texts in the smallest
+   windows (a narrow phone, a window 480 px high) still smaller ones, so all of it can be read (showNote() in fleet.js). */
+#tip.wide{max-width:min(620px,calc(100% - 16px))}
+#tip.fine{padding:8px 10px;font-size:11.5px;line-height:1.4}
+#tip.tiny{padding:5px 8px;font-size:10.5px;line-height:1.3}
 .heading{flex-wrap:wrap;gap:8px 14px}
 .chip{height:30px;padding:0 11px;gap:6px;border-radius:20px;border:1px solid #80f4d04d;background:#80f4d012;color:var(--mint);font-size:13px;font-weight:500}
 .chip:hover{background:#80f4d024}
@@ -168,7 +173,7 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .tick.open b{background:repeating-linear-gradient(135deg,var(--orange) 0 3px,#f2b97640 3px 6px)}
 .dot.open{background:none;box-shadow:inset 0 0 0 2px var(--orange);color:var(--orange)}
 .tick b{position:absolute;left:var(--cx,50%);width:var(--bw,65%);margin-left:calc(var(--bw,65%) / -2);border-radius:4px 4px 0 0;background:var(--mint)}
-.tick:is(:hover,:focus-visible){background:#ffffff07;z-index:3}
+.tick:is(:hover,:focus-visible){background:#ffffff07;z-index:3}.tick:hover{z-index:4}
 .tick:hover i{box-shadow:0 0 0 5px #89fcd733}
 .tip{display:none;white-space:nowrap;position:absolute;background:#28333b;border:1px solid #45515a;color:#fff;padding:5px 10px;border-radius:7px;font-size:13px;transform:translateY(-100%)}
 .tip{left:var(--tl,0)}.tip.right{left:auto;right:var(--tr,0)}
@@ -177,6 +182,23 @@ select.on{border-color:#80f4d066;color:var(--mint)}
    the tick beside it, and pointing at another tick shows that tick's note alone. */
 .tick .tip{pointer-events:none}
 .plot:has(.tick:hover) .tick:not(:hover) .tip{display:none}
+/* Where an edge would cut what stands at a mark (this note, the market chart's prices, a rental's end), the floating note tells it
+   instead, whole, and the marks' own is put away (.told; stand() in fleet.js). .sizing: shown for a moment only to be measured. */
+.told :is(.tick,.mk,.lend)>:is(.tip,.mktip,.mkat,.lpop){display:none!important}
+:is(.tick,.mk,.lend).sizing>:is(.tip,.mktip,.mkat,.lpop){display:block!important;animation:none!important}
+/* A day's amount and a rental's end keep their own dress in it; the prices of a time stand in a line each under that time. */
+#tip:is(.own,.list){max-width:calc(100% - 16px);transition:none}
+#tip.own{padding:0;border:0;background:none;box-shadow:none;font-size:12.5px;line-height:1.45}
+#tip.list{padding:8px 12px 9px}
+#tip>:is(.tip,.lpop,.mktip,.mkat){display:block;position:static;width:auto;height:auto;transform:none}
+#tip>.tip{white-space:normal;text-align:center;letter-spacing:normal}
+#tip>.mkat{padding:0 0 3px;background:none;color:#fff;font-size:13px;font-weight:600}
+#tip>.mktip{display:grid;gap:2px}
+#tip>.mktip>svg{display:none}
+#tip>.mktip>span{position:static;display:flex;align-items:baseline;gap:8px;padding:0;border:0;background:none;box-shadow:none;transform:none}
+#tip>.mktip>span::before{content:"";flex:none;align-self:center;width:8px;height:8px;border-radius:50%;background:var(--c)}
+#tip>.mktip small{flex:1;font-size:12px;line-height:18px;white-space:normal}
+#tip>.mktip b{margin:0;padding-inline-start:10px;font-size:13px;line-height:18px}
 .footnote,footer{font-size:13px;color:var(--muted);min-height:24px}
 .footnote button,footer button,.host-title .badge,.modes b{margin-left:auto}
 .footnote button,footer button{flex:none;white-space:nowrap}
@@ -358,10 +380,10 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lend{grid-area:1/2/4/3;position:relative;z-index:1;align-self:stretch;flex-direction:column-reverse;justify-content:space-between;align-items:flex-end;gap:22px;text-align:end;font-size:12.5px;cursor:default;outline:0;border-radius:8px}
 .lease .lend .lleft,.lease .lend .lnone{font-size:14px;font-weight:600}.lease .lend .lnone{color:var(--muted)}
 .lease .lend:focus-visible{box-shadow:0 0 0 2px var(--violet)}
-.lease .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
+:is(.lease,.own) .lpop{display:none;position:absolute;z-index:5;inset-inline-end:0;bottom:calc(100% + 8px);width:max-content;max-width:min(320px,78vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1a2129;box-shadow:0 12px 32px #0009;color:var(--muted);white-space:normal;text-align:start}
 .lease .lend:hover .lpop,.lease .lend:focus .lpop,.lease .lend:focus-within .lpop{display:block;animation:pmup .16s ease-out}
-.lease .lpop>b{display:block;font-size:13px;font-weight:600;color:var(--text)}.lease .lpop .utc{display:block;font-size:12px;margin-top:2px}
-.lease .lpop small{display:block;margin-top:7px;font-size:12px;line-height:1.5;color:var(--muted)}.lease .lpop>small:first-child{margin-top:0}.lease .lpop .src{margin-top:4px;opacity:.8}
+:is(.lease,.own) .lpop>b{display:block;font-size:13px;font-weight:600;color:var(--text)}:is(.lease,.own) .lpop .utc{display:block;font-size:12px;margin-top:2px}
+:is(.lease,.own) .lpop small{display:block;margin-top:7px;font-size:12px;line-height:1.5;color:var(--muted)}:is(.lease,.own) .lpop>small:first-child{margin-top:0}:is(.lease,.own) .lpop .src{margin-top:4px;opacity:.8}
 /* In a GPU's tile the pair is a line of its own under the hour's figures; in the small tile and the list it sits under the status. */
 .gputile .earn>.lend{flex-basis:100%;margin-top:6px}
 .gmini>.lend{margin-top:1px;font-size:11px}.gmini>.lend .lring{display:none}
@@ -591,7 +613,7 @@ button,.doc,.inspect,.chip{transition:background-color var(--t-fast),color var(-
 }
 /* Wheel scrolling: no hover lift or chart note until the page rests (see 'moving' in fleet.js). Clicks still work. */
 .moving .gcard:hover{transform:none}
-.moving .tick:hover:not(:focus-visible) .tip{display:none}
+.moving .tick:hover:not(:focus-visible) .tip,.moving .cols:not(:focus-visible) .mk:hover:not(.on)>:is(.mktip,.mkat){display:none!important}
 /* A page the reader switched to eases in, panel after panel. A choice on the same page dissolves. A minute's refresh never animates.
    --late: how long after the view began a piece of it went in (it goes in over a few frames). Its entrance is that much further on,
    so every piece moves as if all had gone in at once. */
@@ -672,6 +694,9 @@ details[open]>summary::before{transform:rotate(45deg)}
 /* The note is a manual popover where the browser has them, so it is drawn above an open sheet. These undo the browser's own
    popover box (centred, inset 0): the page places the note itself. */
 #tip[popover]{inset:auto;margin:0;overflow:visible;height:auto}
+/* A text longer than the whole window even so scrolls under the finger. */
+#tip.tiny{max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain}
+@media(hover:none){#tip.tiny{pointer-events:auto}}
 #tip[hidden]{opacity:0;transform:scale(.96)}
 @starting-style{#tip{opacity:0;transform:scale(.96)}}
 .tick .tip{transition:opacity var(--t-fast) var(--ease-out)}
@@ -1797,7 +1822,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .pmbtn.ranged{border-color:#80f4d047}
 .pmbtn.ranged>svg:first-child{color:var(--mint)}
 .pmbtn:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-#pmenu{position:absolute;z-index:60;min-width:190px;max-width:calc(100vw - 24px);padding:6px;border-radius:14px;border:1px solid #ffffff1f;background:#101418fa;
+#pmenu{position:absolute;z-index:60;min-width:190px;max-width:calc(100% - 24px);max-height:calc(100vh - 24px);overflow-y:auto;padding:6px;border-radius:14px;border:1px solid #ffffff1f;background:#101418fa;
  box-shadow:0 24px 60px -18px #000000d9,0 0 0 1px #00000066;animation:langin .14s ease-out}
 .pmlist{display:flex;flex-direction:column;gap:1px}
 #pmenu.up{animation-name:pmup}
@@ -1993,14 +2018,16 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)::before,.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>i{opacity:var(--seen,1)}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>:is(.mktip,.mkat){display:block}
 .mkplot:has(.mk:hover,.mk.on,.cols:focus-visible) .mkpks{opacity:0}
-.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover){--seen:0}
-.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)>:is(.mktip,.mkat){display:none}
+/* One time at a time: the one a finger chose (.on; some browsers leave their pointer where the finger first came down), else the
+   pointer's, else that of the keys. */
+.mkplot .cols:has(.mk.on) .mk:not(.on),.mkplot .cols:has(.mk:hover) .mk.kb:not(:hover,.on){--seen:0;z-index:auto}
+.mkplot .cols:has(.mk.on) .mk:not(.on)>:is(.mktip,.mkat),.mkplot .cols:has(.mk:hover) .mk.kb:not(:hover,.on)>:is(.mktip,.mkat){display:none}
 .mktip{position:absolute;top:0;height:100%;width:0;left:50%}
 .mktip svg{position:absolute;top:0;overflow:visible}.mktip.r svg{left:0}.mktip.l svg{right:0}
 .mktip path{fill:none;stroke:var(--mid);stroke-width:1.25;opacity:.85}
 .mktip>span{--c:var(--mid);position:absolute;transform:translateY(-50%);padding:3px 9px 4px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-radius:8px;background:color-mix(in srgb,var(--c) 17%,#12181d);box-shadow:0 6px 18px #0007;white-space:nowrap}
 .mktip.r>span{left:18px}.mktip.l>span{right:18px}
-.mktip small{display:block;white-space:nowrap;max-width:132px;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:14px;color:#c3ccd4}
+.mktip small{display:block;white-space:nowrap;margin:0;font-size:11px;line-height:14px;color:#c3ccd4}
 .mktip b{display:block;font-size:14px;line-height:16px;color:var(--text)}
 .mktip .cheap{--c:var(--cheap)}.mktip .ask{--c:var(--violet)}.mktip path.cheap{stroke:var(--cheap)}.mktip path.ask{stroke:var(--violet)}
 /* With the band five prices stand at one time: a line each, the name before the price. */
@@ -2014,7 +2041,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 
 .mkx span{position:absolute;left:0;white-space:nowrap}
 .mkx .in,.mkx .solo{transform:translateX(-50%)}.mkx .solo{left:50%}.mkx .to{left:auto;right:0}
-@media(max-width:600px){.mkbig strong{font-size:27px}.mkplot,.mkx{margin-left:42px;margin-right:60px}.mkgrid small{margin-right:8px;font-size:11px}.mkends .tag{margin-left:10px;padding:0 5px;font-size:11.5px}.mkx{font-size:11px}.mkends>b:not(.tag),.mkends>span{margin-left:12px;width:68px;font-size:12.5px}.mkends .ask b{white-space:normal}.mkends .ask small{display:none}.mktip small{max-width:104px}}
+@media(max-width:600px){.mkbig strong{font-size:27px}.mkplot,.mkx{margin-left:42px;margin-right:60px}.mkgrid small{margin-right:8px;font-size:11px}.mkends .tag{margin-left:10px;padding:0 5px;font-size:11.5px}.mkx{font-size:11px}.mkends>b:not(.tag),.mkends>span{margin-left:12px;width:68px;font-size:12.5px}.mkends .ask b{white-space:normal}.mkends .ask small{display:none}}
 @media(prefers-reduced-motion:reduce){.mkpks{transition:none}}
 
 /* Machines of the Lium account (2026-12-19): the notice of a new one, the card of one added without the dashboard's programs, the ID form. */
@@ -2040,7 +2067,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
    making the page wider than the screen. */
 @media(max-width:600px){
  nav button{min-width:0;overflow-wrap:anywhere;text-align:center;line-height:1.15}
- .lease small .nb{white-space:normal}
+ :is(.lease,.own) small .nb{white-space:normal}
  .lease small{min-width:0;overflow-wrap:anywhere}
 }
 /* How to find a node ID on Lium (2026-12-19): a link beside the box's name, steps opened in place. */
@@ -2282,7 +2309,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .poolfoot[aria-expanded="true"] .caret{transform:rotate(180deg)}
 .poolfoot:hover span,.poolfoot[aria-expanded="true"] span{color:var(--mint)}
 .poolfoot:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
-.poolpop{width:min(340px,calc(100vw - 38px));outline:none}
+.poolpop{width:340px;max-width:100%;outline:none}
 .poolpop .kp{margin:0;padding:10px 12px;border:0;background:none}
 /* Lium's idle pay in the same dress as the pool's box. */
 .ipop{display:grid;gap:10px;min-width:0;padding:10px 12px;font-size:13px;font-variant-numeric:tabular-nums}
@@ -2498,7 +2525,7 @@ button.mark::after,.lockbtn::after{content:"";position:absolute;inset:-11px -9px
 .pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
 .pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
 .pay .amts{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}.pay .amts .badge{margin:-2px 0}
-.bit{white-space:nowrap}@media(max-width:480px){.bit,.sbarkey .keyitem{white-space:normal}.bit b,.keyitem b{white-space:nowrap}}.gapsay{display:inline-flex;align-items:center}
+.bit{white-space:nowrap}@media(max-width:480px){.bit,.sbarkey .keyitem{white-space:normal}.bit b,.keyitem b{white-space:nowrap}.gapsay{max-width:100%}.gapsay .badge{white-space:normal;text-align:start;border-radius:13px}}.gapsay{display:inline-flex;align-items:center}
 .pay .uday td{white-space:nowrap}.pay .uday .hostsbtn{font-size:inherit;min-height:0;color:var(--text)}.pay .uday .dstate{margin-left:0;margin-inline-start:9px}
 .hostsbtn{display:inline-flex;align-items:center;gap:6px}.hostsbtn .caret{color:var(--muted);transition:transform .2s}.hostsbtn.up .caret{transform:rotate(180deg)}
 .pay .payread{margin:2px 0 0;gap:4px 18px;flex-wrap:wrap;align-items:baseline}.pay .payread .settled{margin:0}.pay.payouts .paysum{margin:12px 0 4px}.pay.payouts .figfoot{margin-top:16px}
