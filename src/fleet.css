@@ -1,4 +1,18 @@
-:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"Microsoft YaHei",sans-serif;color:var(--text);font-variant-numeric:tabular-nums}
+:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;--han:"PingFang SC","Stelux SC";font:14px/1.45 -apple-system,BlinkMacSystemFont,"Stelux Text",var(--han),Inter,"Segoe UI",Arial,"Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color:var(--text);font-variant-numeric:tabular-nums}
+/* Apple devices use their own fonts (SF, PingFang). Windows has neither, and its usual fonts know only regular and bold: every
+   half-bold word became a full bold one. These faces are made of fonts Windows already has (nothing is loaded): half-bold figures
+   and Latin letters, medium Chinese, Japanese and Korean; where the medium is missing, the regular one, never the bold. */
+@font-face{font-family:"Stelux Text";font-weight:400;src:local("Segoe UI Variable Text"),local("Segoe UI")}
+@font-face{font-family:"Stelux Text";font-weight:600;src:local("Segoe UI Variable Text Semibold"),local("Segoe UI Semibold")}
+@font-face{font-family:"Stelux SC";font-weight:400;src:local("Noto Sans SC"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
+@font-face{font-family:"Stelux SC";font-weight:600;src:local("Noto Sans SC Medium"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
+@font-face{font-family:"Stelux TC";font-weight:400;src:local("Noto Sans TC"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
+@font-face{font-family:"Stelux TC";font-weight:600;src:local("Noto Sans TC Medium"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
+@font-face{font-family:"Stelux JP";font-weight:400;src:local("Noto Sans JP"),local("Yu Gothic UI")}
+@font-face{font-family:"Stelux JP";font-weight:600;src:local("Noto Sans JP Medium"),local("Yu Gothic UI Semibold"),local("Yu Gothic UI")}
+@font-face{font-family:"Stelux KR";font-weight:400;src:local("Noto Sans KR"),local("Malgun Gothic")}
+@font-face{font-family:"Stelux KR";font-weight:600;src:local("Noto Sans KR Medium"),local("Malgun Gothic")}
+:root:lang(zh-TW){--han:"PingFang TC","Stelux TC"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR"}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at 19% -22%,#16453648,transparent 48%),var(--bg);min-height:100vh}
@@ -19,7 +33,7 @@ button:hover,a:hover,summary:hover{color:var(--mint)}
 .wrap{width:min(1280px,92%);margin:auto}
 header{border-bottom:1px solid var(--line);background:#0b0f12d9}
 header .wrap{justify-content:space-between;min-height:72px}
-.brand{font-weight:650;font-size:20px;letter-spacing:-.045em;gap:10px}
+.brand{font-weight:600;font-size:20px;letter-spacing:-.045em;gap:10px}
 .brand span{width:32px;height:32px;background:url('/logo-mark.svg') center/contain no-repeat}
 /* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 看板).
    fitBrand() shows it only where all of it fits in the bar's row; else (.tight) it is kept for screen readers only. */
@@ -214,7 +228,7 @@ svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
 .device>.dwatch.orange{color:var(--orange)}
 .glist .gwatch{white-space:nowrap}
 .mark{display:inline-flex;vertical-align:middle;color:var(--mint)}
-.hot{color:var(--orange);font-weight:700}
+.hot{color:var(--orange);font-weight:600}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
 /* Manage never breaks inside its word (管 / 理): when the row is too narrow it takes a line of its own, at the right (UX-12). */
 .host-foot>.inspect{flex:none;margin-inline-start:auto;white-space:nowrap}
@@ -319,7 +333,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lbar.unknown{background:#ffffff0a}
 .lease .lstart{grid-area:3/1;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .lease .lpay{text-align:end;min-width:0}
-.lease .lpay>b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lease .lpay>b{display:block;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lease .lpay>b small{font-size:13px;color:var(--muted);font-weight:400}
 .lease .lpay>small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .lease .lpay>small i{font-style:normal;color:var(--mint);font-variant-numeric:tabular-nums}
@@ -510,7 +524,7 @@ button:disabled:hover{color:inherit}
 .inspect:disabled:hover{background:#74face11;color:var(--mint)}
 .chip.quiet{border-color:var(--line);background:#ffffff07;color:var(--text)}
 .chip.quiet:hover{background:#ffffff12;color:var(--mint)}
-.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--orange);color:#1d1305;font-size:12px;font-weight:700;line-height:19px;font-style:normal;text-align:center}
+.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--orange);color:#1d1305;font-size:12px;font-weight:600;line-height:19px;font-style:normal;text-align:center}
 .count::before{content:attr(data-c)}
 .hostline{margin-bottom:18px}
 .badges{flex-wrap:wrap}
@@ -1495,7 +1509,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
-.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
+.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:600;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
 
 /* The mode as a label after the GPU name, in Lium's own colours for its tiers: Secure cyan, Spot amber, FLEX violet. A solid
    outline with a faint glow only when Lium's own reading confirms the tier now; dashed and without the glow when unconfirmed,
@@ -1532,13 +1546,13 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tiertable tr.now th,.tiertable tr.now td{background:#78ffd20a}
 .tierrules,.tiersteps{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.7}
 .tieracts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
-.tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:650;font-size:14px;text-decoration:none}
+.tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:600;font-size:14px;text-decoration:none}
 .tiercheckbtn{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
 .tiercheck{min-height:1.5em;font-size:13.5px;line-height:1.6}
 .tierswitch{padding:2px 0}.tierswitch p{margin:6px 0;font-size:13.5px;line-height:1.6}.tierswitch .orange{color:var(--orange)}
 .tierlast{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:6px 0 10px}.tierlast>small{color:var(--muted);font-size:12.5px}
 .clockcard{padding:14px 16px 8px;margin:12px 0}
-.pricesheet .value{font-size:28px;font-weight:650}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
+.pricesheet .value{font-size:28px;font-weight:600}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
 .clockcard .kvs{margin-top:6px}
 /* What the lock waits for can be a sentence or two: it takes the sheet's whole width under its own label, so the label is never
    squeezed into a column of single letters beside it. */
@@ -1557,12 +1571,12 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .percard .gdesk .gtable :is(th,td).inc{background:#ffffff08;box-shadow:inset 1px 0 #ffffff14,inset -1px 0 #ffffff14}
 .percard .gdesk .gtable tr.gband td.inc{background:#1f262d}
 .percard .gdesk .gtable tr.gband.today td.inc{background:#222a31}
-.percard .gdesk .gtable tr.grp th.inc{color:var(--text);font-weight:650}
-.gtable td.inc .v,.percard .gdesk .gtable tr.gband td.inc{font-size:15.5px;font-weight:650;color:var(--text)}
+.percard .gdesk .gtable tr.grp th.inc{color:var(--text);font-weight:600}
+.gtable td.inc .v,.percard .gdesk .gtable tr.gband td.inc{font-size:15.5px;font-weight:600;color:var(--text)}
 .percard .gdesk .gtable tr.gband td.inc small{font-weight:400}
 @media(hover:hover){.gtable tr.card:hover td.inc{background:#ffffff0e}}
 .dsums span.inc{padding:1px 8px;border-radius:6px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff14;color:var(--text)}
-.dsums span.inc b{color:var(--text);font-weight:650}
+.dsums span.inc b{color:var(--text);font-weight:600}
 
 /* The pricing cards side by side (owner, 2026-12-18): each card is five slots (head, price and verdict, market samples, the
    7 days, the folded sections) on a subgrid of the pair, so a slot starts at the same height in both cards whatever the other
@@ -1710,7 +1724,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .facts>div{min-width:0;padding:10px 14px 9px;border-inline-start:1px solid var(--line)}
 .facts>div:first-child{border-inline-start:0}
 .facts>div>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.facts b{display:block;margin-top:2px;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.facts b{display:block;margin-top:2px;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .facts b small{margin-inline-start:3px;font-size:12px;font-weight:500;color:var(--muted)}
 .facts>div>small .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts>div>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;min-height:calc(2*1.35em);font-size:12px;line-height:1.35;color:var(--gray)}
@@ -1721,7 +1735,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @container mon (max-width:559px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
 /* The bell (owner, 2026-12-19): the open notices counted on it; its sheet lists the notices now and those cleared. */
 .tools .bell{position:relative;overflow:visible}
-.bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
+.bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:600;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
 .bells .bellhead{margin:18px 0 2px}
 .bells .bellhead:first-child{margin-top:2px}
 .bells h3{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
@@ -1767,7 +1781,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
 .mkkpi>div>span{height:18px}
 .mkkpi>div>span .hint{margin:-6px 0}
-.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
 .mkkpi small{font-size:12px;color:var(--muted);line-height:1.4}
 .mkkpi .k-ask b{color:var(--violet)}
 .mkkpi .k-cheap b{color:var(--cheap)}
@@ -1834,7 +1848,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkpk.hi b{top:-17px}.mkpk.lo b{top:17px}
 .mkends i{box-shadow:0 0 0 5px color-mix(in srgb,var(--mid) 24%,transparent)}
 .mkplot .mkends i{width:8px;height:8px;box-shadow:0 0 0 2px var(--panel)}.mkends i.cheap{background:var(--cheap)}
-.mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:650;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
+.mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:600;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
 .mkplot.sec .mkends .tag{background:#8fb8ff2e}.mkends .tag.cheap{background:#3892ff4d}
 .mkends .tag.ask,.mkplot.sec .mkends .tag.ask{color:#16122a;background:var(--violet)}
 .mkends>b:not(.tag),.mkends>span{position:absolute;left:100%;margin-left:14px;width:98px;transform:translateY(-9px);font-size:13.5px;line-height:18px}
@@ -2041,7 +2055,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 /* The panel's own filters beside the view switch (2026-12-21): status, model, order. */
 .gfs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:0}.gfs:empty{display:none}
 .pmbtn.gf{font-weight:500;color:#ffffffd6}.pmbtn.gf.ranged{color:var(--mint)}
-.pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:650;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 .pmbtn.gf .dir{flex:none;font-style:normal;color:var(--mint)}
 .pmlist.pick>.pmhead:last-child{padding:7px 12px 4px;border-top:1px solid #ffffff14;margin-top:5px}
 @media(max-width:700px){.livecards>.spread>.row{width:100%;justify-content:space-between}.gfs{order:3;width:100%;justify-content:flex-start}.gfs>.pmbtn{flex:1 1 auto;min-width:0;justify-content:space-between}}
@@ -2227,10 +2241,10 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pfbtn{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border-radius:50%;border:0;background:none}
 .pfbtn .ava{width:34px;height:34px;font-size:13px;letter-spacing:.01em;transition:box-shadow var(--t-fast,.15s)}
 .pfbtn:hover .ava{box-shadow:0 0 0 3px #ffffff1f}.pfbtn[aria-expanded=true] .ava{box-shadow:0 0 0 2px #0b0f12,0 0 0 4px #80f4d080}
-.ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:700;font-size:13px;line-height:1}
+.ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:600;font-size:13px;line-height:1}
 .pfbtn.wait .ava{background:#ffffff14}
 .ava.big{width:40px;height:40px;font-size:15px}
-.ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap;background:#78ffd214;color:var(--mint)}
+.ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:600;white-space:nowrap;background:#78ffd214;color:var(--mint)}
 .ptag.role{background:#ffffff12;color:#e3e9ec}.ptag.gray{background:#ffffff0b;color:var(--muted)}.ptag.orange{background:#ffc97814;color:var(--orange)}
 #acctmenu{position:absolute;z-index:61;width:min(272px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:6px;
  border-radius:16px;border:1px solid #ffffff1f;background:#101418fa;
@@ -2375,7 +2389,7 @@ dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog
 dialog .acts{flex-wrap:wrap;margin-top:18px;gap:10px 14px}dialog a.inspect{display:inline-flex;align-items:center;gap:6px}
 .chk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.chk:first-of-type{border-top:0}
 .chk .what b{font-weight:600}.chk .what small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;line-height:1.5}.chk.off{opacity:.55}.chk .row{gap:12px}
-.protag{margin-inline-start:7px;padding:1px 6px;border-radius:6px;background:#b7acff1f;color:var(--violet);font-size:10.5px;font-weight:700;letter-spacing:.05em}
+.protag{margin-inline-start:7px;padding:1px 6px;border-radius:6px;background:#b7acff1f;color:var(--violet);font-size:10.5px;font-weight:600;letter-spacing:.05em}
 form.two,.two{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}form.two>:is(details,p,.acts){grid-column:1/-1;margin:0}.two.four{grid-template-columns:repeat(4,1fr)}
 dialog label{display:block;font-size:13px;color:var(--muted)}dialog form select{display:block;width:100%;margin-top:6px}dialog details .two{margin-top:8px}
 input[type=file]{height:auto;padding:9px 12px}input[type=date]{color-scheme:dark}
@@ -2431,7 +2445,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host-title .hask{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--muted);white-space:nowrap}
 .host-title :is(.badge,.protop)~.hask{margin-inline-start:0}
 .host-title .hask span{display:block;font-size:12.5px}
-.host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .host-title .hask b small{font-size:12.5px;color:var(--muted);font-weight:400}
 .host .autos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .host .auto-item{display:inline-flex;align-items:center;gap:8px;width:auto;min-width:0;max-width:100%;min-height:34px;margin:0;padding:0 13px 0 11px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;
@@ -2440,7 +2454,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .auto-item::after{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .host .auto-item:has(b.orange)::after{background:var(--orange)}.host .auto-item:has(b.gray)::after{background:#85919d}
 .host .auto-item span{flex:none;white-space:nowrap}
-.host .auto-item b{min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.host .auto-item b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .host .auto-item:hover{background:linear-gradient(#1a2127,#1a2127) padding-box,linear-gradient(120deg,#b7acffd0,#80f4d099) border-box}
 /* A sheet of a host that runs the monitoring only: what it needs first, and the way there. */
 .proask{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:6px 0 14px;padding:12px 14px;border:1px solid transparent;border-radius:12px;
@@ -2466,7 +2480,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gt .gt1 .mode{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap}
 .gt .gstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
 .gt .gstats>div{min-width:0}
-.gt .gstats b{display:flex;align-items:baseline;gap:3px;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt .gstats b{display:flex;align-items:baseline;gap:3px;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gt .gstats b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}
 .gt .gstats span{display:block;margin-top:1px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt .gstats .hot b{color:var(--orange)}
@@ -2476,7 +2490,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gt .dlease{min-width:0;font-size:12.5px}
 .gt .gnow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:9px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
 .gt .gnow span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gt .gnow b{flex:none;font-size:14px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt .gnow b{flex:none;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .gt .gnow b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .gnow.green b{color:var(--mint)}.gt .gnow b .gray{color:var(--muted);font-weight:500;font-size:12.5px}
 .host .device.gt>.dwatch{margin-top:-3px}
 .host .hbase{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
@@ -2500,7 +2514,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 /* Power at the wall: its figure starts under the first letter of its words, not under the bolt (owner, 2026-12-22): the bolt is 13px and 5px
    from the words. A narrower card shows no bolt (the container queries below), and then there is nothing to make up for. */
 @container (min-width:560px){.host .hbase .hostpower .hfi:has(>span>svg)>b{padding-inline-start:18px}}
-.host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
 .host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
@@ -2587,7 +2601,7 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 .gsfigs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .gsf{min-width:0;padding:11px 13px 12px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
 .gsf>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gsf>b{display:block;margin-top:3px;font-size:17px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsf>b{display:block;margin-top:3px;font-size:17px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gsf>b small{font-size:12px;color:var(--muted);font-weight:400}
 .gsf>b .orange{color:var(--orange)}
 .gsf>b i{font-style:normal;color:var(--muted)}.gsf>b i.up{color:var(--mint)}
@@ -2621,15 +2635,15 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 .idlehosts button:hover{background:#ffffff12;color:var(--text)}
 .idlehosts button.on{color:var(--text);border-color:#80f4d066;background:#80f4d012}
 .idlehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:16px}
-.idlehead b{font-weight:650}
-.idlehead .idlechange{font-weight:650;font-variant-numeric:tabular-nums}
+.idlehead b{font-weight:600}
+.idlehead .idlechange{font-weight:600;font-variant-numeric:tabular-nums}
 .idlenote{margin:8px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:78ch}
 .idlenone{margin:10px 0;color:var(--muted);font-size:13.5px}
 .idlegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:16px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line)}
 .idlegrid>div{min-width:0;padding:12px 14px;background:var(--panel)}
 .idlegrid>.wide{grid-column:span 2}
 .idlegrid dt{color:var(--muted);font-size:12.5px;line-height:1.35}
-.idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .idlegrid dd small{font-size:12px;font-weight:400;color:var(--muted)}
 .idlegrid dd .n{display:block;margin-top:3px;line-height:1.4}
 .idlegrid .idlewhy .v{display:block;font-size:13.5px;font-weight:500;line-height:1.5}
@@ -2753,7 +2767,7 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
    as tall. Time runs from left to right in every language, as in the GPU activity panel. ---- */
 .host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
-.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:650}
+.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:600}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
 .h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
 .pmbtn .hface{display:flex}
@@ -2764,12 +2778,12 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .tl-marks.hmarks{height:14px;line-height:14px;margin-top:1px}
 .hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
 .h24 .hnow{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:4px;height:21px;min-width:0;margin-top:11px;overflow:hidden;line-height:20px;white-space:nowrap}
-.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:650;line-height:1.3}
+.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:600;line-height:1.3}
 .hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*9999)}.hnow .hall>span{flex:none}
 .hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*9999))}
 .hnow .dot{margin-inline-end:4px;vertical-align:1px}
-.hnow b{font-size:13.5px;font-weight:650}
+.hnow b{font-size:13.5px;font-weight:600}
 .hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .hnow time{margin-inline-start:auto;padding-inline-start:8px;font-size:12px}
 .hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:16px}
