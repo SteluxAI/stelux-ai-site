@@ -316,7 +316,6 @@ h1[tabindex]:focus{outline:none;animation:none}
 /* Current rentals as a time line (the owner's choice of 2026-12-22, design A): who is rented and since when; a bar from the
    rental's start to its planned end, the time rented so far over its left end and the time left over its right; the rate and
    what the rental has earned. A rental with no end set has an open track, one whose end cannot be told an empty one. */
-.leases>small{display:block;margin-top:12px}
 .leases .lsum{color:var(--muted);font-size:14px;font-weight:400}.leases .lsum b{color:var(--text);font-weight:600}
 .lease{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.2fr) minmax(0,.9fr);align-items:center;gap:8px 30px;padding:15px 0;border-top:1px solid var(--line)}
 .lease .lwho{display:flex;align-items:center;gap:12px;min-width:0}
@@ -2492,7 +2491,7 @@ button.mark::after,.lockbtn::after{content:"";position:absolute;inset:-11px -9px
 .pay td{vertical-align:middle}.pay td .amt,.pay td .bk{font-variant-numeric:tabular-nums}
 .pay td .bk{font-weight:600;color:var(--mint)}.pay td .bk.soft{color:var(--text)}
 .pay .amts{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}.pay .amts .badge{margin:-2px 0}
-.bit{white-space:nowrap}@media(max-width:480px){.bit,.sbarkey .keyitem{white-space:normal}.bit b,.keyitem b{white-space:nowrap}}.paynote{margin:10px 0 0}.gapsay{display:inline-flex;align-items:center}
+.bit{white-space:nowrap}@media(max-width:480px){.bit,.sbarkey .keyitem{white-space:normal}.bit b,.keyitem b{white-space:nowrap}}.gapsay{display:inline-flex;align-items:center}
 .pay .uday td{white-space:nowrap}.pay .uday .hostsbtn{font-size:inherit;min-height:0;color:var(--text)}.pay .uday .dstate{margin-left:0;margin-inline-start:9px}
 .hostsbtn{display:inline-flex;align-items:center;gap:6px}.hostsbtn .caret{color:var(--muted);transition:transform .2s}.hostsbtn.up .caret{transform:rotate(180deg)}
 .pay .payread{margin:2px 0 0;gap:4px 18px;flex-wrap:wrap;align-items:baseline}.pay .payread .settled{margin:0}.pay.payouts .paysum{margin:12px 0 4px}.pay.payouts .figfoot{margin-top:16px}

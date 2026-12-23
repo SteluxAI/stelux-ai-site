@@ -3344,9 +3344,9 @@ function liveRentals(){
  }).join('')
  // With nothing rented the ring beside the earnings already says so: no panel, unless the data is incomplete.
  if(!rows&&!incomplete)return ''
- return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}</h2><strong class="${rows?'violet':'gray'}">${count}${hourly>0?`<span class="lsum"> · ${T('together ','合计 ')}<b>${price(hourly)}</b>${T(' / h',' / 小时')}</span>`:''}</strong></div>
+ return `<section class="panel leases${rows?'':' slim'}"><div class="spread"><h2>${T('Current rentals','当前出租')}${rows?tipFor('est'):''}</h2><strong class="${rows?'violet':'gray'}">${count}${hourly>0?`<span class="lsum"> · ${T('together ','合计 ')}<b>${price(hourly)}</b>${T(' / h',' / 小时')}</span>`:''}</strong></div>
  ${rows}
- ${rows?`<small>${T('Estimated at the latest reading as elapsed time × the lease rate × 95% (Lium keeps 5% of rent). A guide only: it is not added to the ledger totals.','按最近一次读数时的已运行时长 × 租约单价 × 95%（Lium 收取租金的 5%）估算，仅供参考，不加进账单合计。')}</small>`:''}</section>`
+ </section>`
 }
 const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Workload','任务')}</span><span>${T('Memory','显存频率')}${tipFor('clock')}</span><span>${T('Temp','温度')}</span><span>${T('Power','功耗')}</span></div>`
 // What a host earns per card-hour while its cards run Lium's limited Pearl default job and wait for a renter: Lium's idle pay (a
@@ -4658,11 +4658,12 @@ function payPanel(days){
  const rest=sum(list,d=>sum(d.set.filter(x=>!x.h),x=>x.total))
  const apart=[bill?'':T(`The figures on top are the last ${dayHrs} hours. The table lists the whole UTC days they fall on, so its sums differ.`,`上方是最近 ${dayHrs} 小时的数字；下表列出涉及的完整 UTC 账单日，所以合计不同。`),
   rest>=5000?T(`The table also has ${um(rest)} from other machines of the account, which is not in the figures on top.`,`下表另含账户其他机器的 ${um(rest)}，不在上方的数字里。`):''].filter(Boolean).join(gapSp())
- return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${periods('ledger')}${moreButton(0,'ledger')}</div></div>
+ // Why the table's sums are others than the figures on top has no line of its own (owner, 2026-12-22): the mark beside the title says
+ // it, and the one beside the table's days. Over whole billing days the two add up, and the title's mark says that.
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row">${periods('ledger')}${moreButton(0,'ledger')}</div></div>
  ${payAlert(true)}${headline(days)}
- <p class="hidden-note paynote"${apart?'':' hidden'}>${apart}</p>
  <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
- ${payDaily(days,list)}
+ ${payDaily(days,list,apart)}
  ${!payless&&list.length?payFigures(days,list):''}</section>`
 }
 // The account's payments: one list for the whole account, whichever host is chosen above (Lium pays accounts). It says so in its title,
@@ -4778,12 +4779,12 @@ function profits(days,list,t){
 // One line a day. A day of several hosts opens into them, one by one or all at once.
 const dayOut=d=>outBase()!==dayTurned.has(d)
 const daysOut=()=>outBase()?!dayTurned.size:false
-function payDaily(days,list){
+function payDaily(days,list,why=''){
  const count=k=>list.filter(d=>inPick(d.all,k)).length,pickName=k=>k==='all'?T('All','全部'):k==='discrepancy'?T('Discrepancies','账目不符'):stateName(k)
  // A state no day is in is not offered, unless it is the one chosen.
  const chips=DAYPICKS.filter(k=>k==='all'||k===dayPick||count(k)).map(k=>button('mxpick-'+k,pickName(k),`${k==='all'?'':point(TONE[k])}${pickName(k)} <small>${count(k)}</small>`,'pick'+(dayPick===k?' on':''),pressed(dayPick===k)))
  const shown=list.filter(d=>inPick(d.all,dayPick)),extra=shown.some(d=>d.all.parts.extra.usd),adj=shown.some(d=>d.all.parts.adj.usd),many=shown.some(d=>d.set.length>1)
- const cols=[T('UTC day','账单日（UTC）'),T('Host','主机'),kindName('rent'),kindName('idle')+tipFor('idle'),...(extra?[kindName('extra')+tipFor('extra')]:[]),...(adj?[kindName('adj')+tipFor('adj')]:[]),T('Booked by Lium','Lium 已记账')+tipFor('recorded')],cls=[]
+ const cols=[T('UTC day','账单日（UTC）')+(why?hint(T('UTC day','账单日（UTC）'),why):''),T('Host','主机'),kindName('rent'),kindName('idle')+tipFor('idle'),...(extra?[kindName('extra')+tipFor('extra')]:[]),...(adj?[kindName('adj')+tipFor('adj')]:[]),T('Booked by Lium','Lium 已记账')+tipFor('recorded')],cls=[]
  const kinds=['rent','idle',...(extra?['extra']:[]),...(adj?['adj']:[])]
  const cells=x=>[...kinds.map(k=>partCell(x.parts[k],x,kindName(k))),bookCell(x)]
  const dlink=d=>button('mxday-'+d,T('How this day was settled','查看这天的结算依据'),dword(d)+I('next',12),'link dlink'),when=d=>`<small class="when">${dlink(d)}</small>`
