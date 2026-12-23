@@ -2876,7 +2876,13 @@ small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-he
 /* The choice of income source over the Earnings head: all of it, Lium's alone, the owner's own mining alone. */
 .srcpick{display:flex;min-width:0;max-width:100%}.srcpick[hidden]{display:none}
 .srcpick .pmbtn>span{display:grid}.srcpick i{grid-area:1/1;overflow:hidden;text-overflow:ellipsis;font-style:normal;text-align:start;visibility:hidden}.srcpick i.on{visibility:visible}
-@media(max-width:700px){.srcpick i:not(.on){display:none}}
+/* With "More" it is one group. On a phone the three fill one line; where a language is too long for that, the time has a line of its own. */
+.srcend{display:flex;align-items:center;gap:inherit;min-width:0}
+@media(max-width:599px){
+ .picks{width:100%;gap:8px}.picks>.dayfit,.picks>.srcend,.picks .srcpick{flex:1 1 auto}
+ .picks>.dayfit>.pmbtn,.picks .srcpick .pmbtn{width:100%;justify-content:space-between}
+ .picks .pmbtn.more{flex:none;justify-content:center;width:44px;padding:0}.picks .pmbtn.more>span,.picks .pmbtn.more>.caret{display:none}
+}
 .net[hidden]{display:none}
 /* Rentals of a machine that is only read from the Lium account */
 .liumrents{display:grid;gap:6px;margin:12px 0 2px;padding-top:12px;border-top:1px solid var(--line)}
