@@ -4101,7 +4101,7 @@ function hostArcs(v){
  return ['r','l','s'].map((k,j)=>{const arc=`<circle cx="50" cy="50" r="43" stroke="var(--tl-${k})" pathLength="100" stroke-dasharray="${w[j]?gap?(w[j]-gap).toFixed(2):101:0} 100" stroke-dashoffset="${(-at).toFixed(2)}"/>`;at+=w[j];return arc}).join('')
 }
 function host24(h,i){
- const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,title=T('Host activity','主机活动'),s=heOf(h),tight=tightFace(heBrief(s)),word=T('rented','出租'),rent=T('Rental','出租')
+ const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,title=T('Host activity','主机活动'),s=heOf(h),tight=tightFace(heBrief(s)),word=T('rented','出租'),rent=lng==='de'?T('Rental','出租'):T('Rental','出租').toLowerCase()
  // Rented and idle job always; standby and no readings (in breaks of more than ten minutes) from half a percent of the time, on the
  // ring as beside it. All of them are in the note under the pointer, with their shares and since when the record is kept.
  const m={r:t.r,l:t.l,s:t.s,n:t.gap},on=k=>t.any&&(k==='r'||k==='l'||m[k]>=t.all/200),keys=['r','l','s','n']

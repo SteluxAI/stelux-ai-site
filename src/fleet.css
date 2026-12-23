@@ -2606,8 +2606,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hrows.many>:is(.device,.h24){flex:0 0 calc(50% - 6px);scroll-snap-align:start}
 .host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
 .gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
-/* It cuts a long name off, but not the outline its button has while the keyboard is on it: that needs 4 px around the name. */
-.gt .gt1>div:first-child{min-width:0;margin:-4px;padding:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* It cuts a long name off, but not the outline its button has while the keyboard is on it: that has room around the name. */
+.gt .gt1>div:first-child{min-width:0;margin:-8px -4px;padding:8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt .gt1 small{display:inline;font-size:12.5px;color:var(--muted)}
 .gt .gt1 .mode{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap}
 .gt .gstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
@@ -2898,21 +2898,22 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
 .h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:600}
 /* Beside the dates of a range the title has no room on one line in half of the languages: there it has two, in a smaller type (--need, as below). */
-.h24.tight .gpuopen{--one:calc((100cqi - var(--need))*999999);font-size:clamp(12px,var(--one),1em);line-height:clamp(14px,var(--one),1.45em);margin-block:clamp(-4px,var(--one),0px);white-space:normal}
+.h24.tight .gpuopen{--one:calc((100cqi - var(--need))*999999);font-size:clamp(12px,var(--one),1em);line-height:clamp(14px,var(--one),1.45em);margin-block:clamp(-4px,var(--one),0px);white-space:normal;text-wrap:balance}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
 .h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
 .h24 .hface{display:flex}
 /* --need: the width of the card, of its ring or of the sheet's row of marks, from which a text has room (host24(), hostMarks()).
    Below it the text has no width at all; of a text's two faces (faces()) one always shows. It ends in .413 px: no browser lays a box out at
    such a width (they count in 1/64 or 1/60 px), so the two are never equal and the factor makes the smallest difference all or nothing. */
-.hface i{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);margin:clamp(-2px,-1*var(--on),0px);padding:clamp(0px,var(--on),2px);font-style:normal;white-space:nowrap;overflow:hidden}
+.hface i{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);font-style:normal;white-space:nowrap;overflow:hidden}
 .hface i+i{--on:calc((var(--need) - 100cqi)*999999)}
 .h24 .hbody{flex:1 1 0;display:flex;align-items:center;gap:clamp(12px,7cqi,18px);min-height:104px;margin:6px 0 4px;container-type:size}
 .hring{position:relative;flex:none;display:grid;place-content:center;justify-items:center;width:min(100cqb - 12px,104px,43cqi);aspect-ratio:1;container-type:inline-size;line-height:1.15}
 .hring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke:#28323a;stroke-width:11}
 .hring b{font-size:19.2cqi;font-weight:600;font-variant-numeric:tabular-nums}
-.hring small{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);max-height:var(--on);padding-inline:clamp(0px,var(--on),2px);overflow:hidden;font-size:12px;line-height:16px;white-space:nowrap;color:var(--muted)}
-/* The 2 px at its sides are for letters that reach a little out of their line (Arabic in Safari). */
+.hring small{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);max-height:var(--on);overflow:hidden;font-size:12px;line-height:16px;white-space:nowrap;color:var(--muted)}
+/* Letters reach a little out of their line (Arabic to the side, a g below the small type): whatever cuts them off here does so 2 px outside it. */
+:is(.hring small,:is(.hring,.hpart) .hface i){margin:clamp(-2px,-1*var(--on),0px);padding:clamp(0px,var(--on),2px)}
 .hparts{flex:1 1 0;min-width:0;height:100cqb;display:flex;flex-flow:column wrap;justify-content:center;gap:9px 40px;margin-inline:-2px;padding-inline:2px;overflow:hidden}
 .hpart{flex:none;width:100%}
 .hpart b{display:block;font-size:16px;font-weight:600;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}.hpart b i{font-style:normal}
