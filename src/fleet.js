@@ -6907,7 +6907,9 @@ function mkLineChart(h,at,win,note){
  })
  const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(top-low>.0005?T('; ','；')+T('Highest','最高')+' '+price(top)+T('; ','；')+T('Lowest','最低')+' '+price(low):'')+(avg?T('; ','；')+mkAvgName(avg)+' '+price(avg.v):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
- return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg,T(`${tierText(ownTier(host))} since ${md(host.platform?.since)}`,`${md(host.platform?.since)} 切到 ${tierText(ownTier(host))}`))}
+ // When its tier began, for the mark where the earlier tier's readings end: a report without that time has no such mark.
+ const began=host.platform?.since,turn=N(began)?T(`${tierText(ownTier(host))} since ${md(began)}`,`${md(began)} 切到 ${tierText(ownTier(host))}`):''
+ return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg,turn)}
  ${mkKpis(h,lastC,at)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
 }
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
