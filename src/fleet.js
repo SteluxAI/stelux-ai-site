@@ -5074,9 +5074,10 @@ function payAlert(inside=false){
 const gapSp=()=>cjk()?'':' '
 const proTag='<span class="protag">PRO</span>'
 function openChecks(){
- const b=payBook(),list=b.checks.slice().sort((x,y)=>!!x.ignored-!!y.ignored||(x.sev==='high'?0:1)-(y.sev==='high'?0:1)||(x.day<y.day?-1:1)),pro=b.c?.plan==='pro',past=pro?(b.c.alerts||[]).filter(a=>a.closed!==null&&!stillOpen(a)).slice(0,20):[],
-  // A reminder of before that ended because its day is told in another stage now is not over.
-  stillOpen=a=>['open','dropped'].includes(a.type)&&b.items.some(i=>i.day===a.day&&i.account===a.account&&i.part===a.data?.part&&i.stage!=='resolved')
+ const b=payBook()
+ // A reminder of before that ended because its day is told in another stage now is not over.
+ const stillOpen=a=>['open','dropped'].includes(a.type)&&b.items.some(i=>i.day===a.day&&i.account===a.account&&i.part===a.data?.part&&i.stage!=='resolved')
+ const list=b.checks.slice().sort((x,y)=>!!x.ignored-!!y.ignored||(x.sev==='high'?0:1)-(y.sev==='high'?0:1)||(x.day<y.day?-1:1)),pro=b.c?.plan==='pro',past=pro?(b.c.alerts||[]).filter(a=>a.closed!==null&&!stillOpen(a)).slice(0,20):[]
  const row=f=>{const [t,s]=findWords(f),k=e(f.account+' '+f.key),acc=accTag(f.account),acts=readOnly()||f.local?'':f.ignored?button('mxf-restore '+k,T('Remind me of this again','恢复提醒'),T('Restore','恢复'),'link'):button('mxf-ignore '+k,T('Stop reminding me of this','不再提醒这一项'),T('Ignore','忽略'),'link quiet')
   return `<div class="chk${f.ignored?' off':''}"><i class="dot ${f.sev==='high'?'red':'orange'}"></i><div class="what"><b>${t}</b><small>${acc?acc+' · ':''}${s}${f.first?' · '+T(`seen ${stamp(f.first,true)}`,`发现于 ${stamp(f.first,true)}`):''}${f.read&&!f.ignored?' · '+T('read','已读'):''}${f.snooze>data.time?' · '+T(`snoozed until ${stamp(f.snooze,true)}`,`暂停提醒到 ${stamp(f.snooze,true)}`):''}</small></div><div class="row">${f.payout?button('mxpay-'+f.payout,T('Open this payout','查看这笔付款'),T('Open','查看'),'link'):button('mxday-'+f.day+' '+f.account,T('How this day was settled','查看这天的结算依据'),T('Open','查看'),'link')}${acts}</div></div>`}
  const support=list.some(f=>!f.ignored)?`<div class="row acts">${button('mxticket',T('Write a message to Lium\'s support from these figures','按这些数字生成给 Lium 客服的消息'),T('Generate support request','生成客服消息')+proTag,'inspect')}${pro?button('mxhistory',T('Settlement history','结算记录'),T('Settlement history','结算记录'),'link'):''}</div>`:''
