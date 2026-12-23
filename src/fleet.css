@@ -2881,6 +2881,7 @@ small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-he
 @media(max-width:599px){
  .payrow{width:100%;gap:8px}.payrow>.dayfit,.payrow>.srcend,.payrow .srcpick{flex:1 1 auto}
  .payrow>.dayfit>.pmbtn,.payrow .srcpick .pmbtn{width:100%;justify-content:space-between}
+ .payrow>.dayfit>.pmbtn>span{flex:1;text-align:start}
  .payrow .pmbtn.more{flex:none;justify-content:center;width:44px;padding:0}.payrow .pmbtn.more>span,.payrow .pmbtn.more>.caret{display:none}
 }
 @media(max-width:340px){.payrow .srcpick i{font-size:12px;line-height:1.2;white-space:normal}}
