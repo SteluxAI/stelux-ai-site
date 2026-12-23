@@ -6294,7 +6294,7 @@ const proFirst=h=>{
  // not run the two programs yet (one command turns them on). A host that runs them on a live plan shows nothing.
  const plan=me?.workspace?.plan,off=!!plan&&!plan.live,bare=watchOnly(h)&&!h.cards.some(c=>c.guard===true)
  if(!off&&!bare)return ''
- const go=off?button('pbill',T('Plan and billing','订阅与账单'),T('Turn on PRO','开启 PRO'),'inspect primary'):canPro(h)?button('pro'+data.hosts.indexOf(h),proName(),T('Turn on PRO','开启 PRO'),'inspect primary'):''
+ const go=off?button('pbill',T('Plan and billing','订阅与账单'),T('Turn on PRO','开启 PRO'),'inspect primary'):canPro(h)?proWay(data.hosts.indexOf(h),T('Turn on PRO','开启 PRO')):''
  return `<div class="proask"><div><b>${I('bolt',15)}${T('A PRO feature','PRO 功能')}</b><span>${off?T('Auto pricing and the auto clock lock come with PRO. Monitoring stays free. Turn PRO on first to use them.','自动调价和自动调频属于 PRO 功能，监控始终免费。先开启 PRO 即可使用。'):T('Auto pricing and the auto clock lock are not on for this host yet. Turn PRO on for it first: one command to paste.','这台主机还没有开启自动调价和自动调频。先为它开启 PRO：粘贴一行命令即可。')}</span></div>${go}</div>`
 }
 // One card's lock in full: what it does, its clocks, draw and heat, its guard, its last lock and release (from this card's own
@@ -11015,9 +11015,13 @@ function demoProStep(){
 }
 // The button on a host with monitoring only. On the host's card it sits at the top right (owner, 2026-12-20: every card one size),
 // with how a setup under way stands under it.
+// The set-up runs on gpu.stelux.ai, and as a play in the sample. The invite beta shows this page too and has its real switches on its own page
+// for managing hosts: there the button is a link to it (views.mjs turns this address into that page). Until 2026-12-23 the sample's play ran
+// there and told a tester that PRO was on, while nothing had been asked of their host.
+const proWay=(i,body)=>cloud||sample?button('pro'+i,proName(),body,'inspect primary'):`<a class="inspect primary" href="https://gpu.stelux.ai/?lang=${lang()}">${body}</a>`
 const proName=()=>T('Turn on PRO for this host: auto clock lock and auto pricing, one command to paste','为这台主机开启 PRO：自动锁频和自动调价，粘贴一行命令')
-const proTop=h=>{const i=data.hosts.indexOf(h),s=proFor(i),on=s&&!s.done;return `<div class="protop">${button('pro'+i,proName(),I('bolt',14)+T('Turn on PRO','开启 PRO'),'inspect primary')}${on?`<small${s.fail?' class="orange"':''}>${s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置')}</small>`:''}</div>`}
-const proNext=h=>{const i=data.hosts.indexOf(h),s=proFor(i);return `<div class="pronext">${button('pro'+i,proName(),I('bolt',16)+T('Turn on PRO','开启 PRO'),'inspect primary')}<small>${s&&!s.done?s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置'):T('Auto clock lock + auto pricing · one command','自动锁频 + 自动调价 · 一行命令')}</small></div>`}
+const proTop=h=>{const i=data.hosts.indexOf(h),s=proFor(i),on=s&&!s.done;return `<div class="protop">${proWay(i,I('bolt',14)+T('Turn on PRO','开启 PRO'))}${on?`<small${s.fail?' class="orange"':''}>${s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置')}</small>`:''}</div>`}
+const proNext=h=>{const i=data.hosts.indexOf(h),s=proFor(i);return `<div class="pronext">${proWay(i,I('bolt',16)+T('Turn on PRO','开启 PRO'))}<small>${s&&!s.done?s.fail?T('The last setup stopped','上次设置没有完成'):T('Setup under way','正在设置'):T('Auto clock lock + auto pricing · one command','自动锁频 + 自动调价 · 一行命令')}</small></div>`}
 // ---- What a host mines while its cards are idle (owner, 2026-12-20: "Include mining settings"; 「目前还看不出来是自定义的挖矿还是
 // lium 空闲补助」) ----
 // Which job runs: Lium's own default Pearl job (it earns Lium's idle pay) or the owner's own Pearl job (his pool pays; Lium pays no
