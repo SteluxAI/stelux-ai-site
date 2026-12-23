@@ -1995,8 +1995,9 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mkdraw path.mid.was{stroke:#8996a0}.mkdraw path.edge.was{stroke:#8996a066}.mkdraw path.area.was{fill:#8996a01c}
 .mkbars .was>u,.mkbars .was>b{filter:grayscale(1) brightness(.85)}
 .mksw{position:absolute;top:-6px;bottom:0;width:0;border-inline-start:1px dashed #ffffff47;pointer-events:none}
-.mksw small{position:absolute;top:0;right:8px;margin:0;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap}
-.mksw.r small{right:auto;left:8px}.mksw.b small{top:auto;bottom:2px}
+/* One line in from the frame: the rows above and under it are the highest and the lowest price's own. */
+.mksw small{position:absolute;top:24px;right:5px;margin:0;padding:0 3px;border-radius:4px;background:var(--panel);font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap}
+.mksw.r small{right:auto;left:5px}.mksw.b small{top:auto;bottom:22px}
 .mkpks,.mkends{pointer-events:none}
 .mkpks{transition:opacity var(--t-fast)}
 .mkpk i,.mkends i,.mkplot .mk>i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
