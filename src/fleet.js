@@ -3220,10 +3220,11 @@ const paidDay=h=>{const r=lastPaid(h);return r?`${usd(r.idle)} <small>${e(dateLa
 const upToDate=h=>h.online===true||unsaid(h)&&!silent(h)
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
-// top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()).
-function hostTitle(h,top){
+// top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()). say: more words after the
+// GPU count (the pricing card's: what the running rentals pay); where the row is short of room the time of the report makes way for them.
+function hostTitle(h,top,say=''){
  const pro=top&&canPro(h)
- return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</span></div>
+ return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${say}${privateView?'<span class="ht-at"> · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span></span>':''}</span></div>
  ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}${top?`<div class="hask"><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>`:''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
@@ -7297,9 +7298,29 @@ function pricing(h){
  if(unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window)return priceCard(h,h.mh?.length?marketPart(h):{k:{},brief:h.auto?T('Market readings stay on this host','市场报价留在这台主机上'):T('No market readings yet','还没有市场报价')})
  return priceCard(h,marketPart(h))
 }
+// The rentals running on a host, by their own rates. on: there is one; many: more than one; list: their rates, each once, empty
+// unless every one was read (a rate is never worked out here); apart: the listing asks another price than they pay.
+function rateRuns(h){
+ const run=h.cards.filter(c=>c.mode==='rented'||c.lease?.running===true),rate=run.map(c=>c.lease?.rate)
+ const list=rate.every(x=>N(x)&&x>0)?[...new Set(rate.sort((a,b)=>a-b).map(price))]:[]
+ return {on:run.length>0,pays:run.map(c=>[c.lease?.start,N(c.lease?.rate)?price(c.lease.rate):'']),many:new Set(run.map(c=>c.lease?.start+' '+c.lease?.rate)).size>1,list,apart:N(h.price)&&list.length>0&&(list.length>1||list[0]!==price(h.price))}
+}
+const rateRates=(r,and)=>r.list.length>2?r.list[0]+'–'+r.list.at(-1):r.list.join(and)
+// What a price saved now means for the rental that runs.
+function rateKeeps(r){
+ const s=rateRates(r,T(' and ',' 和 '))
+ return (s?r.many?T(`Running rentals stay at ${s}.`,`当前租约仍按 ${s}；`):T(`Running rental stays at ${s}.`,`当前租约仍按 ${s}；`):r.many?T('Running rentals keep their prices.','当前租约价格不变；'):T('The running rental keeps its price.','当前租约价格不变；'))+T(' The new price starts with the next one.','新价从下一个租约开始。')
+}
+// The same in the pricing card, under the host's name: only where the listing asks another price now. The big price is what the next one pays.
+function paysSay(h){
+ const r=rateRuns(h)
+ if(!r.apart)return ''
+ const say=T('rented at ','当前租约 '),pays=rateRates(r,' / '),text=rateKeeps(r)
+ return ` · <button type="button" class="tc-pays" data-name="${e(say.trim())}" data-hint="${e(text)}" aria-label="${e(say+pays+(cjk()?'：':': ')+text)}">${say}<b>${pays}</b></button>`
+}
 function priceCard(h,p){
  const i=data.hosts.indexOf(h)
- return `<section class="panel full tunecard${p.ever?'':' brief'}" data-host="${i}"><div class="slot"><div class="tc-head">${hostTitle(h)}
+ return `<section class="panel full tunecard${p.ever?'':' brief'}" data-host="${i}"><div class="slot"><div class="tc-head">${hostTitle(h,false,paysSay(h))}
  <div class="tc-price"><b>${price(h.price)}<span class="sr"> ${T('/ GPU·h','/ 卡·小时')}</span></b>${rangeSay(h)}</div></div></div>
  <div class="slot"><div class="tc-act" data-tone="${askSide(h).tone}">${autoSay(h)}${askRow(h,p.k)}</div></div>
  <div class="slot mk">${p.ever?p.head+p.body:`<p class="tc-none">${p.brief}</p>`}</div>

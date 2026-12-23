@@ -3025,6 +3025,11 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tc-price .tc-range{display:block;margin:2px 0 0 auto;padding:0;border-radius:4px;color:var(--muted);font-size:12.5px;font-weight:400;line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tc-price .tc-range:hover{color:var(--text)}
 .tc-price .tc-range.out{color:var(--orange)}
+/* What the running rentals pay, under the host's name. In a narrow card the time of the report makes way for it. */
+.tc-pays{display:inline;padding:0;border-radius:4px;color:inherit;font:inherit;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tc-pays:hover{color:var(--text)}
+.tc-pays b{color:var(--text);font-weight:600}
+@container (max-width:520px){.tc-head .host-title:has(.tc-pays) .ht-at{display:none}}
 /* The second row: auto pricing at its start, the suggested price and its buttons at its end. Its height is that of its longest state (a
    second line of a few words), so that no order, question or answer moves the card. Beside a card that needs two lines here it stands in
    the middle of its part. */
@@ -3089,7 +3094,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tc-foot .tc-more:hover svg{transform:translateX(2px)}
 .tc-foot .tc-warn{position:relative;display:block;min-height:20px;color:var(--orange)}
 .tc-foot .tc-warn::after{content:"";position:absolute;inset:-12px 0}
-:is(.tc-foot button,.tc-price .tc-range):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+:is(.tc-foot button,.tc-price .tc-range,.tc-pays):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 [dir=rtl] .tc-more svg{transform:scaleX(-1)}[dir=rtl] .tc-foot .tc-more:hover svg{transform:scaleX(-1) translateX(2px)}
 /* The private build's quick pricing (quick-ui.js; quick.css has its controls). The name, the price and the note are one block beside the
    buttons: a note that does not fit after the price stands under it. */
