@@ -2632,6 +2632,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .walerts{display:grid}.walert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}.walerts>.walert:first-child{border-top:0}
 .walert>.dot{width:8px;height:8px;margin-top:7px}.walert>div{display:grid;gap:2px;min-width:0}.walert b{font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}.walert small{color:var(--muted);font-size:12.5px;line-height:1.5}.walert small.wfig{color:var(--text);font-variant-numeric:tabular-nums}.walert q{quotes:none}
 .walert>.row{gap:14px;margin:0;align-items:center}.walert .row .link{min-height:28px;padding:0;font-size:13px}
+@media(min-width:700px){.two.w3{grid-template-columns:repeat(3,minmax(0,1fr))}}.mf.wk{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px 16px;margin:0}#rcwatchset h4{margin:4px 0 -4px}#rcwatchset .dnote{margin:0}
 .wover{margin-top:12px}.wover summary{cursor:pointer;color:var(--muted);font-size:13.5px}.wmail{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:13px/1.55 inherit;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
 @media(max-width:1000px){.rsrc.three{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.rsrc{grid-template-columns:minmax(0,1fr)}.walert{grid-template-columns:auto minmax(0,1fr)}.walert>.row{grid-column:2}}
