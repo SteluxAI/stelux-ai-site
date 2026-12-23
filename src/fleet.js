@@ -2712,16 +2712,21 @@ function dayFit(where='income'){
  return `<div class="dayfit${narrow?' narrow':''}" data-fit="${where}"><div class="toggle dayrow">${row}</div>${pmButton('days')}</div>`
 }
 // Whether a row fits: its own width (laid out apart for a moment) and what shares its line, against the line's room beside the
-// panel's title. Under 600 px it is always the button. Returns false while no panel with a day filter is in the page yet.
-function fitOne(f){
- const sp=f.closest('.spread'),row=f.parentElement,t=f.querySelector('.dayrow')
- if(!sp||!row||!t)return
+// panel's title. Under 600 px it is always the button, so nothing is measured there (a measure lays the whole page out at once: a third of a
+// second on a phone). Returns false while no panel with a day filter is in the page yet.
+function wantsButton(sp,row,f,t){
+ if(innerWidth<600)return true
  const head=[...sp.children].find(x=>!x.contains(f)),gap=el=>parseFloat(getComputedStyle(el).columnGap)||0
  f.classList.add('measure')
  const need=t.offsetWidth+[...row.children].filter(x=>x!==f&&!x.hidden).reduce((a,x)=>a+x.offsetWidth+gap(row),0)
  const room=sp.clientWidth-(head?head.offsetWidth+gap(sp):0)
  f.classList.remove('measure')
- const narrow=innerWidth<600||need>room-2
+ return need>room-2
+}
+function fitOne(f){
+ const sp=f.closest('.spread'),row=f.parentElement,t=f.querySelector('.dayrow')
+ if(!sp||!row||!t)return
+ const narrow=wantsButton(sp,row,f,t)
  daysNarrow.set(f.dataset.fit,narrow)
  if(f.classList.contains('narrow')!==narrow){
   // The focus stays on the filter: on the button when the row goes, on the chosen day when the row comes back.
@@ -4814,9 +4819,12 @@ async function read(r,force=false){
 // Something the owner changed is on its way: what was asked before it is let go. Its own answer brings the reading (fresh), or it is asked anew.
 function overtake(r){if(!r.stop)return false;r.turn++;r.stop.abort();r.stop=null;return true}
 function fresh(r){overtake(r);r.turn++;r.got=Date.now();r.fails=0;r.due=r.hold=0;r.none=0;waitPut(r.name,null);read(r)}
+// A view still going in takes new readings in before its next piece (onward()): true where it does.
+const goesOn=()=>!!pieces&&!document.hidden&&(pieces.stale=true)
 // New figures of a reading on the page: at once, or once a motion or a selection of text is over.
 function redraw(){
  if(!data||signedOut)return
+ if(goesOn())return
  const s=getSelection()
  if(s&&!s.isCollapsed&&$('#app').contains(s.anchorNode))late=true
  else if(inMotion())afterMotion()
@@ -6554,7 +6562,10 @@ function gpuLedger(days,gone){
  const act=l=>`grow${l.date}.${l.i}.${l.id??''}`
  const label=(l,w)=>T(`${hostLevel(l)?hostText(l.h):plain(cardTitle(l))}, ${w.date}: details`,`${hostLevel(l)?hostText(l.h):plain(cardTitle(l))}，${w.date}：明细`)
  const sums=d=>{const any=f=>d.ls.some(f);return {t:fit.get(d),rent:any(estOf.rent),idle:any(estOf.idle),extra:any(estOf.extra),cost:any(estOf.cost),net:any(estOf.net),inc:any(estOf.inc)}}
- const body=list.map(d=>{
+ // One layout is drawn, the one the window's width shows (a table from 961 px, a card a day below): both made the section
+ // about 1,370 elements where one makes about 600 (speed). A window that crosses 960 px draws the page again (tableWide).
+ const wide=tableWide.matches
+ const body=!wide?'':list.map(d=>{
   const s=sums(d),t=s.t
   const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra,false,sum(d.ls,l=>l.rent+(l.extra||0)))}</span>${blankOf(d.ls)?`<small class="fee">+ ${unrated(blankOf(d.ls))}</small>`:''}</td><td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,d.ls.some(estOf.adj),false,sum(d.ls,l=>l.adj))}</td>`:''}<td class="inc">${money(t.income,s.inc)}${t.fee?`<small class="fee">${T('fee ','手续费 ')}${usd(-t.fee/100)}</small>`:''}</td><td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
   const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm">${lineName(l)}${hostLevel(l)?hint(hostLevelName(),hostLevelWhy()):''}</div>${dayBar(l,d.w,act(l))}</td><td>${rentCell(l)}</td><td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,estOf.adj(l),false,l.adj)}</td>`:''}<td class="inc">${incCell(l)}</td><td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(e(act(l)),e(label(l,d.w)),I('chev',16),'chev')}</td></tr>`).join('')
@@ -6566,9 +6577,6 @@ function gpuLedger(days,gone){
  const tipInc=T('Rental income + idle income (with the rented extra and adjustments where there are any), before electricity. Marked ≈ where any of it is estimated.','出租收入 + 空闲收入（有出租奖励和调整项时也算在内），扣电费前。含估算的部分标 ≈。')
  const tipNet=feeWords(T('Total income − Lium\'s 5% payout fee − electricity. Marked ≈ where any of it is estimated.','总收入 − 5% 手续费 − 电费。含估算的部分标 ≈。'))
  const axis=`<div class="axis" aria-hidden="true"><span style="left:0">0</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span class="end">${T('24 h','24 时')}</span></div>`
- // One layout is drawn, the one the window's width shows (a table from 961 px, a card a day below): both made the section
- // about 1,370 elements where one makes about 600 (speed). A window that crosses 960 px draws the page again (tableWide).
- const wide=tableWide.matches
  const desk=!wide?'':`<div class="scroll"><table class="gtable"><colgroup><col class="c-gpu"><col class="c-rent"><col class="c-idle">${adj?'<col class="c-adj">':''}<col class="c-inc"><col class="c-cost"><col class="c-net"><col class="c-go"></colgroup>
  <thead><tr class="grp"><th scope="col" class="l">${T('GPU','显卡')}</th><th scope="col"><span class="sw r"></span><span class="rent">${T('Rental income','出租收入')}</span>${hint(T('Rental income','出租收入'),tipRent)}</th><th scope="col"><span class="sw l"></span><span class="idle">${T('Idle income','空闲收入')}</span>${hint(T('Idle income','空闲收入'),tipIdle)}</th>${adj?`<th scope="col">${notes().adj[0]}${hint(notes().adj[0],notes().adj[1])}</th>`:''}<th scope="col" class="inc">${T('Total income','总收入')}${hint(T('Total income','总收入'),tipInc)}</th><th scope="col">${T('Cost','成本')}${hint(T('Cost','成本'),tipCost)}</th><th scope="col">${T('Net','净收益')}${hint(T('Net','净收益'),tipNet)}</th><th scope="col" aria-label="${T('Details','明细')}"></th></tr>
  <tr class="sub"><th scope="col" class="l">${axis}</th><th scope="col">${T('Rent · hours','租金 · 出租时长')}</th><th scope="col">${T('Idle pay · hours','空闲补助 · 时长')}</th>${adj?'<th scope="col"></th>':''}<th scope="col" class="inc">${T('Before power','扣电费前')}</th><th scope="col">${T('Power · energy','电费 · 耗电')}</th><th scope="col">${T('After fee and power','扣手续费和电费后')}</th><th scope="col"></th></tr></thead><tbody>${body}</tbody></table></div>`
@@ -10541,14 +10549,16 @@ function leave(nodes,lead,kind){
  // Its elements are restyled under a copy of every rule, which costs about half as much again as a new one.
  return Math.ceil(sum(els,weight)*1.5)
 }
-// A new view goes in piece by piece, top first, about one frame's worth of work at a time (FRAME elements on a slow device:
-// the first time a page is shown its words cost the most to set), so no single task holds the page. The fading copy of the
-// old view counts toward the first frame. A panel, pair or duo too large for one frame goes in part by part, top first: what
-// is already shown never moves, as each part only adds below it or in its own grid cell.
-// pieces: a view still going in. Whatever draws next first puts the rest in, so nothing is left out or put in twice.
-// then: what waits until the control in use is back (its focus, the glide of a choice), run once.
-const FRAME=150
-let pieces=null
+// A new view goes in piece by piece, top first, about one frame's worth of work at a time, so no single task holds the page. The
+// fading copy of the old view counts toward the first frame. A panel, pair or duo too large for one frame goes in part by part, a
+// long table by whole lines and the phone's list of days by whole days, top first: what is already shown never moves, as each part
+// only adds below it or in its own grid cell. The parts of a view (page()) are worked out one after the other as well, each when its
+// turn comes, all from the same readings: new ones that come meanwhile are taken in by renew() before anything more goes in.
+// frame: how many elements make one frame's work here. It starts low (a slow phone) and follows what the last pieces took (aiming at
+// WORK ms each), within bounds, so a fast computer gets a page in two or three frames and a slow phone in many short ones.
+// pieces: a view still going in. then: what waits until the control in use is back (its focus, the glide of a choice), run once.
+const FRAME=150,WORK=30
+let pieces=null,frame=FRAME
 // The overview's income card and the GPU status card beside it keep one outline whatever the days (batch 2, the owner): each is
 // as tall as the tallest it would be for 1, 7, 14 or 30 days, so a choice of days never makes either grow, shrink or move. The four
 // are measured with copies of the two cards for each, drawn out of sight at the same width with their bars fitted (fitBars()),
@@ -10623,40 +10633,74 @@ function fillChart(){
 // change its height after a choice.
 addEventListener('resize',()=>{clearTimeout(fillLater);if(innerWidth===filled)return;fillLater=setTimeout(function again(){if(innerWidth===filled)return;if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
 const weight=n=>n.nodeType===1?n.getElementsByTagName('*').length+1:0
-function cut(n,into,units){
- const w=weight(n)
- if(w>FRAME&&n.matches('.duo,.pair,.panel')&&n.children.length>1){
-  const kids=[...n.childNodes]
+// PART: what may go in part by part. A table does where its columns do not depend on its lines (.gtable).
+const PART='.duo,.pair,.panel,.gphone,.gdesk,.gdesk>.scroll,.gtable,.gtable>tbody'
+function cut(n,into,units,w=weight(n)){
+ if(w>FRAME&&n.childElementCount>0&&n.matches(PART)&&(n.childElementCount>1||n.firstElementChild.matches(PART))){
+  // (Which parts it has is known before they leave it: a rule of PART can look at the element around one.)
+  const kids=[...n.childNodes],own=kids.map(k=>k.nodeType===1?weight(k):0),deep=kids.map((k,i)=>own[i]>FRAME&&k.matches(PART))
+  const u={n,into,w:1,kids:null}
+  units.push(u)
+  u.kids=kids.map((k,i)=>{
+   const at=units.length
+   if(deep[i])cut(k,n,units,own[i]);else units.push({n:k,into:n,w:own[i]})
+   return units[at]
+  })
   kids.forEach(k=>k.remove())
-  units.push({n,into,w:1})
-  for(const k of kids)k.nodeType===1?cut(k,n,units):units.push({n:k,into:n,w:0})
- }else units.push({n,into,w})
+  return u
+ }
+ const u={n,into,w}
+ units.push(u)
+ return u
 }
+// make: the view's parts, each worked out when its turn comes (page()), or the one part there is already, as its elements.
+// The job it returns: tops, the panels put in now, and dress(), what a panel made later gets for its entrance (both draw()'s).
 // k: the control in use (held()). What waits for it runs once that very control is in: the same name can come earlier on the page.
 // After a choice on the same page (mix) with that control on screen, everything up to it goes in at once, so the page is never
 // shown scrolled anywhere else. Another page starts at its top, where the first piece is.
 // The page keeps the old one's height (draw sets it) until the last piece is in, so the scroll is never cut short meanwhile.
-function lay(nodes,anchor,used,k,mix){
- const units=[]
- for(const n of nodes)n.nodeType===1?cut(n,null,units):units.push({n,w:0})
- const job=pieces={units,i:0,at:anchor,then:[],k,t0:performance.now()}
- if(mix&&k?.top!=null&&k.act)while(job.i<units.length&&!back(k))put(job,0,true,1)
+function lay(make,anchor,used,k,mix){
+ const job=pieces={units:make.map(m=>({make:m})),i:0,at:anchor,then:[],k,t0:performance.now(),screen,dress:null,made:[],html:[],stale:false,turn:0,tops:[]}
+ if(mix&&k?.top!=null&&k.act)while(job.i<job.units.length&&!back(k))put(job,0,true,1)
  put(job,used)
+ return job
 }
 const back=k=>!k?.act||document.querySelectorAll(`[data-act="${CSS.escape(k.act)}"]`).length>Math.max(0,k.nth)
+// One part of the view as units to go in: worked out now, where that was still to be done.
+function unfold(job,make){
+ const html=typeof make==='function'?make():null,nodes=html===null?make:parts(html),units=[],tops=[]
+ for(const n of nodes){
+  if(n.nodeType===1){if(job.dress)job.dress(n);else job.tops.push(n);tops.push(cut(n,null,units))}
+  else{const u={n,into:null,w:0};units.push(u);tops.push(u)}
+ }
+ job.html.push(html)
+ job.made.push(tops)
+ return units
+}
 function put(job,used=0,all=false,most=Infinity){
- const placed=[]
- while(job.i<job.units.length&&most-->0){
+ const placed=[],from=performance.now()
+ let put=0
+ while(job.i<job.units.length&&most>0){
   const u=job.units[job.i]
+  if(u.make){
+   // The next part is worked out in a task of its own, and goes in with the next frame if that took a while.
+   if(!all&&put)break
+   job.units.splice(job.i,1,...unfold(job,u.make))
+   if(!all&&job.made.length>1&&performance.now()-from>8)break
+   continue
+  }
   // Small pieces (a heading, the footer) ride along with the frame before them.
-  if(!all&&used&&used+u.w>FRAME&&u.w>20)break
+  if(!all&&used&&used+u.w>frame&&u.w>20)break
   const late=performance.now()-job.t0
   if(late>4&&u.n.nodeType===1)u.n.style.setProperty('--late',late.toFixed(0)+'ms')
   if(u.into)u.into.append(u.n)
   else{job.at.after(u.n);job.at=u.n}
   if(u.n.nodeType===1)placed.push(u.n)
   used+=u.w
+  put+=u.w
+  u.in=true
   job.i++
+  most--
  }
  // The bars just put in learn where their shares go (fitBars()) before this frame is shown.
  for(const n of placed)fitBars(n)
@@ -10664,17 +10708,93 @@ function put(job,used=0,all=false,most=Infinity){
  // use is back (what laid() waits for): until then it had no pages, no arrows, and the tiles past the third could not be reached.
  if(placed.some(n=>n.querySelector?.('#gctrack')))gcKeep()
  const done=job.i>=job.units.length
- if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';changing();fillChart()}
+ if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';if(job.html.every(h=>h!==null))painted=job.html.join('');changing();fillChart()}
  if(job.i&&job.then&&(done||back(job.k))){const t=job.then;job.then=null;t.forEach(f=>f())}
- if(done)return
- if(!all)later(()=>{if(pieces===job)put(job)})
+ if(done||all)return
+ const took=performance.now()-from
+ onward(job,ms=>{
+  // How long this device had with what went in: the task itself and the frame that showed it.
+  if(put>frame*.6)frame=Math.round(Math.min(1500,Math.max(60,frame*Math.min(2,Math.max(.5,WORK/(took+ms))))))
+ })
+}
+// The next piece, after the next frame. A choice made meanwhile draws the page itself, in the same frame; new readings are taken in before
+// anything more goes in.
+function onward(job,learn){
+ const turn=++job.turn
+ later(ms=>{
+  learn?.(ms)
+  if(pieces!==job||job.turn!==turn||queued)return
+  if(job.stale)render()
+  else put(job)
+ })
 }
 function finish(){if(pieces)put(pieces,0,true)}
+// Another page was chosen before this one was all in: the rest is let go of, and what waited for it. What is in fades out like any page.
+function drop(){pieces=null;gnew=false}
+// The same page is drawn again while it is still going in (new readings, a choice on it): what is in already is brought up to date where it
+// is, and what is still to come is made from what holds now. So nothing goes in twice, and no part shows older figures than another.
+function renew(job,make){
+ const app=$('#app'),units=[],at=performance.now(),runs=still()?null:new Set(app.getAnimations({subtree:true}))
+ const inside=u=>u.kids?u.in&&u.kids.every(inside):!!u.in,none=u=>!u.in
+ // An entrance under way goes on: its class and its times stay with the part.
+ const kept=(old,next)=>{
+  if(old.nodeType!==1||next.nodeType!==1)return
+  for(const c of ['swap','mix','fade'])if(old.classList.contains(c))next.classList.add(c)
+  for(const p of ['--i','--after','--late']){const v=old.style.getPropertyValue(p);if(v)next.style.setProperty(p,v)}
+ }
+ const alike=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.dataset.w===b.dataset.w)
+ const go=(olds,news,into)=>{
+  // Another outline: as much as was in goes in at once in its place, the rest after it as always.
+  if(olds.length!==news.length||olds.some((u,i)=>u.in&&!alike(u.n,news[i]))){
+   const n=olds.filter(u=>u.in).length,first=olds.find(u=>u.in)?.n
+   const fresh=news.map((x,i)=>{
+    if(!into&&x.nodeType===1){job.dress?.(x);x.style.setProperty('--late','2000ms')}
+    if(i<n&&first){first.before(x);return {n:x,into,w:weight(x),in:true}}
+    if(x.nodeType===1)return cut(x,into,units)
+    const u={n:x,into,w:0};units.push(u);return u
+   })
+   for(const u of olds)if(u.in)u.n.remove()
+   return fresh
+  }
+  return olds.map((u,i)=>{
+   const x=news[i]
+   if(none(u)){
+    if(x.nodeType!==1){const v={n:x,into,w:0};units.push(v);return v}
+    if(!into)job.dress?.(x)
+    return cut(x,into,units)
+   }
+   kept(u.n,x)
+   if(inside(u)){
+    const next=u.n.nextSibling,prev=u.n.previousSibling,box=u.n.parentNode
+    morph(u.n,x)
+    return {n:u.n.isConnected?u.n:(prev?prev.nextSibling:next?next.previousSibling:box.lastChild),into:u.into,w:u.w,in:true}
+   }
+   // A part of which some is in: its own attributes, then what it holds, one by one.
+   for(const a of [...u.n.attributes])if(!x.hasAttribute(a.name))u.n.removeAttribute(a.name)
+   for(const a of x.attributes)if(u.n.getAttribute(a.name)!==a.value)u.n.setAttribute(a.name,a.value)
+   return {...u,kids:go(u.kids,[...x.childNodes],u.n)}
+  })
+ }
+ const was=job.made
+ job.html=[];job.made=[]
+ for(const [i,tops] of was.entries()){
+  const html=make[i]()
+  job.html.push(html)
+  job.made.push(go(tops,parts(html),null))
+ }
+ job.units=[...units,...make.slice(was.length).map(m=>({make:m}))]
+ job.i=0
+ job.at=app.lastChild
+ job.stale=false
+ onward(job)
+ // What was put in whole in a part still easing in goes on from where the part is, not from the start.
+ if(runs&&at-job.t0<1200)for(const a of app.getAnimations({subtree:true}))if(!runs.has(a)&&a.animationName)a.currentTime=(Number(a.currentTime)||0)+at-job.t0
+}
 // The view says it is still changing while its pieces go in (or wait for the next frame), for screen readers and for checks.
 function changing(){const app=$('#app');if(queued||pieces)app.setAttribute('aria-busy','true');else app.removeAttribute('aria-busy')}
 const laid=f=>pieces?.then?pieces.then.push(f):f()
-// Runs f in a task of its own right after the next frame is shown.
-function later(f){requestAnimationFrame(()=>{const c=new MessageChannel();c.port1.onmessage=f;c.port2.postMessage(0)})}
+// Runs f in a task of its own right after the next frame is shown. f is told how many ms that frame took to draw.
+function later(f){requestAnimationFrame(()=>{const c=new MessageChannel(),at=performance.now();c.port1.onmessage=()=>f(performance.now()-at);c.port2.postMessage(0)})}
 // A page change starts at the top. Where the reader was is kept, so the page being left fades out from there.
 function toTop(){const y=scrollY;window.scrollTo(0,0);rise=y-scrollY}
 // The first load is drawn as the page's own outline. Its shimmer runs only until the readings arrive.
@@ -12162,22 +12282,26 @@ function render1(){
   ${privateView?button('refresh',T('Retry','重试'),T('Retry now','立即重试'),'inspect'):''}</section>`
  }
 }
-// The current page's view, as HTML: everything below the title and the notices.
+// The current page's view, everything below the title and the notices: its parts from the top, each a function that gives its HTML.
+// All of them hold the same days; a part that is put in later (lay()) is worked out later.
 function page(){
  // Skip the local-time aside for viewers already on New York time.
  const days=series(),hour=screen==='tune'?review():'',at=hour==='13:00'?'':hour
  const todo=screen==='overview'?visible().flatMap(problems):[],checks=screen==='overview'?checkFinds():[]
- let view=soloNote()+(screen==='overview'?`${payAlert()}${attention(todo,false,checks)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
+ const foot=()=>`<footer><span class="foot-say">${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span></span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
+ if(screen==='earn')return [()=>soloNote()+payPanel(days),()=>idlePanel(),()=>perCard(days),()=>payoutPanel()+foot()]
+ return [()=>soloNote()+(screen==='overview'?`${payAlert()}${attention(todo,false,checks)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
  <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length+(host<0?addedNodes().length:0)}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))||checks.some(f=>!away(findMark(f)))?'':logLink()}</div></div>
  <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
  screen==='manage'?manage(data.hosts[host]):
- screen==='earn'?payPanel(days)+idlePanel()+perCard(days)+payoutPanel():`${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
- <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`)
- view+=`<footer><span class="foot-say">${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span></span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
- return view
+ `${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
+ <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`)+foot()]
 }
 function draw(){
- finish()
+ // A view still going in: the same page goes on with what holds now (renew()); of another page the rest is let go. (A page that is not
+ // shown draws no frames, and a list still folding is read as a whole: there it is put in first.)
+ let job=pieces
+ if(job&&(document.hidden||folding.size||opening.size)){finish();job=null}
  // A list still folding (P11) is read as it is seen, in case this drawing moves the page by fly() (takeFolds()).
  const mid=data&&!still()&&(folding.size||opening.size)?takeFolds():null
  settleFolds()
@@ -12195,6 +12319,7 @@ function draw(){
   forget()
   heraldTell()
  }
+ if(job&&(!data||!drawn||job.screen!==screen)){drop();job=null}
  const before=held(),tab=$('nav .chosen'),from=tab?.getBoundingClientRect(),lead=$('#notices')?.nextElementSibling?.getBoundingClientRect()
  // The figures that may count up: those on screen, read here while the page is still laid out as it was last shown (so this
  // costs no layout of its own). None under an open sheet, and none when motion is reduced.
@@ -12213,6 +12338,7 @@ function draw(){
   land()
   drawn=painted=styled=''
   rise=0
+  $('#app').style.minHeight=''
   // Without readings this panel is the whole page, so its title is the page's heading.
   $('#app').innerHTML=failed?`<section class="panel loader">${I('help',26)}<h1 tabindex="-1">${cloud?odd?T('The dashboard service\'s answer cannot be read','看板服务的回复无法读取'):T('Cannot reach the dashboard service','连不上看板服务'):T('Local data unavailable','无法连接本机数据源')}</h1>
   <p>${cloud?odd?T('The service answered, but this page could not read the answer. It retries by itself while this page is open.','服务有回复，但这个页面读不懂。页面开着时会自动重试。'):T('Unable to refresh. It retries by itself while this page is open.','暂时无法刷新。页面开着时会自动重试。'):T('Reopen the dashboard from the local launcher, or use its local version. No demo values are substituted.','请从电脑上的专用启动入口重新打开，或使用本地版。连接失败时不展示示例读数。')}</p>
@@ -12223,22 +12349,26 @@ function draw(){
   return
  }
  shown=data.time
- const view=page()
+ // The view's parts; view: all of it as HTML, where it is worked out at once (whole()).
+ const make=page(),whole=()=>view??=make.map(f=>f()).join('')
+ let view=null,laying=null
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
  // The kind of the market chart (step lines, columns, curve) is such a choice as well: its charts are drawn in anew, with motion.
  // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
  // as it is across it). Where everything is seen is read now, before anything is changed: the title and the notices are part
  // of what may move the rest. So it is when the page is brought up to date while a choice's motion is still under way: that
  // goes on from where everything is. A motion under way ends here, and a view still coming in keeps coming in (carry()).
- const choice=kind!=='swap'&&(kind||styled&&styled!==style+'/'+mview)&&!still(),strays=[...flight?.ghosts||[]]
- let fresh=[],ghosted=false,was=choice||flight&&!kind&&!still()?mid?.seen||boxes():null,flown=null,swapped=null
+ const choice=!job&&kind!=='swap'&&(kind||styled&&styled!==style+'/'+mview)&&!still(),strays=[...flight?.ghosts||[]]
+ let fresh=[],ghosted=false,was=choice||!job&&flight&&!kind&&!still()?mid?.seen||boxes():null,flown=null,swapped=null
  if(choice)carry()
  land()
  // fly() moves the page: a list folding open stops laying the page out and fly() uncovers it; one folding shut (it has its place
  // already, settleFolds()) goes on going as a part that went, before the hidden list that took its place.
  if(was&&mid){for(const end of [...opening.values()])end();for(const g of mid.going)if(g.next)strays.push(g)}
+ // A page, or a choice the reader made, goes in piece by piece; a refresh, or a page that is not shown, at once.
+ const piecewise=!!kind&&!document.hidden
  if(filter&&list&&filter.dataset.menu===menu()){
-  const now=[],piecewise=kind&&drawn&&!document.hidden,title=list.previousElementSibling
+  const now=[],title=list.previousElementSibling
   for(let n=list.nextSibling;n;n=n.nextSibling)now.push(n)
   // What a choice puts in whole, new → old (morph()), the title's chips too.
   const moved=choice?[]:null
@@ -12248,12 +12378,21 @@ function draw(){
   fill(list,notices())
   // The same view as last time is brought up to date in place, and left alone when nothing in it changed.
   // Another view replaces it: the old one fades out over the new one, which eases in.
-  if(kind||view!==painted){
-   const next=parts(view)
+  if(job)renew(job,make)
+  else if(kind==='swap'){
+   was=null
+   // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
+   app.style.minHeight=piecewise?app.offsetHeight+'px':''
+   if(drawn)ghosted=leave(now,lead,kind)
+   if(!ghosted)now.forEach(n=>n.remove())
+   if(piecewise)laying=lay(make,list,ghosted||0,before,false)
+   else{fresh=parts(whole());list.after(...fresh)}
+  }else if(kind||whole()!==painted){
+   const next=parts(whole())
    // New readings, and a choice on the same page (a period, a chart style, a host), change the page where it is when its outline
    // is the same. Only another page fades out and goes in anew.
    // A choice that leaves a part out or brings one in still does, part by part (match()).
-   const pairs=kind==='swap'?null:next.length===now.length?now.map((n,i)=>[n,next[i]]):kind==='mix'?match(now,next):null
+   const pairs=next.length===now.length?now.map((n,i)=>[n,next[i]]):kind==='mix'?match(now,next):null
    if(pairs){
     const figures=counting.map(el=>[el,el.textContent])
     let at=list
@@ -12278,11 +12417,10 @@ function draw(){
     was=null
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
     if(piecewise)app.style.minHeight=app.offsetHeight+'px'
-    if(kind&&drawn){fresh=next;ghosted=leave(now,lead,kind)}
+    if(kind)ghosted=leave(now,lead,kind)
     if(!ghosted)now.forEach(n=>n.remove())
-    // A page or a choice the reader made goes in piece by piece. The first page, a refresh, or a page that is not shown, at once.
-    if(piecewise)lay(next,list,ghosted||0,before,kind==='mix')
-    else list.after(...next)
+    if(piecewise)laying=lay([next],list,ghosted||0,before,true)
+    else{if(kind)fresh=next;list.after(...next)}
    }
   }else flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...now.map(n=>[n,n])]
   if(moved)swapped=new Map(moved.filter(m=>m[1]))
@@ -12290,13 +12428,17 @@ function draw(){
   filter.classList.toggle('on',host>-1)
   showStatus()
  }else{
+  if(job){drop();job=null}
   was=null
-  app.innerHTML=top()+view
-  if(kind)for(let n=$('#notices').nextSibling;n;n=n.nextSibling)fresh.push(n)
+  app.style.minHeight=''
+  app.innerHTML=top()
+  if(piecewise)laying=lay(make,$('#notices'),0,before,false)
+  else{const all=parts(whole());if(kind)fresh=all;$('#notices').after(...all)}
  }
  rise=0
  drawn=before.key
- painted=view
+ // (A view still going in part by part says itself what it is once it is all in: put().)
+ if(view!==null)painted=view;else if(pieces)painted=''
  styled=style+'/'+mview
  // An open Repair log follows the orders as they are sent and carried out, like the page under it.
  const log=$('#modal[open][data-kind="records"] .log')
@@ -12333,12 +12475,15 @@ function draw(){
  // With the old view fading out on top, the new one waits a moment for it (a fade-through, as apps do), so the two are never
  // read over each other.
  let i=0
- for(const n of fresh)if(n.nodeType===1){
+ const dress=n=>{
   n.classList.add(kind)
   if(ghosted)n.style.setProperty('--after','90ms')
   if(kind==='mix'&&!ghosted)n.classList.add('fade')
   if(kind==='swap')n.style.setProperty('--i',Math.min(i++,8))
  }
+ for(const n of laying?laying.tops:fresh)if(n.nodeType===1)dress(n)
+ // What is made later is dressed as it is made.
+ if(laying)laying.dress=dress
  warm()
 }
 function glossary(){
@@ -13111,9 +13256,12 @@ async function refresh(more=false){
    render()
    for(const f of moved.splice(0))f()
   }
+  // The money and the receipts are asked for before the page is drawn: on a phone the drawing took a second, and the question waited for it.
+  if(data&&!failed)readAll()
   // Redrawing drops a text selection. Let the reader finish, for one refresh at most.
   const picked=getSelection()
   if(turned&&data&&!failed){}
+  else if(data&&goesOn())showStatus()
   else if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
   // New readings that come while the page is moving wait for it to come to rest (afterMotion()): a choice's motion (fix-chart's
   // astir(): its parts' flight, the chart's sweep, rolling figures) and any other motion with an end (perf-b1's inMotion()).
@@ -13124,7 +13272,6 @@ async function refresh(more=false){
   if(data&&!failed)setupRedraw()
   if(data&&!failed)proRedraw()
   if(data&&!failed)ckDraw()
-  if(data&&!failed)readAll()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
