@@ -2405,65 +2405,6 @@ export function idleState(given) {
   return {account: done ? 'booked' : said || aged ? 'delayed' : part ? 'part' : 'pending', check: booking.state,
     pay: booking.outcome === 'none' ? 'declined' : booking.outcome ?? word, received: receipt ? 'confirmed' : 'unverified', sources, booking, delay, ...(x.kind !== undefined || basis.by === 'mark' ? {basis} : {})}
 }
-// ---- What a node's GPUs are offered at, and what they are rented at (owner, 2026-12-23) ----
-// Four values, and never one for the other:
-//   listing    what the node asks of a new renter, USD per GPU-hour, one for the whole node (listingOf). It says nothing of a renter
-//              who is already there: a contract keeps the rate it was made at.
-//   contract   what the renter of one GPU pays, USD per GPU-hour: that GPU's own lease, or the lease record of the same GPU and the
-//              same start (contractRate). null: not known, and then it stays so.
-//   rent now   USD an hour, gross: the known contract rates of the GPUs rented now, each GPU once, with how many are not known.
-//   if full    USD an hour, an estimate: those rates plus the listing for the GPUs that are free and can be rented (ifFull).
-// Idle pay is no rent and is in none of them. Sums are whole ten-thousandths of a dollar (units); a contract over several GPUs reaches
-// the page as its price shared out over them, so equal rates are multiplied before they are rounded: its GPUs come to its price.
-const RATE_UNIT=1e4,rateOk=v=>num(v)&&v>=0&&v<1e5
-const rateUnits=rates=>{const by=new Map();for(const v of rates)by.set(v,(by.get(v)||0)+1);let s=0;for(const [v,n] of by)s+=Math.round(v*n*RATE_UNIT);return s}
-export const listingOf=h=>rateOk(h?.price)&&h.price>0?h.price:null
-// Rented: Lium says so, or a lease runs on it (its state could not be read this minute).
-export const isRented=c=>c?.mode==='rented'||c?.lease?.running===true
-// records: the node's lease records, [{gpu, start, rate}]. A start agrees within a second (both are read from the same record of Lium's).
-export function contractRate(c,records=[]){
- const l=c?.lease
- if(!l||typeof l!=='object')return null
- if(rateOk(l.rate))return l.rate
- if(!num(l.start)||!c.id||!Array.isArray(records))return null
- const found=[...new Set(records.filter(r=>r&&r.gpu===c.id&&num(r.start)&&Math.abs(r.start-l.start)<2&&rateOk(r.rate)).map(r=>r.rate))]
- return found.length===1?found[0]:null
-}
-const gpusOf=h=>{const seen=new Set();return (Array.isArray(h?.cards)?h.cards:[]).filter(c=>{if(!c||typeof c!=='object')return false;const k=c.id??'#'+c.index;return !seen.has(k)&&!!seen.add(k)})}
-// {units, usd, n, known, unknown, gpus: [{id, index, rate}]}. usd null: nothing rented, or no rate known. n: the GPUs rented now.
-export function rentNow(h,records=[]){
- const gpus=gpusOf(h).filter(isRented).map(c=>({id:c.id??null,index:c.index??null,rate:contractRate(c,records)})),rates=gpus.filter(g=>g.rate!==null).map(g=>g.rate)
- const units=rates.length?rateUnits(rates):null
- return {units,usd:units===null?null:units/RATE_UNIT,n:gpus.length,known:rates.length,unknown:gpus.length-rates.length,gpus}
-}
-// Several nodes together: their rents, never their listings.
-export function rentSum(list){
- const all=Array.isArray(list)?list:[],known=all.filter(r=>r.units!==null),add=k=>all.reduce((s,r)=>s+r[k],0),units=known.length?known.reduce((s,r)=>s+r.units,0):null
- return {units,usd:units===null?null:units/RATE_UNIT,n:add('n'),known:add('known'),unknown:add('unknown')}
-}
-// {units, usd, free, unknown} or null, which is "no such figure": nothing is free, no listing is known, a GPU's state is not known, the
-// node takes no new rental (lium.pause), or what is free is fewer GPUs than one rental takes at least (min_gpus; a node that is only
-// rented whole has as many as it has GPUs). Where no such number is known, a node with some of its GPUs out has shown that it rents in
-// parts. unknown: contracts whose rate is not known; they are not in the figure.
-export function ifFull(h,records=[]){
- const gpus=gpusOf(h),now=rentNow(h,records),free=gpus.length-now.n,ask=listingOf(h),least=num(h?.min_gpus)&&h.min_gpus>1?h.min_gpus:1
- if(!free||ask===null||num(h.lium?.pause)||free<least||gpus.some(c=>!isRented(c)&&c.mode!=='pearl'&&c.mode!=='standby'))return null
- const units=rateUnits([...now.gpus.filter(g=>g.rate!==null).map(g=>g.rate),...Array(free).fill(ask)])
- return {units,usd:units/RATE_UNIT,free,unknown:now.unknown}
-}
-// Gross rent of leases [{start, end, rate}] between two times, each at its own rate: {usd, secs, unknown, blank}. unknown: how many of them
-// have no rate; blank: their seconds. They are in no sum; usd null: none with a rate.
-export function leaseRent(leases,from,to){
- let usd=null,secs=0,unknown=0,blank=0
- for(const l of Array.isArray(leases)?leases:[]){
-  const o=Math.min(l.end,to)-Math.max(l.start,from)
-  if(!(o>0))continue
-  secs+=o
-  if(rateOk(l.rate))usd=(usd??0)+o/HOUR*l.rate
-  else{unknown++;blank+=o}
- }
- return {usd,secs,unknown,blank}
-}
 // ---- Lium's own sum for chosen days ("Selected days") beside the dashboard's live estimate ----
 // Lium's page adds the parts of a node's day as its ledger gives them, the part paid so far of a day that still settles
 // included (it is marked with an asterisk), and leaves out idle pay that has no figure yet, which reads Pending
@@ -2526,4 +2467,64 @@ export function liveGap(official, given, live) {
   }
   out.total = whole(sum.live - sum.official); out.rest = whole(sum.given - sum.official)
   return ok && whole(parts + out.rest) === out.total ? out : none
+}
+
+// ---- What a node's GPUs are offered at, and what they are rented at (owner, 2026-12-23) ----
+// Four values, and never one for the other:
+//   listing    what the node asks of a new renter, USD per GPU-hour, one for the whole node (listingOf). It says nothing of a renter
+//              who is already there: a contract keeps the rate it was made at.
+//   contract   what the renter of one GPU pays, USD per GPU-hour: that GPU's own lease, or the lease record of the same GPU and the
+//              same start (contractRate). null: not known, and then it stays so.
+//   rent now   USD an hour, gross: the known contract rates of the GPUs rented now, each GPU once, with how many are not known.
+//   if full    USD an hour, an estimate: those rates plus the listing for the GPUs that are free and can be rented (ifFull).
+// Idle pay is no rent and is in none of them. Sums are whole ten-thousandths of a dollar (units); a contract over several GPUs reaches
+// the page as its price shared out over them, so equal rates are multiplied before they are rounded: its GPUs come to its price.
+const RATE_UNIT=1e4,rateOk=v=>num(v)&&v>=0&&v<1e5
+const rateUnits=rates=>{const by=new Map();for(const v of rates)by.set(v,(by.get(v)||0)+1);let s=0;for(const [v,n] of by)s+=Math.round(v*n*RATE_UNIT);return s}
+export const listingOf=h=>rateOk(h?.price)&&h.price>0?h.price:null
+// Rented: Lium says so, or a lease runs on it (its state could not be read this minute).
+export const isRented=c=>c?.mode==='rented'||c?.lease?.running===true
+// records: the node's lease records, [{gpu, start, rate}]. A start agrees within a second (both are read from the same record of Lium's).
+export function contractRate(c,records=[]){
+ const l=c?.lease
+ if(!l||typeof l!=='object')return null
+ if(rateOk(l.rate))return l.rate
+ if(!num(l.start)||!c.id||!Array.isArray(records))return null
+ const found=[...new Set(records.filter(r=>r&&r.gpu===c.id&&num(r.start)&&Math.abs(r.start-l.start)<2&&rateOk(r.rate)).map(r=>r.rate))]
+ return found.length===1?found[0]:null
+}
+const gpusOf=h=>{const seen=new Set();return (Array.isArray(h?.cards)?h.cards:[]).filter(c=>{if(!c||typeof c!=='object')return false;const k=c.id??'#'+c.index;return !seen.has(k)&&!!seen.add(k)})}
+// {units, usd, n, known, unknown, gpus: [{id, index, rate}]}. usd null: nothing rented, or no rate known. n: the GPUs rented now.
+export function rentNow(h,records=[]){
+ const gpus=gpusOf(h).filter(isRented).map(c=>({id:c.id??null,index:c.index??null,rate:contractRate(c,records)})),rates=gpus.filter(g=>g.rate!==null).map(g=>g.rate)
+ const units=rates.length?rateUnits(rates):null
+ return {units,usd:units===null?null:units/RATE_UNIT,n:gpus.length,known:rates.length,unknown:gpus.length-rates.length,gpus}
+}
+// Several nodes together: their rents, never their listings.
+export function rentSum(list){
+ const all=Array.isArray(list)?list:[],known=all.filter(r=>r.units!==null),add=k=>all.reduce((s,r)=>s+r[k],0),units=known.length?known.reduce((s,r)=>s+r.units,0):null
+ return {units,usd:units===null?null:units/RATE_UNIT,n:add('n'),known:add('known'),unknown:add('unknown')}
+}
+// {units, usd, free, unknown} or null, which is "no such figure": nothing is free, no listing is known, a GPU's state is not known, the
+// node takes no new rental (lium.pause), or what is free is fewer GPUs than one rental takes at least (min_gpus; a node that is only
+// rented whole has as many as it has GPUs). Where no such number is known, a node with some of its GPUs out has shown that it rents in
+// parts. unknown: contracts whose rate is not known; they are not in the figure.
+export function ifFull(h,records=[]){
+ const gpus=gpusOf(h),now=rentNow(h,records),free=gpus.length-now.n,ask=listingOf(h),least=num(h?.min_gpus)&&h.min_gpus>1?h.min_gpus:1
+ if(!free||ask===null||num(h.lium?.pause)||free<least||gpus.some(c=>!isRented(c)&&c.mode!=='pearl'&&c.mode!=='standby'))return null
+ const units=rateUnits([...now.gpus.filter(g=>g.rate!==null).map(g=>g.rate),...Array(free).fill(ask)])
+ return {units,usd:units/RATE_UNIT,free,unknown:now.unknown}
+}
+// Gross rent of leases [{start, end, rate}] between two times, each at its own rate: {usd, secs, unknown, blank}. unknown: how many of them
+// have no rate; blank: their seconds. They are in no sum; usd null: none with a rate.
+export function leaseRent(leases,from,to){
+ let usd=null,secs=0,unknown=0,blank=0
+ for(const l of Array.isArray(leases)?leases:[]){
+  const o=Math.min(l.end,to)-Math.max(l.start,from)
+  if(!(o>0))continue
+  secs+=o
+  if(rateOk(l.rate))usd=(usd??0)+o/HOUR*l.rate
+  else{unknown++;blank+=o}
+ }
+ return {usd,secs,unknown,blank}
 }
