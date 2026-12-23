@@ -2633,7 +2633,8 @@ function openPm(b,focus){
  if(home!==document.body&&m.showPopover){m.popover='manual';m.showPopover()}else m.removeAttribute('popover')
  pmPlace()
  b.setAttribute('aria-expanded','true')
- if(focus)(m.querySelector('[aria-checked="true"]')||m.querySelector('button,.poolpop'))?.focus()
+ // (Where the menu hardly fits the window, the browser scrolls the page a little for the part that gets the keys: placed again.)
+ if(focus){(m.querySelector('[aria-checked="true"]')||m.querySelector('button,.poolpop'))?.focus();pmPlace()}
 }
 // Under its button, its end edge on the button's end edge (start edge in Arabic), kept 12 px inside the window; above the
 // button when the room under it is too short and there is more above, so the menu never opens past the window's edge.
@@ -9423,16 +9424,20 @@ const spotOf=hosts=>hosts.map(h=>{const r=h.getBoundingClientRect(),v=sight(h);r
 // slots at once, so its prices do not change their manner along it: asked are the slots that need the most room, which is on
 // either side and for each set of names the one nearest the middle, and the first and the last. again: what is up at its mark is
 // measured as it stands (put away and shown anew, it would come in once more, as a blink).
+// While they are measured the page keeps its width: a phone makes room for a word that stands out beyond it, shows more of the page for
+// that, and at the page's foot everything has moved by the time the finger's press arrives, which then lands on another button.
 function judge(host,again){
  const chart=host.matches('.mkplot'),l=chart?[...host.querySelectorAll('.mk[data-act]')]:[host],met=new Set(),notes=new Map(chart?l.map(m=>[m,mkNote(m)]):[]),right=m=>notes.get(m).includes('mktip r')
  const ask=chart?[...l.filter(right).reverse(),...l.filter(m=>!right(m))].filter(m=>{const k=right(m)+notes.get(m).replace(/<svg.*?<\/svg>/,'').replace(/<[^>]*>/g,'|').replace(/\d/g,'0');return m===l[0]||m===l.at(-1)||!met.has(k)&&met.add(k)}):l
  ask.forEach(mkTip)
  stoodAt=scrolls()
- const away=again?ask.filter(m=>![...m.children].some(x=>x.matches(SAYS)&&x.getClientRects().length)):ask
+ const away=again?ask.filter(m=>![...m.children].some(x=>x.matches(SAYS)&&x.getClientRects().length)):ask,v=sight(host),page=$('#app').style
+ page.overflowX='clip'
  for(const m of away)m.classList.add('sizing')
- const boxes=ask.flatMap(m=>[...m.querySelectorAll('.tip,.mktip>span,.mkat,.lpop')].map(x=>x.getBoundingClientRect())),v=sight(host)
+ const boxes=ask.flatMap(m=>[...m.querySelectorAll('.tip,.mktip>span,.mkat,.lpop')].map(x=>x.getBoundingClientRect()))
  if(chart)boxes.push(host.getBoundingClientRect())
  for(const m of away)m.classList.remove('sizing')
+ page.overflowX=''
  return {own:boxes[0],whole:boxes.every(r=>r.left>v.left-.1&&r.right<v.right+.1&&r.top>v.top-.1&&r.bottom<v.bottom+.1)}
 }
 // m: the mark the pointer or a key just came to; without it, whatever is up now is looked at anew. again: only once more (soon()).
@@ -9619,9 +9624,11 @@ function restore(k){
  // What stands at a mark is looked at anew: its amount or its place may have changed. A chart that was put in whole has another
  // mark under the pointer, and the browser says so within a moment: the note waits for that where it is.
  drew=performance.now()
- if(finger&&!finger.isConnected)finger=[...app.querySelectorAll(`.cols>[data-act="${chosen[1]}"]`)].find(m=>m.parentElement.dataset.mkey?.startsWith(chosen[0]))
+ // (The chart a finger chose a time on may stand in an open sheet.)
+ if(finger&&!finger.isConnected)finger=[...document.querySelectorAll(`.cols>[data-act="${chosen[1]}"]`)].find(m=>m.parentElement.dataset.mkey?.startsWith(chosen[0]))
  if(finger?.matches(MARK))finger.classList.add('on');else finger=null
- if(stood?.isConnected)stand();else if(stood)soon()
+ // (A finger's choice is found again at once, the pointer's mark only when the browser says which one it is on now.)
+ if(finger||stood?.isConnected)stand();else if(stood)soon()
 }
 // Brings a part of the page up to date in place. What did not change is not touched, so an opened section, a table
 // scrolled sideways, the pointer's hover and a text selection elsewhere stay as they are, and the browser lays out
@@ -9630,6 +9637,9 @@ function restore(k){
 // ease() and fly(). A chart that changed is put in whole there, so the new one can sweep in over the old one.
 function morph(old,next,moved=null){
  if(old.nodeType===3&&next.nodeType===3){if(old.data!==next.data)old.data=next.data;return}
+ // (A slot of the market chart whose prices were written when it was come to: they are written anew where they are up, and the slot
+ // itself stays. Put in whole, it would leave the pointer on nothing for a frame, and the prices would blink.)
+ if(old.nodeType===1&&old.matches('.mk')&&old.childElementCount>next.childElementCount)old.querySelectorAll(':scope>:is(.mktip,.mkat)').forEach(n=>n.remove())
  if(old.isEqualNode(next))return
  const plot=old.nodeType===1&&old.classList.contains('plot')
  // A chart in the middle of its sweep (after a choice) is the page's own motion. A refresh that leaves the chart as it is
