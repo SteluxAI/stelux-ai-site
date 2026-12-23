@@ -338,6 +338,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 /* Current rentals as a time line (the owner's choice of 2026-12-22, design A): who is rented and since when; a bar from the
    rental's start to its planned end, the time rented so far over its left end and the time left over its right; the rate and
    what the rental has earned. A rental with no end set has an open track, one whose end cannot be told an empty one. */
+.leases>.spread>strong{text-align:end}
 .leases .lsum{color:var(--muted);font-size:14px;font-weight:400}.leases .lsum b{color:var(--text);font-weight:600}
 .lease{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.2fr) minmax(0,.9fr);align-items:center;gap:8px 30px;padding:15px 0;border-top:1px solid var(--line)}
 .leases>.lease:last-child{padding-bottom:0}
@@ -363,6 +364,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lease .lpay>b{display:block;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lease .lpay>b small{font-size:13px;color:var(--muted);font-weight:400}
 .lease .lpay>small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.lease .lpay>small.norate{font-size:13px;margin:0}
 .lease .lpay>small i{font-style:normal;color:var(--mint);font-variant-numeric:tabular-nums}
 /* When a rental ends, the same pair wherever a rented card shows: the planned time, and under it the time left, counting down.
    No pointer and no press is needed for either. Tabular figures, so the seconds do not make the line dance. */
@@ -402,7 +404,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 @media(prefers-reduced-motion:reduce){.lease .lend:hover .lpop,.lease .lend:focus .lpop{animation:none}}
 @media(max-width:900px){.tools .guide{display:none}}
 /* Narrow: the card and its rate on one line, the time line under them across the row. */
-@media(max-width:760px){.lease{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}.lease .ltime{grid-area:2/1/3/-1}.lease .lpay>b{font-size:16px}.lease .lwho b{font-size:14.5px}.lease .lwho small,.lease .lpay>small{font-size:12px}}
+@media(max-width:760px){.lease .lpay>small.norate{max-width:9.5em}.lease{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}.lease .ltime{grid-area:2/1/3/-1}.lease .lpay>b{font-size:16px}.lease .lwho b{font-size:14.5px}.lease .lwho small,.lease .lpay>small{font-size:12px}}
 @media(max-width:420px){.lease .lclock,.lease .lend{font-size:12px}.lease .lend .lleft,.lease .lend .lnone{font-size:13px}}
 /* Below 700 px the header keeps to what is needed (UX-08): no breadcrumb, the tab's name kept for screen readers only (the tab
    bar shows it), help left to the footer. The language stays as a globe icon (2026-12-18: Settings no longer repeats it; the icon
@@ -2704,6 +2706,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .device.gt .mark{display:inline-flex;align-self:center;margin-inline-start:2px}
 .gt .gbase{display:flex;flex-direction:column;justify-content:flex-end;gap:7px;min-height:38px;margin-top:auto;min-width:0}
 .gt .lbar{height:6px}
+/* The time line of a rental with its contract's rate at the end of it. */
+.gt .lrow{display:flex;align-items:center;gap:10px;min-width:0;height:6px}.gt .lrow .lbar{flex:1;min-width:24px}
+.gt .lrate{flex:none;font-size:14px;font-weight:600;line-height:17px;color:var(--violet);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt .lrate small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .lrate.none{font-size:12px;font-weight:400}.gt .lrate .gray{color:var(--muted)}
 .gt .dlease{min-width:0;font-size:12.5px}
 .gt .gnow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:9px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
 .gt .gnow span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2737,6 +2743,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
 .host .hbase .rentfoot>b:not(.gray){color:var(--violet)}
+.rentfoot>b em{color:var(--muted);font-size:12px;font-style:normal;font-weight:400;white-space:nowrap}
 .host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
 .host .hbase :is(.hfi,.pay)>b.green{color:var(--mint)}.host .hbase :is(.hfi,.pay)>b.orange{color:var(--orange)}.host .hbase :is(.hfi,.pay)>b.yellow{color:var(--yellow)}.host .hbase :is(.hfi,.pay)>b.red{color:var(--red)}
 .host .hbase .hday{font-size:12px;line-height:16px;color:var(--muted)}
@@ -2765,6 +2772,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:14px}
  /* The unit behind the figure is there whole or not at all: where it has no room it wraps to a second line, out of sight (owner's phone, 2026-12-23). */
  .host .hbase .host-foot>:is(.pearl,.poolfoot)>b{white-space:normal;text-overflow:clip}
+ /* How many contract rates are not known is never out of sight: with that behind it the figure takes a row of its own where it has to. */
+ .host .hbase .host-foot>.rentfoot.some:is(:first-child){flex:1 0 auto}.host .hbase .host-foot>.rentfoot.some>b{white-space:nowrap}
  .host .hbase .host-foot::after{content:"";order:1;flex:0 0 100%;height:0}
  .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):not(:first-child),.host .hbase .host-foot>.inspect{order:2}
 }
@@ -2782,8 +2791,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hduo>.hrows{margin:0}
  .host .device.gt{font-size:13.5px;gap:10px}
  .host-title .hask b{font-size:14.5px}
+ .host-title .hask span{font-size:11.5px;line-height:1.55;letter-spacing:-.01em}
  .host .auto-item{min-height:36px}
 }
+@media(max-width:380px){.host>.host-title{column-gap:6px}}
 @media(pointer:coarse){.host .hnav{width:36px;height:36px}}
 @media(prefers-reduced-motion:reduce){.host .hdots i{transition:none}}
 /* Host cards side by side keep their parts on the same lines (owner, 2026-12-22: 「要和其他主机的显卡卡牌对齐，这样才不会有突兀
@@ -3071,7 +3082,8 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* A host without any reading of its market: a line in the chart's place, and the card ends where its words end. */
 .panel.tunecard.brief{display:flex;flex-direction:column;align-self:start}
 .tc-none{margin:14px 0 2px;color:var(--muted);font-size:13px}
-.tc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+/* Three lines at its end: what the price is, the price, its range. The two pairs of pixels they need come from the air around them. */
+.tc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-top:-4px}
 /* The name with its mode, and under it the last report and what is wrong with the host (off, in maintenance): a few words more in that
    line, never in the name's way. */
 .tunecard .host-title{position:relative;display:flex;flex:1;flex-wrap:wrap;align-content:center;align-items:baseline;gap:0 10px;min-width:0;min-height:48px;margin:0;padding-inline-start:79px}
@@ -3082,8 +3094,9 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 @media(max-width:600px){.tunecard .host-title{padding-inline-start:61px}}
 .tunecard .host-title h2 .tierchip{min-height:22px;margin:0}
 .tc-price{flex:none;text-align:end;font-variant-numeric:tabular-nums}
-.tc-price b{display:block;font-size:26px;font-weight:600;line-height:28px;letter-spacing:-.02em}
-.tc-price .tc-range{display:block;margin:2px 0 0 auto;padding:0;border-radius:4px;color:var(--muted);font-size:12.5px;font-weight:400;line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tc-price b{display:block;font-size:26px;font-weight:600;line-height:26px;letter-spacing:-.02em}
+.tc-price .tc-name{display:block;color:var(--muted);font-size:12px;line-height:13px;white-space:nowrap}
+.tc-price .tc-range{display:block;margin:1px 0 0 auto;padding:0;border-radius:4px;color:var(--muted);font-size:12.5px;font-weight:400;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tc-price .tc-range:hover{color:var(--text)}
 .tc-price .tc-range.out{color:var(--orange)}
 /* What the running rentals pay, under the host's name. In a narrow card the time of the report makes way for it. */
@@ -3102,7 +3115,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
    second line of a few words), so that no order, question or answer moves the card. Beside a card that needs two lines here it stands in
    the middle of its part. */
 .tunecard>.slot:has(>.tc-act){display:flex}
-.tc-act{display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:0 14px;min-height:53px;margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.tc-act{display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:0 14px;min-height:53px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .tc-auto{display:inline-flex;align-items:center;gap:8px;min-height:32px;color:var(--muted);font-size:14px}
 .tc-auto::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--gray)}
 .tc-auto.on::before{background:var(--mint)}
@@ -3210,7 +3223,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* A phone: the name and the price side by side. */
 @container (max-width:400px){
 .tunecard .host-title{gap:0 8px;min-height:0;padding:0}
-.tc-price b{font-size:23px;line-height:26px}
+.tc-price b{font-size:23px;line-height:24px}
 .tc-price .tc-range{font-size:12px}
 .tierhead .mkkeys small{gap:2px 10px;font-size:11.5px}
 .tierhead .mkkeys small>span{gap:5px}
@@ -3242,6 +3255,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 @media(min-width:601px){#modal[data-kind=pricing]{width:min(600px,94vw)}}
 .pricesheet{container-type:inline-size}
 .pricesheet .ps-top{align-items:center;min-height:44px}
+.pricesheet .value .ps-name{display:block;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:400;line-height:18px;letter-spacing:0}
 .pricesheet .value{margin:0}
 .ps-rows{margin-top:8px;border-top:1px solid var(--line)}
 .ps-rows>.kv,.ps-rows>.askrow{min-height:46px;padding:0;border-bottom:1px solid var(--line);font-size:14px}
