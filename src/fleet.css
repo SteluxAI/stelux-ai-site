@@ -1702,7 +1702,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-said.violet span{color:var(--violet)}.ck-said.green span{color:var(--mint)}.ck-said.orange span{color:var(--orange)}
 #modal .ck-acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .ck-acts>div{display:flex;gap:10px;margin-inline-start:auto}
-.ck-acts .link{white-space:nowrap}
+.ck-acts .link{white-space:nowrap;justify-content:flex-start;text-align:start}
 .ck-acts [hidden]{display:none}
 .ck-no,.ck-yes{min-width:92px;height:40px;padding:0 18px;border:1px solid var(--line);border-radius:4px;font-size:14px}
 .ck-yes{border-color:var(--mint);background:var(--mint);color:#0b1a16;font-weight:600}
@@ -1711,7 +1711,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-log>summary{padding:12px 0 8px;font-size:13.5px;color:var(--muted)}
 .ck-log .dnote{margin:0 0 4px}
 .ck-log .clockcard{margin:0;padding:0}.ck-log .kv:last-child{border:0}
-@media(pointer:coarse){.ck-tabs button,.ck-no,.ck-yes,.ck-switch{min-height:44px}.ck-sl input{height:44px}.ck-box,#ck-form .ck-pick select{height:40px;font-size:16px}.ck-box input{font-size:16px}}
+@media(pointer:coarse){.ck-row{min-height:52px}.ck-tabs button,.ck-no,.ck-yes,.ck-switch{min-height:44px}.ck-sl input{height:44px}.ck-box,#ck-form .ck-pick select{height:44px;font-size:16px}.ck-box input{font-size:16px}}
 @media(max-width:600px){
  .ck-row{grid-template-columns:104px minmax(0,1fr) 92px;gap:0 14px}
  .ck-row label{overflow-wrap:anywhere}
