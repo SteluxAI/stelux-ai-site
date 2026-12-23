@@ -4916,7 +4916,7 @@ function payPanel(days){
   rest>=5000?T(`The table also has ${um(rest)} from other machines of the account, which is not in the figures on top.`,`下表另含账户其他机器的 ${um(rest)}，不在上方的数字里。`):''].filter(Boolean).join(gapSp())
  // Why the table's sums are others than the figures on top has no line of its own (owner, 2026-12-22): the mark beside the title says
  // it, and the one beside the table's days. Over whole billing days the two add up, and the title's mark says that.
- return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row${srcPicks(days)?' picks':''}">${periods('ledger')}<div class="srcend">${srcChooser(days)}${moreButton(0,'ledger')}</div></div></div>
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row${srcPicks(days)?' payrow':''}">${periods('ledger')}<div class="srcend">${srcChooser(days)}${moreButton(0,'ledger')}</div></div></div>
  ${payAlert(true)}${calmLines()}${headline(days)}
  <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
  ${payDaily(days,list,apart)}

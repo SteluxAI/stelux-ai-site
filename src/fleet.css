@@ -2879,9 +2879,9 @@ small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-he
 /* With "More" it is one group. On a phone the three fill one line; where a language is too long for that, the time has a line of its own. */
 .srcend{display:flex;align-items:center;gap:inherit;min-width:0}
 @media(max-width:599px){
- .picks{width:100%;gap:8px}.picks>.dayfit,.picks>.srcend,.picks .srcpick{flex:1 1 auto}
- .picks>.dayfit>.pmbtn,.picks .srcpick .pmbtn{width:100%;justify-content:space-between}
- .picks .pmbtn.more{flex:none;justify-content:center;width:44px;padding:0}.picks .pmbtn.more>span,.picks .pmbtn.more>.caret{display:none}
+ .payrow{width:100%;gap:8px}.payrow>.dayfit,.payrow>.srcend,.payrow .srcpick{flex:1 1 auto}
+ .payrow>.dayfit>.pmbtn,.payrow .srcpick .pmbtn{width:100%;justify-content:space-between}
+ .payrow .pmbtn.more{flex:none;justify-content:center;width:44px;padding:0}.payrow .pmbtn.more>span,.payrow .pmbtn.more>.caret{display:none}
 }
 .net[hidden]{display:none}
 /* Rentals of a machine that is only read from the Lium account */
