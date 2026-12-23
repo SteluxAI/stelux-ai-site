@@ -1744,9 +1744,14 @@ function cardDays(){
   }
   // Today before Lium has written its line: a day with nothing recorded yet, so its estimates (rent from the leases, idle pay from
   // the idle time) count from the first minute after UTC midnight.
-  if(led&&!led.has(today)&&!silent(h)&&h.cards.length){
-   led.set(today,{date:today,rent:null,idle:null,extra:null,adj:null,pending:true})
-   if(!mine.has(today))mine.set(today,h.cards.filter(c=>c.id).map(c=>({host:i,id:c.id,date:today,name:c.name||h.model,label:c.label||null,pending:true})))
+  // With Lium's line there and no card's row that carries money yet, the day is the cards' all the same where that shares nothing out: on a
+  // host of one card, or while the line has no money on it. (Before, the host's total had today's estimate and its GPUs had not.) Each
+  // card's own row of today, its hours, is used where there is one; a line with money on a host of several cards stays the host's.
+  if(led&&!silent(h)&&h.cards.length){
+   if(!led.has(today))led.set(today,{date:today,rent:null,idle:null,extra:null,adj:null,pending:true})
+   const L=led.get(today),ids=h.cards.filter(c=>c.id)
+   if(!mine.has(today)&&ids.length&&(h.cards.length===1||!fields.some(k=>N(L[k])&&L[k]!==0)))
+    mine.set(today,ids.map(c=>({host:i,id:c.id,date:today,name:c.name||h.model,label:c.label||null,...(g?.days||[]).find(r=>r.host===i&&r.date===today&&r.id===c.id),pending:true})))
   }
   for(const date of led?led.keys():mine.keys()){
    const L=led?led.get(date):null,cs=mine.get(date)||[],n=cs.length
