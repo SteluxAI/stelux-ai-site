@@ -6620,7 +6620,7 @@ function lsItem(row,name,what,lines,ctl,ask='',asked=''){
 }
 // The open question of a row on this host. One left alone for three minutes is over: it was asked about older readings.
 function lsAsked(tag,row){
- const q=lsAsk?.tag===tag&&LS_ROW[lsAsk.act]===row?lsAsk:null
+ const q=lsAsk&&lsAsk.tag===tag&&LS_ROW[lsAsk.act]===row?lsAsk:null
  if(!q||lsRun.has(tag+':'+row)||performance.now()-q.at<18e4)return q
  return lsAsk=null
 }
@@ -6714,7 +6714,7 @@ function lsRows(h,i){
  const lead=lsLead(h,i),at=Math.max(N(h.platform?.at)?h.platform.at:0,N(h.lium?.at)?h.lium.at:0),way=h.direct?.length?T('Set through Lium\'s API','通过 Lium API 设置'):lead?'':T('Set by the host\'s own program','由主机上的程序设置')
  return `<p class="ls-lead"${lead?'':' hidden'}>${lead}</p>${lsMode(h,i,lead)}${lsNew(h,i,lead)}${lsPrice(h,i,lead)}${lsCheck(h,i,lead)}${lsLogin(h)}${lsRules(h)}<p class="ls-foot">${[way,at?T('read at ','读取于 ')+stamp(at,data.time-at>43200):''].filter(Boolean).join(' · ')}</p>`
 }
-const lsBox=(h,i)=>`<div class="ls" data-ls="${TAGS[i]}">${lsRows(h,i)}</div>`
+const lsBox=(h,i)=>`<div class="ls" data-ls="${TAGS[i]||''}">${lsRows(h,i)}</div>`
 function openTier(i){
  const h=data.hosts[i]
  if(!h)return
@@ -6729,6 +6729,8 @@ function lsDraw(){
  if(!data)return
  const item=document.activeElement?.closest?.('.ls-item')
  for(const el of document.querySelectorAll('.ls')){
+  // (A host beyond the six letters has none and nothing to press: its rows stay as they were opened.)
+  if(!el.dataset.ls)continue
   const i=TAGS.indexOf(el.dataset.ls)
   if(data.hosts[i])fill(el,lsRows(data.hosts[i],i))
   else if($('#modal').open&&$('#modal').contains(el))$('#modal').close()
@@ -6755,7 +6757,7 @@ async function lsSend(i,action){
  lsDraw()
  const {r,body}=await postOrder(i,action,direct?30000:12000)
  lsRun.delete(key)
- if(lsAsk?.tag===tag&&LS_ROW[lsAsk.act]===row)lsAsk=null
+ if(lsAsk&&lsAsk.tag===tag&&LS_ROW[lsAsk.act]===row)lsAsk=null
  // The rows close up under the pointer: what a second press of a double click would meet is not what the reader aimed at.
  if(lsAt(tag))lsQuiet=performance.now()+400
  if(!data)return
