@@ -9886,6 +9886,8 @@ function morph(old,next,moved=null){
  // (A slot of the market chart whose prices were written when it was come to: they are written anew where they are up, and the slot
  // itself stays. Put in whole, it would leave the pointer on nothing for a frame, and the prices would blink.)
  if(old.nodeType===1&&old.matches('.mk')&&old.childElementCount>next.childElementCount)old.querySelectorAll(':scope>:is(.mktip,.mkat)').forEach(n=>n.remove())
+ // The fans of a GPU that goes on working turn on from where they are: another start (--fan) in the same picture would make them jump.
+ if(old.nodeType===1&&old.matches('svg.gpu.turning')&&next.matches?.('svg.gpu.turning'))next.setAttribute('style',old.getAttribute('style'))
  if(old.isEqualNode(next))return
  const plot=old.nodeType===1&&old.classList.contains('plot')
  // A chart in the middle of its sweep (after a choice) is the page's own motion. A refresh that leaves the chart as it is
