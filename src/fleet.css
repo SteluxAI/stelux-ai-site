@@ -2723,6 +2723,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hbase .hostpower svg{display:none}
  .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):first-child{flex:1 1 0;min-width:88px}
  .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:14px}
+ /* The unit behind the figure is there whole or not at all: where it has no room it wraps to a second line, out of sight (owner's phone, 2026-12-23). */
+ .host .hbase .host-foot>:is(.pearl,.poolfoot)>b{white-space:normal;text-overflow:clip}
  .host .hbase .host-foot::after{content:"";order:1;flex:0 0 100%;height:0}
  .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):not(:first-child),.host .hbase .host-foot>.inspect{order:2}
 }
@@ -2730,11 +2732,14 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hbase .host-foot>:is(.pearl,.poolfoot)>b>small{display:none}
 }
 @media(max-width:520px){.host .hbase{column-gap:10px}.host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:10px}}
-/* A phone: one tile in view with the next one showing at the side, for any host with more than one GPU. */
+/* A phone: one GPU in view, as wide as on a host with one, the others by a swipe or the arrows; the host's activity card under it, as tall
+   (.hduo, hostRows()). */
 @media(max-width:560px){
  .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
  .host .hrows::-webkit-scrollbar{display:none}
- .host .hrows.many>:is(.device,.h24){flex:0 0 86%}
+ .host .hrows.many>:is(.device,.h24){flex:0 0 100%}
+ .host .hduo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:10px;margin:0 0 14px}
+ .host .hduo>.hrows{margin:0}
  .host .device.gt{font-size:13.5px;gap:10px}
  .host-title .hask b{font-size:14.5px}
  .host .auto-item{min-height:36px}
@@ -2869,7 +2874,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 /* An amount the page worked out itself says so under it, and never makes its column wider. */
 small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.35;white-space:normal}dialog .part b .own{display:inline;font-weight:400}
 /* The choice of income source over the Earnings head: all of it, Lium's alone, the owner's own mining alone. */
-.srcpick{width:max-content;max-width:100%;margin:14px 0 2px;flex-wrap:wrap}.srcpick[hidden]{display:none}
+.srcpick{width:max-content;max-width:100%;flex-wrap:wrap}.srcpick[hidden]{display:none}
 .srcpick button{white-space:nowrap}
 .net[hidden]{display:none}
 /* Rentals of a machine that is only read from the Lium account */
@@ -2893,7 +2898,8 @@ small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-he
 .sbarkey .late{margin-inline-start:auto;color:var(--orange)}
 .sbarkey .late i{color:var(--orange)}
 .payread[hidden]{display:none}
-@media(min-width:701px){.pay>.srcpick{float:inline-end;margin:6px 0 -44px}}
+/* Which income is shown stands on the day filter's line, before it; on a phone it has the line under it. */
+@media(max-width:700px){.pay>.spread>.row>.srcpick{order:1;flex:0 1 auto;margin-inline-end:auto}.pay>.spread>.row::after{content:"";order:0;flex:0 0 100%;height:0;margin-block:-4px}}
 @media(max-width:600px){
  .sum:not(.stack)>.side{display:grid;grid-template-columns:repeat(3,minmax(0,auto));justify-content:space-between;align-items:end;gap:0 12px;margin-top:10px;padding-top:8px}
  .sum:not(.stack)>.side .sumbit{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;min-width:0;min-height:44px;line-height:1.45;white-space:normal}

@@ -747,8 +747,32 @@ const sample=new URLSearchParams(location.search).has('demo')
 const KEPT=30
 let dayRange=null,reachRange=null,tlRange=null,rangeDraft=null
 // The time chosen on the Overview, as a host's activity card takes it (heOf()): {r} a range of days, {h} the last hours, {n} the last
-// days. heAt: the hosts whose card was given a time of its own, by the host's name; the next change of the Overview's time ends them.
+// days. heAt: the hosts whose card was given a time of its own, by the host's name; the next change of the Overview's time ends them for
+// this visit. heFollow: whether the Overview's time was changed since the page was opened (begun).
 const pageTime=()=>dayRange?{r:dayRange}:dayHrs?{h:dayHrs}:{n:period},timeKey=s=>s.r?s.r.a+'~'+s.r.b:s.h?s.h+'h':String(s.n),heAt=new Map()
+let heFollow=false,begun=false
+const heTurned=()=>{heAt.clear();heFollow=begun}
+// What a person chose to see of each host, kept for the next visit, in this browser and with the account (owner, 2026-12-23: 「默认显示24小时…除非
+// 用户调整到了7天等会记录…还有每个主机的view也是」): span, the time on its activity card; at, the item its row starts with on a wide screen; gpu,
+// the GPU in view on a phone. What is not there is as it is by itself: 24 hours, one GPU beside the activity card, the first GPU. In the
+// account a host goes by its letter, elsewhere by its name.
+const HOST_SPANS={'8h':{h:8},'24h':{h:24},7:{n:7},14:{n:14},30:{n:30}}
+const cleanViews=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'&&!Array.isArray(v)?v:{}).slice(0,64).flatMap(([k,x])=>{
+ const o={},whole=n=>Number.isSafeInteger(n)&&n>=0&&n<64
+ if(Object.hasOwn(HOST_SPANS,x?.span))o.span=x.span
+ if(whole(x?.at))o.at=x.at
+ if(whole(x?.gpu))o.gpu=x.gpu
+ return Object.keys(o).length?[[k,o]]:[]}))
+let hostViews=(()=>{try{return cleanViews(JSON.parse(localStorage.getItem('stelux-hosts')||'{}'))}catch{return {}}})()
+const seenKey=h=>cloud?TAGS[data.hosts.indexOf(h)]||'':hostText(h)
+const hostSeen=h=>{const k=seenKey(h);return Object.hasOwn(hostViews,k)?hostViews[k]:{}}
+const storeViews=v=>{hostViews=v;try{Object.keys(v).length?localStorage.setItem('stelux-hosts',JSON.stringify(v)):localStorage.removeItem('stelux-hosts')}catch{}}
+// v: the part that changed; null: as it is by itself again.
+function keepView(h,v){
+ const k=h&&seenKey(h),was=k?hostSeen(h):{}
+ if(!k||Object.entries(v).every(([f,x])=>(was[f]??null)===x))return
+ storeViews(cleanViews({...hostViews,[k]:{...was,...v}}));owePref({hosts:{[k]:v}})
+}
 // The market chart of a host has a time of its own, the same one on its pricing card and in its price sheet (owner, 2026-12-23: 「chart默认
 // 是7天的价格，用户可以点击这个文字然后切换filter. 这样这些chart就不在和整个页面上方的filer 绑定了」): the last seven days until another is chosen on
 // the chart itself (mkOf(), mkTurn()). mkAt: the hosts with another one, by name, for this visit; no address carries it.
@@ -794,7 +818,7 @@ function readAddress(){
  const dq=q.get(span)==='1'?'24h':q.get(span)
  dayHrs=dayRange?0:Object.hasOwn(HOURS,dq)?HOURS[dq]:0
  period=dayRange?dayCount(dayRange):dayHrs?1:[7,14,30].includes(+dq)?+dq:7
- if(timeKey(pageTime())!==was)heAt.clear()
+ if(timeKey(pageTime())!==was)heTurned()
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
  tlRange=q.get('tl')==='range'?rangeOf(q.get('tfrom'),q.get('tto')):null
@@ -830,6 +854,7 @@ function address(){
  return location.pathname+'?'+q
 }
 readAddress()
+begun=true
 const hosts=()=>data.hosts.filter((_,i)=>host===-1||i===host)
 // Hosts and cards that are gone. A host that has not reported for longer than the setting, and a card no host reports any more
 // whose last per-GPU day is older than that, are left off the overview, the GPU monitor, the pricing page and the per-GPU cards.
@@ -952,8 +977,47 @@ async function usePrefs(){
  try{const s=localStorage.getItem('stelux-hide');if(s!==null&&HIDE.includes(+s))localHide=+s}catch{}
  if(N(p.hide)&&HIDE.includes(p.hide)){if(p.hide!==hideAfter){hideAfter=p.hide;try{localStorage.setItem('stelux-hide',String(p.hide))}catch{}}}
  else if(localHide!==null)up.hide=localHide
+ // The kind of price chart and what is kept of each host: the same, but for a change made here that is still on its way there.
+ const owed={...prefSent,...prefOwed};let turned=false
+ if(!Object.hasOwn(owed,'chart')){
+  if(MVIEWS.includes(p.chart)){if(p.chart!==mview){keepChart(p.chart);turned=true}}
+  else if(keptChart())owePref({chart:mview})
+ }
+ if(p.hosts){
+  const next=cleanViews(p.hosts)
+  for(const k of Object.keys({...prefSent?.hosts,...prefOwed.hosts}))if(Object.hasOwn(hostViews,k))next[k]=hostViews[k];else delete next[k]
+  if(JSON.stringify(next)!==JSON.stringify(hostViews)){storeViews(next);turned=true}
+ }else if(!owed.hosts&&Object.keys(hostViews).length)owePref({hosts:hostViews})
  if(Object.keys(up).length)savePref(up,true)
+ if(Object.keys(prefOwed).length)laterPrefs()
+ if(turned&&data)answer(false)
 }
+// Choices that come in quick succession go to the account together, at most one request in twelve seconds (the service takes six a minute
+// from one address), and at once when the page is left. One that did not arrive is sent again with the next, four times.
+let prefOwed={},prefSent=null,prefTimer=0,prefAt=-1e9,prefTries=0
+const joinPrefs=(a,b)=>{const hosts={...a.hosts};for(const [k,x] of Object.entries(b.hosts||{}))hosts[k]={...hosts[k],...x};return {...a,...b,...(Object.keys(hosts).length&&{hosts})}}
+function laterPrefs(ms=900){clearTimeout(prefTimer);prefTimer=setTimeout(sendPrefs,Math.max(ms,prefAt+12000-performance.now()))}
+function owePref(v){
+ if(!cloud)return
+ prefOwed=joinPrefs(prefOwed,v);laterPrefs()
+}
+async function sendPrefs(){
+ clearTimeout(prefTimer)
+ if(me?.kind!=='user'||prefSent||!Object.keys(prefOwed).length)return
+ const v=prefSent=prefOwed;prefOwed={};prefAt=performance.now()
+ let r=null
+ try{
+  r=await fetch('/api/me/prefs',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify(v),keepalive:true,signal:within(12000)})
+  if(r.ok)me.prefs=await r.json()
+ }catch{r=null}
+ prefSent=null
+ if(r?.status===401)return signedOutHere(null)
+ if(r?.ok)prefTries=0
+ else if((!r||r.status===429||r.status>=500)&&++prefTries<4)prefOwed=joinPrefs(v,prefOwed)
+ else{prefTries=0;toast(T('Not saved to your account. Kept in this browser.','没有同步到账户，只保存在这个浏览器。'),'orange')}
+ if(Object.keys(prefOwed).length)laterPrefs(prefTries?60000:900)
+}
+if(cloud){addEventListener('pagehide',()=>{sendPrefs()});document.addEventListener('visibilitychange',()=>{if(document.hidden)sendPrefs()})}
 // Kept for the home page too, as the language menu does.
 function keepLang(c){
  try{localStorage.setItem('stelux-lang',c);localStorage.setItem('cb-lang-choice',c)}catch{}
@@ -2433,9 +2497,16 @@ const rentNote=()=>T('The renter\'s hourly price × the hours rented; you get 95
 // payout. It is in no Lium figure (booked, pending, delayed), takes no Lium fee and is no part of the idle-reward analysis.
 let incSrc='all'
 const miningName=()=>T('External mining','外部挖矿')
+// Which income the panel shows, where the owner's own pool brought some: on the line of the day filter, before it (owner, 2026-12-23). Its place
+// in the row is always there, so the row is changed in place.
+const srcPicks=days=>screen==='earn'&&days.some(d=>N(d.value))&&(incSrc!=='all'||(fitKinds(tot(days.flatMap(d=>d.lines))).pool||0)>0)
+function srcChooser(days){
+ const pick=srcPicks(days),srcs=[['all',T('All income','全部收入')],['lium',T('Lium only','仅 Lium')],['pool',T('External mining only','仅外部挖矿')]]
+ return `<div class="toggle srcpick" role="group" aria-label="${T('Income shown','显示的收入')}"${pick?'':' hidden'}>${pick?srcs.map(([k,name])=>button('incsrc-'+k,name,name,incSrc===k?'on':'',pressed(incSrc===k))).join(''):''}</div>`
+}
 // Under the head: only what it does not already say.
 function headline(days){
- const n=net(days),L=days.flatMap(d=>d.lines),t=fitKinds(tot(L)),has=days.some(d=>N(d.value)),mined=has?t.pool||0:0,pick=screen==='earn'&&has&&(mined>0||incSrc!=='all'),view=pick?incSrc:'all'
+ const n=net(days),L=days.flatMap(d=>d.lines),t=fitKinds(tot(L)),has=days.some(d=>N(d.value)),mined=has?t.pool||0:0,view=srcPicks(days)?incSrc:'all'
  const gross=!has?null:view==='lium'?(t.income-mined)/100:view==='pool'?mined/100:t.income/100
  // Where the income came from: one bar, each source in its colour (rent violet like a rented card, idle pay mint like Pearl), with
  // its share. What Lium is late with is a part of its own beside it, drawn hollow (sourceParts()).
@@ -2447,12 +2518,10 @@ function headline(days){
   [...sourceParts(k,named(k),has?t[k]-(k==='idle'?mined:0):null,Math.max(0,guessed[k]-late[k]-(k==='idle'?mined:0)),late[k],'','src'+k).map((p,j)=>({...p,tip:j?T('Not settled 48 hours after the day ended.','当天结束 48 小时后仍未结算。'):p.note.trim().replace(/(。|\. )(?=.)/,'$1\n')})),...k==='idle'?[mine]:[]])
  // The legend: a source once, with all it brought; what of it is delayed is one entry for all of them.
  const all=view==='pool'?[mine]:[...fields.filter(k=>k!=='adj').flatMap(k=>{const v=has?t[k]-(k==='idle'?mined:0):0,soft=guessed[k]-(k==='idle'?mined:0)>0;return [{cls:'src-'+k,name:named(k),v:v/100,text:(soft?'≈ ':'')+usd(v/100),act:'src'+k},...k==='idle'?[mine]:[]]}),...every.filter(p=>p.cls==='src-adj'),{cls:'',name:T('of it delayed','其中延迟'),v:t.lateAll/100,text:'≈ '+usd(t.lateAll/100),act:'earnmore'}]
- const srcs=[['all',T('All income','全部收入')],['lium',T('Lium only','仅 Lium')],['pool',T('External mining only','仅外部挖矿')]]
- const chooser=`<div class="toggle srcpick" role="group" aria-label="${T('Income shown','显示的收入')}"${pick?'':' hidden'}>${pick?srcs.map(([k,name])=>button('incsrc-'+k,name,name,view===k?'on':'',pressed(view===k))).join(''):''}</div>`
  const bar=splitBar(every,T('Where the income came from','收入来源'),'','inckey',all)
  const below=every.filter(p=>N(p.v)&&p.v<0)
  const key=`<div class="key mixkey"${below.length?'':' hidden'}>${below.map(p=>`<span><i class="${p.cls}"></i>${p.name} <b>${p.text}</b></span>`).join('')}</div>`
- return `${chooser}${income(n,gross,days,'',view)}${bar||'<div class="sbar" hidden></div>'}${key}`
+ return `${income(n,gross,days,'',view)}${bar||'<div class="sbar" hidden></div>'}${key}`
 }
 // The chart's style, line or bars, beside the days (batch 2a: back on the owner's word after 7114601 took it off). Icons only,
 // each named for screen readers and its tip; the choice is kept in the address (?chart=bar), as before.
@@ -2481,7 +2550,7 @@ function fitOne(f){
  if(!sp||!row||!t)return
  const head=[...sp.children].find(x=>!x.contains(f)),gap=el=>parseFloat(getComputedStyle(el).columnGap)||0
  f.classList.add('measure')
- const need=t.offsetWidth+[...row.children].filter(x=>x!==f).reduce((a,x)=>a+x.offsetWidth+gap(row),0)
+ const need=t.offsetWidth+[...row.children].filter(x=>x!==f&&!x.hidden).reduce((a,x)=>a+x.offsetWidth+gap(row),0)
  const room=sp.clientWidth-(head?head.offsetWidth+gap(sp):0)
  f.classList.remove('measure')
  const narrow=innerWidth<600||need>room-2
@@ -2531,9 +2600,10 @@ const mkPick=i=>`<div class="mkpick">${pmButton('mk'+i)}<span class="pmroom" ari
 // the same evening: 「收益的这个 timing filter 失踪了请加回来」): both set the same days.
 // With two buttons or a long one the slot takes a row of its own on a phone.
 const wideSlot=()=>screen==='pulse'||screen==='overview'||screen==='tune'
-// The time of a host's activity card (host24()) is the Overview's own (owner, 2026-12-22: 「当用户在总览上更改filter的时候…主机活动的范围也会
-// 跟着更改」): the menu at the top of the page, the row of hours and days in the earnings panel and the address all move it. Its own
-// menu gives one host another time, until the Overview's is chosen again; such a choice is not in the address.
+// The time of a host's activity card (host24()): the last 24 hours whenever the page is opened (owner, 2026-12-23), or what was last chosen on
+// that card (hostViews). A change of the Overview's time while the page is open moves every card (owner, 2026-12-22: 「当用户在总览上更改filter的
+// 时候…主机活动的范围也会跟着更改」): the menu at the top, the row of hours and days in the earnings panel, Back. That is for the visit alone; so
+// is a range of days chosen on a card.
 // {h} the last hours up to now, {n} the last days on the reader's own clock, as the Overview counts them, {r} a range of them.
 const HE_DAYS=[7,14,30],HE_KIND=/^he(\d+)$/
 const heHost=kind=>{const m=HE_KIND.exec(kind);return m?data?.hosts[+m[1]]??null:null}
@@ -2548,14 +2618,15 @@ function mkTurn(i,s){
  if(timeKey(s)==='7')mkAt.delete(hostText(h));else mkAt.set(hostText(h),s)
  answer(false)
 }
-const heOf=h=>heAt.get(hostText(h))||pageTime()
+const heBase=h=>heFollow?pageTime():HOST_SPANS[hostSeen(h).span||'24h'],heOf=h=>heAt.get(hostText(h))||heBase(h)
 const heName=s=>s.r?rangeText(s.r):s.h?hrsName(s.h):dayName(s.n)
 const heBrief=s=>s.r?rangeText(s.r):s.h?T(`${s.h} h`,`${s.h} 小时`):T(`${s.n} days`,`${s.n} 天`)
 function heSet(i,s){
  const h=data?.hosts[i]
  if(!h)return
- // The Overview's own time chosen here is no choice of its own: the card follows again.
- if(timeKey(s)===timeKey(pageTime()))heAt.delete(hostText(h));else heAt.set(hostText(h),s)
+ if(!s.r)keepView(h,{span:timeKey(s)==='24h'?null:timeKey(s)})
+ // What the card shows by itself is no choice of its own: it follows again.
+ if(timeKey(s)===timeKey(heBase(h)))heAt.delete(hostText(h));else heAt.set(hostText(h),s)
  // The card alone follows, where it is: its ring turns to that time (morph()).
  answer(false)
 }
@@ -3898,6 +3969,10 @@ function poolPop(b){
 // host did (host24()): arrows, or a swipe; the row itself scrolls, so nothing is redrawn. The place a row was left at is kept by
 // the host's name while the page is open, and so is what its head says (hostPaged()): a refresh draws both as they stand.
 const hostOpen=new Set(),hostAt=new Map(),hostHead=new Map()
+// On a phone a host's activity card stands under its GPUs, in sight on every host (owner, 2026-12-23: 「我喜欢这种2层的，上面显示单张
+// 显卡，下面显示%」); only its GPUs slide, one at a time. The width is the one of the style sheet's phone rules; crossing it draws anew.
+const hostTwo=matchMedia('(max-width:560px)')
+hostTwo.addEventListener('change',()=>{if(data)answer(false)})
 // Where no host of the answer has a record of its minutes (the invite beta sends none), no card claims that the host was silent.
 const hostActs=()=>data.hosts.some(h=>h.timeline?.cards?.length)
 const pageDots=(pages,on)=>Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
@@ -3905,12 +3980,14 @@ function hostRows(h,idx){
  const n=h.cards.length,none=`<p>${T('No telemetry','暂时没有显卡数据')}</p>`
  // No GPU reported: the row says so; what the host did before stands beside it where there is a record of it.
  if(!n)return h.timeline?.cards?.length?`<div class="hrows solo">${none}${host24(h,idx)}</div>`:none
- const acts=hostActs(),many=n>2||n>1&&acts,was=hostHead.get(hostText(h)),v=was?.items===n+acts?was:{said:'1–2',next:n>2?T('More GPUs','后面的显卡'):T('Host activity','主机活动')}
+ const two=hostTwo.matches,acts=hostActs(),last=acts&&!two,many=n>2||n>1&&(acts||two),was=hostHead.get(hostText(h)),v=was?.items===n+last?was:{said:last?num(n):two?'1':'1–2',next:last?T('Host activity','主机活动'):T('More GPUs','后面的显卡'),first:!last,last}
  const nav=(d,name,off)=>`<button type="button" class="hnav" data-hnav="${d}" aria-label="${name}" title="${name}"${off?' disabled':''}>${d<0?'‹':'›'}</button>`
- // The count is of GPUs; the host's activity card is the last item of the row and no GPU. With two GPUs or more it is out of
- // sight at the end of the row, and the arrow, the dots and a swipe reach it as they reach the next GPUs (hostPaged()).
+ // The count is of GPUs; the host's activity card is the last item of the row and no GPU. The row opens at its end, one GPU beside that
+ // card; the arrows, the dots and a swipe reach the other GPUs, and where it is left is where it opens next time (rowPlace()). On a
+ // phone the card is no item of the row: it stands under it (hostTwo).
  const pager=many?`<span class="hpage"><span>${n>2?`<b data-hp>${v.said}</b><i${v.alone?' hidden':''}> / ${num(n)}</i>`:gpuCount(n)}</span><span class="hdots" aria-hidden="true">${v.pages?pageDots(v.pages,v.on):''}</span>${nav(-1,T('Earlier GPUs','前面的显卡'),v.first)}${nav(1,v.next,v.last)}</span>`:`<span>${gpuCount(n)}</span>`
- return `<div class="hsec"><span>${T('GPUs','显卡')}</span>${pager}</div><div class="hrows${n>1?' many':' solo'}"${many?` tabindex="0" role="group" aria-label="${e(hostText(h)+' · '+gpuCount(n))}"`:''}>${h.cards.map(c=>cardTile(c,h)).join('')}${acts?host24(h,idx):''}</div>`
+ const row=`<div class="hrows${n>1?' many':' solo'}"${many?` tabindex="0" role="group" aria-label="${e(hostText(h)+' · '+gpuCount(n))}"`:''}>${h.cards.map(c=>cardTile(c,h)).join('')}${acts&&(last||n<2)?host24(h,idx):''}</div>`
+ return `<div class="hsec"><span>${T('GPUs','显卡')}</span>${pager}</div>${two&&acts&&n>1?`<div class="hduo">${row}${host24(h,idx)}</div>`:row}`
 }
 // ---- What one host did: the last item of its GPU row (owner, 2026-12-22) ----
 // His words: 「每个主机最右边的卡片是否能做一个类似于显卡活动的卡片，但是这个是追踪整个主机的。这样用户可以知道这个主机什么时候出租什么时候挖矿
@@ -4145,8 +4222,32 @@ const evenHosts=()=>!hostOpen.size
 // Where a row of items stands (the GPUs' tiles, then the host's activity card): the GPUs in view, said in its head ("3–4 / 6"),
 // with a dot a page and the arrows that have somewhere to go. What a slide needs of the row's layout is measured once, after a
 // draw or when the window changes, and kept: while the row slides, only how far it has slid is read.
-let hostSize=new WeakMap()
-addEventListener('resize',()=>{hostSize=new WeakMap()})
+let hostSize=new WeakMap(),rowsWide=innerWidth,rowsTurn=0,rowsTimer=0
+// Another width: the browser moves a row that no longer fits its place. That is nobody's choice, and each goes back to its own.
+addEventListener('resize',()=>{
+ hostSize=new WeakMap()
+ if(innerWidth===rowsWide)return
+ rowsWide=innerWidth;rowsTurn=performance.now()+400;clearTimeout(rowsTimer);rowsTimer=setTimeout(()=>{if(data)hostParts()},160)
+})
+// The item a row starts with; null: its end, where one GPU stands beside the host's activity card. hostAt: where it was left in this visit.
+const rowName=h=>(hostTwo.matches?'1 ':'')+hostText(h)
+const rowEnds=r=>!!r.lastElementChild?.matches('.h24')
+function rowPlace(h,r){
+ const name=rowName(h)
+ return hostAt.has(name)?hostAt.get(name):hostSeen(h)[hostTwo.matches?'gpu':'at']??(rowEnds(r)?null:0)
+}
+// Where the page itself put a row (rowPut) is no choice; what a finger, the wheel, the arrows or the arrow keys do is kept for the next visit.
+let rowPut=new WeakMap(),handRow=null,handTill=0,handTimer=0
+const byHand=r=>{handRow=r;handTill=performance.now()+1200}
+for(const k of ['pointerdown','touchmove','wheel'])document.addEventListener(k,ev=>{const r=ev.target.closest?.('.hrows.many');if(r)byHand(r)},{capture:true,passive:true})
+document.addEventListener('keydown',ev=>{const r=/^(Arrow(Left|Right)|Home|End)$/.test(ev.key)&&ev.target.closest?.('.hrows.many');if(r)byHand(r)},true)
+function rowKeep(r){
+ clearTimeout(handTimer)
+ handTimer=setTimeout(()=>{
+  const h=data?.hosts[+r.closest('.host')?.dataset.host],at=h&&hostAt.get(rowName(h))
+  if(h&&at!==undefined)keepView(h,{[hostTwo.matches?'gpu':'at']:at===(rowEnds(r)?null:0)?null:at})
+ },500)
+}
 const hostStrip=r=>{
  let s=hostSize.get(r)
  if(!s){const l=[...r.children],step=l.length>1?Math.abs(l[1].offsetLeft-l[0].offsetLeft):0;hostSize.set(r,s={n:l.length,step:step||r.clientWidth||1,per:step?Math.max(1,Math.round((r.clientWidth+12)/step)):1,end:r.scrollWidth-r.clientWidth})}
@@ -4157,8 +4258,8 @@ function hostPaged(r,keep=true,slid=null){
  const box=r.closest('.host'),h=data?.hosts[+box?.dataset.host]
  if(!h||!r.classList.contains('many'))return
  // Right to left the row slides the other way, and how far it has slid is counted below zero. n: the GPUs, without the activity card.
- const {n:items,per,step,end}=hostStrip(r),at=slid??Math.abs(r.scrollLeft),first=Math.min(items-1,Math.max(0,Math.round(at/step))),n=items-!!r.lastElementChild?.matches('.h24'),last=Math.min(n,first+per)
- if(keep)hostAt.set(hostText(h),first)
+ const {n:items,per,step,end}=hostStrip(r),at=slid??Math.abs(r.scrollLeft),first=Math.min(items-1,Math.max(0,Math.round(at/step))),n=items-rowEnds(r),last=Math.min(n,first+per)
+ if(keep)hostAt.set(rowName(h),rowEnds(r)&&at>=end-2?null:first)
  const said=box.querySelector('[data-hp]'),dots=box.querySelector('.hdots'),pages=Math.ceil(items/per),on=Math.min(pages-1,Math.ceil(first/per))
  // The host's activity card alone in view (a phone): its name in place of a count of GPUs.
  const v={items,said:first>=n?T('Host activity','主机活动'):last>first+1?`${num(first+1)}–${num(last)}`:num(first+1),alone:first>=n,pages,on,first:first<=0,last:at>=end-2,next:last>=n&&n<items?T('Host activity','主机活动'):T('More GPUs','后面的显卡')}
@@ -4174,13 +4275,15 @@ function hostPaged(r,keep=true,slid=null){
 document.addEventListener('scroll',ev=>{
  const r=ev.target
  if(!r?.classList?.contains('hrows'))return
- hostPaged(r)
+ const at=Math.abs(r.scrollLeft),now=performance.now()
+ if(now<rowsTurn||rowPut.has(r)&&Math.abs(at-rowPut.get(r))<=3)hostPaged(r,false,at)
+ else{rowPut.delete(r);hostPaged(r,true,at);if(r===handRow&&now<handTill){handTill=now+1200;rowKeep(r)}}
  // The menu of the card that slides away does not stay behind over the page.
  if(HE_KIND.test(pmAt?.kind)&&r.contains(pmAnchor()))closePm(false)
 },true)
 document.addEventListener('click',ev=>{
  const b=ev.target.closest?.('[data-hnav]'),r=b?.closest('.host')?.querySelector('.hrows')
- if(r)r.scrollBy({left:(lng==='ar'?-1:1)*b.dataset.hnav*(r.clientWidth+12),behavior:calm.matches?'auto':'smooth'})
+ if(r){byHand(r);r.scrollBy({left:(lng==='ar'?-1:1)*b.dataset.hnav*(r.clientWidth+12),behavior:calm.matches?'auto':'smooth'})}
 })
 // After a draw: the footer's pool button takes the pool's name from the box, and each row of items stands where it was left. A row
 // that is still there is not touched: one put in anew (it starts at its beginning) goes back to its place. All rows are read before
@@ -4189,10 +4292,10 @@ function hostParts(){
  for(const b of document.querySelectorAll('#app .host .poolfoot:not([data-k])')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
  hostSize=new WeakMap()
  const rows=[...document.querySelectorAll('#app .host .hrows.many')].map(r=>{
-  const h=data?.hosts[+r.closest('.host')?.dataset.host],at=Math.min(h&&hostAt.get(hostText(h))||0,r.children.length-1),{step,end}=hostStrip(r),slid=Math.abs(r.scrollLeft),back=at&&Math.round(slid/step)!==at
+  const h=data?.hosts[+r.closest('.host')?.dataset.host],{n,per,step,end}=hostStrip(r),place=h?rowPlace(h,r):0,at=Math.min(place??n,Math.max(0,n-per)),slid=Math.abs(r.scrollLeft),back=end>2&&(place===null?slid<end-step/2:Math.round(slid/step)!==at)
   return {r,to:back?r.children[at].offsetLeft-r.children[0].offsetLeft:null,slid:back?Math.min(end,at*step):slid}
  })
- for(const {r,to} of rows)if(to!==null)r.scrollLeft=to
+ for(const {r,to,slid} of rows)if(to!==null){rowPut.set(r,slid);r.scrollLeft=to}
  for(const {r,slid} of rows)hostPaged(r,false,slid)
 }
 // On a host's card: what it draws at the wall now and what its electricity has cost today (the viewer's day).
@@ -4806,7 +4909,7 @@ function payPanel(days){
   rest>=5000?T(`The table also has ${um(rest)} from other machines of the account, which is not in the figures on top.`,`下表另含账户其他机器的 ${um(rest)}，不在上方的数字里。`):''].filter(Boolean).join(gapSp())
  // Why the table's sums are others than the figures on top has no line of its own (owner, 2026-12-22): the mark beside the title says
  // it, and the one beside the table's days. Over whole billing days the two add up, and the title's mark says that.
- return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row">${periods('ledger')}${moreButton(0,'ledger')}</div></div>
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row">${srcChooser(days)}${periods('ledger')}${moreButton(0,'ledger')}</div></div>
  ${payAlert(true)}${calmLines()}${headline(days)}
  <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
  ${payDaily(days,list,apart)}
@@ -7023,18 +7126,19 @@ function mkSpotSay(h){
  return `<p class="mkspot">${T(`Spot offers of Secure hosts, free now (${where}): `,`Secure 主机附带的 Spot 价（现在空闲，${where}）：`)}<b>${s.map(([p,k])=>price(p)+(k>1?' ×'+k:'')).join(T(', ','、'))}</b>${under?T(` · ${under} under your ask`,` · ${under} 个比你便宜`):''}<br><small>${T(`${n} host${n>1?'s':''} · read `,`${n} 台 · 读于 `)}${clock(m.sat,true)}</small></p>`
 }
 // The market's price, drawn in one of three ways the reader picks beside the days (owner, 2026-12-21: 「用户可以选择default的原版chart,
-// bar chart 还是 新设计的这个chart」); the browser remembers it.
-// curve comes first since 2026-12-22 (owner: 「如果能达到这个demo的效果我喜欢让curver view 变成default」).
+// bar chart 还是 新设计的这个chart」). The step lines come first (owner, 2026-12-23: 「还是把折线图设定为默认，除非用户选择了其他chart, 那么就会保存
+// 到用户的profile」): a choice is kept in the browser and, signed in, with the person's own settings (usePrefs()).
 // lines: the comparable listings' median ask (mint) and the cheapest one free then (blue) in steps, the ground between
 // them shaded; bars: the median as columns, the cheapest a blue mark on each; curve (plan A of four he was shown): the median of now
 // in large with its change over the days, and one smooth line with its highest and lowest point marked. In all of them your ask is
 // the violet dashes, and under the pointer, the arrow keys or a finger the prices of that time stand as tags on a hair line. The
 // scale never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
-const MVIEWS=['curve','lines','bars']
+const MVIEWS=['lines','curve','bars']
 let gnew=false
-// Remembered under a new name since the curve is the default (2026-12-23): 'lines' under the old one was the default of then, mostly not a
-// choice, and would keep the curve from ever being seen. The other two were chosen: they stay.
-let mview=(()=>{try{const v=localStorage.getItem('stelux-mview2')||(localStorage.getItem('stelux-mview')==='bars'?'bars':'');return MVIEWS.includes(v)?v:'curve'}catch{return 'curve'}})()
+// Only a press writes the name. Under the older name (before 2026-12-23) only the columns are surely a choice.
+const keptChart=()=>{try{const v=localStorage.getItem('stelux-mview2')||(localStorage.getItem('stelux-mview')==='bars'?'bars':'');return MVIEWS.includes(v)?v:''}catch{return ''}}
+const keepChart=v=>{mview=v;try{localStorage.setItem('stelux-mview2',v)}catch{}}
+let mview=keptChart()||MVIEWS[0]
 const mvName=k=>({lines:T('Line chart','折线图'),bars:T('Bar chart','柱状图'),curve:T('Curve','曲线图')})[k]
 const mvIcon={lines:'steps',bars:'bars',curve:'curve'}
 const mkCents=d=>zh?+(d*100).toFixed(1)+' 分':price(d)
@@ -8619,7 +8723,7 @@ function rangeApply(){
  const r={a,b}
  // A host's activity card, or its market chart: its time alone changes.
  if(HE_KIND.test(d.kind)||MK_KIND.test(d.kind)){rangeDraft=null;$('#modal').close();return (MK_KIND.test(d.kind)?mkTurn:heSet)(+d.kind.slice(2),{r})}
- if(d.kind==='days'){dayRange=r;period=dayCount(r);dayHrs=0;heAt.clear()}
+ if(d.kind==='days'){dayRange=r;period=dayCount(r);dayHrs=0;heTurned()}
  else if(d.kind==='reach'){reachRange=r;reach=dayCount(r);reachHrs=0}
  else tlRange=r
  rangeDraft=null
@@ -12297,14 +12401,14 @@ document.addEventListener('click',event=>{
  }else if(k==='home'){screen='overview';host=-1;lift=true}
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
- else if(/^days(7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0;heAt.clear()}
- else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null;heAt.clear()}
+ else if(/^days(7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0;heTurned()}
+ else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null;heTurned()}
  else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4))){tlSpan=+k.slice(4);tlRange=null}
  else if(/^reach(7|30)$/.test(k)){reach=+k.slice(5);reachRange=null;reachHrs=0}
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
- else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview2',mview)}catch{}}
+ else if(/^mv(lines|bars|curve)$/.test(k)){keepChart(k.slice(2));owePref({chart:mview})}
  else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
