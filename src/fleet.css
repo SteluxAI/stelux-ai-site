@@ -1153,7 +1153,7 @@ dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;
 .tl>.spread{align-items:center;gap:8px 18px;flex-wrap:wrap}
 .tl h2 small{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
 .tl .key{margin:0;font-size:12px;color:var(--muted)}
-.tl .key span{display:inline-flex;align-items:center;gap:6px}
+.tl .key>span{display:inline-flex;align-items:center;gap:6px}
 .tl .key b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
 .tl .key i{display:block;width:10px;height:10px;border-radius:3px}
 .tl .key i.tl-tick{width:2px;height:12px;border-radius:1px;background:#f2b976b3}
@@ -1178,9 +1178,15 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 .tl-now{display:inline-block;margin-top:8px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff0d}
 /* The share of the time in each state, under what the GPU does now: the strip itself stays as it is. */
 .tl-mix{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:10px;font-size:12px;line-height:16px;color:var(--muted)}
-.tl-mix>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.tl-mix>[hidden]{display:none}
+.tl-part{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;opacity:1;transition:color var(--t-fast),opacity .3s ease}
+.tl-part[hidden]{display:none}.tl-part:hover{color:var(--text)}.tl .key .tl-part{cursor:default}
+@starting-style{.tl-part{opacity:0}}
+.tl-mix .tl-part{white-space:nowrap;min-height:20px}
+@media(pointer:coarse){.tl-mix{gap:0 14px}.tl-mix .tl-part{min-height:36px}}
 .tl-mix i{width:8px;height:8px;border-radius:3px;flex:none}.tl-mix b{display:inline;font-size:12px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
-.tl-sum b small{margin-inline-start:4px;font-size:12px;font-weight:400;color:var(--muted)}
+.tl-sum.on{box-shadow:inset 0 0 0 1px #ffffff40}.tl-sum em{display:flex;flex-wrap:wrap;gap:0 10px;margin-top:3px;font-size:12px;font-style:normal;color:var(--muted)}.tl-sum u{text-decoration:none;white-space:nowrap}
+.tl-list time.span{min-width:0;color:var(--text)}
+.tl-sum span strong{margin-inline-start:auto;padding-inline-start:6px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
 .tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}.tl-now.s{color:var(--muted)}
 .tl-bar{height:16px;border-radius:5px;background-color:#ffffff0a}
 .tl-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px;font-size:13px}
