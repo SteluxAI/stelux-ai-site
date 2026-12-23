@@ -4568,14 +4568,18 @@ async function cashSend(body){
 }
 // ---- What the ledgers say ----
 let payKept=null
+// A payout whose arrival is known (its transfer to the owner's own wallet, a linked line of a statement, the owner's word) counts as
+// received everywhere on the page, once and with its own net, however many proofs it has. An exchange deposit seen on chain alone does not.
+const rcTold=c=>!c?.payouts||!rcOn()?c:{...c,payouts:c.payouts.map(p=>{const k=p.status==='sent'?rcOf(p)?.credit:null;return k?.state==='confirmed'?{...p,status:'received',received:N(k.at)?R.dayOf(k.at):p.sent,by:k.kind}:p})}
 function payBook(){
- const c=cashNow()
- if(payKept&&payKept.c===c&&payKept.d===data)return payKept
+ const c0=cashNow()
+ if(payKept&&payKept.c0===c0&&payKept.r===rc&&payKept.d===data)return payKept
+ const c=rcTold(c0)
  const ok=c?.ready===true,rules=ok?c.prefs.rules:R.RULES,rate=ok?R.rates(c.payouts,c.prefs.fees):()=>null,of=(l,id)=>l.filter(x=>x.account===id)
  const accounts=(ok?c.accounts:[]).map(x=>{const a=R.account(x);return a&&{id:x.id,raw:x,a,now:R.asOf(a,data.time),days:new Map(R.accountDays(a,R.asOf(a,data.time),rules).map(d=>[d.day,d]))}}).filter(Boolean)
  const kept=new Map((ok?c.alerts:[]).filter(x=>x.closed===null).map(x=>[x.account+' '+x.key,x]))
  // The book is at hand before its items and findings are: a host's day, which they look into, asks for the accounts.
- const b=payKept={c,d:data,ok,known:!!c||payless,rules,rate,accounts,finds:[],items:[],apart:new Set(),checks:[]}
+ const b=payKept={c0,r:rc,c,d:data,ok,known:!!c||payless,rules,rate,accounts,finds:[],items:[],apart:new Set(),checks:[]}
  // How far each day's settlement is, by the one judgment the service runs as well: an item for each account, UTC day and group, its
  // hosts inside. A day the records once kept as late is named, so it can be told as booked, or as gone from the list with no booked
  // line; what the owner called not payable or disputed is not asked about again. Nothing is said before the records answered.
@@ -5079,9 +5083,9 @@ function payDaily(days,list,why=''){
  ${lines.length?table(cols,lines,cls,'ledger/d'+(extra?'x':'')+(adj?'a':''),14):`<div class="empty slim">${dayPick==='all'?T('No ledger entries in this period','这段时间没有账单'):T('No day in this state','没有这种状态的日子')}</div>`}`
 }
 function payoutFile(){
-  const c=cashNow(),v=x=>N(x)?(x/1e6).toFixed(6):''
+  const c=payBook().c,v=x=>N(x)?(x/1e6).toFixed(6):'',on=rcOn()
   // After the figures: whose payments they are, how each is known, and that days found by the amount alone are candidates.
-  return download('stelux-payouts-'+day(data.time)+'.csv',[['received','sent','method','status','gross_usd','fee_usd','net_usd','transaction_id','matched_days','matched_usd','note','scope','match_state','sent_source','received_source'],...(c?.payouts||[]).map(p=>{const l=c.allocations.filter(l=>l.payout===p.id);return [p.received,p.sent,p.method,p.status,v(p.gross),v(p.fee),v(p.net),p.tx,[...new Set(l.map(q=>q.day))].sort().join(' '),v(sum(l,q=>q.usd)),p.note,'whole_account',{none:'none',candidate:'candidate_unverified',chosen:'chosen_by_owner'}[R.linkOf(l)],p.source==='lium'?'lium_account_ledger':p.source==='csv'?'imported_statement':'entered_by_hand',p.status==='received'?gotBy(p):'']})])
+  return download('stelux-payouts-'+day(data.time)+'.csv',[['received','sent','method','status','gross_usd','fee_usd','net_usd','transaction_id','matched_days','matched_usd','note','scope','match_state','sent_source','received_source',...on?['chain_state','chain_usdt','chain_attribution','credit_state','credit_source','lium_status']:[]],...(c?.payouts||[]).map(p=>{const x=rcOf(p),l=c.allocations.filter(l=>l.payout===p.id);return [p.received,p.sent,p.method,p.status,v(p.gross),v(p.fee),v(p.net),p.tx||(x?.logs||[]).filter(l=>l.linked).map(l=>l.tx).join(' ')||'',[...new Set(l.map(q=>q.day))].sort().join(' '),v(sum(l,q=>q.usd)),p.note,'whole_account',{none:'none',candidate:'candidate_unverified',chosen:'chosen_by_owner'}[R.linkOf(l)],p.source==='lium'?'lium_account_ledger':p.source==='csv'?'imported_statement':'entered_by_hand',p.status==='received'?({chain:'transaction',statement:'imported_statement',owner:'owner_confirmed',provider:'exchange_record',earlier:'amount_and_day_earlier'})[p.by]||gotBy(p):'',...on?[x?.chain?.state||'none',v(x?.chain?.units),x?.whose?.state||'none',x?.credit?.state||'none',x?.credit?.kind||'',(x?.feed||[]).map(i=>i.status).join(' ')]:[]]})])
 }
 function ledgerFile(days){
  const rows=[['utc_day','host','rental_fees_usd','rental_state','idle_rewards_usd','idle_state','rented_extra_usd','extra_state','adjustments_usd','total_usd','has_estimate','booked_by_lium_usd','pending_usd','settlement_status','account_day_status',
