@@ -7164,8 +7164,8 @@ function priceAgain(){
  if(!old||!data.hosts[old.dataset.host])return
  const seen=sheetSeen(),at=document.activeElement,fold=at?.localName==='summary'&&old.contains(at)?at.textContent:null,line=old.contains(at)?at.dataset?.mkey?.split('|')[0]:null
  openPricing(+old.dataset.host,(title,html)=>{
-  const next=parts(html)[0],moved=next.dataset.turn!==old.dataset.turn&&!still()?[]:null
-  fill($('#modal-title'),title)
+  const next=parts(rtl(html))[0],moved=next.dataset.turn!==old.dataset.turn&&!still()?[]:null
+  fill($('#modal-title'),rtl(title))
   morph(old,next,moved)
   if(moved)ease(moved)
  })
