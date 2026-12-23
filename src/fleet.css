@@ -2874,8 +2874,9 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 /* An amount the page worked out itself says so under it, and never makes its column wider. */
 small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.35;white-space:normal}dialog .part b .own{display:inline;font-weight:400}
 /* The choice of income source over the Earnings head: all of it, Lium's alone, the owner's own mining alone. */
-.srcpick{width:max-content;max-width:100%;flex-wrap:wrap}.srcpick[hidden]{display:none}
-.srcpick button{white-space:nowrap}
+.srcpick{display:flex;min-width:0;max-width:100%}.srcpick[hidden]{display:none}
+.srcpick .pmbtn>span{display:grid}.srcpick i{grid-area:1/1;overflow:hidden;text-overflow:ellipsis;font-style:normal;text-align:start;visibility:hidden}.srcpick i.on{visibility:visible}
+@media(max-width:700px){.srcpick i:not(.on){display:none}}
 .net[hidden]{display:none}
 /* Rentals of a machine that is only read from the Lium account */
 .liumrents{display:grid;gap:6px;margin:12px 0 2px;padding-top:12px;border-top:1px solid var(--line)}
@@ -2898,8 +2899,6 @@ small.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-he
 .sbarkey .late{margin-inline-start:auto;color:var(--orange)}
 .sbarkey .late i{color:var(--orange)}
 .payread[hidden]{display:none}
-/* Which income is shown stands on the day filter's line, before it; on a phone it has the line under it. */
-@media(max-width:700px){.pay>.spread>.row>.srcpick{order:1;flex:0 1 auto;margin-inline-end:auto}.pay>.spread>.row::after{content:"";order:0;flex:0 0 100%;height:0;margin-block:-4px}}
 @media(max-width:600px){
  .sum:not(.stack)>.side{display:grid;grid-template-columns:repeat(3,minmax(0,auto));justify-content:space-between;align-items:end;gap:0 12px;margin-top:10px;padding-top:8px}
  .sum:not(.stack)>.side .sumbit{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;min-width:0;min-height:44px;line-height:1.45;white-space:normal}

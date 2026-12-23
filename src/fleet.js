@@ -2497,12 +2497,15 @@ const rentNote=()=>T('The renter\'s hourly price × the hours rented; you get 95
 // payout. It is in no Lium figure (booked, pending, delayed), takes no Lium fee and is no part of the idle-reward analysis.
 let incSrc='all'
 const miningName=()=>T('External mining','外部挖矿')
-// Which income the panel shows, where the owner's own pool brought some: on the line of the day filter, before it (owner, 2026-12-23). Its place
-// in the row is always there, so the row is changed in place.
+// Which income the panel shows, where the owner's own pool brought some: a menu on the line of the day filter, after it and before "More" (owner,
+// 2026-12-23: 「整合成一个 drop down filter 放在时间后面更多之前」). Its place in the row is always there, so the row is changed in place.
 const srcPicks=days=>screen==='earn'&&days.some(d=>N(d.value))&&(incSrc!=='all'||(fitKinds(tot(days.flatMap(d=>d.lines))).pool||0)>0)
+const incSrcs=()=>[['all',T('All income','全部收入')],['lium',T('Lium only','仅 Lium')],['pool',T('External mining only','仅外部挖矿')]]
 function srcChooser(days){
- const pick=srcPicks(days),srcs=[['all',T('All income','全部收入')],['lium',T('Lium only','仅 Lium')],['pool',T('External mining only','仅外部挖矿')]]
- return `<div class="toggle srcpick" role="group" aria-label="${T('Income shown','显示的收入')}"${pick?'':' hidden'}>${pick?srcs.map(([k,name])=>button('incsrc-'+k,name,name,incSrc===k?'on':'',pressed(incSrc===k))).join(''):''}</div>`
+ const pick=srcPicks(days),say=T('Income shown','显示的收入')+': '+incSrcs().find(x=>x[0]===incSrc)[1]
+ // As wide as its longest choice: the days beside it stay where they are when another one is chosen.
+ const face=incSrcs().map(([k,name])=>`<i${incSrc===k?' class="on"':' aria-hidden="true"'}>${name}</i>`).join('')
+ return `<div class="srcpick"${pick?'':' hidden'}>${pick?button('pminc',say,`<span>${face}</span>`+CARET,'pmbtn'+(incSrc==='all'?'':' ranged'),` aria-label="${e(say)}" aria-haspopup="menu" aria-expanded="${pmAt?.kind==='inc'}"`):''}</div>`
 }
 // Under the head: only what it does not already say.
 function headline(days){
@@ -2697,6 +2700,7 @@ function openPm(b,focus){
  else if(kind==='gco')m.innerHTML=cardSortMenu()
  else if(kind==='pool')m.innerHTML=poolPop(b)
  else if(kind==='chart')m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Kind of chart','图表类型'))}">${MVIEWS.map((k,j)=>item('mv'+k,`${I(mvIcon[k],15)}<span>${mvName(k)}</span>${j?'':`<small>${T('Default','默认')}</small>`}`,mview===k)).join('')}</div>`
+ else if(kind==='inc')m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('Income shown','显示的收入'))}">${incSrcs().map(([k,name])=>item('incsrc-'+k,`<span>${name}</span>`,incSrc===k)).join('')}</div>`
  else if(kind==='cards'||kind==='ledger'){
   const n=+b.dataset.n||0
   m.innerHTML=`<div class="pmlist" role="menu" aria-label="${e(T('More','更多'))}"><button type="button" role="menuitem" tabindex="0" data-act="csv${kind}">${I('download',14)}<span>${T('Download CSV','导出 CSV')}</span></button>${n?`<i class="pmsep" aria-hidden="true"></i><button type="button" role="menuitemcheckbox" aria-checked="${withGone}" tabindex="-1" data-act="pasttoggle" title="${e(pastTip(n))}"><span>${T('Include offline GPUs','包括已下线的显卡')}</span><small>${num(n)}</small></button>`:''}</div>`
@@ -4912,7 +4916,7 @@ function payPanel(days){
   rest>=5000?T(`The table also has ${um(rest)} from other machines of the account, which is not in the figures on top.`,`下表另含账户其他机器的 ${um(rest)}，不在上方的数字里。`):''].filter(Boolean).join(gapSp())
  // Why the table's sums are others than the figures on top has no line of its own (owner, 2026-12-22): the mark beside the title says
  // it, and the one beside the table's days. Over whole billing days the two add up, and the title's mark says that.
- return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row">${srcChooser(days)}${periods('ledger')}${moreButton(0,'ledger')}</div></div>
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row">${periods('ledger')}${srcChooser(days)}${moreButton(0,'ledger')}</div></div>
  ${payAlert(true)}${calmLines()}${headline(days)}
  <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
  ${payDaily(days,list,apart)}
@@ -12224,9 +12228,9 @@ document.addEventListener('click',event=>{
  if(/^hact\d+$/.test(k))return openHostActivity(+k.slice(4))
  if(k.startsWith('ginfo')){const own=event.target.closest('button,a,input,select,summary,[tabindex]');if(own&&own!==hit&&hit.contains(own))return;const j=k.indexOf('.');return openGpu(+k.slice(5,j),k.slice(j+1))}
  if(k.startsWith('idle')&&idlePress(k))return
- if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);return answer(false)}
+ if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);closePm(true);return answer(false)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b,'more')}
- if(/^pm(days|reach|tl|cards|ledger|gpus|pool|chart|gst|gmd|gso|gco|he\d+|mk\d+)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
+ if(/^pm(days|reach|tl|cards|ledger|inc|gpus|pool|chart|gst|gmd|gso|gco|he\d+|mk\d+)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
  // A choice in the GPU filter: the page follows each one.
  if(/^pick(all|x[mg]|m[a-z]+|g\d+|h\d+|w)$/.test(k)||/^gs(earn|net|today|temp|watts|name|none)$/.test(k)){
   if(k==='pickall'){pick.mode.clear();pick.model.clear();pick.host.clear();pick.warn=false}
