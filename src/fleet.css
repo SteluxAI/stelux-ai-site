@@ -318,6 +318,7 @@ h1[tabindex]:focus{outline:none;animation:none}
    what the rental has earned. A rental with no end set has an open track, one whose end cannot be told an empty one. */
 .leases .lsum{color:var(--muted);font-size:14px;font-weight:400}.leases .lsum b{color:var(--text);font-weight:600}
 .lease{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.2fr) minmax(0,.9fr);align-items:center;gap:8px 30px;padding:15px 0;border-top:1px solid var(--line)}
+.leases>.lease:last-child{padding-bottom:0}
 .lease .lwho{display:flex;align-items:center;gap:12px;min-width:0}
 .lease .lwho>div{min-width:0}
 .lease .lwho b{display:block;font-size:15px;font-weight:600}
@@ -1686,7 +1687,8 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-box input:focus{outline:none}
 .ck-box input::placeholder{color:var(--muted);opacity:1}
 .ck-box i{font-style:normal;font-size:12px;color:var(--muted)}
-.ck-box:has(input:placeholder-shown) i{display:none}
+/* (Not with :has(): then every change anywhere on the page asks every <i> of it anew.) */
+.ck-box input:placeholder-shown~i{display:none}
 .ck-row.on .ck-box{border-color:#80f4d066}.ck-row.on .ck-box input,.ck-row.on select{color:var(--mint)}
 .ck-row.on select{border-color:#80f4d066}
 .ck-row.bad .ck-box{border-color:var(--orange)}.ck-row.bad .ck-box input{color:var(--orange)}
@@ -1694,8 +1696,8 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-sl.mid::before{content:"";position:absolute;inset-inline-start:calc(7.5px + (100% - 16px)*var(--z));top:50%;width:1px;height:14px;margin-top:-7px;background:#ffffff40}
 .ck-sl input{--a:min(var(--z),var(--v));--b:max(var(--z),var(--v));--to:right;appearance:none;-webkit-appearance:none;position:relative;height:32px;margin:0;padding:0;border:0;border-radius:4px;background:none;cursor:pointer;touch-action:pan-y}
 [dir=rtl] .ck-sl input{--to:left}
-.ck-sl input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to var(--to),#ffffff1f calc(8px + (100% - 16px)*var(--a)),var(--ck,var(--mint)) 0 calc(8px + (100% - 16px)*var(--b)),#ffffff1f 0)}
-.ck-sl input::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to var(--to),#ffffff1f calc(8px + (100% - 16px)*var(--a)),var(--ck,var(--mint)) 0 calc(8px + (100% - 16px)*var(--b)),#ffffff1f 0)}
+.ck-sl input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to var(--to),#ffffff1f calc(min(1,var(--a)*1000)*8px + (100% - 16px)*var(--a)),var(--ck,var(--mint)) 0 calc(8px + (100% - 16px)*var(--b)),#ffffff1f 0)}
+.ck-sl input::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to var(--to),#ffffff1f calc(min(1,var(--a)*1000)*8px + (100% - 16px)*var(--a)),var(--ck,var(--mint)) 0 calc(8px + (100% - 16px)*var(--b)),#ffffff1f 0)}
 .ck-sl input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border:0;border-radius:3px;background:#e9f1ee}
 .ck-sl input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:3px;background:#e9f1ee}
 .ck-sl input:focus-visible{outline-offset:0}
@@ -1743,6 +1745,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 @media(max-width:600px){
  .ck-row{grid-template-columns:104px minmax(0,1fr) 92px;gap:0 14px}
  .ck-row label{overflow-wrap:anywhere}
+ .ck-row:has(.ck-pick){grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0}.ck-pick{grid-column:1}
  .ck-head:has(.ck-switch){flex-wrap:wrap;gap:0 14px}.ck-head .ck-switch{margin-inline-start:auto}
  .ck-head:has(.ck-switch) small{order:1;flex:1 0 100%;padding-bottom:8px;text-align:start}.ck-head small:empty{display:none}
  .ck-now{gap:4px 14px}

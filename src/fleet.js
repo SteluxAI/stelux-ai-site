@@ -2668,14 +2668,20 @@ document.addEventListener('keydown',event=>{
  const j=event.key==='Home'?0:event.key==='End'?n-1:step?Math.min(n-1,Math.max(0,i+step)):-1
  if(j<0)return
  event.preventDefault()
- bars[i].classList.remove('kb');bars[j].classList.add('kb')
+ mkTip(bars[j]);bars[i].classList.remove('kb');bars[j].classList.add('kb')
  t.setAttribute('aria-valuenow',j+1);t.setAttribute('aria-valuetext',bars[j].dataset.say||'')
  mkPos.set(t.dataset.mkey,j)
 })
 // A finger on the market chart: a tap or a slide along it shows the prices there (a mouse has them by pointing); a second tap on the
 // same place opens the readings.
 let mkTouch=null
-const mkShow=m=>{for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on')}
+const mkTip=m=>{
+ if(!m||m.querySelector('.mktip'))return
+ const c=m.parentElement,make=mkTips.get((c.dataset.mkey||'').split('|').slice(0,2).join('|'))
+ if(make)m.insertAdjacentHTML('beforeend',make([...c.children].indexOf(m)))
+}
+document.addEventListener('pointerover',event=>mkTip(event.target.closest?.('.mkplot .mk[data-act]')))
+const mkShow=m=>{mkTip(m);for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on')}
 document.addEventListener('pointerdown',event=>{
  const m=event.pointerType==='touch'&&event.target.closest?.('.mkplot .cols')
  mkTouch=m?{cols:m,was:m.querySelector('.mk.on'),slid:false}:null
@@ -6250,6 +6256,8 @@ function lockSum(h){
 // that, and up / down says which way the ask would move.
 const FAR_OFF=.15
 function askSide(h){
+ // With its readings out of date (or Lium saying it is offline) nothing is said about the price: the sheet behind the button has no suggestion then either.
+ if(!upToDate(h))return {tone:'gray',say:''}
  const ask=h.price,s=suggestOf(h)?.s,out=N(ask)&&(N(h.floor)&&ask<h.floor-.0005?-1:N(h.ceiling)&&ask>h.ceiling+.0005?1:0)
  const d=N(ask)&&N(s)&&s>0?Math.round((ask-s)*100):0,by=price(Math.abs(d)/100),of=N(s)?price(s):''
  if(!d&&!out)return {tone:'green',say:N(ask)&&N(s)?T('at the suggested price','与建议价一致'):''}
@@ -6261,7 +6269,7 @@ function askSide(h){
 function priceSum(h){
  const plain=x=>String(x??'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
  if(watchOnly(h))return {tone:'gray',text:plain(price(h.price))+T(' · set on Lium',' · 在 Lium 上设置')}
- if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))+(suggestOf(h)?' · '+plain(askSide(h).say):'')}
+ if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))+(suggestOf(h)&&askSide(h).say?' · '+plain(askSide(h).say):'')}
  if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
  // (automation() may hold the private build's switch: a fault is what priceFault() says.)
  const d=h.last,r=d?.ok?plain(reason(d)):'',fault=priceFault(h),side=askSide(h),more=fault?plain(fault):plain(side.say)
@@ -6584,6 +6592,9 @@ const middle=v=>{const s=[...v].sort((a,b)=>a-b);return {lo:s[0],hi:s.at(-1),mid
 const inWindow=(m,w)=>N(m.at)&&m.at>=w.from&&m.at<w.end
 // The market bars' slider: which bar the arrow keys left shown, by host, tier and window.
 const mkPos=new Map()
+// The prices of a slot (its note) are written when it is pointed at, touched or walked to: 56 slots a host, written out beforehand, made
+// the pricing page three times as long and every choice on it slow. Each chart keeps how its notes are made; the slot of the keys has its own.
+const mkTips=new Map()
 // ---- The market chart as ranges (owner, 2026-12-19: 「这些bar应该显示的是市场采样的其他矿机的价格，然后显示目前我设定的价格在哪里…
 // 每次采样观看目前市场的价格波动然后给出价格推荐和目前的价格位置」) ----
 // A reading: when, how many hours it covers (0: an older reading, its median alone), the lowest and highest ask of the comparable
@@ -6800,6 +6811,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // One slider over the slots: Tab reaches it once, the arrow keys walk them (the latest first), Enter opens the one shown.
  // Where the keys left it stays over a refresh (mkPos).
  const mkey=at+'|'+kind+'|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??got.length-1,got.length-1)
+ mkTips.set(at+'|'+kind,i=>cols[i]?tip(cols[i],i):'')
  const slider=` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${got.length}" aria-valuenow="${on+1}" aria-valuetext="${e(got[on].say)}" data-mkey="${e(mkey)}"`
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
  // or every second, third … of them, three or four in all. A window that runs to now ends in that word.
@@ -6821,7 +6833,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  return `<div class="mkplot ${kind} v-${mview}${band?' ranged':''}" data-w="${word1}" data-s="${[S.list[0].from,S.list.at(-1).end,base.toFixed(5),span.toFixed(5)]}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" aria-hidden="true"><div>${ink}</div></div>
  ${avg?`<i class="avg" style="top:${y(avg.v)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${swap}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
  <div class="mkends" aria-hidden="true">${ends}</div>
- <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${tip(c,i)}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
+ <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${c===got[on]?tip(c,i):''}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
  <div class="mkx v-${mview}" data-w="${word1}" aria-hidden="true">${times}</div>`
 }
 // What the pricing review read last, where the days shown run to now: the line's last point stands for it, so the chart's "now" and
@@ -6836,7 +6848,9 @@ function mkNow(h,win,rd){
 function mkLineChart(h,at,win,note){
  const S=mkSlots(win),host=data.hosts[at]||h,rd=mkReadings(host,win,S.u<1),ask=N(h.price)?h.price:null
  if(!rd.length)return ''
- const list=S.list.map(sl=>{const all=rd.filter(r=>r.at<sl.end&&r.to>sl.from),xs=all.some(r=>!r.was)?all.filter(r=>!r.was):all
+ // (A span of the finer curve without a reading of its own takes that of its hour, where there is one.)
+ const hours=S.u<1?mkReadings(host,win,false):[],at1=sl=>r=>r.at<sl.end&&r.to>sl.from
+ const list=S.list.map(sl=>{const fine=rd.filter(at1(sl)),all=fine.length?fine:hours.filter(at1(sl)),xs=all.some(r=>!r.was)?all.filter(r=>!r.was):all
   if(!xs.length)return [sl,null]
   const cs=xs.map(x=>x.cheap).filter(N)
   return [sl,{act:`mkspan${at}.${sl.from}.${sl.end}`,v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at)),was:xs[0].was}]})
@@ -9659,7 +9673,11 @@ function grow(el,old,size){
  const glide=same&&!bars(box)&&!bars(ink)&&both>.02*Math.min(from[1]-from[0],to[1]-to[0]),moves=new Map()
  // The parts: each new one beside its old self, if it has one. What has none left stays with the old chart, which goes under the new.
  const mine=mkParts(el),rest=mkParts(old),twin=new Map()
- if(same)for(const n of mine){const i=rest.findIndex(o=>mkName(o)===mkName(n));if(i>=0)twin.set(n,rest.splice(i,1)[0])}
+ // A mark on the highest or lowest price goes on from its old place only where that price stood all the way between the two times;
+ // else it would cross hours in which the market was elsewhere: the old one goes and the new one comes.
+ const cells=glide?[...el.querySelectorAll(':scope>.cols>*')]:[],spot=(n,v)=>Math.min(cells.length-1,Math.max(0,Math.floor((v[0]+parseFloat(n.style.getPropertyValue('--x'))/100*(v[1]-v[0])-to[0])/(to[1]-to[0])*cells.length)))
+ const along=(n,o)=>{if(!glide||!n.matches('.mkpk'))return true;const [a,b]=[spot(o,own),spot(n,to)].sort((x,y)=>x-y),y=parseFloat(n.style.top);return cells.slice(a,b+1).every(c=>[...c.querySelectorAll(':scope>i')].some(i=>Math.abs(parseFloat(i.style.top)-y)<.6))}
+ if(same)for(const n of mine){const i=rest.findIndex(o=>mkName(o)===mkName(n)&&along(n,o));if(i>=0)twin.set(n,rest.splice(i,1)[0])}
  const at=n=>{const [x,y]=mkPlace(n,size),d=off?.get(n)||[0,0];return [x+d[0]*left,y+d[1]*left]}
  // From one place to another, seen only inside the chart and never outside it: a part that came from a day long before the view, or a
  // mark's own line as wide as the chart, would stretch the page beyond its edge and have the whole of it painted anew at every frame.
