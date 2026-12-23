@@ -456,10 +456,6 @@ article .spread>div{min-width:0}
 .spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .market{margin:4px 0 14px}
-.askkey{color:var(--violet);white-space:nowrap}
-.askkey::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:1px dashed var(--violet)}
-.market .legend{margin-top:11px}
-.market .legend small{margin-left:4px}
 .tiernote{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
 .seckey{color:#8fb8ff}.seckey::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:2px;background:#8fb8ff;vertical-align:-1px}
 .gtable td.inc .v{font-weight:600}
@@ -1596,15 +1592,6 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .dsums span.inc{padding:1px 8px;border-radius:6px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff14;color:var(--text)}
 .dsums span.inc b{color:var(--text);font-weight:600}
 
-/* The pricing cards side by side (owner, 2026-12-18): each card is five slots (head, price and verdict, market samples, the
-   7 days, the folded sections) on a subgrid of the pair, so a slot starts at the same height in both cards whatever the other
-   card holds. The sample chart sits at the foot of its slot, so the two charts and their legends line up as well. */
-.pair:has(>.tunecard){align-items:stretch}
-.tunecard{display:grid;grid-template-rows:subgrid;grid-row:span 5;row-gap:0;align-content:start}
-.tunecard>.slot{min-width:0}
-.tunecard>.slot.mk{display:flex;flex-direction:column}
-.tunecard>.slot.mk>.market{margin-top:0}
-.tunecard>.slot.mk>.empty{margin-top:auto}
 .market .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
 
 /* The income head has one layout for every choice of days (owner, 2026-12-18): the income alone on its row, the costs and the net
@@ -1774,8 +1761,6 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .calsum{margin:10px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 /* Market samples on a time axis: each bar at its time, four hours (or a day) wide, never wider than 22 bars to a chart. */
 /* A day's bar (14 and 30 days): its median, and a line from the day's lowest reading to its highest, with short ends. */
-/* The days the market samples cover, beside the heading (the filter is at the top of the page). */
-.tierhead h3 .mkspan{margin-left:9px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
 /* A day's sheet: each reading is a row that opens its own sheet. */
 .kvs .dayrow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:start;cursor:pointer;padding-left:0;padding-right:0}
 .kvs .dayrow:hover b,.kvs .dayrow:focus-visible b{color:var(--mint)}
@@ -1813,7 +1798,6 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 @media(prefers-reduced-motion:reduce){#pmenu{animation:none}.pmbtn .caret{transition:none}}
 /* The market chart in the demo's look (owner, 2026-12-19): bars side by side, spread evenly over the width, no room for empty hours. */
 /* The demo's row: as many slots as the window has, side by side across the chart, a gap of about a fifth of a slot. */
-.market .legend .mkunit{color:var(--muted)}
 /* The overview's day filter (owner, 2026-12-19): a row where it fits, else the button and its menu (fitDays() measures it). */
 .dayfit{position:relative;display:flex;align-items:center;min-width:0}
 .dayfit>.pmbtn{display:none}
@@ -1881,43 +1865,15 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .market .mkfacts .askword{color:var(--violet);font-weight:600}
 .market .mkfacts .sugword{color:#8fb8ff;font-weight:600}
 .market .mkfacts .hint{vertical-align:-2px}
-/* The market section, simplified (owner, 2026-12-20): a key to the chart's three marks in the heading, then three figures (your
-   ask, the cheapest free listing, the suggestion) each with one short line, then the listings' spread in one muted line. */
-.market .mkkpi{display:grid;grid-template-columns:repeat(var(--k,3),minmax(0,1fr));gap:10px;margin-top:16px}
-.mkkpi>div{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
-.mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
-.mkkpi>div>span{height:18px}
-.mkkpi>div>span .hint{margin:-6px 0}
-.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
-.mkkpi small{font-size:12px;color:var(--muted);line-height:1.4}
-.mkkpi .k-ask b{color:var(--violet)}
-.mkkpi .k-cheap b{color:var(--cheap)}
-.mkkpi .k-sug{border-color:#80f4d042;background:#80f4d00b}
-.mkkpi .k-sug b{color:var(--mint)}
-.mkkpi em{font-style:normal;font-size:12px;font-weight:600;letter-spacing:0;padding:1px 7px;border-radius:999px;background:#ffffff0f;color:var(--muted)}
-.mkkpi em.up{color:var(--mint);background:#80f4d01a}
-.mkkpi em.down{color:var(--orange);background:#f2b9761a}
-.market .mkline{margin:10px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-/* One press sets the ask to the suggestion (owner, 2026-12-22): the button, why it rests, how the last order went. */
-.market .mkset{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:10px 0 0}
-.market .mkset small{font-size:12.5px;color:var(--muted);line-height:1.4;min-width:0}
-.market .mkset .steps{margin-top:0}
-.market .mkset small.why{display:inline;max-width:none}
-.market>.mkspot{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
-.market>.mkspot b{color:var(--text);font-weight:600}
-@media(max-width:560px){.market .mkkpi{grid-template-columns:1fr;gap:6px}
- .mkkpi>div{grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;padding:9px 12px}
- .mkkpi>div>span{grid-column:1;grid-row:1}.mkkpi b{grid-column:2;grid-row:1;justify-content:flex-end;font-size:18px}
- .mkkpi small{grid-column:1/-1}}
-.tierhead:has(.mkkey){align-items:baseline}
-.tierhead .mkkey{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
-.tierhead .mkkey>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
+/* The key to the chart's marks, in its head line (owner, 2026-12-20). */
+.tierhead .mkkeys>small{display:inline-flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
+.tierhead .mkkeys span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mkkeys .kmid::before,.mkkeys .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
 .tierhead .mkkey.bars .kmid::before{transform:scaleY(3.2);border-radius:2px/1px}
-.tierhead .mkkey .kcheap::before{background:var(--cheap)}
-.tierhead .mkkey .kband::before{content:"";width:14px;height:9px;box-sizing:border-box;border-block:1px solid #80f4d08c;background:#80f4d02e}
-.tierhead .mkkey .kavg::before{content:"";width:16px;border-top:2px dotted #dfe6ea}
-.tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
+.mkkeys .kcheap::before{background:var(--cheap)}
+.mkkeys .kband::before{content:"";width:14px;height:9px;box-sizing:border-box;border-block:1px solid #80f4d08c;background:#80f4d02e}
+.mkkeys .kavg::before{content:"";width:16px;border-top:2px dotted #dfe6ea}
+.mkkeys .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
 /* The market's price (owner, 2026-12-21), in three kinds the reader picks: step lines (v-lines, the default), columns (v-bars), and
    one smooth line under the median of now in large (v-curve). Your ask is violet dashes in each; a hair line with a tag for each
    price stands under the pointer. The blue is deeper than the page's other blues, so
@@ -1928,7 +1884,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mkbig span{color:var(--muted);font-size:13px}
 .mkbig em{padding:2px 9px;border-radius:99px;font-size:12.5px;font-style:normal;white-space:nowrap;color:var(--muted);background:#ffffff0d}
 .mkbig em.down{color:var(--orange);background:#f2b9761a}.mkbig em.up{color:var(--mint);background:#80f4d01a}
-.mkplot{--mid:var(--mint);position:relative;height:150px;margin:2px 62px 0 48px}
+.mkplot{--mid:var(--mint);position:relative;height:128px;margin:16px 62px 0 48px}
 .mkplot.sec{--mid:#8fb8ff}
 
 .mkgrid,.mkdraw,.mkdraw>div,.mkdraw svg,.mkbars,.mkplot .cols,.mkends,.mkpks{position:absolute;inset:0}
@@ -1952,7 +1908,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 :is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
 :is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
 .mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
-.mkplot.ranged{margin-top:16px}.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
+.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
 .mkplot>.avg{position:absolute;left:0;right:0;border-top:2px dotted #dfe6eab8;transform:translateY(-50%);pointer-events:none}
 /* The tier before a change (owner, 2026-12-22: no empty stretch): grey, up to a thin line that names the change. */
 .mkdraw path.mid.was{stroke:#8996a0}.mkdraw path.edge.was{stroke:#8996a066}.mkdraw path.area.was{fill:#8996a01c}
@@ -2972,3 +2928,205 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
  .h24 .pmbtn{margin-block:-5px}
  .h24 .hnow{margin-top:10px}
 }
+
+/* ---- The pricing card (owner, 2026-12-23: 「这里的调价卡牌，看上去太长太占地方了，需要设计的更加简洁，控制尺寸」) ----
+   Four parts on a subgrid of the pair, so that cards side by side keep them on the same lines: the host with its price and range; auto
+   pricing with the suggested price; the chart; the foot. Each part is a container, so what gives way goes by the card's own width. (The
+   card itself cannot be one: a container is no subgrid.) */
+.pair:has(>.tunecard){align-items:stretch}
+.panel.tunecard{display:grid;grid-template-rows:subgrid;grid-row:span 4;row-gap:0;align-content:start;padding:18px 22px 6px;container-type:normal}
+.tunecard>.slot{min-width:0;container-type:inline-size}
+/* A host without any reading of its market: a line in the chart's place, and the card ends where its words end. */
+.panel.tunecard.brief{display:flex;flex-direction:column;align-self:start}
+.tc-none{margin:14px 0 2px;color:var(--muted);font-size:13px}
+.tc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+/* The name with its mode, and under it the last report and what is wrong with the host (off, in maintenance): a few words more in that
+   line, never in the name's way. */
+.tunecard .host-title{position:relative;display:flex;flex:1;flex-wrap:wrap;align-content:center;align-items:baseline;gap:0 10px;min-width:0;min-height:48px;margin:0;padding-inline-start:79px}
+.tunecard .host-title>:is(svg,.chip-pic):first-child{position:absolute;inset-inline-start:0;top:50%;translate:0 -50%}
+.tunecard .host-title>div{display:contents}
+.tunecard .host-title h2{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:3px 10px}
+.tunecard .host-title .badge{gap:5px;margin:0;padding:0;background:none}
+@media(max-width:600px){.tunecard .host-title{padding-inline-start:61px}}
+.tunecard .host-title h2 .tierchip{min-height:22px;margin:0}
+.tc-price{flex:none;text-align:end;font-variant-numeric:tabular-nums}
+.tc-price b{display:block;font-size:26px;font-weight:600;line-height:28px;letter-spacing:-.02em}
+.tc-price .tc-range{display:block;margin:2px 0 0 auto;padding:0;border-radius:4px;color:var(--muted);font-size:12.5px;font-weight:400;line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tc-price .tc-range:hover{color:var(--text)}
+.tc-price .tc-range.out{color:var(--orange)}
+/* The second row: auto pricing at its start, the suggested price and its buttons at its end. Its height is that of its longest state (a
+   second line of a few words), so that no order, question or answer moves the card. Beside a card that needs two lines here it stands in
+   the middle of its part. */
+.tunecard>.slot:has(>.tc-act){display:flex}
+.tc-act{display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:0 14px;min-height:53px;margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.tc-auto{display:inline-flex;align-items:center;gap:8px;min-height:32px;color:var(--muted);font-size:14px}
+.tc-auto::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--gray)}
+.tc-auto.on::before{background:var(--mint)}
+.askrow{display:flex;align-items:center;justify-content:flex-end;gap:2px 10px;min-width:0}
+.tc-act>.askrow{flex:1}
+.ar-say{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:0 8px;min-width:0;margin:0;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums}
+.ar-name{color:var(--muted)}
+.ar-say b{color:var(--mint);font-size:15px;font-weight:600}
+.ar-say b.none{color:var(--muted);font-size:14px;font-weight:400}
+.ar-say i{color:var(--muted);font-style:normal}
+.ar-say i.ok{display:inline-flex;align-items:baseline;gap:4px;font-size:13px}
+.ar-say i.ok svg{align-self:center;color:var(--mint)}
+/* How far off the suggestion is wears the colour of the overview's 调价 button (askSide()): yellow, and red far off. */
+[data-tone=yellow] :is(.ar-say,.rq-say) i:not(.ok,.rq-ok){color:var(--yellow)}
+[data-tone=red] :is(.ar-say,.rq-say) i:not(.ok,.rq-ok){color:var(--red)}
+/* A difference keeps its sign in front of it where the page runs from right to left. */
+:is(.ar-say,.rq-say) i:not(.ok,.rq-ok){direction:ltr;unicode-bidi:isolate}
+.ar-say small.violet{color:var(--violet)}.ar-say small.green{color:var(--mint)}.ar-say small.orange{color:var(--orange)}
+.askrow .inspect{flex:none;min-height:32px;padding:0 10px;border:1px solid #80f4d052;border-radius:4px;background:#80f4d014;color:var(--mint);font-size:13px;font-weight:600;white-space:nowrap}
+.askrow .inspect:hover:not(:disabled){border-color:var(--mint)}
+/* The chart: its one line over it, the plot at the foot of its row. */
+.tunecard>.slot.mk{display:flex;flex-direction:column;margin-top:10px}
+.tunecard>.slot.mk>.market{margin:auto 0 0}
+.tierhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px}
+.mkhead{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px}
+.tierhead .mkhead h3{flex:none;margin:0;font-size:13px;font-weight:600;white-space:nowrap}
+#modal .mkhead h3{display:block;margin:0}
+/* The time of a chart, on the chart: a quiet button with the page's own menu. */
+.pmbtn.mkt{position:relative;flex:0 1 auto;min-width:0;height:26px;padding:0 7px 0 8px;gap:5px;border-radius:4px;background:none;color:var(--muted);font-size:12.5px;font-weight:500}
+.pmbtn.mkt:hover,.pmbtn.mkt[aria-expanded="true"]{background:#ffffff0b;color:var(--text)}
+@media(pointer:coarse){.pmbtn.mkt::after{content:"";position:absolute;inset:-9px -6px}}
+/* Behind the button, unseen, the names of all its choices: the line breaks for each of them or for none. */
+.mkpick{display:grid;justify-items:start;min-width:0}
+.mkpick>*{grid-area:1/1}
+.pmroom{display:grid;height:0;padding:0 24px 0 9px;overflow:hidden;visibility:hidden;font-size:12.5px;font-weight:500;white-space:nowrap}
+.pmroom i{grid-area:1/1;font-style:normal}
+/* The lines' names. Behind them, unseen, the longest list this host's chart ever has: another time never moves the page. */
+.mkkeys{display:grid;align-items:center}
+.tierhead .mkkeys>small{column-gap:11px}
+.mkkeys>small{grid-area:1/1}
+.mkkeys>.mkroom{visibility:hidden}
+.mkkeys .ksec::before{content:"";width:14px;height:2.5px;border-radius:2px;background:#8fb8ff}
+/* No reading in the time chosen: a line in the chart's own height (its 16 px above, the plot, the times under it). */
+.market.mknone{display:grid;place-items:center;height:169px;color:var(--muted);font-size:13px;text-align:center}
+.market.mknone p{margin:0}
+.market.mknone+*{margin-top:0}
+/* The foot: where the ask stands, or what must be known first, and the way to the sheet. */
+.tc-foot{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;min-height:45px;margin-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+.tc-told{flex:1;min-width:0}
+.tc-told b{color:var(--text);font-weight:600}
+.tc-foot button{min-height:44px;padding:0;border-radius:4px;font-size:13px;font-weight:600;text-align:start}
+.tc-foot .tc-more{display:inline-flex;flex:none;align-items:center;gap:6px;color:var(--mint);white-space:nowrap}
+.tc-foot .tc-more:hover{color:#a5fbe0}
+.tc-foot .tc-more svg{transition:transform var(--t-fast)}
+.tc-foot .tc-more:hover svg{transform:translateX(2px)}
+.tc-foot .tc-warn{position:relative;display:block;min-height:20px;color:var(--orange)}
+.tc-foot .tc-warn::after{content:"";position:absolute;inset:-12px 0}
+:is(.tc-foot button,.tc-price .tc-range):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+[dir=rtl] .tc-more svg{transform:scaleX(-1)}[dir=rtl] .tc-foot .tc-more:hover svg{transform:scaleX(-1) translateX(2px)}
+/* The private build's quick pricing (quick-ui.js; quick.css has its controls). The name, the price and the note are one block beside the
+   buttons: a note that does not fit after the price stands under it. */
+.tunecard .rq-row{flex:1;flex-wrap:nowrap;justify-content:flex-end;gap:2px 10px;min-width:0;min-height:44px;padding:0;border:0}
+.tunecard .rq-text{display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:0 8px;min-width:0;line-height:20px}
+.tunecard .rq-say{display:contents;line-height:inherit}
+.tunecard .rq-say small{text-align:end}
+/* Without a note the price and how far off it is stay together: a break stands after the name. */
+.tunecard .rq-row:not(:has(small)) .rq-say{display:flex;flex:0 1 auto}
+/* A note that only repeats the switch or the heading is there where the line has room for it. */
+.tunecard .rq-dull .rq-text{height:20px;overflow:hidden}
+/* Where the question before a new price is a long one, its second half ("new leases only") goes before a third line comes. */
+@container (max-width:760px){:root:is(:lang(es),:lang(fr),:lang(tr)) .tunecard .rq-armed .rq-x{display:none}}
+/* What went wrong takes the place of the name and the price where the language is a long one: the button beside it names the price. */
+:root:not(:lang(zh),:lang(en)) .tunecard .rq-noted:not(.rq-one) :is(.rq-name,b,i){display:none}
+.tunecard .rq-switch span{text-align:start}
+.tc-told .rq-row{justify-content:flex-start;min-height:0}
+.tc-told .rq-text{justify-content:flex-start}
+.tunecard .tc-told .rq-name{margin-inline-end:0}
+.tc-told .rq-say b{font-size:13px}
+.tc-told .rq-say small{text-align:start;white-space:normal}
+/* Too narrow for both on one line: auto pricing first, the suggested price with its buttons under it. (Without buttons it stands beside
+   the first where it fits.) */
+@container (max-width:519px){
+.tc-act{flex-wrap:wrap}
+.tc-act>:first-child:not(:only-child){min-height:40px;margin-inline-end:auto}
+.tc-act>:is(.rq-row,.askrow){flex:0 1 auto}
+.tc-act>:is(.askrow:has(button),.rq-row[data-rq]){flex:1 0 100%;min-height:48px}
+.tc-act>:is(.askrow:has(button),.rq-row[data-rq]) :is(.ar-say,.rq-text){flex:1;justify-content:flex-start}
+.tc-act>:is(.askrow:has(button),.rq-row[data-rq]) small{text-align:start}
+}
+@container (max-width:480px){
+.tunecard .rq-dull .rq-text{height:auto;overflow:visible}
+.tunecard .rq-dull .rq-say{display:flex;flex:0 1 auto}
+.tunecard .rq-noted:not(.rq-one) :is(.rq-name,b,i){display:none}
+.tunecard :is(.rq-ask,.rq-noted:not(.rq-one)) small{order:0;flex:0 1 auto;padding:0;line-height:18px;white-space:normal}
+}
+/* A phone: no picture, the name and the price side by side. */
+@container (max-width:400px){
+.tunecard .host-title{gap:0 8px;min-height:0;padding:0}
+.tunecard .host-title>:is(svg,.chip-pic):first-child{display:none}
+.tc-price b{font-size:23px;line-height:26px}
+.tc-price .tc-range{font-size:12px}
+.tierhead .mkkeys small{gap:2px 10px;font-size:11.5px}
+.tierhead .mkkeys small>span{gap:5px}
+.tunecard :is(.rq-ask,.rq-noted,.rq-noted:not(.rq-one)) small{font-size:12px;line-height:16px}
+}
+/* The narrowest phones: a long word for the mode ("Spot · non aggiornato") breaks in its frame instead of running under the range. */
+@container (max-width:300px){.tunecard .host-title h2 .tierchip{max-width:100%;padding-block:2px;line-height:16px;white-space:normal}}
+@container (max-width:330px){
+.tunecard .rq-say{gap:0 4px}
+.tunecard .rq-say b{font-size:14px}
+:root:not(:lang(zh)) .tunecard .rq-armed .rq-name{display:none}
+:root:not(:lang(zh),:lang(en),:lang(ja),:lang(ko)) .tunecard .rq-noted:not(.rq-one) .rq-edit{display:none}
+}
+@media(max-width:600px){.panel.tunecard{padding:16px 16px 4px}}
+
+/* ---- The price sheet ---- */
+@media(min-width:601px){#modal[data-kind=pricing]{width:min(600px,94vw)}}
+.pricesheet{container-type:inline-size}
+.pricesheet .ps-top{align-items:center;min-height:44px}
+.pricesheet .value{margin:0}
+.ps-rows{margin-top:8px;border-top:1px solid var(--line)}
+.ps-rows>.kv,.ps-rows>.askrow{min-height:46px;padding:0;border-bottom:1px solid var(--line);font-size:14px}
+.ps-rows>.askrow .ar-say{flex:1}
+.ps-rows>.askrow .ar-name{margin-inline-end:auto}
+.ps-rows>:has(+.ps-note),.ps-rows>:has(+.mkset){border-bottom:0}
+.ps-note{margin:-6px 0 0;padding-bottom:10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5}
+.ps-rows>.mkset{margin:-4px 0 0;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ps-rows>.mkset:has(+.ps-note){padding-bottom:4px;border-bottom:0}.ps-rows>.mkset+.ps-note{margin-top:0}
+.ps-rows>.mkset small.why{display:block;max-width:none;color:var(--muted);font-size:13px;line-height:1.5}
+.ps-rows>.mkset .steps{margin-top:4px}
+.ps-fault{display:flex;align-items:center;min-height:46px;border-bottom:1px solid var(--line)}
+.pricesheet .ps-last h4{margin:18px 0 8px}
+.pricesheet .ps-last .reason{margin:0;padding:12px 14px;border-radius:6px;line-height:1.55}
+.ps-last:has(>.reason:only-child){margin-top:14px}
+.ps-mk{margin-top:18px}
+.ps-mk>.market{margin:0}
+.ps-folds{margin-top:14px;border-top:1px solid var(--line)}
+.ps-folds>*{margin:0;border-bottom:1px solid var(--line)}
+.ps-folds>:last-child{border-bottom:0}
+.ps-folds summary{min-height:46px;padding:0;color:var(--text);font-size:14px}
+.ps-folds summary:hover{color:var(--mint)}
+.ps-folds summary::before{order:2;margin-inline:auto 3px;color:var(--muted);transform:rotate(45deg);translate:0 -2px}
+.ps-folds details[open]>summary::before{transform:rotate(-135deg);translate:0 2px}
+.ps-folds details>p{margin:0 0 10px;color:var(--muted);font-size:13px;line-height:1.55}
+.ps-folds details>.kv:last-child{border-bottom:0}
+.ps-folds .legend{padding-bottom:10px}
+.ps-span{display:block;margin:0 0 8px;color:var(--muted);font-size:12.5px}
+.ps-folds h4.fold+.ps-span{float:inline-end;margin:-22px 0 0}
+.ps-folds h4.fold{margin:12px 0 4px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.ps-folds h4.fold:first-of-type{margin-top:0}
+.mkline,.mkspot{font-variant-numeric:tabular-nums}
+.ps-why :is(.mkline,.mkspot) b{color:var(--text);font-weight:600}
+.pricesheet .ps-week h4{margin:14px 0 2px}
+.ps-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;padding-bottom:6px}
+.ps-grid .kv{display:block;padding:8px 0;border:0;text-align:start}
+.ps-grid .kv span{display:block;font-size:12.5px;line-height:18px}
+.ps-grid .kv b{display:block;margin-top:2px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+/* (The private build's rows, quick-ui.js: the name, the price and the note are the row's own parts here.) */
+.pricesheet .rq-text{display:contents}
+.ps-rows>.rq-row{min-height:46px}
+/* A menu open in a sheet stands in the browser's top layer (openPm()). */
+#pmenu[popover]{inset:auto;margin:0;overflow:visible;color:inherit}
+
+/* ---- Words in a narrow chart (both its places, the card and the sheet, are containers) ----
+   A time under it that would touch the first or the last one gives way (--need, mkPlot()). The words of a tier change keep to their side
+   of it (--room: its share of the plot, which is the container less its margins) and take a second line there. */
+.mkx .in{max-width:calc((100% - var(--need,0em))*999999);overflow:hidden}
+.mksw small{width:max-content;max-width:calc((100cqw - 110px)*var(--room,.5) - 5px);text-align:right;white-space:normal}
+@media(max-width:600px){.mksw small{max-width:calc((100cqw - 102px)*var(--room,.5) - 5px)}}
+.mksw.r small{text-align:left}
+[dir=rtl] .mksw small{direction:rtl}
