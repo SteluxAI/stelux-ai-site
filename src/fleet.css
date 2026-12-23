@@ -2696,52 +2696,55 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 .notice.solo>span{flex:1 1 320px;min-width:0}
 .notice.solo .link{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:0;padding:0}
 
-/* ---- What the host earned: the last item of its GPU row (host24()). It has a GPU tile's own size and look: the net with the
-   menu of its time, two rows of three figures on one set of columns, and a bar a GPU at the foot, where a tile has its lease bar.
-   The figures of a row share its width by what they need, so none is cut; a long name ends in dots, as a tile's do. With one GPU
-   it stands beside the tile, on a phone under it, as tall. ---- */
-.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;--tl-tick:#f2b976cc;
- display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
-.h24 .h24t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0}
-.h24 .h24t>div{flex:1 1 0;min-width:0}
-.h24 .h24t>div>span{display:block;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.h24 .h24t strong{display:block;font-size:21px;line-height:27px;font-weight:680;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
-.h24 .h24t strong.orange{color:var(--orange)}
-.h24 .pmbtn{position:relative;flex:none;max-width:66%;height:28px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
-.h24 .pmbtn>svg:first-child{width:12px;height:12px}
-.h24 .hstats{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:0 6px}
-.h24 .hstats+.hstats{word-spacing:-.08em}
-.h24 .hstats>div{min-width:0}
-.h24 .hstats b{display:block;font-size:15px;font-weight:650;line-height:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.h24 .hstats b small{display:inline;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:-.02em}
-.h24 .hstats>div>span{display:flex;align-items:center;gap:5px;width:0;min-width:100%;font-size:12px;line-height:16px;color:var(--muted)}
-.h24 .hstats em{min-width:0;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.h24 .hstats i{flex:none;width:7px;height:7px;border-radius:2px}.h24 .hstats i.tl-n{background:#ffffff26}
-.h24 .h24base{display:flex;flex-direction:column;margin-top:auto;min-width:0}
-.h24 .h24base .tl-bar{flex:none;height:var(--lane,6px);border-radius:min(3px,calc(var(--lane,6px) / 2))}
+/* ---- What the host did: the last item of its GPU row (host24()). It has a GPU tile's own size, frame, head line and foot line
+   (.gt); between them stand what the host does now, a lane a GPU over the time chosen with its marks, and the latest changes. The
+   list takes what room the tile beside it leaves and shows whole lines only: its box wraps into a second column, out of sight.
+   Within it, a line gives up how long before it cuts its words. With one GPU the card stands beside the tile, on a phone under it,
+   as tall. Time runs from left to right in every language, as in the GPU activity panel. ---- */
+.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
+ display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
+.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:650}
+.h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
+.h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
+.pmbtn .hface{display:flex}
+/* --need: the width of the card, or of the row of marks, from which a text has room (host24(), hostMarks()). Below it the text has
+   no width at all; of the button's two faces one always shows. */
+.pmbtn .hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
+.pmbtn .hface i+i{max-width:calc((var(--need) - 100cqi)*9999)}
+.tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
+.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
+.h24 .hnow{display:flex;align-items:center;gap:12px;height:19px;min-width:0;margin-top:11px;line-height:19px;white-space:nowrap}
+.hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*9999)}.hnow .hall>span{flex:none}
+.hnow .hone{margin-inline-start:-12px;max-width:min(100%,calc((var(--need) - 100cqi)*9999))}
+.hnow .dot{margin-inline-end:4px;vertical-align:1px}
+.hnow b{font-size:13.5px;font-weight:650}
+.hnow small{display:inline;font-size:12.5px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:5px}.hstrip.named{--num:16px}
+.hlanes{display:grid;gap:var(--gap)}
+.hlane{display:grid;grid-template-columns:var(--num) minmax(0,1fr);align-items:center;height:var(--lane)}
+.hstrip:not(.named) .hlane{grid-template-columns:minmax(0,1fr)}
+.hlane>i{font-style:normal;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
+.hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
+.hstrip .hmarks{margin-left:var(--num)}
+.h24 .hlist{flex:1 1 0;display:flex;flex-flow:column wrap;align-content:flex-start;gap:0 40px;min-height:17px;margin:3px 0 0;padding:0;overflow:hidden;list-style:none;font-size:12.5px}
+.h24 .hstrip:not(.named)+.hlist{margin-top:5px}
+.hlist li{display:flex;flex:none;flex-wrap:wrap;align-items:center;column-gap:8px;width:100%;height:17px;line-height:17px;overflow:hidden}
+.hlist li[hidden]{display:none}
+.hlist li>span{flex:0 1 auto;max-width:calc(100% - 15px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlist .dot{flex:none}.hlist .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.hlist time{display:inline-block;min-width:37px;color:var(--muted);font-variant-numeric:tabular-nums}.hlist.dated time{min-width:71px}
+.hlist b{font-weight:500}.hlist b i{font-style:normal;color:var(--muted);font-weight:400}
+.hlist small{flex:none;margin-inline-start:auto;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hlist li.quiet{color:var(--muted)}
+.h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
+/* Its sheet: the lanes larger, each with its GPU's number, and the hours without readings as a state of their own. */
+.tl-sum i.tl-n{background:#ffffff33}
+#modal .hstrip.named{--num:22px}
+#modal .hstrip+h3{margin-top:18px}
+#modal .hlanes{cursor:default}
+#modal .tl-list .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor;color:var(--gray)}
 @media(pointer:coarse){.h24 .pmbtn::after{content:"";position:absolute;inset:-8px -6px}}
-/* A narrow card (a phone, two hosts side by side in a small window): the name and the menu share the first line and the net has the
-   next one to itself, so an amount with many digits, or a language with a long name for the time, never runs under the menu. */
-.host .h24{container-type:inline-size}
-@container (max-width:246px){
- .h24 .h24t{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px}
- .h24 .h24t>div{display:contents}
- .h24 .h24t>div>span{grid-area:1/1}
- .h24 .h24t strong{grid-area:2/1/3/3}
- .h24 .pmbtn{grid-area:1/2;max-width:none}
- /* Several GPUs count in GPU-hours, a long unit in most languages: it stands under its number there. */
- .hrows.many>.h24:not(:lang(zh-CN)) .hstats+.hstats b small{display:block;line-height:13px;letter-spacing:0}
-}
-.h24:lang(ru) .pmbtn>svg:first-child{display:none}
-@container (max-width:222px){
- .h24 .hstats{gap:0 4px}
- .h24 .hstats b{font-size:13.5px;letter-spacing:-.01em}
- .h24 .hstats>div>span{gap:4px;letter-spacing:-.01em}
- .hrows.many>.h24 .hstats+.hstats b small{display:block;line-height:13px;letter-spacing:0}
-}
-@container (max-width:186px){
- .h24 .hstats b{font-size:12.5px;letter-spacing:-.02em}
-}
 @media(max-width:560px){
  .host .hrows.solo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;overflow:visible}
  .host .h24{font-size:13.5px}
