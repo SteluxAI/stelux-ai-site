@@ -1813,6 +1813,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
 .tierhead .mkkey.bars .kmid::before{transform:scaleY(3.2);border-radius:2px/1px}
 .tierhead .mkkey .kcheap::before{background:var(--cheap)}
+.tierhead .mkkey .kband::before{content:"";width:14px;height:9px;box-sizing:border-box;border-block:1px solid #80f4d08c;background:#80f4d02e}
+.tierhead .mkkey .kavg::before{content:"";width:16px;border-top:2px dotted #dfe6ea}
 .tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
 /* The market's price (owner, 2026-12-21), in three kinds the reader picks: step lines (v-lines, the default), columns (v-bars), and
    one smooth line under the median of now in large (v-curve). Your ask is violet dashes in each; a hair line with a tag for each
@@ -1834,7 +1836,12 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkbars i{flex:1 1 0;min-width:0;position:relative;display:flex;align-items:flex-end;justify-content:center}
 .mkbars u{width:min(74%,40px);border-radius:4px 4px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--mid) 78%,transparent),color-mix(in srgb,var(--mid) 16%,transparent));box-shadow:inset 0 1.5px var(--mid)}
 .mkbars b{position:absolute;left:50%;width:min(92%,48px);height:3px;border-radius:2px;background:var(--cheap);transform:translate(-50%,-50%)}
+/* A column of the band: from the lowest to the highest ask, the median across it. */
+.mkbars .rg u{position:absolute;left:50%;width:min(66%,34px);border-radius:4px;background:color-mix(in srgb,var(--mid) 24%,transparent);box-shadow:none;transform:translateX(-50%)}
+.mkbars .rg b{width:min(66%,34px);background:var(--mid)}
 .mkdraw{overflow:hidden}
+.mkdraw path.band{fill:color-mix(in srgb,var(--mid) 13%,transparent)}
+.mkdraw path.edge{fill:none;stroke:color-mix(in srgb,var(--mid) 48%,transparent);stroke-width:1.25;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .mkdraw svg{width:100%;height:100%}
 .mkdraw path.mid{fill:none;stroke:var(--mid);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .mkdraw path.cheap{fill:none;stroke:var(--cheap);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
@@ -1843,6 +1850,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 :is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
 :is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
 .mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
+.mkplot.ranged{margin-top:16px}.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
+.mkplot>.avg{position:absolute;left:0;right:0;border-top:2px dotted #dfe6eab8;transform:translateY(-50%);pointer-events:none}
 .mkpks,.mkends{pointer-events:none}
 .mkpks{transition:opacity var(--t-fast)}
 .mkpk i,.mkends i,.mkplot .mk>i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
@@ -1855,6 +1864,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkplot .mkends i{width:8px;height:8px;box-shadow:0 0 0 2px var(--panel)}.mkends i.cheap{background:var(--cheap)}
 .mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:600;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
 .mkplot.sec .mkends .tag{background:#8fb8ff2e}.mkends .tag.cheap{background:#3892ff4d}
+.mkends .tag.avg{background:#dfe6ea2b}
 .mkends .tag.ask,.mkplot.sec .mkends .tag.ask{color:#16122a;background:var(--violet)}
 .mkends>b:not(.tag),.mkends>span{position:absolute;left:100%;margin-left:14px;width:98px;transform:translateY(-9px);font-size:13.5px;line-height:18px}
 .mkends>b:not(.tag){color:var(--mid)}
@@ -1867,6 +1877,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkplot .mk.none{pointer-events:none}
 .mkplot .mk:not(.none)::before{content:"";position:absolute;top:-6px;bottom:0;left:50%;width:1px;background:#ffffff59;opacity:0}
 .mkplot .mk>i{left:50%;opacity:0}
+.mkplot .mk>i.edge{width:6px;height:6px;background:color-mix(in srgb,var(--mid) 60%,#11161b)}
 .mkplot .mk>i.cheap{background:var(--cheap)}.mkplot .mk>i.ask{background:var(--violet)}
 .mktip,.mkat{display:none;pointer-events:none}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb){z-index:4}
@@ -1883,6 +1894,10 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mktip small{display:block;white-space:nowrap;max-width:132px;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:14px;color:#c3ccd4}
 .mktip b{display:block;font-size:14px;line-height:16px;color:var(--text)}
 .mktip .cheap{--c:var(--cheap)}.mktip .ask{--c:var(--violet)}.mktip path.cheap{stroke:var(--cheap)}.mktip path.ask{stroke:var(--violet)}
+/* With the band five prices stand at one time: a line each, the name before the price. */
+.mktip.row>span{display:flex;align-items:baseline;gap:8px;padding:2px 8px 3px;border-radius:6px}
+.mktip.row small{font-size:12px;line-height:18px}.mktip.row b{font-size:13px;line-height:18px}
+.mktip :is(.hi,.lo){--c:color-mix(in srgb,var(--mid) 55%,#8a96a0)}.mktip path:is(.hi,.lo){stroke:color-mix(in srgb,var(--mid) 55%,#8a96a0)}
 .mkat{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:0 8px;border-radius:6px;font-size:12px;line-height:20px;white-space:nowrap;color:#0e1317;background:#dfe6ea}
 .mkat.s{left:0;transform:none}
 .mkplot .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
@@ -1929,7 +1944,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .idhelp li small{display:block;margin-top:4px;color:var(--muted)}
 .idhelp .num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:rgba(128,244,208,.13);color:var(--green)}
 .idhelp .addrbar{display:flex;align-items:center;gap:6px;margin-top:8px;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);
- font:12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);overflow-x:auto;white-space:nowrap}
+ font:inherit;font-size:12px;line-height:1.3;color:var(--muted);overflow-x:auto;white-space:nowrap}
 .idhelp .addrbar mark{background:rgba(128,244,208,.2);color:var(--text);border-radius:4px;padding:1px 3px}
 .idhelp .idtip{display:flex;gap:8px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}
 .idhelp .idtip svg{flex:none;margin-top:2px}
@@ -2162,7 +2177,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .ipop small,.ipline span{color:var(--muted);line-height:1.5;font-size:12px}
 .ipstat>div{display:grid;gap:3px;min-width:0}
 .ipstat strong{font-size:clamp(15px,1.2vw,19px);letter-spacing:-.02em}
-.ipstat .mint,.ipline a,.ipline .link{color:var(--mint)}.ipstat .orange{color:var(--orange)}
+.ipstat .violet{color:var(--violet)}.ipstat .mint,.ipline a,.ipline .link{color:var(--mint)}.ipstat .orange{color:var(--orange)}
 .ipline a,.ipline .link{padding-block:5px;font-size:13px;gap:5px}
 /* The footer's figures stand apart (owner, 2026-12-20: 「这两个信息块连到一起了」): room and a thin line between them, and what an
    idle card earns in Pearl's own green, so it never reads as part of the asking price. */
@@ -2231,7 +2246,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .sshform{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 84px;gap:8px;padding:0 13px}
 .sshform label{display:grid;gap:4px;min-width:0}
 .sshform label span{font-size:12px;color:var(--muted)}
-.sshform input{min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.sshform input{min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13px}
 .sshform input:focus{outline:2px solid #80f4d080;outline-offset:0;border-color:transparent}
 #sshout{padding:10px 13px 13px}
 #sshout .sshwait{display:block;font-size:12.5px;color:var(--muted)}
@@ -2386,7 +2401,7 @@ form.two input[readonly]{opacity:.6}
 .twig{display:inline-block;width:9px;height:9px;margin-inline-end:9px;border-inline-start:1px solid #ffffff2e;border-bottom:1px solid #ffffff2e;vertical-align:3px}
 .pay .paysum{margin:0;color:var(--muted);font-size:14px}.pay .paysum b{color:var(--text)}
 .pays{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;text-align:center}.pays p{margin:0 0 8px;color:var(--muted)}
-.pay code,dialog .kv code{display:inline;padding:0;border:0;background:none;font:12px ui-monospace,Consolas,monospace;color:#b9c6cf}code.wrap{word-break:break-all;white-space:normal}
+.pay code,dialog .kv code{display:inline;padding:0;border:0;background:none;font:inherit;font-size:12px;color:#b9c6cf}code.wrap{word-break:break-all;white-space:normal}
 /* The sheets */
 dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog .part b .pst{display:inline;margin-inline-start:7px;font-size:12px;font-weight:500}dialog .sumline b{color:var(--mint)}
 .dstate2{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:6px 0 2px}.dstate2 small{color:var(--muted);font-size:13px;line-height:1.5}
@@ -2522,6 +2537,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
+.host .hbase .rentfoot>b:not(.gray){color:var(--violet)}
 .host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
 .host .hbase :is(.hfi,.pay)>b.green{color:var(--mint)}.host .hbase :is(.hfi,.pay)>b.orange{color:var(--orange)}.host .hbase :is(.hfi,.pay)>b.yellow{color:var(--yellow)}.host .hbase :is(.hfi,.pay)>b.red{color:var(--red)}
 .host .hbase .hday{font-size:12px;line-height:16px;color:var(--muted)}
