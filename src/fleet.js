@@ -10933,10 +10933,10 @@ async function refresh(more=false){
   // waits for the full answer, which the next poll asks for. (fetched and failed are still the last good answer's time and the
   // outage's state here.)
   if(live&&!next.power&&known?.power){if(failed&&Date.now()-fetched>tooOld())cardsAt=0;else next.power=known.power}
-  // So do the 48-hour timelines, which only the full answer carries.
-  if(known)next.hosts.forEach((h,i)=>{if(!h.timeline&&known.hosts[i]?.timeline){h.timeline=known.hosts[i].timeline;if(known.hosts[i].tl_days)h.tl_days=known.hosts[i].tl_days}})
-  // And the standby record that comes with them (a full answer without one has none: nothing is carried into it).
-  if(known&&live)next.hosts.forEach((h,i)=>{if(h.sb==null&&known.hosts[i]?.sb)h.sb=known.hosts[i].sb})
+  // So do the 48-hour timelines and the standby record beside each, which only the full answer carries. A host that has stopped
+  // reporting comes without both even there and keeps its last ones: its hours on standby do not become idle job. (A timeline that
+  // comes without a standby record has none: nothing is carried into it.)
+  if(known)next.hosts.forEach((h,i)=>{const k=known.hosts[i];if(h.timeline||!k?.timeline)return;h.timeline=k.timeline;if(k.tl_days)h.tl_days=k.tl_days;if(h.sb==null&&k.sb)h.sb=k.sb})
   data=next
  heed()
   TAGS=tagsOf(next)
