@@ -3117,6 +3117,10 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 :root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] .rq-actions button{padding-inline:7px}
 :root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] .rq-name{font-size:12px}
 :root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] small{white-space:normal}
+/* Where they are longer than the room beside both buttons, what a press will change stands above them. */
+:root:is(:lang(es),:lang(fr),:lang(it),:lang(pt),:lang(ru)) .tunecard .rq-armed{flex-wrap:wrap}
+:root:is(:lang(es),:lang(fr),:lang(it),:lang(pt),:lang(ru)) .tunecard .rq-armed .rq-text{flex:1 0 100%;justify-content:flex-start}
+:root:is(:lang(es),:lang(fr),:lang(it),:lang(pt),:lang(ru)) .tunecard .rq-armed .rq-actions{margin-inline-start:auto}
 .pricesheet .rq-row small{white-space:normal;text-align:end}
 }
 @container (max-width:330px){
