@@ -6723,7 +6723,9 @@ function mkSpotSay(h){
 // scale never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
 const MVIEWS=['curve','lines','bars']
 let gnew=false
-let mview=(()=>{try{const v=localStorage.getItem('stelux-mview');return MVIEWS.includes(v)?v:'curve'}catch{return 'curve'}})()
+// Remembered under a new name since the curve is the default (2026-12-23): 'lines' under the old one was the default of then, mostly not a
+// choice, and would keep the curve from ever being seen. The other two were chosen: they stay.
+let mview=(()=>{try{const v=localStorage.getItem('stelux-mview2')||(localStorage.getItem('stelux-mview')==='bars'?'bars':'');return MVIEWS.includes(v)?v:'curve'}catch{return 'curve'}})()
 const mvName=k=>({lines:T('Line chart','折线图'),bars:T('Bar chart','柱状图'),curve:T('Curve','曲线图')})[k]
 const mvIcon={lines:'steps',bars:'bars',curve:'curve'}
 const mkCents=d=>zh?+(d*100).toFixed(1)+' 分':price(d)
@@ -11666,7 +11668,7 @@ document.addEventListener('click',event=>{
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}
  else if(k==='all')host=-1
  else if(['area','bar'].includes(k))style=k
- else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview',mview)}catch{}}
+ else if(/^mv(lines|bars|curve)$/.test(k)){mview=k.slice(2);try{localStorage.setItem('stelux-mview2',mview)}catch{}}
  else if(/^gv(tiles|compact|list)$/.test(k)){gnew=!still();gview=k.slice(2);try{localStorage.setItem('stelux-gview',gview)}catch{}}
  // A page change adds a history entry so Back returns to the previous page. Other choices update the entry in place.
  history[screen===from?'replaceState':'pushState'](null,'',address())
