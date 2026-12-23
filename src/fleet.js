@@ -5633,10 +5633,10 @@ async function pwSend(body){
  await askWatch(true)
  return v
 }
-const pwName=k=>({reversed:T('Transfer reversed','转账已被撤回'),address:T('Receiving address changed','收款地址有变化'),recipient:T('Paid to another address','收款方不符'),failed:T('Transaction failed','交易失败'),amount:T('Amount differs','金额不一致'),delayed:T('Not confirmed yet','仍未确认到账'),no_hash:T('No transaction hash yet','仍无交易哈希'),
+const pwName=k=>({reversed:T('Transfer reversed','转账已被撤回'),address:T('Receiving address changed','收款地址有变化'),recipient:T('Paid to another address','收款方不符'),failed:T('Transaction failed','交易失败'),amount:T('Amount differs','金额不一致'),delayed:T('Not confirmed yet','仍未确认到账'),no_hash:T('No transaction ID from Lium yet','Lium 还没有给出交易号'),
  partial:T('Part received','部分到账'),duplicate:T('Same transaction twice','同一交易出现多次'),ambiguous:T('More than one match','有多个可能的对应'),stalled:T('Reading has stopped','读取已停滞'),access:T('Lium access needed','需要重新授权 Lium'),budget:T('Checks paused this month','本月核对额度已用完')})[k]||T('To review','待核对')
 // Why, in a few words. A word the page does not know is left out.
-const pwWhy=k=>({no_entry:T('not in Lium\'s payout history','Lium 付款历史里没有这笔'),missing:T('hash not found on Ethereum','以太坊上查不到这个哈希'),time:T('outside the time given for this address','不在这个地址的使用时间内'),no_hash:T('Lium names no transaction hash','Lium 没有给出交易哈希'),part:T('a part of it arrived','到了一部分'),
+const pwWhy=k=>({no_entry:T('not in Lium\'s payout history','Lium 付款历史里没有这笔'),missing:T('transaction ID not found on Ethereum','以太坊上查不到这个交易号'),time:T('outside the time given for this address','不在这个地址的使用时间内'),no_hash:T('No transaction ID from Lium yet','Lium 还没有给出交易号'),part:T('a part of it arrived','到了一部分'),
  reverted:T('the transaction failed','交易失败'),recipient:T('went to another address','转到了别的地址'),contract:T('no USDT in this transaction','这笔交易里没有 USDT'),account:T('address of another Lium account','是另一个 Lium 账户的地址'),chain_amount:T('another amount on chain','链上金额不同'),statement_amount:T('another amount in your statement','账单里的金额不同'),over:T('more linked than was sent','对应的多于发出的'),
  orphaned:T('its block was replaced','所在区块已被替换'),changed:T('the address at Lium changed','Lium 上的地址变了'),none:T('no address set at Lium','Lium 上没有设置地址'),quarantine:T('could mean more than one payout','可能对应多笔付款'),same_day:T('equal ones on one day','同一天有相同的'),competing:T('another one fits as well','还有别的也符合'),shared:T('one transaction, several entries','一笔交易对应多条记录'),
  exchange:T('sent to an exchange, credit unverified','已转到交易所，入账未核实'),reference:T('Lium names this transaction','Lium 列出了这笔交易'),submitted:T('same transaction ID','交易号相同'),amount:T('same amount','金额相同'),near:T('almost the same amount','金额接近'),day:T('near day','日期接近'),feed:T('Lium payout history','Lium 付款历史'),chain:T('Ethereum check','以太坊核实'),
@@ -5644,7 +5644,7 @@ const pwWhy=k=>({no_entry:T('not in Lium\'s payout history','Lium 付款历史�
 const pwTone=x=>x.sev==='high'?'red':x.about==='data'||x.sev==='info'?'blue':'yellow',pwWords=l=>(l||[]).map(pwWhy).filter(Boolean).join(cjk()?'、':', ')
 const pwOpen=()=>(pwFull()?pw.incidents.filter(x=>x.state==='open'):pw.signals)
 // The figures of one line: expected, seen, and the difference. What rests on a missing reading speaks of no money at all.
-const pwFigures=x=>x.about==='data'?T('Waiting for a reading. This says nothing about the money.','正在等待读取结果，这不代表钱有问题。'):[N(x.expected)?T('Expected','应到')+' '+um(x.expected):'',N(x.observed)?T('Found','已找到')+' '+um(x.observed):'',N(x.diff)&&x.diff!==0?T('Difference','差额')+' '+um(x.diff):''].filter(Boolean).join(' · ')
+const pwFigures=x=>x.about==='data'?T('Waiting for a reading. This says nothing about the money.','正在等待读取结果，这不代表钱有问题。'):[N(x.expected)?T('Expected','预计')+' '+um(x.expected):'',N(x.observed)?T('Found','已找到')+' '+um(x.observed):'',N(x.diff)&&x.diff!==0?T('Difference','差额')+' '+um(x.diff):''].filter(Boolean).join(' · ')
 const pwPay=id=>{const b=id?payBook():null;return !!b?.ok&&payAll(b).payouts.some(p=>p.id===id)}
 function pwTile(){
  if(!pwOn())return ''
@@ -5664,13 +5664,13 @@ function openAlerts(){
  modal(T('Payout alerts','付款提醒'),`${open.length?`<div class="walerts">${open.map(pwRow).join('')}</div>`:`<p>${T('Nothing open.','没有未处理的提醒。')}</p>`}
  ${seen.length?`<h4>${T('Seen','已知道')}</h4><div class="walerts">${seen.map(pwRow).join('')}</div>`:''}
  ${over.length?`<details class="wover"><summary>${T('Over','已结束')} · ${over.length}</summary><div class="walerts">${over.slice(0,40).map(pwRow).join('')}</div></details>`:''}
- ${full?'':rcNote(T('Late, missing and differing payouts, the review queue and the report come with PRO.','延迟、缺失、金额不符的提醒，以及待核对队列和报告属于 PRO。'))}${rcErr}
+ ${full?'':rcNote(T('Late, missing and differing payouts, the review queue and the report come with PRO.','延迟、未找到、金额不符的提醒，以及待核对队列和报告属于 PRO。'))}${rcErr}
  <div class="row acts">${full?rcGo('rcset',T('Alert settings','提醒设置'))+rcGo('rcreport',T('Reconciliation report (CSV)','对账报告（CSV）')):''}</div>`,true,'watch')
 }
 function openWatchSet(){
  if(!pwFull())return proOnly()
  const s=pw.settings,g=pw.digest||{},own=!payLocked(),fix=s.fixed||[],kinds=Object.keys(s.kinds||{}).filter(k=>!fix.includes(k)),b=s.bounds||{},n=(k,name)=>`<label for="rw-${k}">${name}<input id="rw-${k}" inputmode="numeric" value="${s[k]}" data-min="${b[k]?.[0]??1}" data-max="${b[k]?.[1]??168}"${own?'':' readonly'}></label>`
- modal(T('Alert settings','提醒设置'),`<form id="rcwatchset" class="rcform"><div class="two w3">${n('grace',T('Late after (hours)','超过多久算延迟（小时）'))}${n('nohash',T('No hash after (hours)','多久没有哈希（小时）'))}${n('cooldown',T('Quiet time (hours)','重复提醒间隔（小时）'))}</div>
+ modal(T('Alert settings','提醒设置'),`<form id="rcwatchset" class="rcform"><div class="two w3">${n('grace',T('Late after (hours)','超过多久算延迟（小时）'))}${n('nohash',T('No transaction ID after (hours)','多久没有交易号（小时）'))}${n('cooldown',T('Quiet time (hours)','重复提醒间隔（小时）'))}</div>
  <fieldset class="mf wk"><legend>${T('Tell me about','提醒这些情况')}</legend>${kinds.map(k=>`<label><input type="checkbox" name="rw-kind" value="${k}"${s.kinds[k]?' checked':''}${own?'':' disabled'}>${pwName(k)}</label>`).join('')}</fieldset>${rcNote(T('Reversed, failed and misdirected transfers are always shown.','转账撤回、失败和收款方不符始终会显示。'))}
  <h4>${T('Digest','摘要')}</h4><div class="two"><label for="rw-every">${T('How often','频率')}<select id="rw-every"${g.able||g.on?'':' disabled'}>${optList([['off',T('Off','关闭')],['day',T('Every day','每天')],['week',T('Mondays','每周一')]],g.on?g.every:'off')}</select></label><label for="rw-hour">${T('Hour (UTC)','时间（UTC）')}<select id="rw-hour"${g.able?'':' disabled'}>${optList(Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')+':00']),String(g.hour??9))}</select></label></div>
  ${rcNote(T('Preview only. No email is sent.','仅预览，不会发送邮件。')+(g.able?'':' '+T('A digest needs a sign-in with your own account.','摘要需要用你自己的账户登录。')),'orange')}
@@ -5681,7 +5681,7 @@ function openWatchReport(){
  if(!pwFull())return proOnly()
  const to=R.dayOf(data.time),from=R.shift(to,-29)
  modal(T('Reconciliation report (CSV)','对账报告（CSV）'),`<form id="rcreportform" class="rcform"><div class="two"><label for="rw-from">${T('From','从')}<input id="rw-from" type="date" value="${from}" max="${to}"></label><label for="rw-to">${T('To','到')}<input id="rw-to" type="date" value="${to}" max="${to}"></label></div>
- ${rcNote(T('Expected, found and difference for each payout, with the evidence. Addresses and transactions are masked.','每笔付款的应到、已找到和差额，并附依据。地址和交易号已遮挡。'))}${rcErr}<div class="row acts"><button type="submit" class="inspect primary">${T('Download','下载')}</button></div></form>`,false,'watchreport')
+ ${rcNote(T('Expected, found and difference for each payout, with the evidence. Addresses and transactions are masked.','每笔付款的预计、已找到和差额，并附依据。地址和交易号已遮挡。'))}${rcErr}<div class="row acts"><button type="submit" class="inspect primary">${T('Download','下载')}</button></div></form>`,false,'watchreport')
 }
 // The queue: what contradicts itself first, then what one press can confirm, then parts, then what nobody can tell yet.
 const queueName=k=>({conflict:T('Does not fit','对不上'),ready:T('Ready to confirm','可以确认'),partial:T('Part received','部分到账'),unclear:T('Not clear yet','还不明确')})[k]
@@ -5689,7 +5689,7 @@ const queueReady=()=>pw.queue.filter(q=>q.exact&&q.links?.length)
 function queueSheet(){
  const own=!payLocked(),row=q=>{const words=pwWords(q.why),known=pwPay(q.payout);return `<div class="walert"><i class="dot ${{conflict:'red',ready:'green',partial:'yellow'}[q.group]||'gray'}"></i><div><b>${um(q.expected)}</b><small>${[accTag(q.account),dword(q.day)].filter(Boolean).join(' · ')}</small><small class="wfig">${[N(q.observed)?T('Found','已找到')+' '+um(q.observed):'',N(q.diff)&&q.diff!==0?T('Difference','差额')+' '+um(q.diff):''].filter(Boolean).join(' · ')||T('Nothing found yet','还没有找到')}</small>${words?`<small>${words}</small>`:''}</div>${known?`<span class="row">${rcGo('rcopen '+q.payout,T('Open this payout','查看这笔付款'),'link')}</span>`:''}</div>`}
  const ready=queueReady()
- return ['conflict','ready','partial','unclear'].map(g=>{const l=pw.queue.filter(q=>q.group===g);return l.length?`<h4>${queueName(g)} · ${l.length}</h4>${g==='ready'&&own&&ready.length?`<div class="payask"><span>${T(`Lium's own hash, final on Ethereum, same amount: ${um(sum(ready,q=>q.expected))} (payouts: ${ready.length})`,`Lium 给出的哈希、以太坊已最终确认、金额一致：${um(sum(ready,q=>q.expected))}（${ready.length} 笔）`)}</span>${rcGo('rclinkall',T('Confirm these','确认这些'),'inspect primary')}</div>`:''}<div class="walerts">${l.slice(0,30).map(row).join('')}</div>${l.length>30?rcNote(T(`${l.length-30} more`,`还有 ${l.length-30} 笔`)):''}`:''}).join('')
+ return ['conflict','ready','partial','unclear'].map(g=>{const l=pw.queue.filter(q=>q.group===g);return l.length?`<h4>${queueName(g)} · ${l.length}</h4>${g==='ready'&&own&&ready.length?`<div class="payask"><span>${T(`Lium's own transaction ID, final on Ethereum, same amount: ${um(sum(ready,q=>q.expected))} (payouts: ${ready.length})`,`Lium 给出的交易号、以太坊已最终确认、金额一致：${um(sum(ready,q=>q.expected))}（${ready.length} 笔）`)}</span>${rcGo('rclinkall',T('Confirm these','确认这些'),'inspect primary')}</div>`:''}<div class="walerts">${l.slice(0,30).map(row).join('')}</div>${l.length>30?rcNote(T(`${l.length-30} more`,`还有 ${l.length-30} 笔`)):''}`:''}).join('')
 }
 async function linkAll(){
  const links=queueReady().flatMap(q=>q.links);let done=0,left=0
