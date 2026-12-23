@@ -10735,10 +10735,11 @@ function put(job,used=0,all=false,most=Infinity){
  while(job.i<job.units.length&&most>0){
   const u=job.units[job.i]
   if(u.make){
-   // The next part is worked out in a task of its own, and goes in with the next frame if that took a while.
+   // The next part is worked out in a task of its own. What that took of the frame's time is taken from what may still go in with it.
    if(!all&&put)break
+   const at=performance.now()
    job.units.splice(job.i,1,...unfold(job,u.make))
-   if(!all&&job.made.length>1&&performance.now()-from>8)break
+   if(!all&&job.made.length>1)used+=frame*(performance.now()-at)/WORK
    continue
   }
   // Small pieces (a heading, the footer) ride along with the frame before them.
@@ -10768,6 +10769,8 @@ function put(job,used=0,all=false,most=Infinity){
  if(job.i&&job.then&&(done||back(job.k))){const t=job.then;job.then=null;t.forEach(f=>f())}
  if(done||all)return
  const took=performance.now()-from
+ // Nothing went in: there is no frame to wait for.
+ if(!put)return onward(job,null,atOnce)
  onward(job,ms=>{
   // How long this device had with what went in: the task itself and the frame that showed it.
   if(put>frame*.6)frame=Math.round(Math.min(1500,Math.max(60,frame*Math.min(2,Math.max(.5,WORK/(took+ms))))))
@@ -10775,9 +10778,9 @@ function put(job,used=0,all=false,most=Infinity){
 }
 // The next piece, after the next frame. A choice made meanwhile draws the page itself, in the same frame; new readings are taken in before
 // anything more goes in.
-function onward(job,learn){
+function onward(job,learn,when=later){
  const turn=++job.turn
- later(ms=>{
+ when(ms=>{
   learn?.(ms)
   if(pieces!==job||job.turn!==turn||queued)return
   if(!job.stale)return put(job)
@@ -10852,6 +10855,8 @@ function changing(){const app=$('#app');if(queued||pieces)app.setAttribute('aria
 const laid=f=>pieces?.then?pieces.then.push(f):f()
 // Runs f in a task of its own right after the next frame is shown. f is told how many ms that frame took to draw.
 function later(f){requestAnimationFrame(()=>{const c=new MessageChannel(),at=performance.now();c.port1.onmessage=()=>f(performance.now()-at);c.port2.postMessage(0)})}
+// Runs f in a task of its own as soon as the browser has seen to what waits.
+function atOnce(f){const c=new MessageChannel();c.port1.onmessage=()=>f(0);c.port2.postMessage(0)}
 // A page change starts at the top. Where the reader was is kept, so the page being left fades out from there.
 function toTop(){const y=scrollY;window.scrollTo(0,0);rise=y-scrollY}
 // The first load is drawn as the page's own outline. Its shimmer runs only until the readings arrive. below: its panels alone, under the
