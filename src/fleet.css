@@ -1549,6 +1549,11 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @container (max-width:64px){.sbar .seg .in,.sbar .seg.est .in,.sbar.slim .seg .in{padding:0 2px;justify-content:center}}
 /* Settled and settling, metered and estimated power under the head; the fee; a card swapped out (owner, 2026-12-18). */
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
+/* Money of a host's day that no per-GPU record carries: its line in the table, and its sum under the tiles. */
+.gtable .hlevel,.gday .hlevel{color:var(--muted)}
+.gtable .nm:has(.hlevel){flex-wrap:wrap}.gday .nm:has(.hlevel) b{flex:none}.gday .nm .hlevel{flex:0 1 auto;min-width:0}
+.hlevelsum{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.hlevelsum b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
 .tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:600;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
@@ -3329,4 +3334,18 @@ dialog[data-kind=iopt]{width:min(920px,94vw)}
  .iocards{grid-template-columns:minmax(0,1fr)}
  .iofigs dd{font-size:15px}.iofigs dt{min-height:2.6em}
  .ionotes li{grid-template-columns:minmax(0,1fr);gap:0}
+}
+/* ---- Long words in narrow places (every page and sheet in 17 languages, 2026-12-23) ---- */
+/* The readings of a GPU: what is left after fee and power takes a second line where its words are long. It ran past the edge and lost its figure. */
+article .kvs .kv b small.after{white-space:normal}
+/* The narrowest phones: the tabs share the bar by their words, not in equal parts (the Russian "GPU monitor" ran out of the screen), the facts of
+   a model give their room to their words, and the Japanese way to the ledger goes without its arrow. */
+@media(max-width:359px){
+ nav button{flex:1 1 auto}
+ .facts>div{padding-inline:7px}.facts>div>small{font-size:11.5px}
+ :root:lang(ja) .income>.footnote .link svg{display:none}
+}
+/* The tables of payouts and of the days between a phone and a desk: closer columns, so that none of them hides past the edge. */
+@media(min-width:601px) and (max-width:800px){
+ .pay .scroll :is(th,td):not(:first-child){padding-left:5px}.pay .scroll :is(th,td):not(:last-child){padding-right:5px}
 }

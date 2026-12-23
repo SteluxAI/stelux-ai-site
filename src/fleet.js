@@ -1927,6 +1927,10 @@ function blindIdle(u,idle=u.idleSecs){
  if(!gaps.length)return 0
  return Math.min(idle,u.recorded?sum(u.runs,([a,b,k])=>k==='i'?sum(gaps,g=>Math.max(0,Math.min(b,g.to)-Math.max(a,g.from))):0):R.gapIn(u.date,gaps))
 }
+// Whether Lium is to pay the idle time of now, as far as it says: not on a host whose idle pay it reports as anything but paid (not
+// paid, held, not eligible, blocked, unpaid, waiting for its first check). A host with every card rented reads "not paid" as its normal
+// state (restPay()), which says nothing against its idle hours before the rental; without a state nothing is reported against it.
+const liumPays=h=>!h.paid||h.paid==='paid'||allOut(h)&&restPay(h.paid)
 // The estimates of a card day that is not settled, where Lium has no figure yet. Only a part that still waits is estimated: never one
 // that is final, nor one that is off Lium's list of open days without a booked line (that keeps Lium's figure, marked unverified).
 function guess(u){
@@ -1949,9 +1953,10 @@ function guess(u){
  const rent=N(u.rent)?u.rent:0
  if(waits('rent')&&(u.today||!(rent>0))&&byLease>rent+.0005){est.rent=byLease;how.lease=true;how.asked=asked}
  // Idle pay: Lium's preliminary figure (a zero for a card that idled is Lium not having worked it out yet), else the idle time ×
- // the card's rate.
+ // the card's rate. The running day of a host Lium does not pay now has none: its state stands there instead (how.undue).
  const idleSecs=u.recorded?u.idleSecs:u.r&&N(u.r.free)?u.idleSecs:Math.max(0,end-start-u.rentedSecs)
  if(!waits('idle')||N(u.idle)&&(u.idle>0||u.lium.idle||idleSecs<1800))how.prelim=est.idle>0
+ else if(u.today&&!liumPays(h))how.undue=true
  else if(idleSecs>0){
   const rate=idleRateOf(h,id,u.date),blind=blindIdle(u,idleSecs)
   // The rate of days booked on the same basis as this one, or none. Hours without reports are not estimated, and are named (how.blind).
@@ -6032,7 +6037,9 @@ function cardRows(days){
  const off=r=>hideAfter>=0&&host===-1&&!showAll&&hidden(data.hosts[r.host]||{issues:['stale']})
  // Only a host that lists its cards can have left one out: a host that has stopped reporting lists none, and its cards are not
  // offline GPUs (they are the hidden host's, above, or shown as before while it is not hidden).
- const old=r=>!!data.hosts[r.host]?.cards?.length&&!present.has(key(r))
+ // A line of the host itself (no card: money of a host day that no per-GPU row carries) is no card that left it: it stays, named
+ // "host level" (hostLevel()), so the cards and that line add up to the host.
+ const old=r=>r.id!==null&&!!data.hosts[r.host]?.cards?.length&&!present.has(key(r))
  const hide=r=>off(r)||old(r)&&!withGone
  // The GPU models of the cards this section can show, in host order, each with how many (owner, 2026-12-20: a filter to go straight
  // to one model). A model chosen before that is not among them now (another host chosen) counts as all.
@@ -6148,6 +6155,11 @@ function gcKeep(){
 addEventListener('resize',()=>{clearTimeout(gcKeep.t);gcKeep.t=setTimeout(gcKeep,120)})
 // A card's name for the tables: its model and board.
 const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);return e(m)+(b?' · '+e(b):'')}
+// A line of a host day that no per-GPU row carries, on a host that lists its cards: it counts in the host's total and is given to no card.
+const hostLevel=l=>l.id===null&&!!l.h?.cards?.length
+const hostLevelName=()=>T('Host level, not attributed to a GPU','主机级未分摊')
+const hostLevelWhy=()=>T('Lium\'s ledger has this money for the host\'s day, and no per-GPU record carries it. It counts in the host\'s total and is not shared out over the GPUs.','Lium 账本把这一天的这笔钱记在主机名下，没有哪张显卡的记录带着它。它计入主机合计，不分摊到各显卡。')
+const lineName=l=>hostLevel(l)?`<b title="${e(hostText(l.h))}">${hostName(l.h)}</b><small class="hlevel">${hostLevelName()}</small>`:`<b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}`
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
 // One card's UTC day as a 24-hour bar: rented and idle at the hours they happened (the activity record), the time with no record
 // left as the track, and the rest of a day still running hatched.
@@ -6243,8 +6255,9 @@ function gpuLedger(days,gone){
   if(noIdle(l))return none()
   const t=idleTime(l),blind=blindSecs(l),r=blind?null:idleRateShown(l)
   // No settled pay anywhere to estimate from: it is settling, with no figure (never "≈$0.00").
-  const v=!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),l.c.pool>0&&l.c.idle-l.c.ridle<=l.c.pool?false:{ls:[l],k:['idle']},l.idle)
-  return `<div class="v idle">${v}</div><small>${t.guess?'≈ ':''}${hrs(t.s)}${blind?` · ${T(`${hrs(blind)} without validator reports`,`${hrs(blind)}没有验证报告`)}${hint(blindName(),blindWhy())}`:''}${N(r)?' · '+price(r)+T('/idle h','/空闲小时'):l.open&&l.how.norate?' · '+T('no rate yet','暂无单价'):''}${l.c.pool>0?' · '+T('own pool ≈','矿池 ≈')+usd(l.c.pool/100):''}</small>`
+  const v=!l.c.idle&&l.open&&l.how.undue?`<span class="muted undue">${paidName(l.h.paid)}</span>`:!l.c.idle&&l.open&&l.how.norate?`<span class="muted">${settlingWord(l.date,l.i,true)}</span>`:money(l.c.idle,estOf.idle(l),l.c.pool>0&&l.c.idle-l.c.ridle<=l.c.pool?false:{ls:[l],k:['idle']},l.idle)
+  if(hostLevel(l))return `<div class="v idle">${v}</div>`
+  return `<div class="v idle">${v}</div><small>${t.guess?'≈ ':''}${hrs(t.s)}${blind?` · ${T(`${hrs(blind)} without validator reports`,`${hrs(blind)}没有验证报告`)}${hint(blindName(),blindWhy())}`:''}${N(r)&&!l.how.undue?' · '+price(r)+T('/idle h','/空闲小时'):l.open&&l.how.norate?' · '+T('no rate yet','暂无单价'):''}${l.c.pool>0?' · '+T('own pool ≈','矿池 ≈')+usd(l.c.pool/100):''}</small>`
  }
  const costCell=l=>N(l.c.cost)&&!l.noCost?`<div class="v">${money(-l.c.cost,estOf.cost(l),'est')}</div><small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}${l.c.costEst>0&&l.c.costEst<l.c.cost?' · '+T('est. ','估算 ')+usd(l.c.costEst/100):''}</small>`:none()
  const netCell=l=>N(fit.get(l).net)&&!l.noCost?`<div class="v">${money(fit.get(l).net,estOf.net(l))}</div>`:none()
@@ -6257,12 +6270,12 @@ function gpuLedger(days,gone){
    :`<b>${d.w.date}</b>${!w?'':w.k==='settled'?`<small class="ok">${T('Settled','已结算')}</small>`:w.plain?'':wordBadge(w)}${told}${overpaid(d.w.date)?overpaidTag():''}${d.off>0?`<small class="swapped offsay">${T(`+ ${um(d.off)} on swapped-out GPUs, not listed`,`另有 ${um(d.off)} 属于已换下的显卡，未列出`)}${hint(T('Swapped-out GPUs','已换下的显卡'),T('This day also earned on a GPU this host no longer has (a card that was swapped, or the machine under an earlier node ID). The daily table and the totals count it; this list shows it once "offline GPUs" is turned on under More.','这一天还有一部分收入记在这台主机已经没有的显卡名下（换下的旧卡，或机器重新注册前的旧节点 ID）。每日账单和合计都已计入；在「更多」里打开「已下线的显卡」后，这里也会列出。'))}</small>`:''}`
  }
  const act=l=>`grow${l.date}.${l.i}.${l.id??''}`
- const label=(l,w)=>T(`${plain(cardTitle(l))}, ${w.date}: details`,`${plain(cardTitle(l))}，${w.date}：明细`)
+ const label=(l,w)=>T(`${hostLevel(l)?hostText(l.h):plain(cardTitle(l))}, ${w.date}: details`,`${hostLevel(l)?hostText(l.h):plain(cardTitle(l))}，${w.date}：明细`)
  const sums=d=>{const any=f=>d.ls.some(f);return {t:fit.get(d),rent:any(estOf.rent),idle:any(estOf.idle),extra:any(estOf.extra),cost:any(estOf.cost),net:any(estOf.net),inc:any(estOf.inc)}}
  const body=list.map(d=>{
   const s=sums(d),t=s.t
   const band=`<tr class="gband${d.w.today?' today':''}"><th scope="rowgroup" class="l"><div class="dh">${head(d)}</div></th><td><span class="rent">${money(centOf(t.m.rent+t.m.extra),s.rent||s.extra,false,sum(d.ls,l=>l.rent+(l.extra||0)))}</span></td><td><span class="idle">${money(t.idle,s.idle,false,sum(d.ls,l=>l.idle))}</span></td>${adj?`<td>${money(t.adj,d.ls.some(estOf.adj),false,sum(d.ls,l=>l.adj))}</td>`:''}<td class="inc">${money(t.income,s.inc)}${t.fee?`<small class="fee">${T('fee ','手续费 ')}${usd(-t.fee/100)}</small>`:''}</td><td>${N(t.cost)&&!d.ls.every(l=>l.noCost)?money(-t.cost,s.cost):none()}</td><td class="net">${N(t.net)&&!d.ls.every(l=>l.noCost)?money(t.net,s.net):none()}</td><td class="go"></td></tr>`
-  const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm"><b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}</div>${dayBar(l,d.w,act(l))}</td><td>${rentCell(l)}</td><td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,estOf.adj(l),false,l.adj)}</td>`:''}<td class="inc">${incCell(l)}</td><td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(e(act(l)),e(label(l,d.w)),I('chev',16),'chev')}</td></tr>`).join('')
+  const rows=d.ls.map(l=>`<tr class="card" data-act="${e(act(l))}"><td class="l"><div class="nm">${lineName(l)}${hostLevel(l)?hint(hostLevelName(),hostLevelWhy()):''}</div>${dayBar(l,d.w,act(l))}</td><td>${rentCell(l)}</td><td>${idleCell(l)}</td>${adj?`<td>${money(l.c.adj,estOf.adj(l),false,l.adj)}</td>`:''}<td class="inc">${incCell(l)}</td><td>${costCell(l)}</td><td class="net">${netCell(l)}</td><td class="go">${button(e(act(l)),e(label(l,d.w)),I('chev',16),'chev')}</td></tr>`).join('')
   return band+rows
  }).join('')
  const tipRent=T('Rent: the renter\'s hourly price × the hours rented, 95% of it yours (Lium keeps 5%). With rented extra (Lium\'s reward for rented hours, Secure and FLEX only) where there is any, named under it. Under it: how long the card was rented.','租金 = 租客小时单价 × 出租时长，你得 95%（Lium 收 5%）。有出租奖励（Lium 给出租时段的奖励，只有 Secure 和 FLEX）时也算在里面，并在下方注明。下方小字是出租时长。')
@@ -6283,7 +6296,7 @@ function gpuLedger(days,gone){
   const cards=d.ls.map(l=>{
    const why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null
    const rent=noRent(l)?`${T('Rental','出租')} ${none()}`:`${T('Rental','出租')} <b class="rent">${money(centOf(l.m.rent+l.m.extra),estOf.rent(l)||estOf.extra(l))}</b> · ${why?why.short:hrs(rentSecs(l))}`
-   return `<button type="button" class="gday" data-act="${e(act(l))}"><span class="nm"><b>${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}<span class="go">${I('chev',16)}</span></span>${dayBar(l,d.w,act(l))}<span class="line"><span>${rent}</span><span>${T('Idle','空闲')} ${noIdle(l)?none():!l.c.idle&&l.open&&l.how.norate?settlingWord(l.date,l.i):`<b class="idle">${money(l.c.idle,estOf.idle(l))}</b>`}</span><span>${T('Net','净')} <b>${N(fit.get(l).net)?money(fit.get(l).net,estOf.net(l)):none()}</b></span></span></button>`
+   return `<button type="button" class="gday" data-act="${e(act(l))}"><span class="nm">${lineName(l)}<span class="go">${I('chev',16)}</span></span>${dayBar(l,d.w,act(l))}<span class="line"><span>${rent}</span><span>${T('Idle','空闲')} ${noIdle(l)?none():!l.c.idle&&l.open&&l.how.undue?paidName(l.h.paid):!l.c.idle&&l.open&&l.how.norate?settlingWord(l.date,l.i):`<b class="idle">${money(l.c.idle,estOf.idle(l))}</b>`}</span><span>${T('Net','净')} <b>${N(fit.get(l).net)?money(fit.get(l).net,estOf.net(l)):none()}</b></span></span></button>`
   }).join('')
   return `<section class="gdaycard${d.w.today?' today':''}">${top}${cards}</section>`
  }).join('')
@@ -6316,11 +6329,12 @@ function openGpuDay(k){
  if(!l)return
  const t=idleTime(l),why=rentSecs(l)<60&&l.c.rent?rentWhy(l):null,state=dayWord(date,l.i),r=l.how.rate,blind=blindSecs(l)
  const whose=r?.how==='own'?T('this card\'s','这张卡'):r?.how==='host'?T('its host\'s','这台主机'):T('the same model\'s','同型号显卡')
- const said=[why?why.long:'',blind?blindName()+(cjk()?'。':'. ')+blindWhy():l.how.blind?T(`${hrs(l.how.blind)} idle without reports, amount not known`,`另有 ${hrs(l.how.blind)}空闲没有验证报告，金额未知`):'',
+ const said=[hostLevel(l)?hostLevelWhy():'',why?why.long:'',blind?blindName()+(cjk()?'。':'. ')+blindWhy():l.how.blind?T(`${hrs(l.how.blind)} idle without reports, amount not known`,`另有 ${hrs(l.how.blind)}空闲没有验证报告，金额未知`):'',
   l.c.erent?l.how.lease?T(`Rent: Lium shows ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))} so far, not booked yet; the leases' rate × their time on this day × 95% (Lium keeps 5% of rent) comes to ${usd(l.c.rent/100)}${l.how.asked?' (a lease whose rate is not known yet counted at the asking price)':''}.`,`租金：Lium 目前显示 ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))}，尚未记账；按租约单价 × 当天时长 × 95%（Lium 收取租金的 5%）是 ${usd(l.c.rent/100)}${l.how.asked?'（有租约单价未知，按挂牌价计）':''}。`)
    :T(`Rent: Lium's figure, ${usd(l.c.rent/100)}, not settled yet.`,`租金：Lium 显示的 ${usd(l.c.rent/100)}，尚未结算。`):'',
   l.c.eidle?l.how.prelim?T(`Idle pay: Lium's preliminary figure, ${usd(l.c.idle/100)}.`,`空闲补助：Lium 的预估数 ${usd(l.c.idle/100)}。`)
    :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`)+(r?.apart?gapSp()+apartSay():''):'',
+  l.open&&l.how.undue?T('Idle pay: ','空闲补助：')+paidName(l.h.paid)+(cjk()?'。':'.'):'',
   l.open&&l.how.norate?T('No settled idle pay to go by yet, so its idle time is not counted.','还没有已结算的补助可参照，空闲时间暂不计入。'):'',
   !why&&!l.units.some(x=>x.recorded)?T('This day has no hour-by-hour record of the card, so its rented and idle hours are from the lease samples.','这一天没有这张卡的逐时记录，出租和空闲时长来自租约采样。'):'',
   l.c.soft?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):'',
@@ -6332,7 +6346,7 @@ function openGpuDay(k){
   kv(T('Electricity','电费'),N(l.c.cost)&&!l.noCost?money(-l.c.cost,estOf.cost(l),'est')+` <small>${estOf.cost(l)?'≈ ':''}${num(l.wh/1000,2,' kWh')}</small>`:none()),
   kv('',usd(l.c.rec/100),'recorded'),kv(T('Status','状态'),date===day(data.time)?T('Today (UTC), not settled','今天（UTC），未结算'):state?wordBadge(state):daySettled(l.i,date)?T('Settled','已结算'):pendingWord(date,l.i))]
  const net=lineFit.get(l)?.net??l.c.net
- modal(cardTitle(l)+' · '+date+T(' (UTC)','（UTC）'),`<div class="dsum"><strong>${N(net)&&!l.noCost?money(net,estOf.net(l)):'—'}</strong><span>${T('Net after fee and power','扣手续费和电费后净收益')}${l.id?' · #'+e(l.id):''}</span></div>
+ modal((hostLevel(l)?hostName(l.h)+' · '+hostLevelName():cardTitle(l))+' · '+date+T(' (UTC)','（UTC）'),`<div class="dsum"><strong>${N(net)&&!l.noCost?money(net,estOf.net(l)):'—'}</strong><span>${T('Net after fee and power','扣手续费和电费后净收益')}${l.id?' · #'+e(l.id):''}</span></div>
  ${dayBar(l,w)}${rows.join('')}${said.length?`<p class="dnote">${said.join(' ')}</p>`:''}`)
 }
 // The window's width the per-GPU table is drawn for (gpuLedger). Crossing 960 px, the earnings page is drawn again in the other
@@ -6371,11 +6385,14 @@ function perCard(days){
   <div class="stats"><span>${powerName({basis})}${n?'':tipFor('cardpower')}<b>${N(t.cost)&&!out?usd(-t.cost/100):'—'}</b></span><span>${T('Net after fee and power','扣手续费和电费后净收益')}<b class="${N(t.net)&&!out&&t.net<0?'orange':''}">${N(t.net)&&!out?(approx||basis!=='metered'?'≈ ':'')+usd(t.net/100):'—'}</b></span></div></article>`
  }).join('')
  const lead=''
+ // What the chosen days hold at host level: one line under the tiles, so the tiles and it add up to the figure on top.
+ const HL=days.flatMap(d=>d.lines).filter(l=>hostLevel(l)&&!gone({host:l.i,id:null})),ht=HL.length?tot(HL):null
+ const level=ht&&(ht.income||HL.some(l=>l.c.soft))?`<p class="hlevelsum"><span>${hostLevelName()}${new Set(HL.map(l=>l.i)).size===1&&host===-1?' · '+hostName(HL[0].h):''}</span><b data-n>${money(ht.income,HL.some(l=>l.c.soft))}</b>${hint(hostLevelName(),hostLevelWhy())}</p>`:''
  const behind=lagging(g)&&!away('n:behind'),tb=gpuLedger(days,gone)
  return `<section class="panel full percard">${head}${lead}
  ${left?`<p class="hidden-note">${T(left+(left>1?' cards no longer reported are hidden':' card no longer reported is hidden'),'已隐藏 '+left+' 张不再上报的显卡')} · ${button('showhidden',T('Show hidden cards','显示已隐藏的显卡'),T('Show','显示'),'link')}</p>`:''}
  ${behind?banner('n:behind',T('The per-GPU history was last written at ','每卡记录最后一次写入是 ')+stamp(g.updated,true)+T('. Newer readings have not been added yet.','，之后的读数还没有记进来。')):''}
- ${tiles?gcTrack(tiles,cards.length):''}
+ ${tiles?gcTrack(tiles,cards.length):''}${level}
  ${g.months?'':`<p class="hidden-note">${T('Only the last 7 days are available here.','这里只能看到最近 7 天。')}</p>`}
  ${tb.days?tb.html:`<div class="empty slim">${T('No per-GPU entries in this period','这段时间没有每卡记录')}</div>`}</section>`
 }
