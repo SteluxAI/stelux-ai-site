@@ -2698,10 +2698,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .idlechart .grid{stroke:#ffffff12;stroke-width:1;fill:none}
 .idlechart .usual{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 5;fill:none}
 .idlechart .seg{stroke:var(--mint);stroke-width:2;stroke-linecap:round;fill:none}
-.idlechart .seg.wait{stroke-dasharray:2 6}
 .idlechart .pt{fill:var(--mint);stroke:var(--panel);stroke-width:2}
-.idlechart .pt.wait{fill:var(--panel);stroke:var(--mint)}
-.idlechart .pt.late{fill:var(--orange)}
 .idlechart .pt.on{stroke:var(--text)}
 .idlechart .gapmark{fill:var(--gray)}
 .idlechart .hit{fill:transparent;cursor:pointer}
@@ -2710,8 +2707,6 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .idlekey li{display:inline-flex;align-items:center;gap:6px}
 .idlekey b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .idlekey .k{flex:none;width:10px;height:10px;border-radius:50%;background:var(--mint)}
-.idlekey .k.wait{background:transparent;border:2px solid var(--mint)}
-.idlekey .k.late{background:var(--orange)}
 .idlekey .k.gap{width:9px;height:9px;border-radius:1px;background:var(--gray);transform:rotate(45deg)}
 .idlekey .k.usual{width:18px;height:0;border-radius:0;background:none;border-top:2px dashed var(--muted)}
 .idleacts{flex-wrap:wrap;gap:8px 18px;margin:14px 0 0}
