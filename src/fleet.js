@@ -4582,7 +4582,7 @@ function pastFoot(){
  const next=q?q.next:c.next,from=q?.from??c.from,n=(q?new Set([...cash.payouts,...q.payouts].map(p=>p.id)).size:null),year=d=>d.slice(0,4)===String(c.to).slice(0,4)?dword(d):d,a=rcOn()?rc.all:null
  return `<div class="pcover"><span>${year(from)} – ${dword(c.to)}${next?' · '+T(`earliest on record: ${year(c.first)}`,`最早的记录：${year(c.first)}`):' · '+T('everything on record','全部记录')}</span>${next?button('earlier',T('Show earlier payouts','显示更早的付款'),pastBusy?T('Loading…','读取中…'):T('Show earlier payouts','显示更早的付款'),'link',pastBusy?' disabled':''):''}${a&&N(a.sent)?`<span class="pall">${T('All time:','全部时间：')} ${T('Sent by Lium','Lium 已发出')} <b>${um(a.sent)}</b> · ${T('Credited or confirmed','已入账或已确认')} <b>${um(a.credited)}</b> · ${T('Not confirmed yet','尚未确认')} <b>${um(a.left)}</b></span>`:''}</div>`
 }
-async function pastPress(){const at=askPast();render();if(!await at)toast(T('Not available right now','暂时读不到'),'orange');render()}
+async function pastPress(){const at=askPast();render();if(await at)whole.add(tableKey('payouts'));else toast(T('Not available right now','暂时读不到'),'orange');render()}
 async function askCash(force=false){
  if(!data||!payHere()||signedOut||cashBusy||!force&&Date.now()-cashAt<240000)return
  cashBusy=true
@@ -5653,7 +5653,7 @@ function pwTile(){
  return `<button type="button" class="rtile" data-act="rcalerts"><span class="rname">${I('bell',15)}${T('Payout alerts','付款提醒')}</span><b><i class="dot ${high?'red':data1?'blue':n?'yellow':'green'}"></i>${n?T(`${n} open`,`${n} 条未处理`):T('Nothing open','没有未处理的')}</b><small>${d}</small></button>`
 }
 function pwRow(x){
- const acc=accTag(x.account),own=!payLocked(),free=!x.id,when=x.day?dword(x.day):N(x.first)?dword(R.dayOf(x.first)):'',about=[acc,when].filter(Boolean).join(' · '),words=pwWords(x.why)
+ const acc=accTag(x.account),own=!payLocked(),free=!x.id,when=x.day?dword(x.day):N(x.first)?dword(R.dayOf(x.first)):'',about=[acc,when].filter(Boolean).join(' · '),words=pwWords(x.why.filter(w=>w!==x.kind))
  const acts=[pwPay(x.payout)?rcGo('rcopen '+x.payout,T('Open this payout','查看这笔付款'),'link'):['connect','refresh','wait','open_lium'].includes(x.action)?rcGo('rcfeed',T('Lium payout history','Lium 付款历史'),'link'):x.action==='confirm_address'?rcGo('rcchain',T('Ethereum check','以太坊核实'),'link'):'',
   own&&!free&&x.state==='open'?rcGo('rcack '+x.id,T('Seen','知道了'),'link quiet'):'',own&&!free&&['open','acknowledged'].includes(x.state)?rcGo('rcdismiss '+x.id,T('Dismiss','忽略'),'link quiet'):'',own&&!free&&['acknowledged','dismissed'].includes(x.state)?rcGo('rcreopen '+x.id,T('Reopen','重新打开'),'link quiet'):''].filter(Boolean).join('')
  return `<div class="walert"><i class="dot ${['resolved','dismissed'].includes(x.state)?'gray':pwTone(x)}"></i><div><b>${pwName(x.kind)}</b>${about?`<small>${about}</small>`:''}<small class="wfig">${pwFigures(x)}</small>${words?`<small>${words}</small>`:''}${x.note?`<small><q>${e(x.note)}</q></small>`:''}</div>${acts?`<span class="row">${acts}</span>`:''}</div>`
