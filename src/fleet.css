@@ -1851,10 +1851,10 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkplot .mk>i.cheap{background:var(--cheap)}.mkplot .mk>i.ask{background:var(--violet)}
 .mktip,.mkat{display:none;pointer-events:none}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb){z-index:4}
-.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)::before,.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>i{opacity:1}
+.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)::before,.mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>i{opacity:var(--seen,1)}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb)>:is(.mktip,.mkat){display:block}
 .mkplot:has(.mk:hover,.mk.on,.cols:focus-visible) .mkpks{opacity:0}
-.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)::before,.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)>i{opacity:0}
+.mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover){--seen:0}
 .mkplot .cols:has(.mk:hover) .mk:is(.on,.kb):not(:hover)>:is(.mktip,.mkat){display:none}
 .mktip{position:absolute;top:0;height:100%;width:0;left:50%}
 .mktip svg{position:absolute;top:0;overflow:visible}.mktip.r svg{left:0}.mktip.l svg{right:0}
@@ -2122,7 +2122,12 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 /* Host cards (owner, 2026-12-20): each the size of a two-GPU card. Past two GPUs the rows scroll inside two rows' height
    (--h2, measured after a draw) with a button for all of them; the mining pool's details drop down from the footer (openPm()).
    With nothing opened, every row of cards is as tall as the tallest, so all cards match. */
-@media(min-width:921px){.pair.hosts.even{grid-auto-rows:1fr}}
+/* One host a row until two have room beside each other: below 1200px a card's half was too narrow for its GPU tiles' clocks (they ran
+   into one another) and for the activity card's name in most languages (2026-12-22). */
+@media(max-width:1199px){.pair.hosts{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1200px){.pair.hosts.even{grid-auto-rows:1fr}}
+/* The memory clock is the longest figure of a tile: in the smallest tiles it takes from the load beside it. */
+@media(min-width:1200px) and (max-width:1299px){.host .gt .gstats{grid-template-columns:minmax(0,1fr) minmax(0,1.16fr) minmax(0,.84fr)}}
 .host .hmore{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;margin:2px 0 4px;padding:6px 0;font-size:13px}
 .host .hmore .caret{transition:transform .2s}
 .host .hmore.open .caret{transform:rotate(180deg)}
@@ -2498,8 +2503,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase .hfi>span svg{flex:none;color:var(--orange)}
 .host .hbase .hfi>span .caret{color:inherit}
 /* Power at the wall: its figure starts under the first letter of its words, not under the bolt (owner, 2026-12-22): the bolt is 13px and 5px
-   from the words. A narrower card shows no bolt (the container queries below), and then there is nothing to make up for. */
-@container (min-width:560px){.host .hbase .hostpower .hfi:has(>span>svg)>b{padding-inline-start:18px}}
+   from the words. A narrower card shows no bolt (the container queries below), and then there is nothing to make up for. No :has() here:
+   "body:has(dialog[open])" is asked again at every change of the page, and then every element of a kind that any rule names behind a
+   :has() is styled anew. A plain b, i or small there costs all of them, several times a refresh. */
+@container (min-width:560px){.host .hbase .hostpower .bolted>b{padding-inline-start:18px}}
 .host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
@@ -2554,8 +2561,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
    the cards as they were. A host whose program reports no memory, disk and network figures shows the three tiles empty where
    another host has them, so that its tiles do not start higher; in one column, where nothing stands beside it, it shows none. */
 .host .hsys.none .hsys-cell b{color:var(--muted);font-weight:400}
-@media(max-width:920px){.host .hsys.none{display:none}}
-@media(min-width:921px){
+@media(max-width:1199px){.host .hsys.none{display:none}}
+@media(min-width:1200px){
  .host .autos{flex-wrap:nowrap}
  .host .auto-item{flex:0 1 auto}
  .host .auto-item:last-child:not(:only-child){flex-shrink:0;max-width:55%}
@@ -2571,7 +2578,6 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
   .pair.hosts.even>.host>.hbase{grid-row:6;align-self:end}
  }
 }
-@media(min-width:921px) and (max-width:1100px){@supports(grid-template-rows:subgrid){.pair.hosts.even{margin-bottom:-14px}.pair.hosts.even>.host{margin-bottom:14px}}}
 
 /* ---- One GPU in full (owner, 2026-12-22): every GPU card opens a sheet. Its head is the card itself, in the card's own look;
    under it the readings as tiles with a thin bar, the last seven days as columns, what a renter picks a card by, the rental's
@@ -2580,7 +2586,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 :is(.gputile,.gmini)[data-act]:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .glist .gpuopen{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 .glist .gpuopen:hover b{text-decoration:underline;text-underline-offset:3px}
-dialog[data-kind=gpu]{width:min(740px,94vw)}
+@media(min-width:601px){dialog[data-kind=gpu]{width:min(740px,94vw)}}
 #modal .gshero{display:block;margin:6px 0 0;cursor:default}
 #modal .gshero .earn{margin:14px 0 4px}
 #modal .gshero .spread b{font-size:16px}
@@ -2710,14 +2716,15 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
  .sum:not(.stack)>.side .sumbit{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;min-width:0;min-height:44px;line-height:1.45;white-space:normal}
  .sum:not(.stack)>.side .sumbit span{overflow-wrap:break-word;hyphens:auto}
  .sum:not(.stack)>.side .sumbit b{order:0;margin:0;padding:0;font-size:16px}
- .sum:not(.stack)>.side :is(.apart,.mini){grid-column:1/-1}
+ .sum:not(.stack)>.side .apart{grid-column:1/-1}
+ .sum:not(.stack)>.side .mini{grid-column:2/-1;justify-self:end;min-height:44px}
  .sum:not(.stack)>.side .earnmore{grid-column:1/-1;margin:0;justify-self:start}
  .sbarkey .late{margin-inline-start:0}
 }
 .sum.stack .sumbit{width:100%;justify-content:space-between}
 /* The breakdown: sources to unfold, then how far the money has come beside what it cost. */
-dialog[data-kind=earnings]{width:min(680px,94vw)}
-dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
+@media(min-width:601px){dialog[data-kind=earnings]{width:min(680px,94vw)}}
+dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .esrcs{margin-top:12px;border-top:1px solid var(--line)}
 .esrc{border-bottom:1px solid var(--line)}
 .esrc{margin:0}
@@ -2754,20 +2761,23 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
 .h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:650}
+/* On the smallest phones a long name (Russian, Spanish) has room in the size of the lines below it. */
+@container (max-width:200px){.h24 .gpuopen strong{font-size:12.5px}}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
 .h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
 .pmbtn .hface{display:flex}
 /* --need: the width of the card, or of the row of marks, from which a text has room (host24(), hostMarks()). Below it the text has
-   no width at all; of the button's two faces one always shows. */
-.pmbtn .hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
-.pmbtn .hface i+i{max-width:calc((var(--need) - 100cqi)*9999)}
+   no width at all; of the button's two faces one always shows. It ends in .413 px: no browser lays a box out at such a width (they
+   count in 1/64 or 1/60 px), so the two are never equal and the factor makes the smallest difference all or nothing. */
+.pmbtn .hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
+.pmbtn .hface i+i{max-width:calc((var(--need) - 100cqi)*999999)}
 .tl-marks.hmarks{height:14px;line-height:14px;margin-top:1px}
-.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
+.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
 .h24 .hnow{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:4px;height:21px;min-width:0;margin-top:11px;overflow:hidden;line-height:20px;white-space:nowrap}
 .hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:650;line-height:1.3}
 .hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*9999)}.hnow .hall>span{flex:none}
-.hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*9999))}
+.hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*999999)}.hnow .hall>span{flex:none}
+.hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*999999))}
 .hnow .dot{margin-inline-end:4px;vertical-align:1px}
 .hnow b{font-size:13.5px;font-weight:650}
 .hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -2787,20 +2797,24 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .hlist li[hidden]{display:none}
 .hlist li>span{flex:0 1 auto;max-width:calc(100% - 14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hlist .dot{flex:none}.hlist .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.hlist{--t:62px}.hlist.dated{--t:96px}
 .hlist time{display:inline-block;min-width:37px;color:var(--muted);font-variant-numeric:tabular-nums}.hlist.dated time{min-width:71px}.hlist time i{font-style:normal}
 @container (max-width:185px){.hlist.dated time{min-width:35px}.hlist time i{display:none}}
 .hlist b{font-weight:500}.hlist b i{font-style:normal;color:var(--muted);font-weight:400}
 .hlist small{display:flex;flex:none;margin-inline-start:auto;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 /* How long, in words where they have room beside the line's own text (--need), else in hours. */
-.hlist small i{font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need,0px))*9999)}.hlist small i+i{max-width:calc((var(--need,0px) - 100cqi)*9999)}
+.hlist small i{font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need,0px))*999999)}.hlist small i+i{max-width:calc((var(--need,0px) - 100cqi)*999999)}
 .hlist li.quiet{color:var(--muted)}
 .h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
+.h24 .gnow b .forms{display:inline-flex;vertical-align:bottom}.h24 .gnow b .forms i{font-style:normal;white-space:pre;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}.h24 .gnow b .forms i+i{max-width:calc((var(--need) - 100cqi)*999999)}
 /* Its sheet: the lanes larger, each with its GPU's number, and the hours without readings as a state of their own. */
 .tl-sum i.tl-n{background:#ffffff33}
 #modal .hstrip.named{--num:22px}
 #modal .tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
 #modal .hstrip+h3{margin-top:18px}
 #modal .hlanes{cursor:default}
+/* Where how long it was wraps on a phone, it stands under the line's words, not under the dot (7px, 8px from them). */
+#modal .tl-list li:not(.quiet){padding-inline-start:15px}#modal .tl-list li:not(.quiet)>.dot{margin-inline-start:-15px}
 #modal .tl-list .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor;color:var(--gray)}
 @media(pointer:coarse){.h24 .pmbtn::after{content:"";position:absolute;inset:-8px -6px}}
 @media(max-width:560px){
