@@ -3169,8 +3169,8 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* (The private build's rows, quick-ui.js: the name, the price and the note are the row's own parts here.) */
 .pricesheet .rq-text{display:contents}
 .ps-rows>.rq-row{min-height:46px}
-/* A menu open in a sheet stands in the browser's top layer (openPm()). */
-#pmenu[popover]{inset:auto;margin:0;overflow:visible;color:inherit}
+/* A menu open in a sheet stands in the browser's top layer (openPm()). Longer than a low window it scrolls in its own box, as on a page. */
+#pmenu[popover]{inset:auto;margin:0;color:inherit}
 
 /* ---- Words in a narrow chart (both its places, the card and the sheet, are containers) ----
    A time under it that would touch the first or the last one gives way (--need, mkPlot()). The words of a tier change keep to their side
