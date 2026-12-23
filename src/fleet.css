@@ -1377,9 +1377,6 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 .sbar .seg.src-idle.est{color:var(--mint);background:#80f4d018}
 .sbar .seg.src-extra.est{color:#8fb8ff;background:#8fb8ff18}
 .sbar .seg.est .in{padding:0 7px}
-.sum>.recsplit{flex:0 0 100%;order:3;margin-top:2px;font-size:13px;color:var(--muted)}
-.sum>.recsplit b{font-weight:600;color:#c5ced6}
-.sum>.recsplit[hidden]{display:none}
 /* Only a screen reader reads it: the word for a dash. */
 .dash{color:var(--gray)}
 .ap{margin-right:1px;color:var(--muted);font-weight:400}
@@ -1495,7 +1492,6 @@ dialog .dbar{width:100%;margin:6px 0 10px}
    padding (both set later than the narrow rule above) no longer take the room and hide it. */
 @container (max-width:64px){.sbar .seg .in,.sbar .seg.est .in,.sbar.slim .seg .in{padding:0 2px;justify-content:center}}
 /* Settled and settling, metered and estimated power under the head; the fee; a card swapped out (owner, 2026-12-18). */
-.sum>.recsplit .gap{display:inline-block;width:18px}
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
@@ -2693,3 +2689,55 @@ dialog[data-kind=gpu]{width:min(740px,94vw)}
 .notice.solo{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 18px}
 .notice.solo>span{flex:1 1 320px;min-width:0}
 .notice.solo .link{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:0;padding:0}
+
+/* The income's head (owner, 2026-12-22: fewer words): the figure, one line of three, the bar and one legend entry a source. The rest
+   is said on pointing at them and in the breakdown they open. */
+.sumbit{display:inline-flex;align-items:baseline;gap:8px;min-height:32px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;line-height:32px;text-align:start;white-space:nowrap;cursor:pointer}
+.sumbit[hidden]{display:none}
+.side .sumbit b{margin:0;font-size:17px}
+.sumbit.left b{color:var(--text)}.sumbit.orange b{color:var(--orange)}
+.sumbit:hover span{color:var(--text)}
+.side .earnmore{margin-inline-start:auto}
+.sbarkey.own{margin-bottom:0}
+.sbarkey .late{margin-inline-start:auto;color:var(--orange)}
+.sbarkey .late i{color:var(--orange)}
+.payread[hidden]{display:none}
+@media(min-width:701px){.pay>.srcpick{float:inline-end;margin:6px 0 -44px}}
+@media(max-width:600px){
+ .sum:not(.stack)>.side{display:grid;grid-template-columns:repeat(3,minmax(0,auto));justify-content:space-between;align-items:end;gap:0 12px;margin-top:10px;padding-top:8px}
+ .sum:not(.stack)>.side .sumbit{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;min-width:0;min-height:44px;line-height:1.45;white-space:normal}
+ .sum:not(.stack)>.side .sumbit span{overflow-wrap:break-word;hyphens:auto}
+ .sum:not(.stack)>.side .sumbit b{order:0;margin:0;padding:0;font-size:16px}
+ .sum:not(.stack)>.side :is(.apart,.mini){grid-column:1/-1}
+ .sum:not(.stack)>.side .earnmore{grid-column:1/-1;margin:0;justify-self:start}
+ .sbarkey .late{margin-inline-start:0}
+}
+.sum.stack .sumbit{width:100%;justify-content:space-between}
+/* The breakdown: sources to unfold, then how far the money has come beside what it cost. */
+dialog[data-kind=earnings]{width:min(680px,94vw)}
+dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
+.esrcs{margin-top:12px;border-top:1px solid var(--line)}
+.esrc{border-bottom:1px solid var(--line)}
+.esrc{margin:0}
+.esrc>summary{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;min-height:46px;padding:0;color:var(--text);font-size:14px}
+.esrc>summary::before{display:none}
+.esrc>summary>span{min-width:0;overflow-wrap:break-word;hyphens:auto}
+.esrc>summary:hover{color:var(--mint)}
+.esrc summary>i{width:10px;height:10px;border-radius:2px;flex:none}
+.esrc>summary>small{flex:none!important;margin:0!important;margin-inline-start:auto!important;min-width:38px;text-align:end;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.esrc summary>b{min-width:86px;text-align:end;font-weight:600;font-variant-numeric:tabular-nums}
+.esrc summary .caret{flex:none;color:var(--muted);transition:transform var(--t-fast)}
+.esrc[open] summary .caret{transform:rotate(180deg)}
+.esrc>div{padding:0 0 16px 20px}
+.esrc .dnote{margin:0 0 12px}.esrc .dnote .orange{white-space:nowrap}
+.ecols{display:grid;grid-template-columns:1fr 1fr;gap:0 36px;margin-top:20px}
+.ecols h3{margin:0 0 4px;font-size:14px}
+.erow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:5px 0;font-size:13px}
+.erow+.erow{border-top:1px solid #ffffff0a}
+.erow>span{color:var(--muted)}.erow>span small{display:block;line-height:1.35;color:var(--muted);font-size:12px;opacity:.85}
+.erow>b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.erow.part>span{padding-inline-start:14px}.erow.orange>b{color:var(--orange)}
+.erow.sumup>span{color:var(--text)}.erow.sumup>b{font-size:16px}
+.erow .mini{margin:0}
+.eread{margin:14px 0 0}.eread:empty{display:none}
+@media(max-width:600px){.ecols{grid-template-columns:1fr;gap:20px}.esrc summary{min-height:50px}.esrc>summary>small,.esrc summary>b{min-width:0;flex:none}.erow{min-height:44px}}

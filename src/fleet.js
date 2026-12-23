@@ -2281,30 +2281,24 @@ function partialNote(){
  const pieces=names.map((n,k)=>(k?'':T('Totals may be partial: ','合计可能不完整：'))+n+(k<last?T(',','、'):T(' not reporting',' 未上报')))
  return `<span class="orange"${quiet.length?'':' hidden'}>${pieces.map((p,k)=>(k?T(' ',''):' ')+'<span class="nb">'+p+'</span>').join('')}</span>`
 }
-// The income is what Lium recorded plus, for what it has not settled yet, the estimate (P3): marked ≈, with the two parts on a line
-// of their own under it. The net takes the same estimate.
+// The income is what Lium recorded plus, for what it has not settled yet, the estimate (P3): marked ≈. Under it one line: the net, and
+// the two things taken off. What the parts mean and how far the money has come are not written out here (owner, 2026-12-22: too many
+// words): pointing at a figure or at a part of the bar says it in a line or two, a press opens the breakdown (openEarnings()).
 function income(n,gross,days,stack='',view='all'){
- const t=tot(days.flatMap(d=>d.lines)),approx=N(gross)&&(view==='pool'||(view==='lium'?(M=>M.rent+M.idle+M.extra+M.adj-M.pool!==M.rrent+M.ridle+M.rextra+M.radj)(t.m)||days.some(d=>d.lines.some(l=>l.how?.norate)):days.some(d=>d.approx))),late=N(gross)?lateOn([...new Set(days.flatMap(d=>d.utc||[]))]):0
- // Under the income: what Lium has settled and what is still settling (recorded but not settled, and the estimates), and the
- // electricity's metered and estimated parts (owner, 2026-12-18: keep them apart).
- // What is late is a part of what is pending: it is named inside it, never beside it as a sum of its own.
- const none=!N(gross),due=none?0:t.lateAll,odd=none?0:t.odd,pool=t.pool||0,open=t.wait,cest=N(t.costEst)&&N(n.left)?t.costEst:0
- const p=screen==='earn'&&!payless&&payBook().ok?paySums(payDays(days)).p:null
- // Lium's part is an estimate only where Lium's own money has estimates in it: the mining beside it always is one.
- const M=t.m,liumSoft=M.rent+M.idle+M.extra+M.adj-M.pool!==M.rrent+M.ridle+M.rextra+M.radj
- const whole=view==='all',lium=whole&&pool>0?`${T('Lium income','Lium 收入')} <b>${liumSoft?'≈ ':''}${usd((t.income-pool)/100)}</b>`:''
- const split=view==='pool'?miningRule():[open||odd||pool?[lium,t.settled?`${T('Booked by Lium','Lium 已记账')} <b>${usd(t.settled/100)}</b>`:'',
-   open?`<span class="bit">${T('settling ','待结算 ')}<b>≈ ${usd(open/100)}</b>${hint(T('Settling','待结算'),estNote(days))}</span>${due?` <span class="bit orange">${T('of it delayed','其中延迟')} <b>≈ ${usd(due/100)}</b>${hint(T('Delayed','延迟'),(late?lateWhy(late):'')+T(...settleDelay()))}</span>`:''}`:'',
-   odd?`${T('Unverified','未核实')} <b>≈ ${usd(odd/100)}</b>${hint(T('Unverified','未核实'),oddNote())}`:'',
-   pool&&whole?`${miningName()} <b>≈ ${usd(pool/100)}</b>${hint(miningName(),miningRule())}`:'',
-   p?`${T('Confirmed received, whole account','整个账户确认到账')} <b>${p.evidence&&!(p.waits&&!p.received)?um(p.received):T('Unverified','未核实')}</b>${hint(T('Confirmed received, whole account','整个账户确认到账'),T('Only what you confirmed as arrived, or imported from a statement. Lium\'s ledger alone never counts as received.','只算你确认到账、或从账单导入的金额。仅凭 Lium 的账本，绝不算到账。')+gapSp()+scopeWhy())}`:''].filter(Boolean).map(x=>x.startsWith('<span class="bit">')?x:`<span class="bit">${x}</span>`).join(' · '):'',
-  cest&&whole?`${T('Power: metered ','电费：实测 ')}<b>${usd((t.cost-cest)/100)}</b> · ${T('estimated ','估算 ')}<b>≈ ${usd(cest/100)}</b>${hint(T('Estimated power','估算电费'),costNote())}`:''].filter(Boolean).join('<span class="gap"></span>')
+ const t=tot(days.flatMap(d=>d.lines)),approx=N(gross)&&(view==='pool'||(view==='lium'?(M=>M.rent+M.idle+M.extra+M.adj-M.pool!==M.rrent+M.ridle+M.rextra+M.radj)(t.m)||days.some(d=>d.lines.some(l=>l.how?.norate)):days.some(d=>d.approx)))
+ const whole=view==='all',known=N(n.left),cest=N(t.costEst)&&known?t.costEst:0,act=stack?'':' data-act="earnmore"'
+ const bit=(cls,name,value,note,off)=>`<button type="button" class="sumbit ${cls}"${act} data-name="${e(name)}" data-hint="${e(note)}" aria-label="${e(name+' '+value)}"${off?' hidden':''}><span>${name}</span><b data-n>${value}</b></button>`
  // Electricity is the whole machine's, whatever it earned with: a net is given for all income only.
- const apart=whole?'':`<div class="side"><span class="cost">${T('Net income is shown under All income: electricity is for the whole machine.','净收益见「全部收入」：电费按整机计算。')}</span></div>`
- const fee=N(n.left)&&(t.fee||!feeKnown)?`<span class="fee">${T('Lium fee '+feeTag(),'手续费 '+feeTag())} <b>${feeKnown?usd(-t.fee/100):'—'}</b>${hint(T('Lium fee '+feeTag(),'手续费 '+feeTag()),feeNote())}</span>`:''
- return `<div class="sum${stack}"><strong data-n>${approx?'≈ ':''}${usd(gross)}</strong><small class="hasest"${approx&&screen==='earn'?'':' hidden'}>${T('incl. estimates','含估算')}</small>${apart}${N(n.left)&&whole?`<div class="side"><span class="cost">${n.name} <b>${usd(-n.spend)}</b>${hint(n.name,n.basis)}${rateButton()}</span>${fee}<span class="left">${n.label||notes().net[0]} <b data-n${n.left<0?' class="orange"':''}>${approx||cest?'≈ ':''}${usd(n.left)}</b>${tipFor('net')}</span></div>`:''}
- <small class="cap"${quietHosts().length?'':' hidden'}>${partialNote()}</small><small class="recsplit"${split?'':' hidden'}>${split}</small></div>`
+ return `<div class="sum${stack}"><strong data-n>${approx?'≈ ':''}${usd(gross)}</strong><div class="side">${
+  bit('left'+(n.left<0?' orange':''),T('Net','净收益'),known?(approx||cest?'≈ ':'')+usd(n.left):'—',T('Income − electricity − Lium fee.','收入 − 电费 − 手续费。'),!whole||!known)}${
+  bit('cost',T('Power cost','电费'),known?usd(-n.spend):'—',known?costSay(n,t,cest):n.basis,!whole)}${
+  bit('fee',T('Lium fee '+feeTag(),'手续费 '+feeTag()),feeKnown?usd(-t.fee/100):'—',feeKnown?T('Taken by Lium from each payout.','Lium 每次付款时扣除。'):noFee(),!whole||!known||!t.fee&&feeKnown)}${
+  known||!whole?'<span hidden></span>':rateButton()}<span class="cost apart"${whole?' hidden':''}>${T('Net income is shown under All income: electricity is for the whole machine.','净收益见「全部收入」：电费按整机计算。')}</span>${
+  !stack&&screen==='earn'?button('earnmore',T('Earnings breakdown','收益明细'),T('Details','明细')+I('next',15),'link earnmore'):''}</div>
+ <small class="cap"${quietHosts().length?'':' hidden'}>${partialNote()}</small></div>`
 }
+// The electricity in one line: the energy, and its metered and estimated parts (owner, 2026-12-18: keep them apart).
+const costSay=(n,t,est)=>num(n.kwh,1)+' kWh · '+(est&&Math.round(t.cost-est)>0?T('Metered','实测')+' '+usd((t.cost-est)/100)+' · '+T('estimated ','估算 ')+'≈ '+usd(est/100):est?T('estimated ','估算 ').trim():n.metered?T('Metered','实测'):T('estimated ','估算 ').trim())
 // The fee, in words, for its ⓘ.
 const noFee=()=>T('Lium\'s fee is not known for your payout method, so none is taken off.','你的付款方式没有已知的手续费，所以没有扣除。')
 const feeWords=s=>FEE===.05&&feeKnown?s:s.replace(/(^|[^\d])(?:5[\s\u00a0\u202f]?%|%\s?5(?!\d))/g,(m,x)=>x+(feeKnown?feeTag():'0%'))+(feeKnown?'':(cjk()?'':' ')+noFee())
@@ -2347,16 +2341,20 @@ function sourceParts(k,name,all,guessed,late,note,act){
  return [{cls:'src-'+k,name,key:'',v:N(all)?(all-late)/100:null,text:N(all)?(guessed>0?'≈ ':'')+usd((all-late)/100):'',note:(note||'')+more,act},
   {cls:'src-'+k+' est',name:name+T(' (delayed)','（延迟）'),key:'',v:late>0?late/100:null,text:'≈ '+usd(late/100),note:T(...settleDelay()).trim(),act}]
 }
-function splitBar(parts,label,cls='',slot=''){
+// keys: a legend of its own (the income's: one entry a source, whatever the bar splits it into); then a part too narrow for its share
+// shows it on pointing only. p.tip: what pointing at a part says beside its amount and share, in place of its note.
+function splitBar(parts,label,cls='',slot='',keys=null){
  const drawn=p=>N(p.v)&&p.v>0,shown=parts.filter(drawn),whole=sum(shown,p=>p.v)
  if(!(whole>0))return ''
  // The shares are rounded together, so the parts of one bar add up to 100%. The widths stay exact.
- const pcs=shares(shown.map(p=>p.v)),share=p=>pcs[shown.indexOf(p)]+'%'
+ const pcs=shares(shown.map(p=>p.v)),share=p=>(k=>keys&&!k?'<1%':k+'%')(pcs[shown.indexOf(p)])
+ const words=(p,say)=>p.tip!==undefined?[say,p.tip,p.act?T(' Click for details.',' 点击查看明细。').trim():''].filter(Boolean).join('\n'):say+(p.note?(cjk()?'。':'. ')+p.note:'')+(p.act?T(' Click for details.',' 点击查看明细。'):'')
+ const legend=keys?keys.map(p=>`<span class="keyitem${p.cls===''?' late':''}"${p.act?` data-act="${e(p.act)}"`:''}${drawn(p)?'':' hidden'}><i class="${p.cls||'est'}"></i>${e(p.name)} <b>${p.text}</b></span>`).join(''):parts.map(p=>drawn(p)?`<span class="keyitem"${p.act?` data-act="${e(p.act)}"`:''}><i class="${p.cls}"></i>${e(p.key||p.name)} <b>${p.text}</b><small class="pc">${share(p)}</small></span>`:'<span class="keyitem" hidden></span>').join('')
  return `<div class="sbar${cls?' '+cls:''}" role="group" aria-label="${e(label)}">${parts.map(p=>{
   if(!drawn(p))return `<button type="button" class="seg ${p.cls}" hidden><span class="in"><small></small></span></button>`
   const say=p.text+' · '+share(p)
-  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(say+(p.note?(cjk()?'。':'. ')+p.note:'')+(p.act?T(' Click for details.',' 点击查看明细。'):''))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share(p))}"><span class="in"><small>${share(p)}</small></span></button>`
- }).join('')}</div><div class="key sbarkey${/\bwatts\b/.test(cls)?' watts':''}"${slot?` data-slot="${slot}"`:''} aria-hidden="true">${parts.map(p=>drawn(p)?`<span class="keyitem"${p.act?` data-act="${e(p.act)}"`:''}><i class="${p.cls}"></i>${e(p.key||p.name)} <b>${p.text}</b><small class="pc">${share(p)}</small></span>`:'<span class="keyitem" hidden></span>').join('')}</div>`
+  return `<button type="button" class="seg ${p.cls}" style="flex-grow:${(p.v/whole*100).toFixed(2)}" data-name="${e(p.name)}" data-hint="${e(words(p,say))}"${p.act?` data-act="${e(p.act)}"`:''} aria-label="${e(p.name+' '+p.text+' '+share(p))}"><span class="in"><small>${e(share(p))}</small></span></button>`
+ }).join('')}</div><div class="key sbarkey${/\bwatts\b/.test(cls)?' watts':''}${keys?' own':''}"${slot?` data-slot="${slot}"`:''} aria-hidden="true">${legend}</div>`
 }
 // Whether each part's share fits inside it: a part too narrow shows its share in its legend entry instead (splitBar()). Read
 // once a view is laid out, before any motion reads where things are, and again when the window changes its width.
@@ -2366,7 +2364,7 @@ function fitBars(root=$('#app')){
  if(root.matches?.('.sbarkey'))root=root.previousElementSibling
  if(!root?.matches)return
  for(const bar of root.matches('.sbar')?[root]:root.querySelectorAll('.sbar')){
-  const key=bar.nextElementSibling?.classList.contains('sbarkey')?bar.nextElementSibling.children:[]
+  const key=bar.nextElementSibling?.matches('.sbarkey:not(.own)')?bar.nextElementSibling.children:[]
   ;[...bar.children].forEach((seg,i)=>{
    if(seg.hidden)return
    const box=seg.firstElementChild,tight=!!box&&box.scrollWidth>box.clientWidth+.5
@@ -2383,36 +2381,27 @@ const rentNote=()=>T('The renter\'s hourly price × the hours rented; you get 95
 // payout. It is in no Lium figure (booked, pending, delayed), takes no Lium fee and is no part of the idle-reward analysis.
 let incSrc='all'
 const miningName=()=>T('External mining','外部挖矿')
-const miningRule=()=>T('Your pool\'s own rate, added up minute by minute while the cards mined for it. An estimate, not a pool payout and not Lium\'s money: no Lium fee is taken from it, and it is in no booked, pending or delayed figure.','按矿池自己的速率、在显卡为它挖矿的时间里逐分钟累计。这是估算，不是矿池付款，也不是 Lium 的钱：不扣 Lium 手续费，也不计入已记账、待结算或延迟的任何数字。')
 // Under the head: only what it does not already say.
 function headline(days){
  const n=net(days),L=days.flatMap(d=>d.lines),t=fitKinds(tot(L)),has=days.some(d=>N(d.value)),mined=has?t.pool||0:0,pick=screen==='earn'&&has&&(mined>0||incSrc!=='all'),view=pick?incSrc:'all'
- const gross=!has?null:view==='lium'?(t.income-mined)/100:view==='pool'?mined/100:t.income/100,top=N(n.left)&&view==='all',today=days.length===1&&days[0].today
+ const gross=!has?null:view==='lium'?(t.income-mined)/100:view==='pool'?mined/100:t.income/100
  // Where the income came from: one bar, each source in its colour (rent violet like a rented card, idle pay mint like Pearl), with
  // its share. What Lium is late with is a part of its own beside it, drawn hollow (sourceParts()).
  const late=lateOf(L),guessed={rent:t.erent,idle:t.eidle,extra:t.eextra}
  const named=k=>k==='idle'?T('Idle pay','空闲补助'):heads()[fields.indexOf(k)]
  // The mining for the owner's own pool is held inside the idle sum (tot()): here it is a source of its own, beside Lium's idle pay.
- const mine={cls:'src-pool',name:miningName(),key:'',v:mined>0&&view!=='lium'?mined/100:null,text:'≈ '+usd(mined/100),note:miningRule(),act:'srcidle'}
- const every=view==='pool'?[mine]:fields.flatMap(k=>k==='adj'?[{cls:'src-adj',name:named(k),v:has?t.adj/100:null,text:(t.eadj?'≈ ':'')+usd(t.adj/100),note:notes().adj[1],act:'srcadj'}]:
-  [...sourceParts(k,named(k),has?t[k]-(k==='idle'?mined:0):null,Math.max(0,guessed[k]-late[k]-(k==='idle'?mined:0)),late[k],k==='rent'?rentNote():notes()[k]?.[1],'src'+k),...k==='idle'?[mine]:[]])
+ const mine={cls:'src-pool',name:miningName(),key:'',v:mined>0&&view!=='lium'?mined/100:null,text:'≈ '+usd(mined/100),tip:poolSay(),act:'srcpool'}
+ const every=view==='pool'?[mine]:fields.flatMap(k=>k==='adj'?[{cls:'src-adj',name:named(k),v:has?t.adj/100:null,text:(t.eadj?'≈ ':'')+usd(t.adj/100),tip:'',act:'srcadj'}]:
+  [...sourceParts(k,named(k),has?t[k]-(k==='idle'?mined:0):null,Math.max(0,guessed[k]-late[k]-(k==='idle'?mined:0)),late[k],'','src'+k).map((p,j)=>({...p,tip:j?T('Not settled 48 hours after the day ended.','当天结束 48 小时后仍未结算。'):p.note.trim().replace(/(。|\. )(?=.)/,'$1\n')})),...k==='idle'?[mine]:[]])
+ // The legend: a source once, with all it brought; what of it is delayed is one entry for all of them.
+ const all=view==='pool'?[mine]:[...fields.filter(k=>k!=='adj').flatMap(k=>{const v=has?t[k]-(k==='idle'?mined:0):0,soft=guessed[k]-(k==='idle'?mined:0)>0;return [{cls:'src-'+k,name:named(k),v:v/100,text:(soft?'≈ ':'')+usd(v/100),act:'src'+k},...k==='idle'?[mine]:[]]}),...every.filter(p=>p.cls==='src-adj'),{cls:'',name:T('of it delayed','其中延迟'),v:t.lateAll/100,text:'≈ '+usd(t.lateAll/100),act:'earnmore'}]
  const srcs=[['all',T('All income','全部收入')],['lium',T('Lium only','仅 Lium')],['pool',T('External mining only','仅外部挖矿')]]
  const chooser=`<div class="toggle srcpick" role="group" aria-label="${T('Income shown','显示的收入')}"${pick?'':' hidden'}>${pick?srcs.map(([k,name])=>button('incsrc-'+k,name,name,view===k?'on':'',pressed(view===k))).join(''):''}</div>`
- const bar=splitBar(every,T('Where the income came from','收入来源'),'','inckey')
+ const bar=splitBar(every,T('Where the income came from','收入来源'),'','inckey',all)
  const below=every.filter(p=>N(p.v)&&p.v<0)
  const key=`<div class="key mixkey"${below.length?'':' hidden'}>${below.map(p=>`<span><i class="${p.cls}"></i>${p.name} <b>${p.text}</b></span>`).join('')}</div>`
- const cut=top&&N(gross)&&gross>0?`<span>${T('Electricity takes','电费占收入')} <b${n.spend/gross>.5?' class="orange"':''}>${Math.round(n.spend/gross*100)}%</b></span>`:''
- // The same parts for every choice of days (one that does not apply is hidden), so a change of days updates them where they are.
- return `${chooser}${income(n,gross,days,'',view)}${bar||'<div class="sbar" hidden></div>'}${key}
- <div class="net"${view==='all'?'':' hidden'}>${slot(top?today?perHour(n,days[0]):`<span>${T('Net per day','日均净收益')} <b>${days.some(d=>d.approx)?'≈ ':''}${usd(n.daily)}</b></span>`:`<span>${n.name}${hint(n.name,n.basis)}${rateButton()} <b>—</b></span>`)}${slot(cut)}</div>`
+ return `${chooser}${income(n,gross,days,'',view)}${bar||'<div class="sbar" hidden></div>'}${key}`
 }
-// Today's net per hour so far: the net over the hours since local midnight (none in the first half hour, too few to say).
-function perHour(n,d){
- const h=(d.to-d.from)/3600
- return `<span>${T('Net per hour','每小时净收益')} <b${n.left<0?' class="orange"':''}>${h<.5?'—':(d.approx?'≈ ':'')+usd(n.left/h)}</b></span>`
-}
-// A place in a line of parts that keeps its spot when empty (hidden), so the line updates where it is.
-const slot=html=>html||'<span hidden></span>'
 // The chart's style, line or bars, beside the days (batch 2a: back on the owner's word after 7114601 took it off). Icons only,
 // each named for screen readers and its tip; the choice is kept in the address (?chart=bar), as before.
 function graphs(){
@@ -2765,19 +2754,50 @@ function rowsBars(list,cls){
  const max=Math.max(...list.map(x=>N(x.v)?Math.abs(x.v):0),1e-9)
  return `<div class="dlist">${list.map(x=>`<div class="drow"><span>${x.label}</span><i class="dtrack"><i class="${cls}" style="width:${N(x.v)&&x.v>0?(x.v/max*100).toFixed(1):0}%"></i></i><b>${N(x.v)?(x.approx?'≈ ':'')+usd(x.v):'—'}</b><small>${x.more||''}</small></div>`).join('')}</div>`
 }
-// The sheet behind one part of an earnings bar: its amount and share, what it is, and how it came in by day and by host. A source's
-// estimated part opens the same sheet: each figure there is the source in full, the estimate marked ≈.
-function openSource(k){
- const days=series(),i=fields.indexOf(k),L=days.flatMap(d=>d.lines)
- if(i<0||!L.length)return
- const t=tot(L),of=x=>x[k],guessed=x=>x['e'+k]
- // Its share is rounded with the others, as on the bar it opens from, so the two read the same.
- const v=of(t)/100,pc=shares(fields.map(f=>t[f]))[i]
- const byDay=days.slice().reverse().map(d=>({label:d.hrs?hrsName(d.hrs):d.today?T('Today','今天'):dateLabel(d.date),v:d.lines.length?of(d.t)/100:null,approx:guessed(d.t)!==0,more:guessed(d.t)?T('incl. est. ','含估算 ')+usd(guessed(d.t)/100):''}))
- const byHost=hosts().map(h=>{const mine=tot(L.filter(l=>l.h===h));return {label:hostName(h),v:L.some(l=>l.h===h)?of(mine)/100:null,approx:guessed(mine)!==0}}).filter(x=>N(x.v))
- modal(heads()[i]+' · '+scopeName(days),`<div class="dsum"><strong class="tone-${k}">${guessed(t)?'≈ ':''}${usd(v)}</strong><span>${v>0?T(pc+'% of the income','占收入 '+pc+'%'):''}${guessed(t)?' · '+T('estimated ','估算 ')+'≈ '+usd(guessed(t)/100):''}</span></div>
- <p class="dnote">${k==='rent'?rentNote():notes()[k]?.[1]||''}</p>
- <h3>${T('By day','按天')}</h3>${rowsBars(byDay,'src-'+k)}${byHost.length>1?`<h3>${T('By host','按主机')}</h3>${rowsBars(byHost,'src-'+k)}`:''}`)
+// The breakdown (owner, 2026-12-22): everything the head left out, in one sheet. Where the income came from, each source opening its days
+// and hosts; how far Lium has booked it; what it cost. A press on a part of the bar opens it with that source unfolded. The figures
+// are the head's own: the same days, sums and shares.
+const poolSay=()=>T('By your pool\'s own rate: an estimate, not a pool payout and not Lium\'s money.','按矿池速率估算，不是矿池付款，也不是 Lium 的钱。')
+function openEarnings(key=''){
+ const days=series(),L=days.flatMap(d=>d.lines)
+ if(!L.length)return
+ const t=fitKinds(tot(L)),n=net(days),known=N(n.left),late=lateOf(L),approx=days.some(d=>d.approx),cest=N(t.costEst)&&known?t.costEst:0
+ const srcs=[['rent',heads()[0],rentNote()],['idle',T('Idle pay','空闲补助'),T('Paid by Lium while a GPU is idle and runs its default job. An estimate (≈) until the day settles.','显卡空闲、运行 Lium 默认任务时发放。结算前为估算（≈）。')],['pool',miningName(),poolSay()],
+  ['extra',heads()[2],T('A reward Lium adds while a GPU is rented. Most days have none.','显卡出租期间 Lium 额外发的奖励，多数日子没有。')],['adj',heads()[3],notes().adj[1]]]
+ // Lium's idle pay and the owner's own mining are held in one sum (tot()): here each is a source of its own.
+ const of=(x,k)=>k==='pool'?x.pool||0:k==='idle'?x.idle-(x.pool||0):x[k],soft=(x,k)=>k==='pool'?of(x,k):k==='idle'?x.eidle-(x.pool||0):x['e'+k]
+ // Its share is the sum of its parts' on the bar (what is delayed is a part of its own there), so the two read the same.
+ const parts=srcs.flatMap(([k])=>[[k,of(t,k)-(late[k]||0)],[k,late[k]||0]]).filter(x=>x[1]>0),pp=shares(parts.map(x=>x[1])),pcs=srcs.map(([k])=>sum(parts.map((x,j)=>x[0]===k?pp[j]:0),x=>x))
+ const money=(v,est)=>(est?'≈ ':'')+usd(v/100)
+ const source=([k,name,note],i)=>{
+  const v=of(t,k)
+  if(!v)return ''
+  const byDay=days.slice().reverse().map(d=>({label:d.hrs?hrsName(d.hrs):d.today?T('Today','今天'):dateLabel(d.date),v:d.lines.length?of(d.t,k)/100:null,approx:soft(d.t,k)!==0}))
+  const byHost=hosts().filter(h=>L.some(l=>l.h===h)).map(h=>{const x=tot(L.filter(l=>l.h===h));return {label:hostName(h),v:of(x,k)/100,approx:soft(x,k)!==0}})
+  return `<details class="esrc" name="esrc"${key===k?' open':''}><summary><i class="src-${k}"></i><span>${name}</span><small>${v>0?pcs[i]?pcs[i]+'%':'&lt;1%':''}</small><b>${money(v,soft(t,k)!==0)}</b>${CARET}</summary><div><p class="dnote">${note}${late[k]>0?` <span class="orange">${T('of it delayed','其中延迟')} ≈ ${usd(late[k]/100)}</span>`:''}</p>
+   ${byDay.length>1?rowsBars(byDay,'src-'+k):''}${byHost.length>1?`<h4>${T('By host','按主机')}</h4>${rowsBars(byHost,'src-'+k)}`:''}</div></details>`
+ }
+ const row=(name,value,tip='',cls='',more='')=>`<div class="erow${cls?' '+cls:''}"><span>${name}${tip?hint(name,tip):''}${more?`<small>${more}</small>`:''}</span><b>${value}</b></div>`
+ const lateN=t.lateAll?lateOn([...new Set(days.flatMap(d=>d.utc||[]))]):0,p=!payless&&payBook().ok?paySums(payDays(days)).p:null,all=reconcile(),acct=T('whole account','整个账户')
+ // Beside the owner's own mining the group says what is Lium's: booked and settling add up to it.
+ const lium=[t.pool>0?row(T('Lium income','Lium 收入'),money(t.income-t.pool,t.m.rent+t.m.idle+t.m.extra+t.m.adj-t.m.pool!==t.m.rrent+t.m.ridle+t.m.rextra+t.m.radj)):'',row(T('Booked by Lium','Lium 已记账'),usd(t.settled/100),T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。')),
+  t.wait?row(T('Settling','待结算'),'≈ '+usd(t.wait/100),estNote(days)):'',
+  t.lateAll?row(T('of it delayed','其中延迟'),'≈ '+usd(t.lateAll/100),(lateN?lateWhy(lateN):'')+T(...settleDelay()),'part orange'):'',
+  t.odd?row(T('Unverified','未核实'),'≈ '+usd(t.odd/100),oddNote()):'',
+  all?row(notes().alltime[0],all.value,all.tip,'',acct+(all.through?' · '+all.through:'')):'',
+  p?row(T('Confirmed received','确认到账'),p.evidence&&!(p.waits&&!p.received)?um(p.received):T('Unverified','未核实'),T('Only what you confirmed as arrived, or imported from a statement. Lium\'s ledger alone never counts as received.','只算你确认到账、或从账单导入的金额。仅凭 Lium 的账本，绝不算到账。')+gapSp()+scopeWhy(),'',acct):''].join('')
+ const today=days.length===1&&days[0].today,h=today?(days[0].to-days[0].from)/3600:0,share=known&&t.income>0?Math.round(n.spend/(t.income/100)*100):null
+ const cost=[row(T('Power cost','电费'),known?usd(-n.spend):'—',n.basis,'',known?costSay(n,t,cest):''),
+  row(T('Electricity price','电价'),rateButton()),
+  t.fee||!feeKnown?row(T('Lium fee '+feeTag(),'手续费 '+feeTag()),feeKnown?usd(-t.fee/100):'—',feeNote()):'',
+  row(T('Net','净收益'),known?(approx||cest?'≈ ':'')+usd(n.left):'—','','sumup'+(n.left<0?' orange':'')),
+  !known||today&&h<.5?'':today?row(T('Net per hour','每小时净收益'),(approx?'≈ ':'')+usd(n.left/h)):row(T('Net per day','日均净收益'),(approx?'≈ ':'')+usd(n.daily)),
+  share===null?'':row(T('Electricity takes','电费占收入'),share+'%','',share>50?'orange':'')].join('')
+ modal(T('Earnings breakdown','收益明细')+' · '+scopeName(days),`<div class="dsum"><strong>${money(t.income,approx)}</strong><span>${T('Income','收入')}${host>-1?' · '+hostText(data.hosts[host]):''}</span></div>
+ <div class="esrcs">${srcs.map(source).join('')}</div>
+ <div class="ecols"><section><h3>${T('Lium settlement','Lium 结算')}</h3>${lium}</section><section><h3>${T('Costs and net','成本与净收益')}</h3>${cost}</section></div>
+ <p class="eread">${payless?'':readLine()}</p>`,true,'earnings')
+ if(key)$('#modal details[open]')?.scrollIntoView({block:'nearest'})
 }
 // The same for one GPU's tile: by day, or by month in the monthly view, with its rented or idle hours beside each amount.
 function openCardSource(i,id,k){
@@ -3757,7 +3777,7 @@ function hostPower(i,h){
 // both meet the totals to the cent. When no day fits (a history longer than the page holds, or figures that disagree), no day is named.
 function reconcile(){
  const a=data.hosts.find(h=>N(h.alltime?.rent)&&N(h.alltime?.idle))?.alltime
- if(!a)return ''
+ if(!a)return null
  const rows=data.hosts.flatMap(h=>h.ledger||[]),dates=[...new Set(rows.map(r=>r.date))].sort()
  let rent=0,idle=0,at=-1
  dates.forEach((d,i)=>{
@@ -3769,7 +3789,7 @@ function reconcile(){
  })
  const after=at<0?[]:rows.filter(r=>r.date>dates[at]),n=at<0?0:dates.length-1-at,rest=usd(sum(after,amount))
  const after2=n&&host===-1&&at>=0?' '+T(`${rest} from the ${n>1?n+' days':'day'} after is still settling or belongs to today.`,`之后 ${n} 天的 ${rest} 还在结算或属于今天。`):''
- return `<p class="settled">${notes().alltime[0]}${host>-1?T(' (whole account)','（整个账户）'):''}${hint(notes().alltime[0],notes().alltime[1]+after2)} <b>${usd(a.rent+a.idle)}</b>${at<0?'':` · <span class="nb">${T('settled through ','结算到 ')}${dates[at].slice(5)}</span>`}</p>`
+ return {tip:notes().alltime[1]+after2,value:usd(a.rent+a.idle),through:at<0?'':T('settled through ','结算到 ')+dates[at].slice(5)}
 }
 // cls names a class for a column, by position: it goes on that column's heading and on each of its cells.
 // ---- Table tools: sort a column, filter it by its values (with a search), as in a spreadsheet ----
@@ -4270,7 +4290,7 @@ function payPanel(days){
  return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),about)}</h2><div class="row">${periods('ledger')}${moreButton(0,'ledger')}</div></div>
  ${payAlert(true)}${headline(days)}
  <p class="hidden-note paynote"${apart?'':' hidden'}>${apart}</p>
- <div class="spread payread">${reconcile()||'<p class="settled" hidden></p>'}${readLine()}</div>
+ <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
  ${payDaily(days,list)}
  ${!payless&&list.length?payFigures(days,list):''}</section>`
 }
@@ -4285,6 +4305,9 @@ function payoutPanel(){
 }
 // When the account's ledger was last read, and what it means when it never was.
 const ledgerWait=()=>cashFail?T('Lium\'s ledger could not be read. Trying again in a minute.','没读到 Lium 账本，一分钟后重试。'):T('Reading Lium\'s ledger…','正在读取 Lium 账本…')
+// Read long ago: then the line is on the page, else in the breakdown only.
+const readAt=()=>{const b=payBook(),at=[...b.accounts.length?[]:hosts().map(h=>h.bookAt).filter(N),...b.accounts.map(x=>x.a.at)];return at.length?Math.min(...at):null}
+const readOld=()=>{const at=readAt();return at===null||data.time-at>3*3600}
 function readLine(){
  const b=payBook()
  if(!b.known)return `<small class="readat${cashFail?' orange':''}">${ledgerWait()}</small>`
@@ -10436,7 +10459,8 @@ document.addEventListener('click',event=>{
   return ledgerFile(series())
  }else if(k==='csvcards'){
   return by==='month'&&cardHistory()?.months?cardsFile(series()):dayCardsFile(series())
- }else if(k.startsWith('src')){return openSource(k.slice(3))
+ }else if(k==='earnmore'){return openEarnings()
+ }else if(k.startsWith('src')){return openEarnings(k.slice(3))
  // cs<host>.<source>.<card id>: the id comes last and is taken whole, a '.' in it too.
  }else if(k.startsWith('cs')){const s=k.slice(2),a=s.indexOf('.'),b=s.indexOf('.',a+1);return openCardSource(+s.slice(0,a),s.slice(b+1),s.slice(a+1,b))
  }else if(k.startsWith('tl')){const [i,id]=tlParts(k.slice(2));return openActivity(+i,id)
