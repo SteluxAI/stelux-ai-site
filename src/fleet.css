@@ -2449,7 +2449,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .proask b{display:flex;align-items:center;gap:6px;font-size:13.5px}.proask b svg{color:#b7acff}
 .proask span{display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--muted)}
 .host .hsec{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
-.host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}
+.host .hpage{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.host .hpage b{color:var(--text);font-weight:600}.host .hpage i{font-style:normal}
 .host .hdots{display:inline-flex;align-items:center;gap:4px}
 .host .hdots i{width:6px;height:6px;border-radius:99px;background:#ffffff26;transition:width var(--t-mid,.2s),background-color var(--t-mid,.2s)}.host .hdots i.on{width:16px;background:var(--mint)}
 .host .hnav{display:inline-grid;place-items:center;width:28px;height:28px;padding:0 0 2px;border:1px solid var(--line);border-radius:50%;background:#ffffff08;color:var(--text);font-size:16px;line-height:1;cursor:pointer}
@@ -2458,7 +2458,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
 .host .hrows.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px}
 .host .hrows.many::-webkit-scrollbar{display:none}
-.host .hrows.many>.device{flex:0 0 calc(50% - 6px);scroll-snap-align:start}
+.host .hrows.many>:is(.device,.h24){flex:0 0 calc(50% - 6px);scroll-snap-align:start}
 .host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
 .gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .gt .gt1>div:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2497,6 +2497,9 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase .hfi>span i{font-style:normal}
 .host .hbase .hfi>span svg{flex:none;color:var(--orange)}
 .host .hbase .hfi>span .caret{color:inherit}
+/* Power at the wall: its figure starts under the first letter of its words, not under the bolt (owner, 2026-12-22): the bolt is 13px and 5px
+   from the words. A narrower card shows no bolt (the container queries below), and then there is nothing to make up for. */
+@container (min-width:560px){.host .hbase .hostpower .hfi:has(>span>svg)>b{padding-inline-start:18px}}
 .host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
@@ -2537,8 +2540,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 @media(max-width:560px){
  .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
  .host .hrows::-webkit-scrollbar{display:none}
- .host .hrows>.device,.host .hrows.many>.device{flex:0 0 86%;scroll-snap-align:start}
- .host .hrows>.device:only-child{flex-basis:100%}
+ .host .hrows.many>:is(.device,.h24){flex:0 0 86%}
  .host .device.gt{font-size:13.5px;gap:10px}
  .host-title .hask b{font-size:14.5px}
  .host .auto-item{min-height:36px}
@@ -2741,3 +2743,69 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .erow .mini{margin:0}
 .eread{margin:14px 0 0}.eread:empty{display:none}
 @media(max-width:600px){.ecols{grid-template-columns:1fr;gap:20px}.esrc summary{min-height:50px}.esrc>summary>small,.esrc summary>b{min-width:0;flex:none}.erow{min-height:44px}}
+
+/* ---- What the host did: the last item of its GPU row (host24()). It has a GPU tile's own size, frame, head line and foot line
+   (.gt); between them stand what the host does now, a lane a GPU over the time chosen with its marks, and the latest changes. The
+   list takes what room the tile beside it leaves and shows whole lines only: its box wraps into a second column, out of sight.
+   Within it, a line gives up how long before it cuts its words. What the host does now stands on the line of the tile's first
+   figures: the unseen first piece of that line is as large as they are; what has no room in it wraps out of sight whole, the start
+   before how long. With one GPU the card stands beside the tile, on a phone under it,
+   as tall. Time runs from left to right in every language, as in the GPU activity panel. ---- */
+.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
+ display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
+.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:650}
+.h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
+.h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
+.pmbtn .hface{display:flex}
+/* --need: the width of the card, or of the row of marks, from which a text has room (host24(), hostMarks()). Below it the text has
+   no width at all; of the button's two faces one always shows. */
+.pmbtn .hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
+.pmbtn .hface i+i{max-width:calc((var(--need) - 100cqi)*9999)}
+.tl-marks.hmarks{height:14px;line-height:14px;margin-top:1px}
+.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*9999)}
+.h24 .hnow{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:4px;height:21px;min-width:0;margin-top:11px;overflow:hidden;line-height:20px;white-space:nowrap}
+.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:650;line-height:1.3}
+.hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*9999)}.hnow .hall>span{flex:none}
+.hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*9999))}
+.hnow .dot{margin-inline-end:4px;vertical-align:1px}
+.hnow b{font-size:13.5px;font-weight:650}
+.hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hnow time{margin-inline-start:auto;padding-inline-start:8px;font-size:12px}
+.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:16px}
+.hlanes{display:grid;gap:var(--gap)}
+.hlane{display:grid;grid-template-columns:var(--num) minmax(0,1fr);align-items:center;height:var(--lane)}
+.hstrip:not(.named) .hlane{grid-template-columns:minmax(0,1fr)}
+.hlane>i{font-style:normal;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
+.hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
+.hstrip .hmarks{margin-left:var(--num)}
+/* Lanes too thin for a gap between them: one block, with a fine line under each. */
+.hstrip.flush .hlanes{border-radius:4px;overflow:hidden}.hstrip.flush .tl-bar{border-radius:0;box-shadow:inset 0 -1px #14181c73}
+.h24 .hlist{flex:1 1 0;display:flex;flex-flow:column wrap;align-content:flex-start;gap:0 40px;min-height:17px;margin:3px 0 0;padding:0;overflow:hidden;list-style:none;font-size:12.5px}
+.h24 .hstrip:not(.named,.thin)+.hlist{margin-top:5px}.h24 .hstrip.thin+.hlist{margin-top:2px}
+.hlist li{display:flex;flex:none;flex-wrap:wrap;align-items:center;column-gap:7px;width:100%;height:17px;line-height:17px;overflow:hidden}
+.hlist li[hidden]{display:none}
+.hlist li>span{flex:0 1 auto;max-width:calc(100% - 14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlist .dot{flex:none}.hlist .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.hlist time{display:inline-block;min-width:37px;color:var(--muted);font-variant-numeric:tabular-nums}.hlist.dated time{min-width:71px}.hlist time i{font-style:normal}
+@container (max-width:185px){.hlist.dated time{min-width:35px}.hlist time i{display:none}}
+.hlist b{font-weight:500}.hlist b i{font-style:normal;color:var(--muted);font-weight:400}
+.hlist small{display:flex;flex:none;margin-inline-start:auto;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* How long, in words where they have room beside the line's own text (--need), else in hours. */
+.hlist small i{font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need,0px))*9999)}.hlist small i+i{max-width:calc((var(--need,0px) - 100cqi)*9999)}
+.hlist li.quiet{color:var(--muted)}
+.h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
+/* Its sheet: the lanes larger, each with its GPU's number, and the hours without readings as a state of their own. */
+.tl-sum i.tl-n{background:#ffffff33}
+#modal .hstrip.named{--num:22px}
+#modal .tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
+#modal .hstrip+h3{margin-top:18px}
+#modal .hlanes{cursor:default}
+#modal .tl-list .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor;color:var(--gray)}
+@media(pointer:coarse){.h24 .pmbtn::after{content:"";position:absolute;inset:-8px -6px}}
+@media(max-width:560px){
+ .host .hrows.solo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;overflow:visible}
+ .host .h24{font-size:13.5px}
+ .h24 .pmbtn{margin-block:-5px}
+ .h24 .hnow{margin-top:10px}
+}
