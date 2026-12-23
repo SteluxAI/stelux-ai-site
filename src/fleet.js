@@ -2622,13 +2622,14 @@ function pmPlace(){
  const m=pmOpen(),b=pmAnchor()
  if(!m)return
  if(!b){closePm(false);return}
- const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,rtl=lng==='ar',low=innerHeight-r.bottom-18,high=r.top-18
+ const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,rtl=lng==='ar',foot=windowFoot(),low=foot-r.bottom-18,high=r.top-18
  // The Pearl details hang from their item's start edge instead: they open inside the card it stands in.
  let x=rtl!==(pmAt.kind==='pool')?r.left:r.right-w
  x=Math.max(12,Math.min(x,document.documentElement.clientWidth-12-w))
  const up=h>low&&high>low
  m.classList.toggle('up',up)
- m.style.left=(x+scrollX)+'px';m.style.top=(up?r.top+scrollY-6-h:r.bottom+scrollY+6)+'px'
+ // With room on neither side (a short window) it lies over its button rather than past the window's edge.
+ m.style.left=(x+scrollX)+'px';m.style.top=(scrollY+Math.max(12,Math.min(up?r.top-6-h:r.bottom+6,foot-12-h)))+'px'
  b.setAttribute('aria-expanded','true')
 }
 function closePm(refocus){
@@ -2676,23 +2677,25 @@ document.addEventListener('keydown',event=>{
  mkTip(bars[j]);bars[i].classList.remove('kb');bars[j].classList.add('kb')
  t.setAttribute('aria-valuenow',j+1);t.setAttribute('aria-valuetext',bars[j].dataset.say||'')
  mkPos.set(t.dataset.mkey,j)
+ stand(t.querySelector('.mk:hover')||bars[j])
 })
 // A finger on the market chart: a tap or a slide along it shows the prices there (a mouse has them by pointing); a second tap on the
 // same place opens the readings.
-let mkTouch=null
-const mkTip=m=>{
- if(!m||m.querySelector('.mktip'))return
- const c=m.parentElement,make=mkTips.get((c.dataset.mkey||'').split('|').slice(0,2).join('|'))
- if(make)m.insertAdjacentHTML('beforeend',make([...c.children].indexOf(m)))
-}
+// finger: the slot it chose. Its prices stay over a refresh, and until a finger goes elsewhere or a mouse comes. chosen: that slot's
+// chart and time, by which it is found again where a refresh put it in anew.
+let mkTouch=null,finger=null,chosen=null
+// What a slot's note says, made but not written: the hover repair asks it which notes need the most room.
+const mkNote=m=>{const c=m.parentElement;return mkTips.get((c.dataset.mkey||'').split('|').slice(0,2).join('|'))?.([...c.children].indexOf(m))||''}
+const mkTip=m=>{if(m&&!m.querySelector('.mktip'))m.insertAdjacentHTML('beforeend',mkNote(m))}
 document.addEventListener('pointerover',event=>mkTip(event.target.closest?.('.mkplot .mk[data-act]')))
-const mkShow=m=>{mkTip(m);for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on')}
+const mkShow=m=>{mkTip(m);finger=m||null;chosen=m?[m.parentElement.dataset.mkey.split('|',2).join('|')+'|',m.dataset.act]:null;for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on');if(m||stood)stand()}
 document.addEventListener('pointerdown',event=>{
  const m=event.pointerType==='touch'&&event.target.closest?.('.mkplot .cols')
  mkTouch=m?{cols:m,was:m.querySelector('.mk.on'),slid:false}:null
  if(!m)mkShow(null)
 })
 document.addEventListener('pointermove',event=>{
+ if(finger&&event.pointerType==='mouse')mkShow(null)
  if(!mkTouch||event.pointerType!=='touch')return
  const m=document.elementFromPoint(event.clientX,event.clientY)?.closest?.('.mk[data-act]')
  if(m&&mkTouch.cols.contains(m)&&!m.classList.contains('on')){mkTouch.slid=true;mkShow(m)}
@@ -9205,28 +9208,158 @@ let noted=null,pinned=false,tapped=0,laneHeld=null,along=null,pointer=null
 const narrow=matchMedia('(max-width:600px)')
 // at: for a note that follows the pointer along an element (the activity strips): its own name and text, and the pointer's x.
 let said=''
+// How tall the window is without a scroll bar along its foot (a page wider than the window has one).
+const windowFoot=()=>Math.min(innerHeight,document.documentElement.clientHeight)
+// What the window shows around el: without its scroll bars, and down to the bar at a phone's foot (an open sheet covers that bar).
+function paneOf(el){
+ const nav=narrow.matches&&!el.closest('dialog')&&$('nav')
+ return {left:0,top:0,right:document.documentElement.clientWidth,bottom:nav?nav.getBoundingClientRect().top:windowFoot()}
+}
+// Where a note of w × h goes (owner, 2026-12-23: 「有的chart hover 的显示会被cut off请修复一切这类bug」): at x, y, moved in from the edges of v
+// just as far as needed, when that leaves k free (k: what it speaks of); else over k, under it or beside it, gap px away. Where
+// nothing is free, as near as the edges allow, with a third value that says so.
+function seat(w,h,x,y,k,gap,v){
+ const X=a=>Math.max(v.left+8,Math.min(a,v.right-8-w)),Y=a=>Math.max(v.top+8,Math.min(a,v.bottom-8-h)),mid=Y((k.top+k.bottom-h)/2),at=X(x)
+ const free=([a,b])=>a>v.left+7.9&&a+w<v.right-7.9&&b>v.top+7.9&&b+h<v.bottom-7.9&&(a+.1>k.right||a+w<k.left+.1||b+.1>k.bottom||b+h<k.top+.1)
+ return [[at,y],[at,Y(y)],[at,k.top-gap-h],[at,k.bottom+gap],[k.right+gap,mid],[k.left-gap-w,mid]].find(free)||[at,Y(y),true]
+}
+const raise=()=>{tip.hidden=false;if(lifted&&!tip.matches(':popover-open'))tip.showPopover()}
+const lower=()=>{tip.hidden=true;if(lifted&&tip.matches(':popover-open'))tip.hidePopover()}
 function showNote(el,at){
  if(noted!==el)pinned=false
- noted=el
+ noted=el;stood=null
  // A note held on a host's lanes keeps the stretch it was opened on.
  if(!at&&pinned&&el===laneHeld?.[0]){const l=laneNote(...laneHeld);if(l)at=[...l,laneHeld[1]]}
- const name=at?at[0]:el.dataset.name,text=at?at[1]:el.dataset.hint
+ const name=at?at[0]:el.dataset.name,text=at?at[1]:el.dataset.hint,r=el.getBoundingClientRect(),v=paneOf(el),k={left:r.left-8,right:r.right+8,top:r.top-8,bottom:r.bottom+8}
+ // Its term was scrolled out of the window: the note is not left at the edge, it waits until the term is back.
+ if(r.bottom<=0||r.top>=innerHeight||r.right<=0||r.left>=v.right)return lower()
  if(tip.hidden||said!==name+'\n'+text){tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:name}),text);said=name+'\n'+text}
- tip.hidden=false
+ tip.removeAttribute('dir')
  // Shown before it is measured: a popover not showing has no size.
- if(lifted&&!tip.matches(':popover-open'))tip.showPopover()
- const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,nav=narrow.matches&&$('nav'),floor=nav?nav.getBoundingClientRect().top:innerHeight
- tip.style.left=Math.max(8,Math.min(innerWidth-w-8,(at?at[2]:r.left+r.width/2)-w/2))+'px'
- // Above the term where there is room, else below it, else as low as the screen allows.
- tip.style.top=(r.top-h-8>8?r.top-h-8:r.bottom+8+h<=floor-8?r.bottom+8:Math.max(8,floor-h-8))+'px'
+ raise()
+ // 8 px above the term where there is room, else below it, else beside it. A text too long for all of these gets a wider note, then
+ // smaller letters; only one too long even so lies over its own term, in the largest letters the window holds.
+ const LOOKS=['','wide','wide fine','wide tiny'],put=look=>{
+  tip.className=look
+  const w=tip.offsetWidth,h=tip.offsetHeight,[x,y,over]=seat(w,h,(at?at[2]:r.left+r.width/2)-w/2,k.top-h,k,0,v)
+  tip.style.left=x+'px';tip.style.top=y+'px'
+  return [!over,h<=v.bottom-16]
+ }
+ if(!LOOKS.slice(0,3).some(look=>put(look)[0]))LOOKS.slice(1).some(look=>put(look)[1])
 }
-function hideNote(){along=null;noted=null;pinned=false;tip.hidden=true;if(lifted&&tip.matches(':popover-open'))tip.hidePopover()}
+// ---- What stands at its mark ----
+// A day's amount in the income chart, the prices of a time in the market chart and a rental's end are drawn by the style sheet
+// alone, at their own mark, and stay exactly there as long as all of it can be seen. Where an edge would cut a piece off (the
+// window's, a sheet's, that of any part that clips), the floating note tells the same instead, moved in as far as needed, and what
+// stands at the marks is put away meanwhile (.told in the style sheet). The boxes decide, whatever the day, the text, the language
+// or the width, and they are read when a mark is come to, never on a move along it.
+// stood: the mark whose own words are up. fits: they stand there whole. low: the market chart's note had to go under the chart, and
+// stays there along it. drew: when the page was last drawn, a sheet opened or the window changed.
+// MARK: the marks. SAYS: what stands at them. IN_USE: what takes the keys there. KEYS: a mark the keys are on.
+const MARK='.tick,.mk[data-act],.lend.row',SAYS='.tip,.mktip,.mkat,.lpop',IN_USE='.tick,.mkplot .cols,.lend.row',KEYS='.tick:focus-visible,.lend.row:focus-visible,.cols:focus-visible .mk.kb'
+// stoodAt: how far the page and an open sheet were scrolled when that was last asked.
+let stood=null,fits=true,low=false,drew=-1e9,anew=0,stoodAt=''
+const hostOf=m=>m?.closest('.mkplot')||m
+// (Where the page writes a slot's prices only once it is come to, mkTip() does that; here they have to stand before they are asked for.)
+const written=m=>{if(typeof mkTip==='function'&&m.matches('.mk'))mkTip(m);return m}
+const soon=(ms=120)=>{clearTimeout(anew);anew=setTimeout(()=>stand(),ms)}
+// The marks whose words are up now, in the order the style sheet gives them: the one a finger chose, the one the pointer is on (not
+// while the wheel turns), the one the keys are on. Under an open sheet none is.
+function upNow(){
+ const sheet=$('#modal'),a=document.activeElement,over=moving?null:[...document.querySelectorAll(':hover')].at(-1)?.closest(MARK)
+ const keyed=a?.matches?.('.cols:focus-visible')?a.querySelector('.mk.kb'):a?.closest?.('.tick:focus-visible,.lend.row')
+ return [finger,over,keyed].filter(m=>m?.isConnected&&(!sheet.open||sheet.contains(m)))
+}
+const scrolls=()=>[scrollX,scrollY,$('#modal').scrollLeft,$('#modal').scrollTop].join()
+// What can be seen of the things around el: the window, less what each part around them clips off.
+function sight(el){
+ const v=paneOf(el)
+ for(let n=el.parentElement;n&&n!==document.body;n=n.parentElement){
+  // (It clips at the inner side of its border, and of its scroll bar. A chart coming in with its page is cut by a clip-path.)
+  const c=getComputedStyle(n),in1=c.clipPath!=='none',x=in1||c.overflowX!=='visible',y=in1||c.overflowY!=='visible',r=x||y?n.getBoundingClientRect():null
+  if(x){const a=n.clientLeft;v.left=Math.max(v.left,r.left+a);v.right=Math.min(v.right,r.right-(n.offsetWidth-n.clientWidth-a))}
+  if(y){const a=n.clientTop;v.top=Math.max(v.top,r.top+a);v.bottom=Math.min(v.bottom,r.bottom-(n.offsetHeight-n.clientHeight-a))}
+  if(n.localName==='dialog')break
+ }
+ return v
+}
+// Whether all that host shows at its marks can be seen (whole), and the box of the first of it (own). A market chart answers for all its
+// slots at once, so its prices do not change their manner along it: asked are the slots that need the most room, which is on
+// either side and for each set of names the one nearest the middle, and the first and the last.
+function judge(host){
+ const chart=host.matches('.mkplot'),l=chart?[...host.querySelectorAll('.mk[data-act]')]:[host],met=new Set(),notes=new Map(chart?l.map(m=>[m,mkNote(m)]):[]),right=m=>notes.get(m).includes('mktip r')
+ const ask=chart?[...l.filter(right).reverse(),...l.filter(m=>!right(m))].filter(m=>{const k=right(m)+notes.get(m).replace(/<svg.*?<\/svg>/,'').replace(/<[^>]*>/g,'|').replace(/\d/g,'0');return m===l[0]||m===l.at(-1)||!met.has(k)&&met.add(k)}):l
+ ask.forEach(mkTip)
+ stoodAt=scrolls()
+ for(const m of ask)m.classList.add('sizing')
+ const boxes=ask.flatMap(m=>[...m.querySelectorAll('.tip,.mktip>span,.mkat,.lpop')].map(x=>x.getBoundingClientRect())),v=sight(host)
+ if(chart)boxes.push(host.getBoundingClientRect())
+ for(const m of ask)m.classList.remove('sizing')
+ return {own:boxes[0],whole:boxes.every(r=>r.left>v.left-.1&&r.right<v.right+.1&&r.top>v.top-.1&&r.bottom<v.bottom+.1)}
+}
+// m: the mark the pointer or a key just came to; without it, whatever is up now is looked at anew.
+function stand(m){
+ const up=(m?[m]:upNow()).map(written),host=hostOf(up[0]),was=hostOf(stood)
+ let own=null
+ clearTimeout(anew)
+ if(host!==was)low=false
+ if(!m||host!==was){
+  // (The note up in a mark's place stays while that mark is looked at: its own words would come in anew, in the same place, as a blink.)
+  fits=!(host&&host===was&&!fits&&!noted&&!tip.hidden&&!host.matches('.mkplot'))
+  for(const h of new Set(up.map(hostOf))){const j=judge(h);if(h===host)own=j.own;if(!j.whole)fits=false}
+ }
+ up.forEach(mkTip)
+ stood=up[0]||null
+ document.documentElement.classList.toggle('told',!fits)
+ if(!fits)quoteAt(stood,own)
+ else if(!noted&&!tip.hidden)hideNote()
+ // A view still coming in, or a choice's flight, takes its marks along: looked at again until that is over.
+ if(stood&&performance.now()-drew<1000)soon()
+}
+// The floating note says what stands at m: a day's amount and a rental's end in their own dress, from their own place; the market's
+// prices in a line each under their time, over the chart.
+function quoteAt(m,own){
+ const t=m.getBoundingClientRect(),s=getComputedStyle(m),chart=m.closest('.mkplot'),v=paneOf(m),p=m.closest('dialog,.panel')?.getBoundingClientRect(),words=[...m.children].filter(x=>x.matches(SAYS)).map(x=>x.cloneNode(true))
+ const look=chart?'list':'own',kept=!said&&tip.className===look&&tip.children.length===words.length
+ noted=null;pinned=false;said=''
+ if(t.bottom<=0||t.top>=innerHeight)return lower()
+ if(chart)words.reverse()
+ tip.className=look
+ tip.dir=s.direction
+ tip.style.setProperty('--mid',s.getPropertyValue('--mid'))
+ // Along a chart only the words change: put in anew, the note would have the browser look at every rule of the page that asks what is
+ // in what (:has()), some milliseconds at each step.
+ if(kept)words.forEach((x,i)=>morph(tip.children[i],x));else tip.replaceChildren(...words)
+ raise()
+ const w=tip.offsetWidth,h=tip.offsetHeight
+ // Inside its panel where it fits there, else inside the window.
+ if(p&&Math.min(v.right,p.right)-Math.max(v.left,p.left)>=w+16){v.left=Math.max(v.left,p.left);v.right=Math.min(v.right,p.right)}
+ let k=t,gap=8,x=own?.left,y=own?.bottom-h
+ if(chart){
+  const c=t.left+t.width/2
+  k={left:c-5,right:c+5,top:t.top-6,bottom:t.bottom};x=c-w/2;y=low?k.bottom+gap:k.top-gap-h
+ }else if(m.matches('.tick')){
+  // Its point, or its bar from top to foot, at the shares of the column the style sheet places them with (a bar still growing in
+  // counts as grown); a day without an entry has neither.
+  const d=m.querySelector(':scope>i,:scope>b'),of=(q,all)=>(parseFloat(q)||0)/100*all,c=t.left+of(m.style.getPropertyValue('--cx'),t.width),bar=d?.localName==='b',r=bar?of(m.style.getPropertyValue('--bw'),t.width)/2:3.5,top=d?t.top+of(d.style.top,t.height):own.bottom+14
+  k=bar?{left:c-r,right:c+r,top,bottom:top+of(d.style.height,t.height)}:{left:c-r,right:c+r,top:top-r,bottom:top+r}
+  gap=10
+ }
+ const [a,b]=seat(w,h,x,y,k,gap,v)
+ if(chart)low=b>k.top
+ tip.style.left=a+'px';tip.style.top=b+'px'
+}
+function hideNote(){along=null;noted=null;pinned=false;lower()}
 document.addEventListener('mouseover',event=>{
  if(moving)return
- const el=event.target.closest?.('[data-hint]')
- if(el){if(!pinned||noted!==el)showNote(el)}
- else if(noted&&!pinned)hideNote()
+ const el=event.target.closest?.('[data-hint]'),m=event.target.closest?.(MARK)||null,was=noted
+ if(el){if(!pinned||noted!==el)showNote(el);return}
+ if(noted&&!pinned)hideNote()
+ // (A note that went may have stood in for the words of a mark the keys are on, and a finger's choice comes before the pointer.)
+ if(m!==stood||was&&!noted)stand(finger?null:m)
 })
+// The pointer left the window: what it had brought up goes with it.
+document.documentElement.addEventListener('mouseleave',()=>{if(stood&&!stood.matches(KEYS))soon(0)})
 // Along an activity strip, a card's or a host's, the note follows the pointer, once a frame at most, and tells the stretch under it.
 document.addEventListener('mousemove',event=>{
  pointer=[event.clientX,event.clientY]
@@ -9244,8 +9377,15 @@ document.addEventListener('mousemove',event=>{
  })
 },{passive:true})
 // A part or strip that opens a sheet gets its note on keyboard focus only: focus coming back to it when the sheet closes says nothing.
-document.addEventListener('focusin',event=>{const el=event.target.closest?.('[data-hint]');if(el&&(!el.dataset.act||el.matches(':focus-visible')&&!(performance.now()<closedAt)))showNote(el)})
-document.addEventListener('focusout',event=>{if(event.target.closest?.('[data-hint]')&&!pinned)hideNote()})
+document.addEventListener('focusin',event=>{
+ const el=event.target.closest?.('[data-hint]')
+ if(el&&(!el.dataset.act||el.matches(':focus-visible')&&!(performance.now()<closedAt)))showNote(el)
+ else if(event.target.closest?.(IN_USE))stand()
+})
+document.addEventListener('focusout',event=>{
+ if(event.target.closest?.('[data-hint]')&&!pinned&&noted)hideNote()
+ if(stood&&event.target.closest?.(IN_USE))stand()
+})
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape')hideNote()
  // A column heading opens its sheet from the keyboard too.
@@ -9254,17 +9394,24 @@ document.addEventListener('keydown',event=>{
 // A wheel moves the page under a still pointer: hover would lift cards and pop notes one after another.
 // Hold hover effects (never clicks) from the first wheel step until the page has rested for 200 ms. Touch and scripted scrolls do not start it.
 let moving=0,scrolled=-1e9
-const rest=()=>{moving=0;document.documentElement.classList.remove('moving')}
+const rest=()=>{moving=0;document.documentElement.classList.remove('moving');stand()}
 const move=()=>{if(moving)clearTimeout(moving);else document.documentElement.classList.add('moving');moving=setTimeout(rest,200)}
 addEventListener('wheel',move,{passive:true})
-addEventListener('scroll',()=>{
+addEventListener('scroll',event=>{
+ // (A very long note on a small phone is scrolled itself. And words that are shown a moment to be measured can make the page wider
+ // for that moment, in a language written from the right: the browser tells of a scroll then that moved nothing.)
+ if(event.target===tip)return
+ const to=scrolls(),nothing=to===stoodAt&&(event.target===document||event.target===$('#modal'))
+ stoodAt=to
+ if(nothing)return
  scrolled=performance.now()
  if(moving)move()
  if(performance.now()<quiet)return
  if(noted&&(performance.now()<tapped||noted===document.activeElement&&noted.matches(':focus-visible')))showNote(noted)
- else hideNote()
+ else if(stood?.matches(KEYS))stand()
+ else{hideNote();if(stood)soon(150)}
 },{passive:true,capture:true})
-addEventListener('resize',hideNote)
+addEventListener('resize',()=>{hideNote();drew=performance.now();if(stood)stand()})
 // What the reader has open, scrolled or focused, so a minute's refresh does not undo it.
 // Names a foldable section or a table by its panel's title, its own label and its place in that panel,
 // so it is found again when a panel above it appears, goes away or changes length.
@@ -9329,6 +9476,12 @@ function restore(k){
   app.offsetHeight
   again.forEach(d=>{d.classList.remove('still');if(!d.classList.length)d.removeAttribute('class')})
  }
+ // What stands at a mark is looked at anew: its amount or its place may have changed. A chart that was put in whole has another
+ // mark under the pointer, and the browser says so within a moment: the note waits for that where it is.
+ drew=performance.now()
+ if(finger&&!finger.isConnected)finger=[...app.querySelectorAll(`.cols>[data-act="${chosen[1]}"]`)].find(m=>m.parentElement.dataset.mkey?.startsWith(chosen[0]))
+ if(finger?.matches(MARK))finger.classList.add('on');else finger=null
+ if(stood?.isConnected)stand();else if(stood)soon()
 }
 // Brings a part of the page up to date in place. What did not change is not touched, so an opened section, a table
 // scrolled sideways, the pointer's hover and a text selection elsewhere stay as they are, and the browser lays out
@@ -11154,6 +11307,7 @@ function modal(title,content,wide=false,kind=''){
  const el=$('#modal')
  // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it.
  hideNote()
+ drew=performance.now()
  // A sheet opened from inside another (Electricity from Settings) keeps the first one's opener: that is where the reader came from.
  if(!el.open){const a=document.activeElement,act=a?.dataset?.act;opener=act?{act,nth:controls(act).indexOf(a)}:a?.dataset?.mkey?{mkey:a.dataset.mkey}:null}
  if(!el.dataset.watched){el.dataset.watched=1;el.addEventListener('close',()=>{
@@ -11424,6 +11578,8 @@ document.addEventListener('click',event=>{
   return
  }
  hideNote()
+ // A tap on a rental's end is no choice: what it brought up stays.
+ if(stood&&!event.target.closest('[data-act]'))stand()
  // A press on a stretch of the market chart with no reading opens the nearest one that has.
  const gap=!event.target.closest('[data-act]')&&event.target.closest('.market .cols')
  if(gap){
