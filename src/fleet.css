@@ -2738,7 +2738,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hrows{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;gap:10px;border-radius:16px}
  .host .hrows::-webkit-scrollbar{display:none}
  .host .hrows.many>:is(.device,.h24){flex:0 0 100%}
- .host .hduo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:10px;margin:0 0 14px}
+ .host .hduo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(206px,1fr);gap:10px;margin:0 0 14px}
  .host .hduo>.hrows{margin:0}
  .host .device.gt{font-size:13.5px;gap:10px}
  .host-title .hask b{font-size:14.5px}

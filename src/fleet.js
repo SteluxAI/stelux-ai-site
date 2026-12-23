@@ -4238,6 +4238,8 @@ function rowPlace(h,r){
 }
 // Where the page itself put a row (rowPut) is no choice; what a finger, the wheel, the arrows or the arrow keys do is kept for the next visit.
 let rowPut=new WeakMap(),handRow=null,handTill=0,handTimer=0
+// Such a scroll closes nothing that is open either: a minute's refresh that puts a row in anew would take the note under the pointer away.
+const rowBack=r=>performance.now()<rowsTurn||rowPut.has(r)&&Math.abs(Math.abs(r.scrollLeft)-rowPut.get(r))<=3
 const byHand=r=>{handRow=r;handTill=performance.now()+1200}
 for(const k of ['pointerdown','touchmove','wheel'])document.addEventListener(k,ev=>{const r=ev.target.closest?.('.hrows.many');if(r)byHand(r)},{capture:true,passive:true})
 document.addEventListener('keydown',ev=>{const r=/^(Arrow(Left|Right)|Home|End)$/.test(ev.key)&&ev.target.closest?.('.hrows.many');if(r)byHand(r)},true)
@@ -4276,8 +4278,9 @@ document.addEventListener('scroll',ev=>{
  const r=ev.target
  if(!r?.classList?.contains('hrows'))return
  const at=Math.abs(r.scrollLeft),now=performance.now()
- if(now<rowsTurn||rowPut.has(r)&&Math.abs(at-rowPut.get(r))<=3)hostPaged(r,false,at)
- else{rowPut.delete(r);hostPaged(r,true,at);if(r===handRow&&now<handTill){handTill=now+1200;rowKeep(r)}}
+ if(rowBack(r))return hostPaged(r,false,at)
+ rowPut.delete(r);hostPaged(r,true,at)
+ if(r===handRow&&now<handTill){handTill=now+1200;rowKeep(r)}
  // The menu of the card that slides away does not stay behind over the page.
  if(HE_KIND.test(pmAt?.kind)&&r.contains(pmAnchor()))closePm(false)
 },true)
@@ -9942,6 +9945,7 @@ addEventListener('scroll',event=>{
  // (A very long note on a small phone is scrolled itself. And words that are shown a moment to be measured can make the page wider
  // for that moment, in a language written from the right: the browser tells of a scroll then that moved nothing.)
  if(event.target===tip)return
+ if(event.target.classList?.contains('hrows')&&rowBack(event.target)){if(noted?.isConnected&&event.target.contains(noted))showNote(noted);return}
  const to=scrolls(),nothing=to===stoodAt&&(event.target===document||event.target===$('#modal'))
  stoodAt=to
  if(nothing)return
