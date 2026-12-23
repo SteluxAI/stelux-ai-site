@@ -5378,7 +5378,7 @@ function rcSteps(p,x){
  const chain=x?.chain||{state:'none'},whose=x?.whose?.state,credit=x?.credit||{state:p.status==='received'?'confirmed':'none',kind:p.status==='received'?'owner':null},off=!rcOn()||rc.chainMode==='off'
  const seen=chain.state==='finalized'&&(whose==='reference'||whose==='owner')
  return [
-  {k:'booked',name:T('Booked by Lium','Lium 已记账'),tone:p.source==='lium'?'mint':'',say:p.source==='lium'?um(p.gross):T('no record yet','还没有记录')},
+  {k:'booked',name:T('Booked by Lium','Lium 已记账'),tone:p.source==='lium'?'mint':'',say:p.source==='lium'?um(p.gross):x?.kept?T('No longer in Lium\'s list, kept here','已不在 Lium 的列表里，这里保留'):T('no record yet','还没有记录')},
   {k:'sent',name:T('Sent by Lium','Lium 已发出'),tone:p.source==='lium'&&p.status!=='failed'?'mint':p.status==='failed'?'red':'',say:p.sent?dword(p.sent)+' · '+um(p.net):T('no record yet','还没有记录')},
   {k:'chain',name:T('On chain','链上'),tone:seen||chain.state!=='finalized'?chainTone(chain.state):'yellow',say:off&&['none','unavailable'].includes(chain.state)?T('Not set up on this service','这里尚未配置'):whose==='candidate'?T('candidate, not verified','候选，未核实'):chain.units?usdt(chain.units):chainName(chain.state)},
   {k:'credit',name:T('Credited','已入账'),tone:credit.state==='confirmed'?'mint':credit.state==='unverified'?'yellow':'',say:credit.state==='confirmed'?creditBy(credit.kind):credit.state==='unverified'?T('Unverified','待核实'):T('Not confirmed yet','尚未确认')}]
