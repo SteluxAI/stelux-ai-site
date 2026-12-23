@@ -2349,6 +2349,8 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .payalert .x{margin:-4px -6px -4px 0}
 .payalert.calm{border-color:#ffffff1f;background:#ffffff08}.payalert.calm .sign{color:var(--muted)}
 #app>.payalert{margin:0 0 18px}
+.calmmore{margin:-4px 0 16px}
+#modal[data-kind=settle] .acts{flex-wrap:wrap}#modal[data-kind=settle] .acts>*{flex:0 1 auto}
 .link.quiet{color:var(--muted)}.link.quiet:hover{color:var(--text)}
 .figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#ffffff03}
 .figs[hidden]{display:none}
@@ -2728,7 +2730,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 /* Under a day's state in the daily table: why it waits and when it is expected to be booked. Quiet, and it wraps between its parts. */
 .dwhy{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45;white-space:normal;text-wrap:balance}
 .dwhy .nb,.owedue .nb{white-space:nowrap}
-@media(max-width:560px){.dwhy .nb,.owedue .nb{white-space:normal}}
+/* An amount the page worked out itself says so under it, and never makes its column wider. */
+.own{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.35;white-space:normal}dialog .part b .own{display:inline;font-weight:400}
 /* The choice of income source over the Earnings head: all of it, Lium's alone, the owner's own mining alone. */
 .srcpick{width:max-content;max-width:100%;margin:14px 0 2px;flex-wrap:wrap}.srcpick[hidden]{display:none}
 .srcpick button{white-space:nowrap}

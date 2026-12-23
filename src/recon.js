@@ -160,21 +160,22 @@ export const accountDays=(a,now,rules=RULES)=>[...new Set([...a.row.keys(),...a.
 // Each finding is about one part of one UTC day or one payout, under a key that stays its own: when one of two open days settles,
 // the other keeps its key, its age and whatever the owner said about it. sev: 'info' shows in the tables only; 'warn' and 'high'
 // raise a notice. reasons say why, in codes the page puts into words; none of them calls a delay a missed payment.
-// more: {delays, hosts}, as settlements() takes them. Which open day needs a look is its word: one that only waits or is delayed is
+// more: {delays, hosts, before}, as settlements() takes them. Which open day needs a look is its word: one that only waits or is delayed is
 // 'info' under 'open:', one that is overdue is told under 'check:', another key, so what was said about the delay does not hide it.
 export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}){
- const out=[],days=a?accountDays(a,asOf(a,now),rules):[],dayOn=new Map(days.map(x=>[x.day,x])),items=a?itemsOf([a],{now,rules,delays:more?.delays,hosts:more?.hosts},dayOn).filter(i=>i.account===(a.id??null)):[]
+ const out=[],days=a?accountDays(a,asOf(a,now),rules):[],dayOn=new Map(days.map(x=>[x.day,x])),items=a?itemsOf([a],{now,rules,delays:more?.delays,hosts:more?.hosts,before:more?.before},dayOn).filter(i=>i.account===(a.id??null)):[]
  for(const part of ['rent','idle'])for(const i of items){
-  const x=dayOn.get(i.day),reasons=[]
+  // How long it waits goes by the last reading, as the stage does.
+  const x=dayOn.get(i.day),reasons=[],level=levelOf(i.day,Math.min(asOf(a,now),a.at),rules)
   if(i.part!==part||x.today||i.reasons.includes('dropped')||!i.parts.some(p=>p.held))continue
   if(i.after)reasons.push('later')
-  if(x.level!=='normal')reasons.push(x.level)
-  if(part==='idle'&&x.parts.rent.state==='settled'&&x.level!=='normal')reasons.push('rent_first')
-  for(const k of ['node_settled','announced','overdue'])if(i.reasons.includes(k))reasons.push(k)
+  if(level!=='normal')reasons.push(level)
+  if(part==='idle'&&x.parts.rent.state==='settled'&&level!=='normal')reasons.push('rent_first')
+  for(const k of ['node_settled','announced','unbooked','overdue'])if(i.reasons.includes(k))reasons.push(k)
   if(!reasons.length)continue
   const due=i.stage==='check'
-  out.push({key:(due?'check:':'open:')+part+':'+i.day,type:'open',part,day:i.day,usd:i.usd,age:i.age,reasons,after:i.after,by:i.expected,said:i.by,stage:i.stage,
-   sev:!due?'info':x.level==='alert'&&i.usd>0?'high':'warn'})
+  out.push({key:(due?'check:':'open:')+part+':'+i.day,type:'open',part,day:i.day,usd:i.usd,age:i.age,reasons,after:i.after,by:i.expected,said:i.by,...i.host!=null&&{host:i.host},stage:i.stage,
+   sev:!due?'info':level==='alert'&&i.usd>0?'high':'warn'})
  }
  const left=new Map(items.filter(i=>i.reasons.includes('dropped')).map(i=>[i.part+i.day,i]))
  for(const x of days){
@@ -496,7 +497,7 @@ export function ticket(list,payouts=[]){
    'Could you please check whether these '+(g.part==='idle'?'rewards':'earnings')+' are still being processed or require further action?')
  }
  for(const f of list.filter(f=>f.type==='dropped'))
-  out.push(`My idle rewards for ${enDay(f.day)} (UTC, ${num(f.usd)?enMoney(f.usd):'no figure yet'}) are no longer listed as pending, but I do not see a booked entry for them.\nCould you please confirm whether that day has been booked?`)
+  out.push(`My ${f.part==='rent'?'rental earnings':'idle rewards'} for ${enDay(f.day)} (UTC, ${num(f.usd)?enMoney(f.usd):'no figure yet'}) are no longer listed as pending, but I do not see a booked entry for them.\nCould you please confirm whether that day has been booked?`)
  for(const f of list.filter(f=>f.type==='differs'))
   out.push(`For ${enDay(f.day)} (UTC), the account ledger shows ${enMoney(f.book)} of ${f.part==='rent'?'rental earnings':'idle rewards'}, while my nodes add up to ${enMoney(f.node)}.\nCould you please tell me which figure is correct?`)
  for(const f of list.filter(f=>f.type==='unseen'||f.type==='failed')){
@@ -658,27 +659,33 @@ export function idleLife(now,then=null){
 // which Lium settles together) and 'rent'. Every place that speaks of a settlement takes its stage from here.
 //   waiting   not settled, and nothing unusual about it
 //   delayed   not settled, and a later day of the group is booked ('later'), the watch time is over ('long'), or Lium announced a delay for
-//             this very day and part ('announced')
+//             this very day and part ('announced'); or a day told of before left the open list early, with no booked line ('unbooked')
 //   check     not booked and the expected day is over ('overdue'); off the account's open list with no booked line ('dropped'); or the
 //             account and the nodes have different final amounts ('differs')
-//   resolved  it was delayed or to be checked before, and is booked now ('booked')
+//   resolved  it was delayed or to be checked before, and the account has a booked line for it now ('booked')
+// A provisional zero is never to be checked: there is no amount to ask about. A day on which no machine stood idle waits for no idle
+// reward ('no_idle'): without an amount above zero it stays 'waiting'.
 // A stage says where a settlement stands. It never says that something will be paid, and nothing here changes an amount or a total.
 //
-// accounts: account()s. An account that was read decides by itself; the host rows show what is inside, and which hosts still wait
-//   where an announcement names a single host. So the page and the service come to the same stage with different host rows.
+// accounts: account()s. An account that was read decides by itself; the host rows show what is inside. They have a say in the stage in
+//   two cases only: an announcement that names a single host, and a day without an amount on which nothing stood idle. In these two the
+//   page and the service both hand them over, so they come to the same stage.
 //   A host row of a day that account does not have makes no item.
-// now: seconds. An account whose last reading is over three hours old is judged as of that reading (asOf()).
+// now: seconds. An account whose last reading is over three hours old is judged as of that reading (asOf()). A time that is over (the
+//   watch time, the expected day, the hours for rent) counts only once a reading was taken after it: the day may have been booked since
+//   the last one. So nothing is told between two readings and taken back when the second one stays away.
 // rules: the owner's hours; `long` is the watch time, `check` is when rent is to be checked. An hour that is no number is RULES' own.
-// hosts: [{account, host, day, at, parts: {idle, extra, rent}}], a part as partState() has it: {usd, state, why}. usd is the node's own
-//   figure (null: none). A part with local: true is worked out by the dashboard: it is an estimate, never Lium's figure.
+// hosts: [{account, host, day, at, idle, parts: {idle, extra, rent}}], a part as partState() has it: {usd, state, why}. usd is the node's own
+//   figure (null: none). idle: the seconds that machine stood idle that day, where they are known. A part with local: true is worked out by the dashboard: it is an estimate, never Lium's figure.
 //   score, estimate and received of a part are handed on as they are. None of them is ever worked out from another.
 //   Rows of an account that is not in `accounts` make items by themselves: their states are then all there is.
-// delays: [{day, to, part, expected, by, account, host}]: what Lium announced. part: 'idle', 'extra' or 'rent', and it says nothing of any
-//   other part. to: the last day of a range. by: only 'lium' counts. No account: said for everyone; a host is named with its account.
+// delays: [{day, to, part, expected, by, account, host, said}]: what Lium announced. part: 'idle', 'extra' or 'rent', and it says nothing
+//   of any other part. to: the last day of a range. by: only 'lium' counts. No account: said for everyone; a host is named with its
+//   account. said: when. Of several about one part the last one with a day stands.
 // before: [{account, day, part}]: what was delayed or to be checked earlier. Only such a day can be resolved.
 //
-// An item: {key, mark, account, day, part, stage, reason, reasons, usd, noFigure, extra, parts, expected, by, booked, node, book, after, age,
-//   at, from, hosts, hostUsd}
+// An item: {key, mark, account, day, part, stage, reason, reasons, usd, noFigure, extra, parts, expected, by, host, booked, node, book, after,
+//   age, at, from, hosts, hostUsd}
 //   key       stage, group and day. Another stage is another key: a line closed while delayed comes back when it is to be checked.
 //   mark      the account and the key, for a place that holds several accounts
 //   reasons   why this stage, the deciding one first. Besides those above: 'today' (the day still runs), 'node_settled' (the node calls
@@ -689,6 +696,7 @@ export function idleLife(now,then=null){
 //             'settled', 'unverified', 'none'. held: the item waits for this part. A rented extra of zero, or without a figure, is never held.
 //   expected  the UTC day by which it should be booked. by: 'lium' (announced, delay is the announcement) or 'rule' (worked out here from
 //             the seven-day look-back). Rent has neither unless Lium names a day. The item's own is the earliest of its parts'.
+//             host: the one host that day was said of, null for the whole account.
 //   booked    the account's booked line for the group, null where none was seen. node, book: the two amounts where they differ.
 //   after     the newest later day that is booked. age: whole hours since the day ended. at: when the figures were read.
 //   from      whose figures usd rests on: 'account' or 'hosts'. hostUsd is the hosts' own sum: never add it to usd.
@@ -707,8 +715,8 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
  const hours=Object.fromEntries(Object.keys(RULES).map(k=>[k,num(rules?.[k])&&rules[k]>=0?rules[k]:RULES[k]])),items=[]
  const said=listOf(delays).filter(d=>isDay(d.day)&&d.by==='lium'&&(d.host==null||d.account!=null)),saidOn=new Map()
  const on=day=>{if(!said.length)return said;if(!saidOn.has(day))saidOn.set(day,said.filter(d=>day>=d.day&&day<=(isDay(d.to)&&d.to>d.day?d.to:d.day)));return saidOn.get(day)}
- // Among several announcements the one with a day stands first, then the first in the list.
- const pick=list=>list.find(d=>isDay(d.expected))??list[0]??null
+ // Among several announcements those with a day stand first, and of these the one said last.
+ const when=d=>num(d.said)?d.said:-Infinity,last1=list=>list.reduce((x,y)=>x===null||when(y)>when(x)?y:x,null),pick=list=>last1(list.filter(d=>isDay(d.expected)))??last1(list)
  const was=new Set(listOf(before).map(b=>JSON.stringify([b.account??null,b.day,groupOf(b.part)])))
  // The host rows by account and day. A second row of one host and day replaces the first: it is the same money.
  const rows=new Map()
@@ -723,21 +731,30 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
   const a=known.get(id)??null,mine=rows.get(id)??new Map(),newest=a?a.at:Math.max(...[...mine.values()].flatMap(s=>[...s.values()].map(r=>num(r.at)?r.at:-Infinity)))
   const seen=Number.isFinite(newest)?{at:newest}:null,clock=num(now)?asOf(seen,now):seen?.at??null
   if(clock===null)continue
+  // What is known goes as far as the last reading: a time that ended after it is not over yet for this account.
+  const read=seen?Math.min(clock,seen.at):clock
   const days=[...(a?a.row:mine).keys()].filter(d=>isDay(d)&&startOf(d)<=clock).sort()
   const facts=days.map(day=>factsOf(a,day,mine.get(day),clock,hours,made))
   for(const g of ['idle','rent']){
    const last=facts.filter(f=>!f.today&&(f.lines[g]>0||f.parts.some(p=>groupOf(p.part)===g&&p.state==='settled'&&p.usd!==0))).at(-1)?.day??null
    for(const f of facts){
     const parts=f.parts.filter(p=>groupOf(p.part)===g),line=f.lines[g],wrong=f.wrong.find(w=>w.part===g)??null
+    // An idle reward nobody earned: every machine of the account is known to have had no idle second that day.
+    const still=g==='idle'&&f.hosts.length>0&&f.hosts.length>=f.nodes&&f.hosts.every(h=>h.idle===0)&&!parts.some(p=>p.usd>0)
     // What the item waits for: every part with money in it, and the idle reward without a figure. A zero alone is held for the idle
     // reward only: it may still become an amount, while no rent and no rented extra are nothing to wait for.
     for(const p of parts)p.held=waits(p)&&(p.usd>0||p.usd===null&&p.part!=='extra')
     if(g==='idle'&&!parts.some(p=>p.held)){const p=parts.find(p=>p.part==='idle'&&p.state==='settling');if(p)p.held=true}
-    const open=parts.filter(p=>p.held),age=f.age
-    if(!open.length&&!wrong&&!was.size)continue
-    const told=on(f.day).filter(d=>d.account==null||d.account===id),over=d=>!f.today&&clock>=startOf(d)+DAY
-    // A booked line ends the wait for the date, unless the account itself still lists the day.
-    const due=p=>!(line>0&&!f.listed[g])&&(p.expected?over(p.expected):age>=hours.check)
+    // Told of before, off the account's open list before its time, and the ledger has no line for it: it left the list, no more is known.
+    // A ledger row of an unknown kind that fits the amount is such a line. Rows older than a month are no longer read one by one.
+    const past=was.has(JSON.stringify([id,f.day,g])),paid=line>0||f.other>0&&near(f.other,addUp(parts.map(p=>p.usd))??0)
+    const lost=past&&a&&!paid&&!f.today&&!parts.some(p=>p.held)&&f.day>=shift(dayOf(read),-30)?parts.filter(p=>p.state==='settled'&&p.usd>0):[]
+    for(const p of lost){p.held=true;p.state='left'}
+    const open=parts.filter(p=>p.held),age=f.age,hour=ageOf(f.day,read)
+    if(!open.length&&!wrong&&!past)continue
+    const told=on(f.day).filter(d=>d.account==null||d.account===id),over=d=>!f.today&&read>=startOf(d)+DAY
+    // A booked line ends the wait for the date, unless the account itself still lists the day. No amount is no reason to ask.
+    const due=(p,by=p.expected)=>!(line>0&&!f.listed[g])&&!still&&(p.usd!==0||!!p.blank)&&(by?over(by):hour>=hours.check)
     for(const p of open){
      const about=told.filter(d=>d.part===p.part),wide=pick(about.filter(d=>d.host==null)),own=x=>x.part===p.part&&waits(x)&&(x.usd>0||x.usd===null&&x.part!=='extra')
      const inside=f.hosts.filter(h=>h.parts.some(own)),names=new Set((inside.length?inside.map(h=>h.host):about.map(d=>d.host)).filter(h=>h!=null))
@@ -749,24 +766,30 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
      const all=named.length>0&&(inside.length?rest&&named.length===inside.length:named.length>=(f.nodes||Infinity))&&named.every(d=>isDay(d.expected))
      expect(p,all?named.reduce((x,y)=>y.expected>x.expected?y:x):wide,f.day)
      p.told=!!wide||named.length>0
-     p.overdue=due(p)||named.some(d=>isDay(d.expected)&&due(d))
+     p.overdue=due(p)
+     // Over for one host only: the part goes by that host's day, and says of whom it was said.
+     const late=p.overdue?null:named.filter(d=>isDay(d.expected)&&due(p,d.expected)).reduce((x,y)=>x===null||y.expected<x.expected?y:x,null)
+     if(late){expect(p,late,f.day);p.overdue=true}
     }
     const reasons=[],add=(k,yes)=>{if(yes)reasons.push(k)}
     let stage=null
     if(open.length&&f.today){stage='waiting';reasons.push('today')}
+    else if(open.length&&still){stage='waiting';reasons.push('no_idle')}
     else if(open.length||wrong){
-     add('dropped',open.some(p=>p.state==='left'));add('overdue',open.some(p=>p.overdue));add('differs',!!wrong)
+     // One that left the list early is to be checked once its time is over, like any other.
+     const gone=!lost.length||open.some(p=>p.overdue)
+     add('dropped',gone&&open.some(p=>p.state==='left'));add('overdue',open.some(p=>p.overdue));add('differs',!!wrong)
      stage=reasons.length?'check':'waiting'
-     add('announced',open.some(p=>p.told));add('later',open.length&&last>f.day);add('long',open.length&&age>=hours.long)
+     add('unbooked',!gone);add('announced',open.some(p=>p.told));add('later',open.length&&last>f.day);add('long',open.length&&hour>=hours.long)
      if(stage==='waiting'&&reasons.length)stage='delayed'
      add('node_settled',g==='idle'&&open.length&&f.conflict);add('node_open',g==='idle'&&open.length&&a&&!f.listed.idle&&f.node);add('part_booked',open.length&&line>0)
-    }else if(was.has(JSON.stringify([id,f.day,g]))&&(line>0||parts.some(p=>p.state==='settled'&&p.usd>0))){stage='resolved';reasons.push('booked')}
+    }else if(past&&paid){stage='resolved';reasons.push('booked')}
     if(!stage)continue
     const inside=f.hosts.map(h=>{const own=h.parts.filter(p=>groupOf(p.part)===g),set=open.length?own.filter(waits):own;return {host:h.host,at:h.at,usd:addUp(set.map(p=>p.usd)),parts:own}}).filter(h=>h.parts.some(p=>waits(p)||p.usd>0))
     const first=open.filter(p=>p.expected).sort((x,y)=>x.expected<y.expected?-1:x.expected>y.expected?1:0)[0]??null,key=stage+':'+g+':'+f.day
     items.push({key,mark:(id??'')+' '+key,account:id,day:f.day,part:g,stage,reason:reasons[0]??null,reasons,
      usd:open.length?addUp(open.map(p=>p.usd)):wrong?wrong.node:line??addUp(parts.map(p=>p.usd)),noFigure:open.filter(p=>p.usd===null||p.blank).map(p=>p.part),
-     extra:parts.some(p=>p.part==='extra'&&p.usd>0&&(p.held||!open.length)),parts:parts.map(({told,blank,...p})=>p),expected:first?.expected??null,by:first?.by??null,booked:line,node:wrong?.node??null,book:wrong?.book??null,
+     extra:parts.some(p=>p.part==='extra'&&p.usd>0&&(p.held||!open.length)),parts:parts.map(({told,blank,...p})=>p),expected:first?.expected??null,by:first?.by??null,host:first?.by==='lium'?first.delay?.host??null:null,booked:line,node:wrong?.node??null,book:wrong?.book??null,
      after:open.length&&last>f.day?last:null,age:Math.floor(age),at:a?a.at:f.at,from:a?'account':'hosts',hosts:inside,hostUsd:addUp(inside.map(h=>h.usd))})
    }
   }
@@ -784,7 +807,7 @@ function expect(p,delay,day){
 // together: the day waits as long as one of them does.
 function factsOf(a,day,set,clock,rules,made){
  const fresh={held:false,expected:null,by:null,overdue:false,delay:null},age=ageOf(day,clock),today=age<0
- const hosts=[...(set?.values()??[])].map(r=>({host:r.host??null,at:num(r.at)?r.at:null,parts:['idle','extra','rent'].filter(k=>r.parts[k]!==null&&typeof r.parts[k]==='object').map(k=>{
+ const hosts=[...(set?.values()??[])].map(r=>({host:r.host??null,at:num(r.at)?r.at:null,idle:num(r.idle)?r.idle:null,parts:['idle','extra','rent'].filter(k=>r.parts[k]!==null&&typeof r.parts[k]==='object').map(k=>{
   const p=r.parts[k],own=figure(p.usd)
   return {part:k,usd:p.local===true?null:own,state:stand(p.state,p.why),...fresh,score:num(p.score)?p.score:null,estimate:num(p.estimate)?p.estimate:p.local===true?own:null,received:num(p.received)?p.received:null}
  })}))
@@ -795,7 +818,7 @@ function factsOf(a,day,set,clock,rules,made){
    const some=all.filter(p=>state==='settling'||state==='left'?waits(p):p.state===state)
    return [{part:k,usd:addUp(some.map(p=>p.usd)),state,...fresh,blank:some.some(p=>p.usd===null&&k!=='extra')}]
   }),ats=hosts.map(h=>h.at).filter(num)
-  return {day,age,today,parts,hosts,lines:{idle:null,rent:null},wrong:[],listed:{idle:false,rent:false},node:false,conflict:false,nodes:hosts.length,at:ats.length?Math.min(...ats):null}
+  return {day,age,today,parts,hosts,lines:{idle:null,rent:null},other:null,wrong:[],listed:{idle:false,rent:false},node:false,conflict:false,nodes:hosts.length,at:ats.length?Math.min(...ats):null}
  }
  const x=made?.get(day)??accountDay(a,day,clock,rules),r=a.row.get(day),b=a.book.get(day)
  const parts=['idle','extra','rent'].map(k=>{
@@ -805,5 +828,5 @@ function factsOf(a,day,set,clock,rules,made){
   const state=x.parts[k].state==='pending'&&listed===2?'left':p.state==='none'&&usd===0?listed===1?'settling':listed===0?'settled':'none':stand(p.state,p.why)
   return {part:k,usd,state,...fresh,blank:k==='idle'&&none}
  })
- return {day,age,today,parts,hosts,lines:{idle:num(b?.reward)?b.reward:null,rent:num(b?.rent)?b.rent:null},wrong:x.wrong,listed:{idle:r?.idleOpen===1,rent:r?.rentOpen===1},node:x.node,conflict:x.conflict,nodes:r?.nodes??0,at:a.at}
+ return {day,age,today,parts,hosts,lines:{idle:num(b?.reward)?b.reward:null,rent:num(b?.rent)?b.rent:null},other:num(b?.other)?b.other:null,wrong:x.wrong,listed:{idle:r?.idleOpen===1,rent:r?.rentOpen===1},node:x.node,conflict:x.conflict,nodes:r?.nodes??0,at:a.at}
 }
