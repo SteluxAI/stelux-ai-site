@@ -2889,68 +2889,53 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 @media(max-width:600px){.ecols{grid-template-columns:1fr;gap:20px}.esrc summary{min-height:50px}.esrc>summary>small,.esrc summary>b{min-width:0;flex:none}.erow{min-height:44px}}
 
 /* ---- What the host did: the last item of its GPU row (host24()). It has a GPU tile's own size, frame, head line and foot line
-   (.gt); between them stand what the host does now, a lane a GPU over the time chosen with its marks, and the latest changes. The
-   list takes what room the tile beside it leaves and shows whole lines only: its box wraps into a second column, out of sight.
-   Within it, a line gives up how long before it cuts its words. What the host does now stands on the line of the tile's first
-   figures: the unseen first piece of that line is as large as they are; what has no room in it wraps out of sight whole, the start
-   before how long. With one GPU the card stands beside the tile, on a phone under it,
-   as tall. Time runs from left to right in every language, as in the GPU activity panel. ---- */
-.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
+   (.gt); between them the ring of the time chosen and, beside it, the hours of each part, in the room the tile beside it leaves: with
+   one GPU the card stands beside the tile, on a phone under it, as tall. The ring is as large as that room, the picture's 104 px at
+   most. A part that has no room beside it wraps out of sight whole. ---- */
+.host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-s:#7f8a96;container-type:inline-size;
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
 .h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:600}
-/* On the smallest phones a long name (Russian, Spanish) has room in the size of the lines below it. */
-@container (max-width:200px){.h24 .gpuopen strong{font-size:12.5px}}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
 .h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
-.pmbtn .hface{display:flex}
-/* --need: the width of the card, or of the row of marks, from which a text has room (host24(), hostMarks()). Below it the text has
-   no width at all; of the button's two faces one always shows. It ends in .413 px: no browser lays a box out at such a width (they
-   count in 1/64 or 1/60 px), so the two are never equal and the factor makes the smallest difference all or nothing. */
-.pmbtn .hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
-.pmbtn .hface i+i{max-width:calc((var(--need) - 100cqi)*999999)}
-.tl-marks.hmarks{height:14px;line-height:14px;margin-top:1px}
-.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
-.h24 .hnow{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:4px;height:21px;min-width:0;margin-top:11px;overflow:hidden;line-height:20px;white-space:nowrap}
-.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:600;line-height:1.3}
-.hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*999999)}.hnow .hall>span{flex:none}
-.hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*999999))}
-.hnow .dot{margin-inline-end:4px;vertical-align:1px}
-.hnow b{font-size:13.5px;font-weight:600}
-.hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.hnow time{margin-inline-start:auto;padding-inline-start:8px;font-size:12px}
-.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:44px}
-.hlanes{display:grid;gap:var(--gap)}
-.hlane{display:grid;grid-template-columns:var(--num) minmax(0,1fr);align-items:center;height:var(--lane)}
-.hstrip:not(.named) .hlane{grid-template-columns:minmax(0,1fr)}
-.hlane>i{font-style:normal;white-space:nowrap;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
-.hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
-.hstrip .hmarks{margin-left:var(--num)}
-/* Lanes too thin for a gap between them: one block, with a fine line under each. */
-.hstrip.flush .hlanes{border-radius:4px;overflow:hidden}.hstrip.flush .tl-bar{border-radius:0;box-shadow:inset 0 -1px #14181c73}
-.h24 .hlist{flex:1 1 0;display:flex;flex-flow:column wrap;align-content:flex-start;gap:0 40px;min-height:17px;margin:3px 0 0;padding:0;overflow:hidden;list-style:none;font-size:12.5px}
-.h24 .hstrip:not(.named,.thin)+.hlist{margin-top:5px}.h24 .hstrip.thin+.hlist{margin-top:2px}
-.hlist li{display:flex;flex:none;flex-wrap:wrap;align-items:center;column-gap:7px;width:100%;height:17px;line-height:17px;overflow:hidden}
-.hlist li[hidden]{display:none}
-.hlist li>span{flex:0 1 auto;max-width:calc(100% - 14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hlist .dot{flex:none}.hlist .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
-.hlist{--t:62px}.hlist.dated{--t:96px}
-.hlist time{display:inline-block;min-width:37px;color:var(--muted);font-variant-numeric:tabular-nums}.hlist.dated time{min-width:71px}.hlist time i{font-style:normal}
-@container (max-width:200px){.hlist.dated time{min-width:35px}.hlist time i{display:none}}
-.hlist b{font-weight:500}.hlist b i{font-style:normal;color:var(--muted);font-weight:400}
-.hlist small{display:flex;flex:none;margin-inline-start:auto;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-/* How long, in words where they have room beside the line's own text (--need), else in hours. */
-.hlist small i{font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need,0px))*999999)}.hlist small i+i{max-width:calc((var(--need,0px) - 100cqi)*999999)}
-.hlist li.quiet{color:var(--muted)}
-.h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
-.h24 .gnow b .forms{display:inline-flex;vertical-align:bottom}.h24 .gnow b .forms i{font-style:normal;white-space:pre;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}.h24 .gnow b .forms i+i{max-width:calc((var(--need) - 100cqi)*999999)}
-/* Its sheet: the lanes larger, each under its GPU's name, and the hours without readings as a state of their own. */
+.h24 .hface{display:flex}
+/* --need: the width of the card, of its ring or of the sheet's row of marks, from which a text has room (host24(), hostMarks()).
+   Below it the text has no width at all; of a text's two faces (faces()) one always shows. It ends in .413 px: no browser lays a box out at
+   such a width (they count in 1/64 or 1/60 px), so the two are never equal and the factor makes the smallest difference all or nothing. */
+.hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
+.hface i+i{max-width:calc((var(--need) - 100cqi)*999999)}
+.h24 .hbody{flex:1 1 0;display:flex;align-items:center;gap:clamp(12px,7cqi,18px);min-height:84px;margin:6px 0 4px;container-type:size}
+.hring{position:relative;flex:none;display:grid;place-content:center;justify-items:center;width:min(100cqb - 12px,104px,43cqi);aspect-ratio:1;container-type:inline-size;line-height:1.15}
+.hring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke:#28323a;stroke-width:11}
+.hring b{font-size:19.2cqi;font-weight:600;font-variant-numeric:tabular-nums}
+.hring small{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);max-height:var(--on);overflow:hidden;font-size:12px;line-height:16px;white-space:nowrap;color:var(--muted)}
+.hparts{flex:1 1 0;min-width:0;height:100cqb;display:flex;flex-flow:column wrap;justify-content:center;gap:9px 40px;overflow:hidden}
+.hpart{flex:none;width:100%}
+.hpart b{display:block;font-size:16px;font-weight:600;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}.hpart b i{font-style:normal}
+.hpart small{font-size:12px;font-weight:400;line-height:1;color:var(--muted)}
+.hpart>span{display:block;padding-inline-start:14px;font-size:12.5px;line-height:17px;word-break:keep-all;color:var(--muted)}
+.hpart>span i{display:inline-block;width:8px;height:8px;margin-inline:-14px 6px;border-radius:50%}.hpart i.tl-n{box-shadow:inset 0 0 0 1.5px currentColor}
+/* The narrowest card, on the smallest phones with several GPUs: a long name (Vietnamese, Indonesian) has room there in a smaller type. */
+@container (max-width:200px){.h24 .gpuopen strong,.hpart>span{font-size:12px}.h24 .pmbtn{padding:0 6px;gap:3px}.h24 .hbody{gap:10px}}
+/* Three of them, or four, in a smaller type where the tile is low; what does not fit even so is the smaller of standby and no readings. */
+@container (max-height:170px){.hparts[data-k="4"]{gap:clamp(3px,(100cqb - 123px)/3,7px) 40px}.hparts[data-k="4"] b{font-size:14px;line-height:16px}.hparts[data-k="4"] .hpart>span{font-size:12px;line-height:14px}}
+@container (max-height:128px){.hparts[data-k="4"] .less{order:1}.hparts:is([data-k="3"],[data-k="4"]){gap:clamp(3px,(100cqb - 97px)/2,8px) 40px}.hparts[data-k="3"] b{font-size:14px;line-height:16px}.hparts[data-k="3"] .hpart>span{font-size:12px;line-height:14px}}
+/* The arcs grow from where each begins when the page appears, and go to their new places when another time is chosen (morph() gives the
+   card .turn for that one drawing); new readings show at once. */
+:is(.swap,.mix,.draw) .hring circle{animation:arc var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms + var(--after,0ms) - var(--late,0ms))}
+:is(.swap,.mix,.draw) .hring circle:first-child{animation:none}
+@keyframes arc{from{stroke-dasharray:0 100}}
+.turn .hring circle{transition:stroke-dasharray var(--t-draw) var(--ease-out),stroke-dashoffset var(--t-draw) var(--ease-out)}
+.h24 .gbase{flex:none;min-height:0}.h24 .gnow b small{font-size:12px}.h24 .gnow b.orange{color:var(--orange)}
+/* Its sheet: a lane a GPU over that time, on a host with several each under its GPU's name, with the marks below; and the hours without
+   readings as a state of their own. Time runs from left to right in every language, as in the GPU activity panel. */
 .tl-sum i.tl-n{background:#ffffff33}
-#modal .hstrip.named{--num:0px}#modal .named .hlane{display:block;height:auto}
-#modal .hlane>i{display:block;margin-bottom:3px;font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis}
-#modal .tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
+.hstrip{direction:ltr;min-width:0}
 #modal .hstrip+h3{margin-top:18px}
-#modal .hlanes{cursor:default}
+.hlanes{display:grid;gap:var(--gap);cursor:default}
+.hlane>i{display:block;margin-bottom:3px;font-style:normal;font-size:13px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
+.tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
+.hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
 /* Where how long it was wraps on a phone, it stands under the line's words, not under the dot (7px, 8px from them). */
 #modal .tl-list li:not(.quiet){padding-inline-start:15px}#modal .tl-list li:not(.quiet)>.dot{margin-inline-start:-15px}
 #modal .tl-list .dot.dim{background:none;box-shadow:inset 0 0 0 1.5px currentColor;color:var(--gray)}
@@ -2959,5 +2944,4 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
  .host .hrows.solo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;overflow:visible}
  .host .h24{font-size:13.5px}
  .h24 .pmbtn{margin-block:-5px}
- .h24 .hnow{margin-top:10px}
 }

@@ -2501,8 +2501,8 @@ function heSet(i,s){
  if(!h)return
  // The Overview's own time chosen here is no choice of its own: the card follows again.
  if(timeKey(s)===timeKey(pageTime()))heAt.delete(hostText(h));else heAt.set(hostText(h),s)
- // The card alone follows, where it is; its bars come in from the left, as the monitor's strips do after a choice (ease()).
- answer(false,()=>{if(!still())for(const b of document.querySelectorAll(`#app .host[data-host="${i}"] .h24 .tl-bar`))b.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:420,easing:EASE})})
+ // The card alone follows, where it is: its ring turns to that time (morph()).
+ answer(false)
 }
 const pmSlot=()=>!data?.hosts?.length?'':screen==='tune'?pmButton('days')+pmButton('chart'):screen==='overview'?pmButton('days'):screen==='pulse'?pmButton('tl')+pickButton():''
 // ---- The GPU monitor's filter (owner, 2026-12-19: several choices at once, in place of the host menu on that page) ----
@@ -3821,8 +3821,6 @@ function poolPop(b){
 // host did (host24()): arrows, or a swipe; the row itself scrolls, so nothing is redrawn. The place a row was left at is kept by
 // the host's name while the page is open, and so is what its head says (hostPaged()): a refresh draws both as they stand.
 const hostOpen=new Set(),hostAt=new Map(),hostHead=new Map()
-// How many lines of a host's activity card are in view (hostParts()): two, and more beside a GPU's tile that carries a note.
-const hostShown=new Map()
 // Where no host of the answer has a record of its minutes (the invite beta sends none), no card claims that the host was silent.
 const hostActs=()=>data.hosts.some(h=>h.timeline?.cards?.length)
 const pageDots=(pages,on)=>Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
@@ -3839,12 +3837,15 @@ function hostRows(h,idx){
 }
 // ---- What one host did: the last item of its GPU row (owner, 2026-12-22) ----
 // His words: 「每个主机最右边的卡片是否能做一个类似于显卡活动的卡片，但是这个是追踪整个主机的。这样用户可以知道这个主机什么时候出租什么时候挖矿
-// 等」. Every host has it where the service sends the record (hostActs()), in the size and look of a GPU's tile: what the host does now and since when, a lane a GPU over the time
-// chosen (heOf()), the latest changes, and the share of that time it was rented. A press opens all of it (openHostActivity()).
+// 等」, the same evening 「感觉信息太多了需要做的更加简洁一些」, and of four designs 「使用环形图」. Every host has it where the service sends the record
+// (hostActs()), in the size and look of a GPU's tile: a ring of the time chosen (heOf()) by what its GPUs did, the hours of each part
+// beside it, and at the foot what the host does now. A press opens all of it, every lane and every change (openHostActivity()).
 // It reads the once-a-minute record the GPU activity panel reads (tlCard()) and tells three states of it: rented; on its idle job or
 // mining, its clocks locked or not; on standby. No money is on it.
 const SHORT_S=180,GAP_S=600
 const heState=(h,s)=>s==='r'?T('Rented','出租中'):s==='s'?T('Standby','待机'):ownJob(h)?miningName():modes().pearl
+// The same in the fewest words, for the card's parts; n: the time without readings.
+const hePart=(h,s)=>s==='r'?T('Rented','出租'):s==='s'?T('Standby','待机'):s==='n'?T('No readings','没有读数'):ownJob(h)?miningName():T('Idle job','默认任务')
 // The host's GPUs, each with its record in the three states (locked and unlocked are one, 'l'): seg as read, runs as they are told
 // (hostSpells()). It begins with the first minute really kept: a host added an hour ago has not been silent for two days. A host
 // that reports no GPU now has the ones its record knows.
@@ -3856,7 +3857,7 @@ function hostRuns(h){
   return {c,x:seg.length?{id:x.id,first:seg[0][0],end:x.end,seg,blips:[],runs:hostSpells(c,seg)}:null}
  })
 }
-// A GPU's stretches as the card tells them, [from, to, state, a change]: what it does now, the list and the note under the pointer
+// A GPU's stretches as they are told, [from, to, state, a change]: the card's foot, the sheet's list and the note under the pointer
 // go by the same ones. One of three minutes or less is none of its own, and the idle job goes on over it; two rentals stay two,
 // however short the break between them. After more than ten minutes without readings the idle job goes on as it was, and a rental
 // is a line of its own again, from the start of the present lease where that lies in the gap; a lease that began before the gap is
@@ -3905,9 +3906,9 @@ const hostKept=(t,list)=>t.kept.length?T('Kept since ','从 ')+t.kept.map(g=>clo
 const hostNone=t=>t.kept.length>0&&t.m>=t.n&&!t.any
 // The part of that time it was rented (hostSums()), whole percent but for the first and the last, which are never rounded to 0 or 100.
 const sharePct=(a,all)=>{const p=a/all*100;return !a?'0%':a===all?'100%':p<1?num(Math.max(.1,p),1,'%'):p>99?num(Math.min(99.9,p),1,'%'):num(p,0,'%')}
-// One GPU: hours, under one its minutes. Several: hours added over all of them, and said so. fine: up to where a tenth is told.
-const hostHours=(m,n,fine=99.95)=>{if(n<2&&m&&m<60)return minutes(m)
- const v=m/60,s=num(v,v&&v<fine?1:0);return n>1?s+' '+T('GPU·h','卡·小时'):T(s+' h',s+' 小时')}
+// One GPU: hours, under one its minutes. Several: hours added over all of them, and said so.
+const hostHours=(m,n)=>{if(n<2&&m&&m<60)return minutes(m)
+ const v=m/60,s=num(v,v&&v<99.95?1:0);return n>1?s+' '+T('GPU·h','卡·小时'):T(s+' h',s+' 小时')}
 // Every change of the host in that time, newest first: when a GPU was rented, went to its idle job or stood by, and for how long
 // (hostSpells()). Where a record begins nothing is known to have changed, and a gap in the readings has a line. A rental that runs
 // into such a gap was on for that long at least. GPUs that changed together are one line.
@@ -3930,21 +3931,10 @@ function hostChanges(h,list,win){
   const same=out.find(o=>o.at-c.at<=90&&o.s===c.s&&!!o.live===!!c.live&&!!o.open===!!c.open&&Math.abs(o.m-c.m)<=3&&!o.k.includes(c.k[0]))
   if(same)same.k.push(c.k[0]);else out.push(c)
  }
- // text: in full, for the sheet; brief: in the fewest words, for the card. more: how long, in words; less: in hours, where a line of
- // the card has no room for the words.
- const long=(c,few)=>c.live&&c.s==='r'?few?heState(h,'r'):T('still rented','仍在出租'):c.live&&c.s==='l'?'':(c.s==='r'&&!few?T('ran ','租了 '):'')+(c.open?'≥ ':'')+(few?hostHours(c.m,1,9.95):minutes(c.m))
- return out.map(c=>({...c,tone:{r:'violet',l:'green',s:'gray',n:'dim'}[c.s],
-  text:c.s==='r'?T('Rental started','开始出租'):c.s==='n'?T('No readings','没有读数'):c.s==='s'?heState(h,'s'):ownJob(h)?T('External mining','转为外部挖矿'):T('Lium default job','转为 Lium 默认任务'),
-  brief:c.s==='r'?T('Rental','开始出租'):c.s==='n'?T('No readings','没有读数'):c.s==='s'?heState(h,'s'):ownJob(h)?miningName():T('Idle job','默认任务'),
-  more:long(c),less:long(c,true)}))
-}
-// The changes the card itself lists, where two or three lines have room: what the whole host does now stands above the lanes, with
-// its start (at, hostNow()), and a standby of ten minutes or less between two states is a step on the way. Both are left to the
-// sheet, so the last rental and what came before it are in view; where that leaves no two lines they stay. GPUs that are all
-// rented keep the line of each rental that began at another time.
-function hostBrief(ch,n,at){
- const now=c=>c.live&&at!==null&&(c.s==='l'||c.s==='s'||c.at===at&&c.k.length===n),step=c=>c.s==='s'&&!c.live&&c.m<=10,said=ch.filter(c=>!step(c)),rest=said.filter(c=>!now(c))
- return (rest.length>1?rest:said.length>1||rest.length&&ch.length>2?said:ch).slice(0,6)
+ // more: how long, in words.
+ const long=c=>c.live&&c.s==='r'?T('still rented','仍在出租'):c.live&&c.s==='l'?'':(c.s==='r'?T('ran ','租了 '):'')+(c.open?'≥ ':'')+minutes(c.m)
+ return out.map(c=>({...c,tone:{r:'violet',l:'green',s:'gray',n:'dim'}[c.s],more:long(c),
+  text:c.s==='r'?T('Rental started','开始出租'):c.s==='n'?T('No readings','没有读数'):c.s==='s'?heState(h,'s'):ownJob(h)?T('External mining','转为外部挖矿'):T('Lium default job','转为 Lium 默认任务')}))
 }
 // Which GPUs a line is about, on a host with several: "GPU 1", "GPU 0, 2", "GPU 0–7".
 function gpuNames(list,ks){
@@ -3952,32 +3942,21 @@ function gpuNames(list,ks){
  const n=ks.map(k=>list[k].c.index).filter(N).sort((a,b)=>a-b),row=n.length>2&&n.at(-1)-n[0]===n.length-1
  return 'GPU '+(row?num(n[0])+'–'+num(n.at(-1)):n.map(x=>num(x)).join(', ')||'—')
 }
-// What the host does now, in the words its GPUs' tiles use, for how long and since when: the stretch its record is in, or for a
-// rental the record has not reached yet, the rental's own start. GPUs that do different things are counted, and where the counts
-// have no room beside one another (--need, inkWide()) one of them stands for all: how many of the GPUs are rented. A host that
-// says nothing is told as its badge tells it, since its last report. {html, at: the start it names}; what has no room is left out
-// whole, the start before how long (.hnow).
+// What the host does now, for the card's foot: {say, brief, how, tone}; brief: what stands for say where the foot has no room for it.
+// One GPU: the stretch its record is in, or for a rental the record has not reached yet, the rental's own start. Several: how many of
+// them are rented. A host that says nothing is told as its badge tells it, since its last report.
 function hostNow(h,list){
- const say=(tone,text)=>`<span>${point(tone)} <b>${text}</b></span>`
- const one=(tone,text,m=null,at=null,open=false)=>({at,html:say(tone,text)+(N(m)&&m>=0?`<small>· ${open?'≥ ':''}${minutes(m)}</small>`:'')+(N(at)?`<time>${T('since ','')+clockText(at).slice(localDate(at)===localDate(data.time)?6:0)+T('',' 起')}</time>`:'')})
+ const now=T('Now','当前'),long=(m,open)=>(open?'≥ ':'')+minutes(m)
  if(silent(h)||powerOff(h)||!h.cards.length){
-  const m=silent(h)&&N(h.at)&&h.at>0?Math.round((data.time-h.at)/60):null,ends=[...new Set(list.map(l=>l.x?.seg.at(-1)[1]))],at=m!==null&&ends.length===1&&N(ends[0])?ends[0]:null
-  return blip(h)?one('gray',T('Offline for a moment','短暂离线'),m,at):h.online===false?one(offDuty(h)||powerOff(h)?'gray':'orange',T('Offline','离线'),m,at):one('orange',T('No data','无数据'),m,at)
+  const m=silent(h)&&N(h.at)&&h.at>0?Math.round((data.time-h.at)/60):-1,off=h.online===false,brief=off?T('Offline','离线'):T('No data','无数据'),state=blip(h)?T('Offline for a moment','短暂离线'):brief
+  return {...m<0?{say:now,brief:'',how:state}:{say:off&&!blip(h)?T('Offline for','已离线'):state,brief,how:long(m)},tone:blip(h)||off&&(offDuty(h)||powerOff(h))?'':'orange'}
  }
- const cards=list.map(({c,x})=>{
-  const s={rented:'r',pearl:'l',standby:'s'}[c.mode]||'u',last=x?.seg.at(-1),on=last&&last[2]===s&&last[1]>=x.end-GAP_S,run=x?.runs.at(-1),lease=s==='r'&&N(c.lease?.start)?c.lease.start:null
-  // On since before the record began, or since before a gap in it: at least that long, unless the rental's own start is known.
-  const told=on&&run?.[2]===s&&run[1]===last[1]?run:null,begun=on&&(told||last)[0],open=on&&(begun<=x.first+60||told?.[3]===false),from=on?open&&lease?Math.min(lease,begun):begun:lease
-  return {s,from,open:open&&!lease,m:N(from)?Math.max(0,Math.round(((on?x.end:data.time)-from)/60)):null}
- }),kinds=['r','l','s','u'].map(s=>[s,cards.filter(c=>c.s===s)]).filter(([,l])=>l.length),tone={r:'violet',l:'green',s:'gray',u:'orange'}
- if(kinds.length===1){
-  // All alike: since the last of them joined.
-  const [s,l]=kinds[0],c=l.every(c=>N(c.m))?l.reduce((a,b)=>b.m<a.m?b:a):{m:null}
-  return one(tone[s],s==='u'?modes().unknown:heState(h,s),c.m,c.open?null:c.from,c.open)
- }
- const all=cards.length,said=kinds.map(([s,{length:n}])=>[tone[s],s==='r'?T(`${n} rented`,`${n} 张在租`):s==='s'?T(`${n} standby`,`${n} 张待机`):s==='u'?n+' '+modes().unknown:ownJob(h)?n+' '+miningName():n===1?T(`${n} idle job`,`${n} 张默认任务`):T(`${n} idle jobs`,`${n} 张默认任务`)])
- const need=Math.ceil(sum(said,([,t])=>inkWide(t,600,13.5)+17)+12*(said.length-1))+2,[s,{length:n}]=kinds[0]
- return {at:null,html:`<span class="hall" style="--need:${need}.413px">${said.map(([t,text])=>say(t,text)).join('')}</span><span class="hone" style="--need:${need}.413px" aria-hidden="true">${say(tone[s],s==='r'?T(`${n} of ${all} rented`,`${all} 张中 ${n} 张在租`):`${n}/${all} ${s==='u'?modes().unknown:heState(h,s)}`)}</span>`}
+ if(list.length>1)return {say:now,how:`${num(h.cards.filter(c=>c.mode==='rented').length)} / ${num(list.length)} <small>${T('rented','张在租')}</small>`}
+ const {c,x}=list[0],s={rented:'r',pearl:'l',standby:'s'}[c.mode],last=x?.seg.at(-1),on=last&&last[2]===s&&last[1]>=x.end-GAP_S,run=x?.runs.at(-1),lease=s==='r'&&N(c.lease?.start)?c.lease.start:null
+ // On since before the record began, or since before a gap in it: at least that long, unless the rental's own start is known.
+ const told=on&&run?.[2]===s&&run[1]===last[1]?run:null,begun=on&&(told||last)[0],open=on&&(begun<=x.first+60||told?.[3]===false),from=on?open&&lease?Math.min(lease,begun):begun:lease
+ if(!N(from))return {say:now,brief:'',how:s?heState(h,s):modes().unknown,tone:s?'':'orange'}
+ return {say:s==='r'?T('Rented for','已出租'):s==='s'?T('On standby for','已待机'):ownJob(h)?T('External mining for','外部挖矿已跑'):T('Idle job for','默认任务已跑'),brief:hePart(h,s),how:long(Math.max(0,Math.round(((on?x.end:data.time)-from)/60)),open&&!lease)}
 }
 // How wide a text is drawn, in px: what a narrow card has room for is told to the style sheet as a width (--need), so it holds at
 // every size without a measure of the page.
@@ -3994,18 +3973,17 @@ function inkWide(s,weight,px){
  }
  return w
 }
+// A text in full where the card is at least so wide, else in short.
+const faces=(full,brief,need)=>full===brief?`<span>${full}</span>`:`<span class="hface" style="--need:${Math.ceil(need)}.413px"><i>${full}</i><i aria-hidden="true">${brief}</i></span>`
 // The time on the card's button, in full where the head has room for it beside the card's name, else in short. In a language whose
 // two names leave a narrow card no room for the calendar's mark beside them, the button goes without it (tightFace()).
 const tightFace=brief=>inkWide(T('Host activity','主机活动'),600,14)+inkWide(brief,600,12)+62>172
-function timeFace(full,brief){
- if(full===brief)return `<span>${full}</span>`
- return `<span class="hface" style="--need:${Math.ceil(inkWide(T('Host activity','主机活动'),600,14)+inkWide(full,600,12))+(tightFace(brief)?45:62)}.413px"><i>${full}</i><i>${brief}</i></span>`
-}
-// The marks under the lanes, on the reader's own whole hours or midnights: two to four on the card, more on the sheet (fine). One
-// that would run into the edge, into "now" or into its neighbour is left out below the width it needs.
-function hostMarks({from,to,past},fine=false){
+const timeFace=(full,brief)=>faces(full,brief,inkWide(T('Host activity','主机活动'),600,14)+inkWide(full,600,12)+(tightFace(brief)?45:62))
+// The marks under the sheet's lanes, on the reader's own whole hours or midnights. One that would run into the edge, into "now" or into
+// its neighbour is left out below the width it needs.
+function hostMarks({from,to,past}){
  const w=to-from,hrs=w/3600,days=hrs>54,end=past?'24:00':T('now','现在'),tail=inkWide(end,400,12),out=[]
- // step: from one mark to the next, in days or hours; part: the same with the finer ones between them.
+ // step: from one main mark to the next, in days or hours; part: the same with the finer ones between them.
  const step=days?hrs<=100?1:hrs<=8*24?2:hrs<=16*24?4:7:hrs<=9?2:hrs<=30?6:12,part=!days?step/2:step===7?7:Math.ceil(step/2)
  const put=(t,label,main)=>{
   const f=(t-from)/w,half=inkWide(label,400,12)/2,need=Math.max(half/f,(half+tail+9)/(1-f),main?0:(half*2+9)*w/(part*(days?86400:3600)))
@@ -4014,32 +3992,27 @@ function hostMarks({from,to,past},fine=false){
  if(days){
   // Counted back from the last midnight, so the marks stand as evenly in a month as in a week.
   let date=localDate(to-1)
-  for(let k=0;dayStart(date)>from;k++,date=nextDate(date,-1)){
-   const main=k%step===step-1
-   if(main||fine&&k%part===part-1)put(dayStart(date),mmdd(date),main)
-  }
+  for(let k=0;dayStart(date)>from;k++,date=nextDate(date,-1))if(k%part===part-1)put(dayStart(date),mmdd(date),k%step===step-1)
  }else{
   const r=((new Date(from*1000).getTimezoneOffset()*60)%3600+3600)%3600
   for(let t=Math.ceil((from-r)/3600)*3600+r;t<to;t+=3600){
-   const d=new Date(t*1000),hr=d.getHours(),main=hr%step===0
-   if(main||fine&&hr%part===0)put(t,hr?two(hr)+':00':clockText(t).slice(0,5),main)
+   const d=new Date(t*1000),hr=d.getHours()
+   if(hr%part===0)put(t,hr?two(hr)+':00':clockText(t).slice(0,5),hr%step===0)
   }
  }
  return `<div class="tl-marks hmarks">${out.join('')}<span class="end">${end}</span></div>`
 }
-// The lanes, one a GPU, thinner the more there are, so that two changes have room under eight of them as well; two of them carry
-// their GPU's number, which would run into one another beside thinner ones; the sheet has every GPU's whole name over its lane (owner,
-// 2026-12-22). The time they span goes with them, so the note under the pointer (laneNote())
-// reads the card's own time and not the page's.
-function hostLanes(h,i,list,win,big=false){
- const n=list.length,lane=big?n<2?24:n<5?16:n<9?11:8:n<2?16:n===2?9:n===3?6:n<7?Math.floor(25/n)-1:Math.max(1,Math.floor(24/n)),gap=big?n<9?8:6:n<4?3:n<7?1:0,name=heName(heOf(h)),named=n>1&&(big||n<3)
+// The sheet's lanes, one a GPU, thinner the more there are; on a host with several each stands under its GPU's whole name (owner,
+// 2026-12-22). The time they span goes with them, so the note under the pointer (laneNote()) reads the card's own time and not the page's.
+function hostLanes(h,i,list,win){
+ const n=list.length,name=heName(heOf(h))
  const say=x=>['r','l','s'].map(k=>[k,x?tlTotals(x,win)[k]:0]).filter(([,m])=>m).map(([k,m])=>heState(h,k)+' '+minutes(m)).join(cjk()?'，':', ')||T('No readings','没有读数')
  const sum=(n>1?list.slice(0,8).map(({c,x})=>`GPU ${num(c.index)}: ${say(x)}`).join(' · '):say(list[0]?.x))+(cjk()?'。':'.')+T(' Point along it for each stretch; click for all of it.',' 移动鼠标看每一段，点击查看全部。')
- return `<div class="hstrip${named?' named':n>1?gap?' thin':' thin flush':''}" style="--lane:${lane}px;--gap:${gap}px"><div class="hlanes" data-lanes="${i} ${win.from} ${win.to}" data-name="${e(name)}" data-hint="${e(sum)}"${big?'':` data-act="hact${i}"`}>${list.map(({c,x})=>`<div class="hlane">${named?`<i aria-hidden="true">${big?[hostName(h),'GPU '+num(c.index),e(brand(c,c.name||hostText(h)))].filter(Boolean).join(' · '):'GPU '+num(c.index)}</i>`:''}<div class="tl-bar" style="${x?tlPaint(x,win):''}" role="img" aria-label="${e((n>1?'GPU '+num(c.index)+' · ':'')+name+': '+say(x))}"></div></div>`).join('')}</div>${hostMarks(win,big)}</div>`
+ return `<div class="hstrip" style="--lane:${n<2?24:n<5?16:n<9?11:8}px;--gap:${n<9?8:6}px"><div class="hlanes" data-lanes="${i} ${win.from} ${win.to}" data-name="${e(name)}" data-hint="${e(sum)}">${list.map(({c,x})=>`<div class="hlane">${n>1?`<i aria-hidden="true">${[hostName(h),'GPU '+num(c.index),e(brand(c,c.name||hostText(h)))].filter(Boolean).join(' · ')}</i>`:''}<div class="tl-bar" style="${x?tlPaint(x,win):''}" role="img" aria-label="${e((n>1?'GPU '+num(c.index)+' · ':'')+name+': '+say(x))}"></div></div>`).join('')}</div>${hostMarks(win)}</div>`
 }
-// What a host's lanes show at a point: the GPU's lane nearest to it, and the stretch there, from when to when and how long. A stretch
+// What those lanes show at a point: the GPU's lane nearest to it, and the stretch there, from when to when and how long. A stretch
 // too short to be hit is taken from close by, one with a line of its own (hostChanges()) before one without. The idle job that went on
-// over a short break is told as the one stretch it is everywhere else on the card.
+// over a short break is told as the one stretch it is everywhere else.
 function laneNote(box,x0,y0){
  const [i,from,to]=(box.dataset.lanes||'').split(' ').map(Number),h=data?.hosts[i]
  if(!h)return null
@@ -4051,32 +4024,39 @@ function laneNote(box,x0,y0){
  const q=Math.min(seg[1]-1,Math.max(seg[0],t)),[a,b,s]=x.runs.find(r=>r[2]===seg[2]&&r[0]<=q&&r[1]>q)||seg
  return [who+heState(h,s),clockText(a)+' – '+(b>=x.end-GAP_S&&!silent(h)?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))]
 }
-function host24(h,i){
- const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,now=hostNow(h,list),title=T('Host activity','主机活动'),s=heOf(h)
- // The hour today, the date with it on any other day; the lines in view line up their words behind the longer of the two (--t).
- // Two lines have room at every size, more where the tile beside it is taller; the places are always six, so a refresh changes
- // words and no elements.
- const top=hostBrief(hostChanges(h,list,win),n,now.at).map(c=>({...c,day:localDate(c.at)!==localDate(data.time)})),dated=top.slice(0,hostShown.get(hostText(h))??2).some(c=>c.day)
- const who=c=>n>1?gpuNames(list,c.k)+' ':'',long=(c,need)=>`<small${need?` style="--need:calc(${c.day?'96px':'var(--t)'} + ${need}.413px)"`:''}><i>${c.more}</i><i aria-hidden="true">${c.less}</i></small>`,line=c=>`<li>${point(c.tone)}<span><time>${c.day?`${clockText(c.at).slice(0,5)}<i> ${clockText(c.at).slice(6)}</i>`:clockText(c.at).slice(6)}</time> <b>${n>1?`<i>${gpuNames(list,c.k)}</i> `:''}${c.brief}</b></span>${long(c,Math.ceil(inkWide(who(c)+c.brief,500,12.5)+inkWide(c.more,400,12)))}</li>`
- const none=`<li hidden>${point('dim')}<span><time></time> <b></b></span>${long({more:'',less:''})}</li>`
- const tip=[...['r','l','s'].filter(k=>t[k]).map(k=>heState(h,k)+' '+hostHours(t[k],n)),t.n-t.m>30?T('No readings','没有读数')+' '+hostHours(t.n-t.m,n):'',hostKept(t,list)].filter(Boolean).join(' · ')
- // A record younger than the time chosen: from when the share is, in place of the hours where both have no room.
- const pc=t.any?sharePct(t.r,t.all):'—',hours=hostHours(t.r,n),since=t.any&&t.kept.length?Math.min(...t.kept.map(g=>g.at)):null,begun=since===null?'':'· '+T('since ','')+(localDate(since)===localDate(data.time)?clockText(since).slice(6):clockText(since).slice(0,5))+T('',' 起')
- const share=!t.any?pc:begun?`${pc} <small class="forms" style="--need:${Math.ceil(inkWide(T('Rented','出租占比'),400,12.5)+inkWide(pc,600,14)+inkWide(`· ${hours} ${begun}`,400,12))+20}.413px"><i>· ${hours} ${begun}</i><i aria-hidden="true">${begun}</i></small>`:`${pc} <small>· ${hours}</small>`
- return `<div class="h24 gt${tightFace(heBrief(s))?' tight':''}" data-h24 data-span="${timeKey(s)}" data-act="hact${i}" role="group" aria-label="${e(hostText(h)+' · '+title+' · '+heName(s))}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="hact${i}" aria-label="${e(hostText(h)+' · '+title+T(' · details',' · 查看详情'))}"><strong>${title}</strong></button></div>${pmButton('he'+i)}</div>
- <div class="hnow">${now.html}</div>
- ${hostLanes(h,i,list,win)}
- <ul class="hlist${dated?' dated':''}">${[0,1,2,3,4,5].map(k=>top[k]?line(top[k]):none).join('')}<li class="quiet"${top.length?' hidden':''}>${top.length?'':t.any?T('No change in this time','这段时间内没有变化'):hostNone(t)?T('Not kept yet','还没有保存'):T('No readings','没有读数')}</li></ul>
- <div class="gbase"><div class="gnow"${tip?` title="${e(tip)}"`:''}><span>${T('Rented','出租占比')}</span><b>${share}</b></div></div></div>`
+// The ring's arcs, from the top and clockwise in every language; v: the minutes shown as rented, on the idle job, on standby and without
+// readings, which stay the bare ring. Parts stand a little apart, one alone closes the ring. What is shown has at least 2.4 of the 100,
+// given up by the largest, so that a rental of a few minutes is seen. Every time has the same three arcs, which move to another (morph()).
+function hostArcs(v){
+ const all=sum(v,x=>x),w=v.map(x=>x>0?Math.max(2.4,x/all*100):0),top=w.indexOf(Math.max(...w)),gap=w.filter(x=>x).length>1?1.3:0
+ if(all)w[top]+=100-sum(w,x=>x)
+ let at=gap/2
+ return ['r','l','s'].map((k,j)=>{const arc=`<circle cx="50" cy="50" r="43" stroke="var(--tl-${k})" pathLength="100" stroke-dasharray="${w[j]?(w[j]-gap).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}"/>`;at+=w[j];return arc}).join('')
 }
-// The sheet behind the card: the hours of each state in the time it shows, the lanes larger, and every change.
+function host24(h,i){
+ const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,title=T('Host activity','主机活动'),s=heOf(h),word=T('rented','出租')
+ // Rented and idle job always; standby and no readings (in breaks of more than ten minutes) from half a percent of the time, on the
+ // ring as beside it. All of them are in the note under the pointer, with their shares and since when the record is kept.
+ const m={r:t.r,l:t.l,s:t.s,n:t.gap},on=k=>t.any&&(k==='r'||k==='l'||m[k]>=t.all/200),keys=['r','l','s','n']
+ const sums=t.any?keys.filter(k=>k==='r'||k==='l'||m[k]).map(k=>`${hePart(h,k)} ${sharePct(m[k],t.all)} · ${hostHours(m[k],n)}`):[hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
+ const now=hostNow(h,list),ink=x=>inkWide(x,400,12.5),{say,brief=say}=now,foot=faces(say,ink(brief)<ink(say)?brief:say,ink(say)+inkWide(now.how,600,14)+9)
+ // The figure is an element of another kind for minutes: from minutes to hours it does not count (roll()). A Japanese name may break
+ // where its kanji end, and nowhere else.
+ const part=k=>{const [,x,gap,unit]=/^([\d.,]*)(\s*)(.*)$/.exec(hostHours(m[k],n)),tag=n<2&&m[k]&&m[k]<60?'i':'span';return `<div class="hpart${k==='s'&&m.n>m.s?' less':''}"${on(k)?'':' hidden'}><b><${tag} data-n>${x}</${tag}>${gap}<small>${unit}</small></b><span><i class="tl-${k}"></i>${hePart(h,k).replace(/([一-龠])([ァ-ヶ])/g,'$1<wbr>$2')}</span></div>`}
+ return `<div class="h24 gt${tightFace(heBrief(s))?' tight':''}" data-h24 data-span="${timeKey(s)}" data-act="hact${i}" role="group" aria-label="${e(hostText(h)+' · '+title+' · '+heName(s))}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="hact${i}" aria-label="${e(hostText(h)+' · '+title+T(' · details',' · 查看详情'))}"><strong>${title}</strong></button></div>${pmButton('he'+i)}</div>
+ <div class="hbody" data-act="hact${i}" data-name="${e(heName(s))}" data-hint="${e([...sums,hostKept(t,list),T(' Click for details.',' 点击查看明细。').trim()].filter(Boolean).join('\n'))}">
+ <div class="hring" role="img" aria-label="${e(heName(s)+': '+sums.join(cjk()?'，':', '))}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/>${hostArcs(keys.map(k=>on(k)?m[k]:0))}</svg><b data-n>${t.any?sharePct(t.r,t.all):'—'}</b><small${t.any?'':' hidden'} style="--need:${Math.ceil(inkWide(word,400,12)*1.35+13)}.413px">${word}</small></div>
+ <div class="hparts" data-k="${keys.filter(on).length}" aria-hidden="true">${keys.map(part).join('')}</div></div>
+ <div class="gbase"><div class="gnow">${foot}<b${now.tone?` class="${now.tone}"`:''}>${now.how}</b></div></div></div>`
+}
+// The sheet behind the card: the hours of each state in the time it shows, a lane a GPU, and every change.
 function openHostActivity(i){
  const h=data.hosts[i]
  if(!h)return
  const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,ch=hostChanges(h,list,win),long=m=>n>1?hostHours(m,n):minutes(m)
  const tile=(k,label,m)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${t.any?long(m):'—'}</b></div>`,gap=t.n-t.m
  modal(`${hostName(h)} · ${T('Host activity','主机活动')} · ${heName(heOf(h))}`,`<div class="tl-sums">${tile('r',heState(h,'r'),t.r)}${tile('l',heState(h,'l'),t.l)}${tile('s',heState(h,'s'),t.s)}${tile('n',T('No readings','没有读数'),gap)}</div>
- ${hostLanes(h,i,list,win,true)}
+ ${hostLanes(h,i,list,win)}
  <h3>${T('Every change','全部变化')}</h3>${ch.length?`<ul class="tl-list">${ch.slice(0,200).map(c=>`<li>${point(c.tone)}<time>${clockText(c.at)}</time> ${n>1?`<b>${gpuNames(list,c.k)}</b> `:''}${c.text}${c.more?` <small>${c.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${t.any?T('No change in this time.','这段时间内没有变化。'):hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')}</p>`}
  ${t.kept.length?`<p class="dnote">${hostKept(t,list)}</p>`:''}`,true,'hostact')
 }
@@ -4131,8 +4111,6 @@ function hostParts(){
   const h=data?.hosts[+r.closest('.host')?.dataset.host],at=Math.min(h&&hostAt.get(hostText(h))||0,r.children.length-1),{step,end}=hostStrip(r),slid=Math.abs(r.scrollLeft),back=at&&Math.round(slid/step)!==at
   return {r,to:back?r.children[at].offsetLeft-r.children[0].offsetLeft:null,slid:back?Math.min(end,at*step):slid}
  })
- const lists=[...document.querySelectorAll('#app .host .hlist')].map(l=>({l,n:Math.max(1,Math.floor((l.clientHeight+1)/17))}))
- for(const {l,n} of lists){const h=data?.hosts[+l.closest('.host').dataset.host];if(h)hostShown.set(hostText(h),n);const on=[...l.children].slice(0,n).some(x=>x.querySelector('time i'));if(l.classList.contains('dated')!==on)l.classList.toggle('dated',on)}
  for(const {r,to} of rows)if(to!==null)r.scrollLeft=to
  for(const {r,slid} of rows)hostPaged(r,false,slid)
 }
@@ -9126,6 +9104,8 @@ function morph(old,next,moved=null){
   return
  }
  if(moved&&old.classList.contains('tl-bar')&&old.getAttribute('style')!==next.getAttribute('style'))moved.push([old])
+ // The ring of a host's activity card turns to another time; new readings of the same time do not move it (.turn in the style sheet).
+ if(next.dataset.span&&old.dataset.span!==next.dataset.span)next.classList.add('turn')
  // Whether a section is open is the reader's choice, not the page's.
  const kept=old.localName==='details'?'open':''
  // A marker on its way (glide()) keeps its class and its values: the page drawn after the press leaves it gliding.
@@ -11077,10 +11057,10 @@ if(privateView)addEventListener('storage',event=>{
  else render()
 })
 document.addEventListener('click',event=>{
- // A host's lanes open its sheet, as all of its card does; a finger, which cannot point along them, gets the stretch it touched.
- const mark=event.target.closest('[data-hint]'),lanes=mark?.classList.contains('hlanes'),finger=lanes&&(event.pointerType?event.pointerType==='touch':matchMedia('(hover:none)').matches)
- if(mark&&(!mark.dataset.act||finger)){
-  const at=lanes&&laneNote(mark,event.clientX,event.clientY)
+ // On the lanes of a host's sheet it holds the stretch it is on.
+ const mark=event.target.closest('[data-hint]')
+ if(mark&&!mark.dataset.act){
+  const at=mark.classList.contains('hlanes')&&laneNote(mark,event.clientX,event.clientY)
   if(pinned&&noted===mark&&(!at||said===at[0]+'\n'+at[1]))hideNote()
   else{laneHeld=at?[mark,event.clientX,event.clientY]:null;showNote(mark,at?[...at,event.clientX]:undefined);pinned=true;tapped=performance.now()+400}
   return
