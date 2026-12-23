@@ -9381,12 +9381,12 @@ function showNote(el,at){
 // stays there along it. drew: when the page was last drawn, a sheet opened or the window changed.
 // MARK: the marks. SAYS: what stands at them. IN_USE: what takes the keys there. KEYS: a mark the keys are on.
 const MARK='.tick,.mk[data-act],.lend.row',SAYS='.tip,.mktip,.mkat,.lpop',IN_USE='.tick,.mkplot .cols,.lend.row',KEYS='.tick:focus-visible,.lend.row:focus-visible,.cols:focus-visible .mk.kb'
-// stoodAt: how far the page and an open sheet were scrolled when that was last asked.
-let stood=null,fits=true,low=false,drew=-1e9,anew=0,stoodAt=''
+// stoodAt: how far the page and an open sheet were scrolled when that was last asked. spot: where the marks were then (spotOf()).
+let stood=null,fits=true,low=false,drew=-1e9,anew=0,stoodAt='',spot=''
 const hostOf=m=>m?.closest('.mkplot')||m
 // (A slot's prices are written once it is come to: here they have to stand before they are asked for.)
 const written=m=>{if(m.matches('.mk'))mkTip(m);return m}
-const soon=(ms=120)=>{clearTimeout(anew);anew=setTimeout(()=>stand(),ms)}
+const soon=(ms=120)=>{clearTimeout(anew);anew=setTimeout(()=>stand(null,true),ms)}
 // The marks whose words are up now, in the order the style sheet gives them: the one a finger chose, the one the pointer is on (not
 // while the wheel turns), the one the keys are on. Under an open sheet none is.
 function upNow(){
@@ -9407,30 +9407,36 @@ function sight(el){
  }
  return v
 }
+// Where hosts are and what can be seen around them: as long as that stays the same, what was found there holds.
+const spotOf=hosts=>hosts.map(h=>{const r=h.getBoundingClientRect(),v=sight(h);return [r.left,r.top,r.right,r.bottom,v.left,v.top,v.right,v.bottom].map(Math.round).join()}).join(' ')
 // Whether all that host shows at its marks can be seen (whole), and the box of the first of it (own). A market chart answers for all its
 // slots at once, so its prices do not change their manner along it: asked are the slots that need the most room, which is on
-// either side and for each set of names the one nearest the middle, and the first and the last.
-function judge(host){
+// either side and for each set of names the one nearest the middle, and the first and the last. again: what is up at its mark is
+// measured as it stands (put away and shown anew, it would come in once more, as a blink).
+function judge(host,again){
  const chart=host.matches('.mkplot'),l=chart?[...host.querySelectorAll('.mk[data-act]')]:[host],met=new Set(),notes=new Map(chart?l.map(m=>[m,mkNote(m)]):[]),right=m=>notes.get(m).includes('mktip r')
  const ask=chart?[...l.filter(right).reverse(),...l.filter(m=>!right(m))].filter(m=>{const k=right(m)+notes.get(m).replace(/<svg.*?<\/svg>/,'').replace(/<[^>]*>/g,'|').replace(/\d/g,'0');return m===l[0]||m===l.at(-1)||!met.has(k)&&met.add(k)}):l
  ask.forEach(mkTip)
  stoodAt=scrolls()
- for(const m of ask)m.classList.add('sizing')
+ const away=again?ask.filter(m=>![...m.children].some(x=>x.matches(SAYS)&&x.getClientRects().length)):ask
+ for(const m of away)m.classList.add('sizing')
  const boxes=ask.flatMap(m=>[...m.querySelectorAll('.tip,.mktip>span,.mkat,.lpop')].map(x=>x.getBoundingClientRect())),v=sight(host)
  if(chart)boxes.push(host.getBoundingClientRect())
- for(const m of ask)m.classList.remove('sizing')
+ for(const m of away)m.classList.remove('sizing')
  return {own:boxes[0],whole:boxes.every(r=>r.left>v.left-.1&&r.right<v.right+.1&&r.top>v.top-.1&&r.bottom<v.bottom+.1)}
 }
-// m: the mark the pointer or a key just came to; without it, whatever is up now is looked at anew.
-function stand(m){
- const up=(m?[m]:upNow()).map(written),host=hostOf(up[0]),was=hostOf(stood)
+// m: the mark the pointer or a key just came to; without it, whatever is up now is looked at anew. again: only once more (soon()).
+function stand(m,again=false){
+ const up=(m?[m]:upNow()).map(written),host=hostOf(up[0]),was=hostOf(stood),hosts=[...new Set(up.map(hostOf))]
  let own=null
  clearTimeout(anew)
+ if(again&&host&&up[0]===stood&&(fits||!noted&&!tip.hidden)&&spotOf(hosts)===spot){if(performance.now()-drew<1000)soon();return}
  if(host!==was)low=false
  if(!m||host!==was){
   // (The note up in a mark's place stays while that mark is looked at: its own words would come in anew, in the same place, as a blink.)
   fits=!(host&&host===was&&!fits&&!noted&&!tip.hidden&&!host.matches('.mkplot'))
-  for(const h of new Set(up.map(hostOf))){const j=judge(h);if(h===host)own=j.own;if(!j.whole)fits=false}
+  spot=spotOf(hosts)
+  for(const h of hosts){const j=judge(h,!m&&(h===was||stood&&!stood.isConnected));if(h===host)own=j.own;if(!j.whole)fits=false}
  }
  stood=up[0]||null
  document.documentElement.classList.toggle('told',!fits)
