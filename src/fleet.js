@@ -3903,7 +3903,7 @@ function rentNow(h){
 function rentLine(h){
  const r=rentNow(h)
  if(!r)return ''
- return `<button type="button" class="poolfoot rentfoot hfi" data-act="pmpool" data-k="rent" aria-haspopup="dialog" aria-expanded="false"><span><i>${nowName()}</i>${CARET}</span><b${N(r.usd)?'':' class="gray"'}>${N(r.usd)?`${price(r.usd)} <small>${T('/ h','/ 小时')}</small>${r.unknown?` <em>+ ${unrated(r.unknown)}</em>`:''}`:unrated(r.unknown)}</b></button>`
+ return `<button type="button" class="poolfoot rentfoot${r.unknown?' some':''} hfi" data-act="pmpool" data-k="rent" aria-haspopup="dialog" aria-expanded="false"><span><i>${nowName()}</i>${CARET}</span><b${N(r.usd)?'':' class="gray"'}>${N(r.usd)?`${price(r.usd)} <small>${T('/ h','/ 小时')}</small>${r.unknown?` <em>+ ${unrated(r.unknown)}</em>`:''}`:unrated(r.unknown)}</b></button>`
 }
 // Its details: a day at these rates, what is left of them after Lium's share, the fee and electricity, today's rent, what the running
 // rentals have brought, each GPU's own rate and when it ends; and apart from all that what a full machine would bring, and the listing.

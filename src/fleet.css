@@ -2759,6 +2759,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
  .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:14px}
  /* The unit behind the figure is there whole or not at all: where it has no room it wraps to a second line, out of sight (owner's phone, 2026-12-23). */
  .host .hbase .host-foot>:is(.pearl,.poolfoot)>b{white-space:normal;text-overflow:clip}
+ /* How many contract rates are not known is never out of sight: with that behind it the figure takes a row of its own where it has to. */
+ .host .hbase .host-foot>.rentfoot.some:is(:first-child){flex:1 0 auto}.host .hbase .host-foot>.rentfoot.some>b{white-space:nowrap}
  .host .hbase .host-foot::after{content:"";order:1;flex:0 0 100%;height:0}
  .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):not(:first-child),.host .hbase .host-foot>.inspect{order:2}
 }
