@@ -10578,7 +10578,8 @@ let pieces=null,frame=FRAME
 // window width and kept, so a later choice (the days, a host) or a refresh never changes the chart's height, and its sweep from
 // one chart to the next is never upset by a chart that also changes size. (Every period has the chart's place: the 1-day view
 // without hourly readings keeps it as an empty frame.)
-let filled=0,fillLater=0,outlined='',outlinedData=null
+// measured: what was found last and for what, so coming back to this page, or readings that change nothing in the cards, measure nothing.
+let filled=0,fillLater=0,outlined='',outlinedData=null,measured=null
 // The GPU status card's slots (data-slot in fleet() and powerPart()): fleet.css gives each its --slot-… height.
 const SLOTS=['none','note','cap0','cap1','inckey']
 function fillChart(){
@@ -10587,18 +10588,30 @@ function fillChart(){
   if(outlined){outlined='';outlinedData=null;root.removeProperty('--inc-h');root.removeProperty('--gpu-h');root.removeProperty('--air');for(const k of SLOTS)root.removeProperty('--slot-'+k)}
   return
  }
- const inc=$('#app .duo>.income'),other=inc?.nextElementSibling
- if(pieces||!inc||!other)return
- const key=[innerWidth,lng,host,rate,hideAfter,showAll,dayRange?.a,dayRange?.b].join('|')
+ const inc=$('#app .duo>.income')
+ if(!pieces&&inc?.nextElementSibling)outline(inc.parentElement)
+}
+const outlineKey=()=>[innerWidth,lng,host,rate,hideAfter,showAll,dayRange?.a,dayRange?.b].join('|')
+// After a drawing: at once, or, where only the readings are newer and the cards have their room, in a task of its own a frame later.
+function fillSoon(){if(screen==='overview'&&data&&!document.hidden&&outlined&&outlined===outlineKey()&&filled===innerWidth&&outlinedData!==data)later(fillChart);else fillChart()}
+// duo: the two cards' line, or whatever is as wide as it while they are not in the page yet.
+function outline(duo){
+ const root=document.documentElement.style,key=outlineKey()
  if(outlined===key&&outlinedData===data&&filled===innerWidth)return
+ const wide=getComputedStyle(duo).width,known=measured&&measured.key===key&&measured.wide===wide&&filled===innerWidth
+ const use=m=>{for(const k in m.vars)root.setProperty(k,m.vars[k]);outlined=key;outlinedData=data}
+ if(known&&measured.data===data)return use(measured)
  // Its width is the cards' laid-out width, which no motion's transform changes (a measure taken while the cards glide must not
  // take a scaled box's width).
- const duo=inc.parentElement,box=document.createElement('div'),keep=period,kept=dayRange,keptH=dayHrs
+ const box=document.createElement('div'),keep=period,kept=dayRange,keptH=dayHrs
  box.className='duo measure'
  box.inert=true
  box.setAttribute('aria-hidden','true')
- box.style.cssText=`position:absolute;left:0;top:0;width:${getComputedStyle(duo).width};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;--air:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
- try{box.innerHTML=[...[1,7,14,30].map(p=>[p,null,0]),[1,null,8],[1,null,24],...kept?[[keep,kept,0]]:[]].map(([p,r,h])=>{period=p;dayRange=r;dayHrs=h;return earnings(r||h?series():series(p))+fleet()}).join('')}finally{period=keep;dayRange=kept;dayHrs=keptH}
+ box.style.cssText=`position:absolute;left:0;top:0;width:${wide};visibility:hidden;pointer-events:none;align-items:start;--fill:initial;--inc-h:initial;--gpu-h:initial;--air:initial;${SLOTS.map(k=>'--slot-'+k+':initial').join(';')}`
+ let html=''
+ try{html=[...[1,7,14,30].map(p=>[p,null,0]),[1,null,8],[1,null,24],...kept?[[keep,kept,0]]:[]].map(([p,r,h])=>{period=p;dayRange=r;dayHrs=h;return earnings(r||h?series():series(p))+fleet()}).join('')}finally{period=keep;dayRange=kept;dayHrs=keptH}
+ if(known&&measured.html===html){measured.data=data;return use(measured)}
+ box.innerHTML=html
  document.body.append(box)
  fitBars(box)
  // Each slot of the GPU status card gets the room of its tallest period, in the copies as on the page, before the cards are measured.
@@ -10626,14 +10639,11 @@ function fillChart(){
  // ring, wider rows), so a host table of five rows beside it leaves no empty bands in it.
  const air=side?Math.min(160,Math.max(0,gpuH-gpu-56)):0
  if(air&&slot.none)slot.none+=air*.09
- root.setProperty('--air',air.toFixed(1)+'px')
- outlined=key
- outlinedData=data
- root.setProperty('--inc-h',incH.toFixed(1)+'px')
- root.setProperty('--gpu-h',gpuH.toFixed(1)+'px')
+ const vars={'--air':air.toFixed(1)+'px','--inc-h':incH.toFixed(1)+'px','--gpu-h':gpuH.toFixed(1)+'px'}
  // The income legend keeps its tallest period's room only beside the GPU card, where the two cards line up; stacked (a phone)
  // it takes its own height, so a day with two entries leaves no empty band.
- for(const k of SLOTS)root.setProperty('--slot-'+k,(k==='inckey'&&!side?0:slot[k]||0).toFixed(1)+'px')
+ for(const k of SLOTS)vars['--slot-'+k]=(k==='inckey'&&!side?0:slot[k]||0).toFixed(1)+'px'
+ use(measured={key,wide,data,html,vars})
 }
 // Only a new width lays the cards out anew, once it has settled. A window that only grows taller or shorter (a phone's address
 // bar, a window made taller) keeps the measures, and so does one that passes through another width on its way back to the
@@ -10678,6 +10688,7 @@ function lay(make,anchor,used,k,mix,bones){
 const back=k=>!k?.act||document.querySelectorAll(`[data-act="${CSS.escape(k.act)}"]`).length>Math.max(0,k.nth)
 // One part of the view as units to go in: worked out now, where that was still to be done.
 function unfold(job,make){
+ if(typeof make==='function')make.ahead?.()
  const html=typeof make==='function'?make():null,nodes=html===null?make:parts(html),units=[],tops=[]
  for(const n of nodes){
   if(n.nodeType===1){if(job.dress)job.dress(n);else job.tops.push(n);tops.push(cut(n,null,units))}
@@ -12284,7 +12295,7 @@ function render(){
  readOpened()
 }
 function render1(){
- try{draw();fillChart()}
+ try{draw();fillSoon()}
  catch(error){
   console.error(error)
   oops('draw: '+String(error?.message||error),placeOf(error))
@@ -12305,10 +12316,15 @@ function page(){
  const todo=screen==='overview'?visible().flatMap(problems):[],checks=screen==='overview'?checkFinds():[]
  const foot=()=>`<footer><span class="foot-say">${I('shield',15)} ${privateView?canFix()?T('Read-only readings · Repairs need your confirmation · Refreshes every minute in use, every 2 minutes otherwise','只读读数 · 修复动作需确认 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Read only · Refreshes every minute in use, every 2 minutes otherwise','只读连接 · 使用时每分钟自动更新，闲置时每 2 分钟'):T('Fictional data · No live machines connected','模拟数据 · 未连接真实主机')} · ${T('Times in your zone','时间为本地时间')} (${zone()}) · <span class="nb build" title="${e(T('The build of this page. It is the same on every Stelux dashboard site once all of them are up to date.','本页的构建版本。各个 Stelux 看板站点都更新后，这里显示的应当相同。'))}">${T('Version','版本')} ${BUILD}</span></span> <span class="row foot-links">${button('help',T('About this dashboard','看板说明'),T('About this dashboard','看板说明'),'link')}<a class="link" href="${href()}">${T('Guide','教程')} ${I('arrow',14)}</a></span></footer>`
  if(screen==='earn')return [()=>soloNote()+payPanel(days),()=>idlePanel(),()=>perCard(days),()=>payoutPanel()+foot()]
- return [()=>soloNote()+(screen==='overview'?`${payAlert()}${attention(todo,false,checks)}${liveRentals()}<div class="duo">${earnings(days)}${fleet()}</div>
- <div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length+(host<0?addedNodes().length:0)}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))||checks.some(f=>!away(findMark(f)))?'':logLink()}</div></div>
- <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`:
- screen==='manage'?manage(data.hosts[host]):
+ if(screen==='overview'){
+  // Both cards get their room before they go in (outline()), so nothing below them moves once it is shown.
+  const duo=()=>`<div class="duo">${earnings(days)}${fleet()}</div>
+ `
+  duo.ahead=()=>outline($('#notices'))
+  return [()=>soloNote()+`${payAlert()}${attention(todo,false,checks)}${liveRentals()}`,duo,()=>`<div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length+(host<0?addedNodes().length:0)}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))||checks.some(f=>!away(findMark(f)))?'':logLink()}</div></div>
+ <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`+foot()]
+ }
+ return [()=>soloNote()+(screen==='manage'?manage(data.hosts[host]):
  `${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
  <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`)+foot()]
 }
