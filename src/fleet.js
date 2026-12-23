@@ -665,7 +665,7 @@ function demo(){
 // that list, and when the list changes each part brings its own along (follow()) or lets go of it. docs/IDENTITY.md lists them all.
 const hash8=s=>{let n=2166136261;for(const c of s)n=Math.imul(n^c.codePointAt(0),16777619);return (n>>>0).toString(16).padStart(8,'0')}
 const namesOf=list=>list.map(h=>{const same=list.filter(x=>x.model===h.model);return h.model+(same.length>1?' #'+(same.indexOf(h)+1):'')})
-const seatOf=(h,i,tags)=>{const v=x=>typeof x==='string'?x.slice(0,64):'';return {id:v(h.id),node:v(h.node),acct:v(h.lacct),tag:tags[i]||'',cards:[...new Set(h.cards.map(c=>v(c.id)).filter(Boolean))].sort().join('.')}}
+const seatOf=(h,i,tags)=>{const v=x=>typeof x==='string'?x.slice(0,64):'';return {id:v(h.id),node:v(h.node),acct:v(h.lacct),tag:tags[i]||'',cards:[...new Set(h.cards.map(c=>v(c.id)).filter(Boolean))].sort().join('.'),model:h.model,at:Number.isFinite(h.at)?h.at:0,mute:!h.cards.length}}
 // true, false, or null: nobody can tell. Null counts as another one.
 function sameHost(a,b){
  if(a.acct&&b.acct&&a.acct!==b.acct||a.node&&b.node&&a.node!==b.node)return false
@@ -712,10 +712,17 @@ const hold=o=>(holding.add(o),o)
 const rekey=(m,f)=>{const l=[...m];m.clear();for(const [k,v] of l){const n=f(k);if(n!==null)m.set(n,v)}}
 // What an answer's list is to the one before. from: for each of its hosts the place it had, -1 where it is not certain to be the same machine:
 // nothing is carried over to it then. A host with no mark at all (it waits for its first report) keeps its place as long as nothing is known.
+// A service that sends no id names a host no more once it has fallen silent. It is still the one whose last report the page knows: the same
+// slot and model, and no report since but for those of the next five minutes. It keeps the marks it had, for when it comes back.
 function seatPlan(next){
  const tags=tagsOf(next),names=namesOf(next.hosts),now=next.hosts.map((h,i)=>seatOf(h,i,tags)),first=!seats,was=seats||seats0,none=s=>!(s.id||s.node||s.cards)
  if(!was)return {now,names,first,to:null,from:now.map(()=>-1),turned:false,renamed:false}
- const here=first?now.map(s=>seatShort(s)):now,sure=placesTo(was,here),from=here.map((_,j)=>sure.indexOf(j))
+ const here=first?now.map(s=>seatShort(s)):now,sure=placesTo(was,here)
+ if(!first)was.forEach((a,i)=>{
+  const j=sure[i]<0?now.findIndex(b=>b.mute&&none(b)&&b.tag===a.tag&&b.model===a.model&&a.at&&b.at>=a.at&&b.at-a.at<=300):-1
+  if(j>=0&&!none(a)&&!sure.includes(j)){sure[i]=j;now[j]={...now[j],id:a.id,node:a.node,acct:a.acct,cards:a.cards}}
+ })
+ const from=here.map((_,j)=>sure.indexOf(j))
  const to=sure.map((j,i)=>j<0&&here[i]&&from[i]<0&&none(was[i])&&none(here[i])&&was[i].tag===here[i].tag?i:j),old=first?was.map(s=>s.name):seatNames
  return {now,names,first,to,from,old,tags:was.map(s=>s.tag),turned:was.length!==here.length||to.some((j,i)=>j!==i)||here.some((s,i)=>s.tag!==was[i].tag),renamed:names.some((n,i)=>(first?hash8(n):n)!==old[i])}
 }
@@ -1369,7 +1376,7 @@ function signedOutHere(text,go=true){
  data=null;kept=null;me=null;signedOut=true;cash=null;rc=null;pw=null;past=null;payDraft=null
  clearTimeout(poll);clearTimeout(retry)
  closeProfile(false);closeLangs(false);$('#modal')?.close()
- try{localStorage.removeItem('stelux-notes-log');sessionStorage.removeItem('viewer')}catch{}
+ try{localStorage.removeItem('stelux-notes-log');localStorage.removeItem(WAITS);sessionStorage.removeItem('viewer')}catch{}
  document.body.textContent=text??T('Signed out','已退出')
  if(go)location.replace(signin())
 }
@@ -4682,7 +4689,7 @@ const keptDays=days=>withGone?days:days.map(d=>({...d,lines:d.lines.filter(onPag
 // account's list of open days says so (recon.js holds the rules, the service keeps the days); the node's own flag alone never
 // settles it. What was earned, what Lium booked, what it sent and what arrived are four different things here, and the last two
 // are only ever shown from a payment on record. All amounts of this part are whole micro-dollars until they are printed.
-let cash=null,cashAt=0,cashBusy=false,cashFail=false,cashTurn=0,cashSending=false,payDraft=null
+let cash=null,cashText='',cashSending=false,payDraft=null
 // A view without the payment service (the beta, a viewer on this computer) shows what the ledgers say and nothing about payments.
 // Payments are kept by the main service, and by another one that says so with its readings (data.money: may this person change them?).
 const payHere=()=>cloud||!!data?.money,payless=()=>privateView&&!payHere(),payLocked=()=>cloud?!can('settings'):privateView&&!data?.money?.may
@@ -4699,11 +4706,8 @@ const umRest=(whole,part)=>{const c=centOf(whole)-centOf(part);return usd(c===0&
 const dword=d=>{try{return new Intl.DateTimeFormat((zh?'zh-CN':lng)+'-u-nu-latn',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))}catch{return R.enDay(d)}}
 const dspan=ds=>ds.length<4?ds.map(dword).join(cjk()?'、':', '):dword(ds[0])+' – '+dword(ds.at(-1))
 const longTime=secs=>{const h=Math.floor(secs/3600),m=Math.round(secs%3600/60);return h?T(h+' h'+(m?' '+m+' min':''),h+' 小时'+(m?' '+m+' 分':'')):T(m+' min',m+' 分钟')}
-// Asks for the account's ledger, payments and findings: with the first readings, then about every four minutes (Lium's ledger moves
-// slowly), and at once after a change. A failed ask keeps what is on screen, with the time it was read.
-// The service answers with the newest payments (at most 400 days, 1,000 rows) and says what of all it keeps that is (coverage). Earlier
-// pages are asked for one by one, on a press, and are kept while the first page begins at the same day. They are shown in the table and
-// go into the file; the day table, the findings and the reminders are worked out from the first page as before.
+// Earlier pages of the payments are asked for one by one, on a press, and are kept while the first page begins at the same day. They are shown in
+// the table and go into the file; the day table, the findings and the reminders are worked out from the first page as before.
 let past=null,pastBusy=false
 const pastNow=()=>{if(past&&(past.of!==cash?.coverage?.next||!past.of))past=null;return past}
 async function askPast(){
@@ -4738,29 +4742,107 @@ function pastFoot(){
  return `<div class="pcover"><span>${year(from)} – ${dword(c.to)}${next?' · '+T(`earliest on record: ${year(c.first)}`,`最早的记录：${year(c.first)}`):' · '+T('everything on record','全部记录')}</span>${next?button('earlier',T('Show earlier payouts','显示更早的付款'),pastBusy?T('Loading…','读取中…'):T('Show earlier payouts','显示更早的付款'),'link',pastBusy?' disabled':''):''}${a&&N(a.sent)?`<span class="pall">${T('All time:','全部时间：')} ${T('Sent by Lium','Lium 已发出')} <b>${um(a.sent)}</b> · ${T('Credited or confirmed','已入账或已确认')} <b>${um(a.credited)}</b> · ${T('Not confirmed yet','尚未确认')} <b>${um(a.left)}</b></span>`:''}</div>`
 }
 async function pastPress(){const at=askPast();render();if(await at)whole.add(tableKey('payouts'));else toast(T('Not available right now','暂时读不到'),'orange');render()}
-async function askCash(force=false){
- if(!data||!payHere()||signedOut||cashBusy||!force&&Date.now()-cashAt<240000)return
- cashBusy=true
- // An answer that was on its way while the owner changed something is older than that change: it is let go.
- const turn=cashTurn
- try{
-  const r=await fetch('/api/money',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:within(12000)})
-  if(r.status===401)return signAgain()
-  if(!r.ok)throw Error()
-  const v=await r.json()
-  if(turn===cashTurn){takeCash(v);cashAt=Date.now()}
-  cashFail=false
- }catch{cashFail=true;cashAt=Date.now()-180000}
- finally{cashBusy=false}
- if(data&&!signedOut){if(inMotion())afterMotion();else render()}
+// ---- Reading the money (contract 25, 15) ----
+// Two readings with a clock of their own each: the account's ledger with its payments and findings (/api/money), and Lium's payout history with
+// the receipts (/api/receipts). tried: the last attempt; got: the last time the service said what stands; due: the next attempt after a
+// failure; fails: how many failed in a row; none: refused (403), or no such part here (404); hold: the service asked for a pause until then (Retry-After). turn: which question an answer
+// belongs to: one to an earlier question, or one that a change by the owner overtook, is let go.
+// Shown on Earnings they are asked again every four minutes, elsewhere every quarter of an hour. What fails is asked again after 1, 2, 5, 10,
+// then every 20 minutes. Until then the last good answer stays and the section's head says when it was read. Opening Earnings, and a press
+// on Refresh, ask at once; nothing asks before a pause the service named is over, nor while the tab is hidden or the browser is offline.
+const RETRY=[60,120,300,600,1200],HERE=240000,AWAY=900000,HOUR=3600000,WAITS='stelux-wait'
+const reading=(name,own)=>({name,tried:0,got:0,due:0,fails:0,hold:0,turn:0,stop:null,timer:0,none:0,ttl:()=>screen==='earn'?HERE:AWAY,...own})
+// The pause after a failure is the browser's, not each tab's: times and a count, nothing else, in its storage ([due, hold, fails]).
+const waits=()=>{try{const v=JSON.parse(localStorage.getItem(WAITS)||'{}');return thing(v)?v:{}}catch{return {}}}
+const waitOf=name=>{const l=waits()[name],now=Date.now();return Array.isArray(l)&&l.length===3&&l.every(N)&&l[0]<now+2*HOUR&&l[1]<now+2*HOUR?{due:l[0],hold:l[1],fails:l[2]}:{due:0,hold:0,fails:0}}
+function waitPut(name,w){
+ const v=waits()
+ if(!w&&!v[name])return
+ if(w)v[name]=[w.due,w.hold,w.fails].map(Math.round);else delete v[name]
+ try{Object.keys(v).length?localStorage.setItem(WAITS,JSON.stringify(v)):localStorage.removeItem(WAITS)}catch{}
 }
+const readDue=r=>r.fails?r.due:r.none?r.got+(r.none===403?AWAY:HOUR):r.got?r.got+r.ttl():0
+async function read(r,force=false){
+ clearTimeout(r.timer)
+ if(!data||signedOut||!r.may()||document.hidden||failed&&!force||r.stop&&!force)return
+ // The first question of a page just opened is a press as well.
+ force||=!r.tried
+ const now=Date.now(),all=waitOf(r.name),hold=Math.max(r.hold,all.hold),at=Math.max(hold,force?0:Math.max(readDue(r),all.due)),says=()=>staleSay(r)+(r.fails&&!r.got?r.due:''),said=says()
+ if(at>now){
+  // It would be this tab's turn, and another one has just found the service out: what is here is not up to date either.
+  if(all.fails&&!r.fails&&readDue(r)<=now){r.fails=all.fails;r.due=all.due;if(said!==says())redraw()}
+  r.timer=setTimeout(()=>read(r),at-now+(all.due>now?3000*Math.random():0));return
+ }
+ if(navigator.onLine===false){r.fails||=1;r.due=now;if(said!==says())redraw();return}
+ // While something is out, the other tabs wait for what comes of this attempt.
+ if(r.fails||all.fails)waitPut(r.name,{due:now+15000,hold,fails:Math.max(r.fails,all.fails)})
+ r.stop?.abort()
+ const turn=++r.turn,stop=r.stop=new AbortController(),late=setTimeout(()=>stop.abort(),12000),over=()=>turn!==r.turn||signedOut
+ r.tried=now
+ let turned=false,asked=0
+ try{
+  const [path,...q]=r.ask(),res=await fetch(path,{cache:'no-store',credentials:'same-origin',redirect:'error',signal:stop.signal})
+  if(over())return
+  if(res.status===401)return signAgain()
+  if(r.refused(res.status,path)){r.stop=null;return read(r,true)}
+  if(res.status===403||r.lacks.includes(res.status)){turned=r.drop();r.none=res.status;if(res.status===403){if(turned)$('#modal').close();loadMe()}}
+  else{
+   if(!res.ok){asked=waitAsked(res);throw Error()}
+   const v=await res.json()
+   if(over())return
+   // Not one account of the last answer in this one: it may be another person's or workspace's. The page asks who is signed in first.
+   if(cloud&&r.other(v)){await loadMe();if(over())return}
+   turned=r.take(v,...q);r.none=0
+  }
+  r.got=Date.now();r.fails=0;r.due=r.hold=0
+  waitPut(r.name,null)
+ }catch{
+  if(over())return
+  const n=Math.max(r.fails,all.fails),at=Date.now()
+  r.fails=force&&n?n:n+1
+  r.hold=asked?at+asked*1000:hold
+  r.due=Math.max(r.hold,at+jitter(RETRY[Math.min(r.fails,RETRY.length)-1]))
+  waitPut(r.name,r)
+ }finally{clearTimeout(late);if(r.stop===stop)r.stop=null}
+ if(turned||said!==says())redraw()
+ read(r)
+}
+// Something the owner changed is on its way: what was asked before it is let go. Its own answer brings the reading (fresh), or it is asked anew.
+function overtake(r){if(!r.stop)return false;r.turn++;r.stop.abort();r.stop=null;return true}
+function fresh(r){overtake(r);r.turn++;r.got=Date.now();r.fails=0;r.due=r.hold=0;r.none=0;waitPut(r.name,null);read(r)}
+// New figures of a reading on the page: at once, or once a motion or a selection of text is over.
+function redraw(){
+ if(!data||signedOut)return
+ const s=getSelection()
+ if(s&&!s.isCollapsed&&$('#app').contains(s.anchorNode))late=true
+ else if(inMotion())afterMotion()
+ else render()
+}
+// The few words in a section's head while a reading of its own is not up to date, in the place of its small print: when it was last read (the
+// older one of two). '' otherwise, and for money that was never read: the section itself says that (ledgerWait()).
+function staleSay(...l){
+ const x=l.filter(r=>r.fails&&r.got).sort((a,b)=>a.got-b.got)[0],at=x&&clock(x.got/1000,Date.now()-x.got>43200000)
+ return x?T(`Not up to date · last read ${at}`,`不是最新 · 上次读取 ${at}`):l.some(r=>r.fails&&r!==moneyRead)?T('Not up to date','不是最新'):''
+}
+const staleHead=(...l)=>(s=>s&&`<small class="readat orange">${s}</small>`)(staleSay(...l))
+const strangers=(l,now)=>l.length>0&&!l.some(x=>things(now).some(y=>(y.account??y.id)===(x.account??x.id)))
+const moneyRead=reading('money',{may:payHere,ask:()=>['/api/money'],take:v=>takeCash(v),other:v=>!!cash?.ready&&strangers(cash.accounts,v?.accounts),lacks:[],refused:()=>false,drop:()=>{const had=!!cash;cash=null;cashText='';if(data)books.delete(data);return had}})
+const askCash=(force=false)=>read(moneyRead,force)
+// An answer that is no account of the money is a failure: what was there stays, and nothing is ever shown as empty for it. true: it says
+// something else than the last one.
 function takeCash(v){
- if(!thing(v)||v.ready===true&&!(Array.isArray(v.accounts)&&Array.isArray(v.payouts)&&Array.isArray(v.allocations)&&thing(v.prefs)))throw Error()
- cash=v
- takeFee(v)
- // What is final and what still waits came with this answer: every sum is worked out again.
- if(data)books.delete(data)
- heed()
+ if(!thing(v)||typeof v.ready!=='boolean'||v.ready&&!(Array.isArray(v.accounts)&&Array.isArray(v.payouts)&&Array.isArray(v.allocations)&&thing(v.prefs)&&[...v.accounts,...v.payouts,...v.allocations].every(thing)))throw Error()
+ const text=JSON.stringify({...v,time:0}),was=[cash,FEE,feeKnown]
+ if(cash&&text===cashText)return false
+ try{
+  cash=v
+  takeFee(v)
+  // What is final and what still waits came with this answer: every sum is worked out again.
+  if(data)books.delete(data)
+  heed()
+ }catch(error){[cash,FEE,feeKnown]=was;payKept=null;if(data)books.delete(data);throw error}
+ cashText=text
+ return true
 }
 // The payout fee every net on the page takes off: from the owner's records or settings, else what Lium publishes for the method.
 function takeFee(v){
@@ -4774,11 +4856,12 @@ async function cashSend(body){
  // A second press while the first is on its way is the same press.
  if(payLocked()||cashSending)return null
  let r=null
- cashTurn++
  cashSending=true
+ let lost=overtake(moneyRead)
  try{r=await fetch('/api/money',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(body),signal:within(12000)})}catch{}finally{cashSending=false}
  if(r?.status===401){signAgain();return null}
  if(!r?.ok){
+  if(lost)askCash(true)
   if(r?.status===403){refusedNow();render()}
   const say=t=>$('#modal').open&&$('#mx-error')?say2(t):toast(t,'orange')
   say(!r?T('Not sent: the service did not answer. Try again.','没有发出：服务没有回应，请重试。'):r.status===402?T('This is part of PRO.','这是 PRO 功能。'):r.status===403?T('Not allowed for this sign-in.','当前登录没有这个权限。'):
@@ -4786,8 +4869,9 @@ async function cashSend(body){
   return null
  }
  const v=await r.json().catch(()=>null)
- cashTurn++
- if(v?.money){try{takeCash(v.money);cashAt=Date.now();render()}catch{}}
+ lost=overtake(moneyRead)||lost
+ if(v?.money){try{takeCash(v.money);fresh(moneyRead);lost=false;render()}catch{lost=true}}
+ if(lost)askCash(true)
  pastAgain()
  return v
 }
@@ -5130,7 +5214,7 @@ function payPanel(days){
   rest>=5000?T(`The table also has ${um(rest)} from other machines of the account, which is not in the figures on top.`,`下表另含账户其他机器的 ${um(rest)}，不在上方的数字里。`):''].filter(Boolean).join(gapSp())
  // Why the table's sums are others than the figures on top has no line of its own (owner, 2026-12-22): the mark beside the title says
  // it, and the one beside the table's days. Over whole billing days the two add up, and the title's mark says that.
- return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} <small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row${srcPicks(days)?' payrow':''}">${periods('ledger')}<div class="srcend">${srcChooser(days)}${moreButton(0,'ledger')}</div></div></div>
+ return `<section class="panel full ledger pay"><div class="spread"><h2>${T('Daily earnings','每日收益')} ${staleHead(moneyRead)||`<small>${bill?T('UTC billing days','UTC 账单日'):T('Your time','本地时间')}</small>`}${hint(T('Daily earnings','每日收益'),bill?about+(apart?gapSp()+apart:''):apart)}</h2><div class="row${srcPicks(days)?' payrow':''}">${periods('ledger')}<div class="srcend">${srcChooser(days)}${moreButton(0,'ledger')}</div></div></div>
  ${payAlert(true)}${calmLines()}${headline(days)}
  <div class="spread payread"${payBook().known&&!readOld()?' hidden':''}>${readLine()}</div>
  ${payDaily(days,list,apart)}
@@ -5142,17 +5226,17 @@ const wholeSay=()=>T('Whole account, not filtered by host','整个账户，不�
 function payoutPanel(){
  if(payless())return ''
  const name=T('Account payout history','账户付款记录')
- return `<section class="panel full ledger pay payouts"><div class="spread"><h2>${name} <small class="scope">${wholeSay()}</small>${hint(name,scopeWhy()+gapSp()+T('A payout is never divided between GPUs.','付款不会按比例分摊到某张显卡。'))}</h2>${payActs()}</div>
+ return `<section class="panel full ledger pay payouts"><div class="spread"><h2>${name} ${staleHead(...rcMay()?[moneyRead,rcRead,pwRead]:[moneyRead])||`<small class="scope">${wholeSay()}</small>`}${hint(name,scopeWhy()+gapSp()+T('A payout is never divided between GPUs.','付款不会按比例分摊到某张显卡。'))}</h2>${payActs()}</div>
  ${payPayouts()}</section>`
 }
 // When the account's ledger was last read, and what it means when it never was.
-const ledgerWait=()=>cashFail?T('Lium\'s ledger could not be read. Trying again in a minute.','没读到 Lium 账本，一分钟后重试。'):T('Reading Lium\'s ledger…','正在读取 Lium 账本…')
+const ledgerWait=()=>moneyRead.none?T('Not allowed for this sign-in.','当前登录没有这个权限。'):moneyRead.fails?T(`Lium's ledger could not be read. Trying again at ${clock(moneyRead.due/1000)}.`,`没读到 Lium 账本，${clock(moneyRead.due/1000)} 重试。`):T('Reading Lium\'s ledger…','正在读取 Lium 账本…')
 // Read long ago: then the line is on the page, else in the breakdown only.
 const readAt=()=>{const b=payBook(),at=[...b.accounts.length?[]:hosts().map(h=>h.bookAt).filter(N),...b.accounts.map(x=>x.a.at)];return at.length?Math.min(...at):null}
 const readOld=()=>{const at=readAt();return at===null||data.time-at>3*3600}
 function readLine(){
  const b=payBook()
- if(!b.known)return `<small class="readat${cashFail?' orange':''}">${ledgerWait()}</small>`
+ if(!b.known)return `<small class="readat${moneyRead.fails?' orange':''}">${ledgerWait()}</small>`
  const told=b.accounts.length?[]:hosts().map(h=>h.bookAt).filter(N)
  if(!b.accounts.length&&!told.length)return `<small class="readat">${T('Account ledger not read yet: states come from the node ledger only','还没读到账户账本：状态只来自节点账本')}${hint(T('Account ledger','账户账本'),T('The host programs send the account\'s own list of open days once they are updated. Until then a reward the node ledger calls settled is shown as unverified.','主机上的程序更新后，会带上账户账本的待结算清单。在那之前，节点账本标为已结算的奖励显示为「未核实」。'))}</small>`
  const at=Math.min(...told,...b.accounts.map(x=>x.a.at)),old=data.time-at>3*3600
@@ -5523,45 +5607,81 @@ function payActs(){
 // credited. None proves the next. Two sources, each with its own switch and state: Lium's own list of recent payouts, and the transaction
 // itself on Ethereum. The service asks both; this page only shows what came back (GET /api/receipts), and only to who may see the
 // workspace's money. Everything here is of the whole account: no host or GPU filter changes it.
-let rc=null,rcAt=0,rcBusy=false,rcSending=false
+// Away from Earnings the short answer does (?summary=1): the sums, and what is known of each payout. The whole one is read when Earnings is open.
+// rev: the state an answer is of; sent along, it is answered by {same:true} while nothing changed. A service that knows neither sends the whole
+// answer each time.
+let rc=null,rcText='',rcPlain=false,rcSending=false
 const rcMay=()=>!signedOut&&(cloud?!looker&&can('billing'):!!data?.money?.may)
-async function askReceipts(force=false){
- if(!rcMay()||rcBusy||!data||!force&&Date.now()-rcAt<(rc?.none?3600000:240000))return
- rcBusy=true
- try{
-  const r=await fetch('/api/receipts',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:within(12000)})
-  // A service without this part, or a sign-in that may not see it: the page is what it was before.
-  if(r.status===403||r.status===404||r.status===405)rc={none:true}
-  else if(r.ok)takeReceipts(await r.json())
- }catch{}
- finally{rcBusy=false;rcAt=Date.now()}
- if(data&&!signedOut){if(inMotion())afterMotion();else render()}
-}
-function takeReceipts(v){
- if(!thing(v)||!Array.isArray(v.payouts)||!thing(v.totals))throw Error()
- const watches=Array.isArray(v.watches)?v.watches:[]
- rc={...v,watches,unmatched:Array.isArray(v.unmatched)?v.unmatched:[],feeds:(Array.isArray(v.feeds)?v.feeds:[]).map(f=>{const w=f.address?.id?watches.find(x=>x.id===f.address.id):null;return {...f,address:f.address&&{...f.address,use:w?.kind??null,changed:w?.changed??null},scan:{on:!!w?.consent,id:w?.id??null}}})}
+const rcRead=reading('receipts',{may:rcMay,ttl:()=>screen!=='earn'?AWAY:rc?.partial?0:HERE,lacks:[404,405],
+ ask(){
+  const rev=typeof rc?.rev==='string'&&/^[\w-]{1,64}$/.test(rc.rev)?rc.rev:'',brief=screen!=='earn'&&!rcPlain,know=!rcPlain&&!(rc?.partial&&!brief)?rev:'',q=[brief&&'summary=1',know&&'rev='+know].filter(Boolean).join('&')
+  return ['/api/receipts'+(q?'?'+q:''),know,brief]
+ },
+ // A service that takes no such question is asked the plain one.
+ refused(status,path){const no=(status===400||status===422)&&path.includes('?')&&!rcPlain;if(no)rcPlain=true;return no},
+ take:(v,rev,brief)=>takeReceipts(v,rev,brief),
+ other:v=>!!rc&&!rc.none&&v?.same!==true&&strangers(rc.feeds,v?.feeds),
+ // A service without this part, or a sign-in that may not see it: the page is what it was before, and what it had is gone.
+ drop(){const had=!!rc&&!rc.none;rc={none:true};rcText='';return had}})
+const askReceipts=(force=false)=>read(rcRead,force)
+// rev, asked: what the question was, the state it named and whether the short answer would do.
+function takeReceipts(v,rev,asked){
+ if(!thing(v))throw Error()
+ if(v.same===true){if(!rev||v.rev!==rev||!rc||rc.none)throw Error();return false}
+ if(!thing(v.totals)||!things(v.payouts??[]).every(p=>typeof p.id==='string'))throw Error()
+ const brief=!Array.isArray(v.payouts),old=rc&&!rc.none?rc:null
+ if(brief&&!(asked&&Array.isArray(v.told)&&typeof v.rev==='string'&&v.told.every(x=>Array.isArray(x)&&typeof x[0]==='string'&&typeof x[1]==='string')))throw Error()
+ if(!brief&&v.payouts.some(p=>!thing(p)))throw Error()
+ // The whole answer of just this state is here already.
+ if(brief&&old&&old.rev===v.rev)return false
+ const text=JSON.stringify({...v,time:0})
+ if(old&&text===rcText&&!(old.partial&&!brief))return false
+ const watches=Array.isArray(v.watches)?v.watches:[],feeds=things(v.feeds)
+ if(brief){
+  const none={chain:{state:'none',units:0,at:null},whose:{state:'none',why:[]},logs:[],candidates:[],records:[],conflict:null,feed:[],covered:true},kept=new Map((old?.payouts||[]).map(p=>[p.id,p])),told=new Map(v.told.map(([id,state,usd,left,kind,at])=>[id,{state,usd,left,kind,at}]))
+  rc={watches:[],unmatched:[],...old,...v,partial:true,feeds:feeds.map(f=>({address:{id:null,hint:null,state:'watched',use:null,changed:null},scan:{on:false,id:null},...old?.feeds.find(x=>x.account===f.account),...f})),
+   payouts:[...new Set([...kept.keys(),...told.keys()])].map(id=>({...none,id,...kept.get(id),credit:told.get(id)||{state:'none',kind:null,at:null,usd:0,left:null}}))}
+ }else rc={...v,watches,unmatched:Array.isArray(v.unmatched)?v.unmatched:[],feeds:feeds.map(f=>{const w=f.address?.id?watches.find(x=>x.id===f.address.id):null;return {...f,address:f.address&&{...f.address,use:w?.kind??null,changed:w?.changed??null},scan:{on:!!w?.consent,id:w?.id??null}}})}
+ rcText=text
  askWatch()
+ return true
 }
 async function rcSend(body){
  if(rcSending||!rcMay())return null
  let r=null
  rcSending=true
+ const lost=overtake(rcRead)
  try{r=await fetch('/api/receipts',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(body),signal:within(20000)})}catch{}finally{rcSending=false}
  if(r?.status===401){signAgain();return null}
  const v=await r?.json().catch(()=>null)
  if(!r?.ok){
+  if(lost)askReceipts(true)
   const t=!r?T('Not sent: the service did not answer. Try again.','没有发出：服务没有回应，请重试。'):r.status===403?T('Not allowed for this sign-in.','当前登录没有这个权限。'):r.status===409?T('That changed meanwhile or does not fit. Look at the current figures and try again.','数据刚有变化或对不上，请按现在的数字再试一次。'):
    r.status===424?T('Not set up on this service','这里尚未配置'):r.status===429?T('Asked too often. Try again in a few minutes.','操作太频繁，请过几分钟再试。'):T('Not accepted. Check what you entered.','没有通过，请检查填写的内容。')
   if($('#modal').open&&$('#mx-error'))say2(t);else toast(t,'orange')
   return null
  }
  // The answer says only that it was done: what stands now is read again.
- while(rcBusy)await new Promise(done=>setTimeout(done,60))
  await askReceipts(true)
  await pastAgain()
  return v
 }
+// Both, each when it is due. press: the reader asked, or opened Earnings: what failed is asked again at once, and a press on Earnings asks both.
+const readAll=(press=false)=>{for(const r of [moneyRead,rcRead,pwRead])read(r,!!r.fails&&press||press==='here'&&screen==='earn'&&(!r.none||r.none===403))}
+let readFor=''
+function readOpened(){
+ if(!data||screen===readFor)return
+ const first=!readFor
+ readFor=screen
+ if(!first)readAll(screen==='earn')
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)readAll()})
+addEventListener('online',()=>{for(const r of [moneyRead,rcRead,pwRead])if(r.fails&&navigator.onLine!==false)r.due=Math.min(r.due,Date.now());readAll()})
+// Another tab was answered after an outage: this one asks for itself, a moment apart.
+if(privateView)addEventListener('storage',event=>{
+ if(event.key!==WAITS)return
+ for(const r of [moneyRead,rcRead,pwRead])if(r.fails&&!waitOf(r.name).fails){r.due=r.hold=0;clearTimeout(r.timer);r.timer=setTimeout(()=>read(r),2000*Math.random())}
+})
 // Shown where one of the two sources is switched on, or where something of one is kept: a part nobody can use yet has no place on the page.
 const rcUsed=()=>rc.feeds.some(f=>N(f.last))||rc.watches.length>0||rc.payouts.some(p=>p.logs.length||p.feed.length)
 const rcOn=()=>!!rc&&!rc.none&&(rc.payoutsMode!=='off'||rc.chainMode!=='off'||rcUsed())
@@ -5762,20 +5882,16 @@ function payPayouts(){
 // ---- What a payout needs its owner for: found by the service from the readings, kept until it is over (/api/payout-watch) ----
 // pw: the newest answer; null while there is none. The critical signals come on every plan, the rest with PRO and higher. Asked for
 // only while Earnings shows the payouts, at most every ten minutes, and after a change.
-let pw=null,pwAt=0,pwBusy=false
+let pw=null
 const pwOn=()=>rcOn()&&pw?.ready===true,pwFull=()=>pwOn()&&pw.rights?.advanced===true
-async function askWatch(force=false){
- if(!data||signedOut||!rcMay()||!rcOn()||pwBusy||!force&&(screen!=='earn'||document.hidden||Date.now()-pwAt<600000))return
- pwBusy=true
- const was=JSON.stringify([pw?.incidents??pw?.signals,pw?.queue,pw?.counts])
- try{
-  const r=await fetch('/api/payout-watch',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:within(15000)})
-  if(r.status===401)return signAgain()
-  if(r.status===403||r.status===404)pw=null
-  else if(r.ok){const v=await r.json();if(thing(v)&&(v.ready!==true||Array.isArray(v.signals)&&thing(v.rights)&&thing(v.settings)))pw=v}
- }catch{}finally{pwBusy=false;pwAt=Date.now()}
- if(data&&!signedOut&&JSON.stringify([pw?.incidents??pw?.signals,pw?.queue,pw?.counts])!==was){if(inMotion())afterMotion();else render()}
-}
+const pwRead=reading('watch',{may:()=>screen==='earn'&&rcMay()&&rcOn(),ttl:()=>600000,ask:()=>['/api/payout-watch'],lacks:[404,405],refused:()=>false,other:()=>false,
+ drop(){const had=!!pw;pw=null;return had},
+ take(v){
+  if(!thing(v)||typeof v.ready!=='boolean'||v.ready&&!(Array.isArray(v.signals)&&thing(v.rights)&&thing(v.settings)))throw Error()
+  const say=x=>JSON.stringify([x?.ready,x?.incidents??x?.signals,x?.queue,x?.counts]),old=say(pw)
+  pw=v;return say(v)!==old
+ }})
+const askWatch=(force=false)=>read(pwRead,force)
 // One change. The answer says what stands; null: refused, and told why.
 async function pwSend(body){
  let r=null
@@ -12024,6 +12140,7 @@ function render(){
  changing()
  laid(()=>{gcKeep();for(const f of q?.after||[])f()})
  lsSoon()
+ readOpened()
 }
 function render1(){
  try{draw();fillChart()}
@@ -12885,7 +13002,7 @@ async function askFleet(live,odd,even){
    headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
  if(cloud&&r.status===401){data=null;location.replace(signin());return null}
  // This sign-in may not see these hosts any more: what the page has of them goes at once, and it asks who is signed in.
- if(cloud&&r.status===403){data=null;kept=null;cash=null;rc=null;$('#modal').close();loadMe()}
+ if(cloud&&r.status===403){data=null;kept=null;cash=null;rc=null;cashText=rcText='';$('#modal').close();loadMe()}
  if(!r.ok){if(r.status===429||r.status===503)notBefore=Date.now()+waitAsked(r)*1000;throw Error()}
  // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
  // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
@@ -12926,6 +13043,8 @@ async function refresh(more=false){
   let next=await askFleet(live,()=>unreadable=true,()=>unreadable=false)
   if(!next)return
   let plan=seatPlan(next)
+  // Not one host of the last list in this one, each with its mark: it may be another person's or workspace's. The page asks who is signed in.
+  if(cloud&&me&&plan.to?.length&&plan.now.length&&plan.to.every(j=>j<0)&&[...seats||[],...plan.now].every(s=>s.id)){await loadMe();if(signedOut)return}
   // The quick answer is enough only for the machines the page knows. Where the list is another one, a machine or a GPU is new, or nobody can
   // tell, the full answer is asked for at once, so each has its own record. Without it what is certain stays, the rest is empty.
   if(live&&(half||plan.turned||next.hosts.some((h,j)=>{
@@ -12999,7 +13118,7 @@ async function refresh(more=false){
   if(data&&!failed)setupRedraw()
   if(data&&!failed)proRedraw()
   if(data&&!failed)ckDraw()
-  if(data&&!failed){askCash();askReceipts();askWatch()}
+  if(data&&!failed)readAll()
   // A failed ask arms its retry, and no poll. A good one arms the next poll, counted from this answer: on a clock of its own it
   // could fall due seconds after the tab was shown again and ask twice for the same readings. While the page is hidden neither
   // is armed: it asks again when it is shown.
@@ -13223,6 +13342,7 @@ document.addEventListener('click',event=>{
  if(k==='refresh'){
   const wait=Math.ceil((notBefore-Date.now())/1000)
   if(wait>0&&!busy)toast(T('The service asked for a pause. The page asks again by itself in '+wait+' s.','服务要求稍候，页面会在 '+wait+' 秒后自动重试。'))
+  readAll('here')
   return askSoon(true)
  }
  if(k.startsWith('mx'))return void cashPress(k)
