@@ -4416,8 +4416,10 @@ function payBook(){
  // How far each day's settlement is, by the one judgment the service runs as well: an item for each account, UTC day and group, its
  // hosts inside. A day the records once kept as late is named, so it can be told as booked, or as gone from the list with no booked
  // line; what the owner called not payable or disputed is not asked about again. Nothing is said before the records answered.
+ // A host that stopped reporting and whose account is not known tells nothing either: its last days stand still, and by the clock of
+ // today they would all look overdue.
  const stood=idleStood(),more={delays:c?.delays,before:(c?.owed||[]).filter(o=>o[1]===''&&o[7]!=='not_payable'&&o[7]!=='disputed').map(o=>({account:o[0],day:o[2],part:o[3]})),
-  hosts:!b.known?[]:data.hosts.flatMap((h,i)=>[...new Set((h.ledger||[]).map(r=>r.date))].map(d=>({account:acctOf(b,h),host:i,day:d,at:N(h.bookAt)?h.bookAt:data.time,idle:stood(i,d),parts:dayFacts(h,d).parts})))}
+  hosts:!b.known?[]:data.hosts.flatMap((h,i)=>silent(h)&&!accountFor(b,h)?[]:[...new Set((h.ledger||[]).map(r=>r.date))].map(d=>({account:acctOf(b,h),host:i,day:d,at:N(h.bookAt)?h.bookAt:data.time,idle:stood(i,d),parts:dayFacts(h,d).parts})))}
  if(b.known)b.items=R.settlements(accounts.map(x=>x.a),{now:data.time,rules,...more})
  b.finds=accounts.flatMap(x=>R.findings(x.a,of(c.payouts,x.id),of(c.allocations,x.id),data.time,rules,rate,more).map(f=>{const k=kept.get(x.id+' '+f.key);return {...f,account:x.id,read:k?.read??null,snooze:k?.snooze??null,ignored:k?.ignored??null,first:k?.first??null}}))
  b.apart=new Set(b.finds.filter(f=>f.type==='stray').map(f=>f.payout))
@@ -5038,11 +5040,11 @@ function openSettle(mark){
  const acc=accTag(i.account),row=(a,v,more='')=>`<div class="kv"><span>${a}</span><b>${v}${more?`<small class="after">${more}</small>`:''}</b></div>`
  const parts=i.parts.filter(p=>p.held||p.usd>0).map(p=>row(kindName(p.part),p.held?shownSay(p.usd):um(p.usd),p.held?p.expected?p.overdue?`${overSay()} (${dword(p.expected)} · ${whoLong(p.by)})`:`${T(`expected around ${dword(p.expected)}`,`预计${dword(p.expected)}前后入账`)} · ${whoLong(p.by)}`:T('no expected day is known','没有已知的预计日期'):stateName(p.state)||'')).join('')
  const inside=i.hosts.map(h=>{const list=h.parts.filter(p=>['settling','left'].includes(p.state)||p.usd>0);return row(hostName(data.hosts[h.host]),shownSay(sumShown(list)),list.length>1?list.map(p=>`${kindName(p.part)} ${N(p.usd)?um(p.usd):'—'}`).join(' · '):'')}).join('')
- const rest=i.from==='account'&&N(i.usd)?i.usd-(i.hostUsd||0):0
+ const rest=i.from==='account'&&N(i.usd)?i.usd-(i.hostUsd||0):0,gap=i.part==='idle'&&i.stage!=='resolved'?R.gapIn(i.day,gapsOf(b)):0
  modal(itemTitle(i),`<div class="dstate2">${stageMarkOf(i)}<small>${[acc,whySay(i)].filter(Boolean).join(' · ')}</small></div>
   <h4>${groupName(i)}</h4>${parts}${row(T('Booked line in Lium\'s ledger','Lium 账本的入账记录'),N(i.booked)?um(i.booked):T('none yet','还没有'))}
   ${inside?`<h4>${T('By host','按主机')}</h4>${inside}${rest>=5000?row(T('Rest of the account','账户其他部分'),um(rest)):''}`:''}
-  ${row(T('Figures read at','金额读取于'),utcStamp(i.at??data.time))}
+  ${gap>0?`<p class="dnote"><b>${gapSay(gap)}</b> ${gapRule()}</p>`:''}${row(T('Figures read at','金额读取于'),utcStamp(i.at??data.time))}
   <p class="dnote">${i.stage==='resolved'||i.reasons.includes('unbooked')||i.reasons.includes('dropped')?'':waitRule()+gapSp()}${i.part==='idle'?lateRule():T('Lium names no expected day for rent here. A booked line in its ledger ends the wait.','租金没有已知的预计日期，以 Lium 账本出现入账记录为准。')}</p>
   <div class="row acts">${button('mxday-'+i.day+(i.account?' '+e(i.account):''),T('How this day was settled','查看这天的结算依据'),T('How this day was settled','查看这天的结算依据'),'inspect')}<a class="link" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('View Lium ledger','查看 Lium 账本')} <span aria-hidden="true">↗</span></a></div>`,true,'settle')
 }
