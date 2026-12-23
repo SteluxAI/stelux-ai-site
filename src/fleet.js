@@ -6473,7 +6473,7 @@ const cardTitle=l=>{const m=l.name||l.h?.model||'',b=brand({label:l.label},m);re
 const hostLevel=l=>l.id===null&&!!l.h?.cards?.length
 const hostLevelName=()=>T('Host level, not attributed to a GPU','主机级未分摊')
 const hostLevelWhy=()=>T('Lium\'s ledger has this money for the host\'s day, and no per-GPU record carries it. It counts in the host\'s total and is not shared out over the GPUs.','Lium 账本把这一天的这笔钱记在主机名下，没有哪张显卡的记录带着它。它计入主机合计，不分摊到各显卡。')
-const lineName=l=>hostLevel(l)?`<b title="${e(hostText(l.h))}">${hostName(l.h)}</b><small class="hlevel">${hostLevelName()}</small>`:`<b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}`
+const lineName=l=>hostLevel(l)?`<b class="hl" title="${e(hostText(l.h))}">${hostName(l.h)}</b><small class="hlevel">${hostLevelName()}</small>`:`<b title="${e(plain(cardTitle(l)))}">${cardTitle(l)}</b>${l.id?`<small>#${e(l.id)}</small>`:''}${pastCard(l.i,l.id)?`<small class="swapped">${T('swapped out','已换下')}</small>`:''}`
 const cardOrder=(a,b)=>a.i-b.i||(x=>x<0?99:x)(a.h.cards.findIndex(c=>c.id===a.id))-(x=>x<0?99:x)(b.h.cards.findIndex(c=>c.id===b.id))||String(a.id).localeCompare(String(b.id))
 // One card's UTC day as a 24-hour bar: rented and idle at the hours they happened (the activity record), the time with no record
 // left as the track, and the rest of a day still running hatched.
@@ -8311,7 +8311,7 @@ function askRow(h,k,full=false){
  const s=k['k-sug'],x=k.set||{},d=N(s?.to)&&N(h.price)?Math.round((s.to-h.price)*1000):null
  if(!s)return ''
  const gap=d===null?'':d?`<i>${d>0?'+':'−'}${price(Math.abs(d)/1000)}</i>`:`<i class="ok">${I('tick',13)}${T('In place','已一致')}</i>`,say=N(s.to)?full?'':x.brief||'':s.cap
- return `<div class="askrow k-sug"><p class="ar-say"><span class="ar-name">${T('Suggested','建议价')}</span><b${N(s.to)?'':' class="none"'}>${s.value}</b>${gap}${say?`<small class="${x.tone||''}">${say}</small>`:''}</p>${x.act||''}</div>${full&&(x.why||x.steps)?`<div class="mkset">${x.why?`<small class="why">${x.why}</small>`:''}${x.steps||''}</div>`:''}`
+ return `<div class="askrow k-sug${x.act?.includes('<button')?' askcan':''}"><p class="ar-say"><span class="ar-name">${T('Suggested','建议价')}</span><b${N(s.to)?'':' class="none"'}>${s.value}</b>${gap}${say?`<small class="${x.tone||''}">${say}</small>`:''}</p>${x.act||''}</div>${full&&(x.why||x.steps)?`<div class="mkset">${x.why?`<small class="why">${x.why}</small>`:''}${x.steps||''}</div>`:''}`
 }
 // What the owner must know before the rest: a review that stopped, or a program that does not run (where the second row has the switch in
 // the place of its badge). Pressed, it opens the sheet, which says why.
@@ -10788,6 +10788,47 @@ function onward(job,learn,when=later){
   thinking(()=>pieces===job&&job.turn===turn&&!queued,()=>job.stale?onward(job):render())
  })
 }
+// "Show all days" of the list by GPU: the days to come go in below those there are, about a frame's work at a time, and what is there is not made
+// again. after: once the first of them is in. Any drawing that comes meanwhile brings the whole list (painted is no view's text then). false:
+// the list is not there as it was drawn, so the page is drawn again as for any other choice.
+let growing=null
+function growDays(after){
+ const at=tableWide.matches?'.gtable>tbody':'.gphone',app=$('#app'),box=app.querySelector('.percard '+at),more=app.querySelector('.percard .gmore')
+ if(!box||!more||pieces||queued||growing||document.hidden)return false
+ const own=[...box.children].filter(n=>n!==more),job=growing={list:null,i:0},end=()=>{growing=null;changing();answer(false,after)}
+ const step=(ms,used=0)=>{
+  if(growing!==job)return
+  const from=performance.now(),first=!job.i
+  let put=0
+  while(job.i<job.list.length){
+   const n=job.list[job.i],w=weight(n)
+   // (Showing a frame costs a slow phone more than one day does: two days of eight GPUs go together at least.)
+   if(used&&used+w>Math.max(frame*2,480))break
+   if(more.parentNode===box)more.before(n);else box.append(n)
+   fitBars(n)
+   used+=w;put+=w;job.i++
+  }
+  if(first&&job.i){more.remove();after?.()}
+  if(job.i>=job.list.length){growing=null;return changing()}
+  const took=performance.now()-from
+  if(!put)return atOnce(step)
+  later(ms=>{if(put>frame*.6)frame=Math.round(Math.min(1500,Math.max(60,frame*Math.min(2,Math.max(.5,WORK/(took+ms))))));step(ms)})
+ }
+ changing()
+ later(()=>{
+  if(growing!==job)return
+  const days=series(),html=gpuLedger(days,cardRows(days).gone).html
+  atOnce(()=>{
+   if(growing!==job)return
+   const next=parts(html)[0]?.parentNode.querySelector(at),to=next&&[...next.children].filter(n=>!n.matches('.gmore'))
+   if(!to||to.length<=own.length||own.some((n,i)=>n.className.replace(' beside','')!==to[i].className||n.childElementCount!==to[i].childElementCount))return end()
+   job.list=to.slice(own.length)
+   painted=''
+   step(0)
+  })
+ })
+ return true
+}
 function finish(){if(pieces)put(pieces,0,true)}
 // Another page was chosen before this one was all in: the rest is let go of, and what waited for it. What is in fades out like any page.
 function drop(){pieces=null;gnew=false}
@@ -10851,7 +10892,7 @@ function renew(job,make){
  if(runs&&at-job.t0<1200)for(const a of app.getAnimations({subtree:true}))if(!runs.has(a)&&a.animationName)a.currentTime=(Number(a.currentTime)||0)+at-job.t0
 }
 // The view says it is still changing while its pieces go in (or wait for the next frame), for screen readers and for checks.
-function changing(){const app=$('#app');if(queued||pieces)app.setAttribute('aria-busy','true');else app.removeAttribute('aria-busy')}
+function changing(){const app=$('#app');if(queued||pieces||growing)app.setAttribute('aria-busy','true');else app.removeAttribute('aria-busy')}
 const laid=f=>pieces?.then?pieces.then.push(f):f()
 // Runs f in a task of its own right after the next frame is shown. f is told how many ms that frame took to draw.
 function later(f){requestAnimationFrame(()=>{const c=new MessageChannel(),at=performance.now();c.port1.onmessage=()=>f(performance.now()-at);c.port2.postMessage(0)})}
@@ -12367,6 +12408,7 @@ function page(){
  ${paired((screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity))}${hiddenNote()}`)+foot()]
 }
 function draw(){
+ growing=null
  // A view still going in: the same page goes on with what holds now (renew()); of another page the rest is let go. (A page that is not
  // shown draws no frames, and a list still folding is read as a whole: there it is put in first.)
  let job=pieces
@@ -13758,7 +13800,9 @@ document.addEventListener('click',event=>{
  }else if(k.startsWith('grow')){return openGpuDay(k.slice(4))
  }else if(k==='gall'){
   whole.add(tableKey('gpuledger'))
-  return answer(false,()=>{const r=[...document.querySelectorAll('.percard .gdesk tr.gband,.percard .gphone .gdaycard')].filter(x=>x.getClientRects().length)[7];if(r){r.tabIndex=-1;r.focus({preventScroll:true})}})
+  const first=()=>{const r=[...document.querySelectorAll('.percard .gdesk tr.gband,.percard .gphone .gdaycard')].filter(x=>x.getClientRects().length)[7];if(r){r.tabIndex=-1;r.focus({preventScroll:true})}}
+  if(growDays(first))return hideNote()
+  return answer(false,first)
  }else if(k==='records'){
   return modal(T('Repair log · last 24 hours','操作记录 · 最近 24 小时'),`<div class="log">${repairLog()}</div>`,true,'records')
  }else if(/^setask\d+-[1-9]\d{0,3}$/.test(k)){
