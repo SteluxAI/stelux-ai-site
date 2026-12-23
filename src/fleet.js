@@ -9589,11 +9589,13 @@ const mkRuns=new Set()
 let mkClock=0
 // ms: how long; draw(t): the picture t milliseconds in; end(): the chart as it stays. The first frame is the start itself.
 function mkRun(run){
+ run.stop=()=>mkStop(run)
  run.draw(0)
  mkRuns.add(run)
  mkClock||=requestAnimationFrame(mkFrame)
  // A net under the motion (a tab put away stops the frames): the chart is whole again however it ended.
- setTimeout(()=>mkStop(run),FLOW.duration*3)
+ setTimeout(run.stop,FLOW.duration*3)
+ return run
 }
 function mkFrame(now){
  mkClock=0
@@ -9626,20 +9628,24 @@ function grow(el,old,size){
  // The times under the chart: one that both rows have stays, the others go and come where they stand,
  // the ones before the others, so no two are ever read over each other.
  if(el.classList.contains('mkx')){
+  const seen=[...old.children].map(n=>n.style.opacity)
+  old.glide?.stop()
   const was=[...old.children],now=[...el.children],both=(n,l)=>l.some(x=>x.outerHTML===n.outerHTML),gone=was.filter(n=>!both(n,now))
+  // Pressed again while they were still coming: they go from as far as they had come.
+  gone.forEach(n=>n.style.opacity=seen[was.indexOf(n)])
   now.filter(n=>!both(n,was)).forEach(n=>fade(n,130,400))
   old.replaceChildren(...gone)
   old.classList.add('mkwas')
   old.removeAttribute('data-w')
   el.append(old)
   fade(old,0,130,true)
-  start(()=>{old.remove();back()})
+  el.glide=start(()=>{el.glide=null;old.remove();back()})
   return
  }
  const draw=el.querySelector(':scope>.mkdraw'),box=draw?.firstElementChild,who=n=>n.querySelector(':scope>.cols')?.dataset.mkey?.split('|').slice(0,2).join('|')
  // What is seen now: the old chart's own view and places, or those of the moment, where it was itself on its way.
  const way=old.glide,left=way?1-way.e:0,own=mkView(old),to=mkView(el),from=own&&way?mkMid(way.from,own,way.e):own,off=way?.off
- way?.end()
+ way?.run.stop()
  const ink=old.querySelector(':scope>.mkdraw>div')
  if(!box||!ink||!size?.[0]||!size[1])return
  const same=who(old)===who(el),bars=n=>!!n.querySelector(':scope>.mkbars'),both=from&&to?Math.min(from[1],to[1])-Math.max(from[0],to[0]):0
@@ -9652,19 +9658,21 @@ function grow(el,old,size){
  // mark's own line as wide as the chart, would stretch the page beyond its edge and have the whole of it painted anew at every frame.
  // (So a mark's dot and words are moved, not the line they stand on. lean: how far its words, which lean to the side that has room,
  // stood off their place, in hundredths of their width.)
- const slide=(n,here,[x,y],[X,Y],lean=0)=>{
+ const slide=(n,here,[x,y],[X,Y],lean=0,say=null)=>{
   if(Math.abs(x-here[0])+Math.abs(y-here[1])+Math.abs(X-here[0])+Math.abs(Y-here[1])<.2)return
-  const keep=(v,l)=>Math.min(l+8,Math.max(-8,v)),body=n.matches('.mkpk')?[...n.children]:[n]
+  const keep=(v,l)=>Math.min(l+8,Math.max(-8,v)),body=n.matches('.mkpk')?[...n.children]:[n],long=size[2]+5
   steps.push((_,e)=>{
    const a=x+(X-x)*e,b=y+(Y-y)*e,p=keep(a,size[0]),q=keep(b,size[1]),dx=(p-here[0]).toFixed(2),dy=(q-here[1]).toFixed(2)
    for(const k of body)set(k,'translate',lean&&k.localName==='b'?`calc(${dx}px + ${(lean*(1-e)).toFixed(2)}%) ${dy}px`:`${dx}px ${dy}px`)
    set(n,'visibility',p===a&&q===b?'visible':'hidden')
+   // The words beside the line of a tier change pale as soon as there is no room for them between the line and the chart's edge.
+   if(say)set(say,'opacity',Math.min(1,Math.max(0,1+(n.matches('.r')?size[0]-a-long:a-long)/16)).toFixed(3))
   })
  }
  for(const n of mine){
   const o=twin.get(n),here=mkPlace(n,size),then=o?at(o):glide?mkOther(n,here,to,from,size):here
   const x=n=>parseFloat(n.style.getPropertyValue('--x'))||0
-  slide(n,here,then,here,o?x(n)-x(o):0)
+  slide(n,here,then,here,o?x(n)-x(o):0,n.matches('.mksw')?n.firstElementChild:null)
   moves.set(n,[then[0]-here[0],then[1]-here[1]])
   if(!o)n.matches('.mksw')?fade(n,330,560):n.matches('.mkpk')?fade(n,260,520):fade(n,90,350)
  }
@@ -9672,6 +9680,8 @@ function grow(el,old,size){
   const here=mkPlace(n,size),now=at(n),then=glide?mkOther(n,here,own,to,size):now
   slide(n,here,now,then)
   fade(n,0,170,true)
+  // The words of a tier change go first, while their line still stands where it stood.
+  if(n.matches('.mksw'))way?set(n.firstElementChild,'opacity','0'):fade(n.firstElementChild,0,50,true)
  }
  twin.forEach(o=>o.remove())
  old.querySelectorAll(':scope>:is(.cols,.mkdraw)').forEach(n=>n.remove())
@@ -9739,12 +9749,12 @@ function grow(el,old,size){
   back()
  }}
  el.glide=me
- start(me.end,me)
+ me.run=start(me.end,me)
 }
 function ease(moved){
  // The market charts' sizes, read together before the first of them is touched. One out of sight has none and stands as it will be.
  const size=new Map()
- for(const [el] of moved)if(el.nodeType===1)for(const n of el.matches('.mkplot')?[el]:el.querySelectorAll('.mkplot')){const r=n.getBoundingClientRect();if(r.bottom>-200&&r.top<innerHeight+200)size.set(n,[n.clientWidth,n.clientHeight])}
+ for(const [el] of moved)if(el.nodeType===1)for(const n of el.matches('.mkplot')?[el]:el.querySelectorAll('.mkplot')){const r=n.getBoundingClientRect();if(r.bottom>-200&&r.top<innerHeight+200)size.set(n,[n.clientWidth,n.clientHeight,n.querySelector(':scope>.mksw>small')?.offsetWidth||0])}
  for(const [el,was] of moved){
   if(el.nodeType!==1)continue
   if(el.classList.contains('plot'))sweep(el,was)
