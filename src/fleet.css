@@ -1,9 +1,28 @@
-:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"Microsoft YaHei",sans-serif;color:var(--text);font-variant-numeric:tabular-nums}
+:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;--latin:"Stelux Num",Inter,"Stelux Text";--han:"PingFang SC","Stelux SC";font:14px/1.45 -apple-system,BlinkMacSystemFont,var(--latin),var(--han),"Segoe UI",Arial,"Microsoft YaHei",sans-serif;letter-spacing:-.006em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color:var(--text);font-variant-numeric:tabular-nums}
+/* Apple devices use their own fonts (SF, PingFang). Everywhere else words are in Inter (fleet.js), as in the owner's Velocity app, and
+   figures in the Segoe UI of Windows they always had (owner, 2026-12-22); Inter is drawn at 96%, so both are as tall. Inter has no
+   Chinese, Japanese or Korean, and the usual fonts of Windows for those know only regular and bold: a half-bold word is medium, and
+   where the medium is missing regular, never bold. The faces below are fonts the device has; Inter comes inside the script. */
+@font-face{font-family:"Stelux Num";font-weight:400;src:local("Segoe UI");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
+@font-face{font-family:"Stelux Num";font-weight:600;src:local("Segoe UI Semibold");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
+@font-face{font-family:"Stelux Text";font-weight:400;src:local("Segoe UI Variable Text"),local("Segoe UI")}
+@font-face{font-family:"Stelux Text";font-weight:600;src:local("Segoe UI Variable Text Semibold"),local("Segoe UI Semibold")}
+@font-face{font-family:"Stelux SC";font-weight:400;src:local("Noto Sans SC"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
+@font-face{font-family:"Stelux SC";font-weight:600;src:local("Noto Sans SC Medium"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
+@font-face{font-family:"Stelux TC";font-weight:400;src:local("Noto Sans TC"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
+@font-face{font-family:"Stelux TC";font-weight:600;src:local("Noto Sans TC Medium"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
+@font-face{font-family:"Stelux JP";font-weight:400;src:local("Noto Sans JP"),local("Yu Gothic UI")}
+@font-face{font-family:"Stelux JP";font-weight:600;src:local("Noto Sans JP Medium"),local("Yu Gothic UI Semibold"),local("Yu Gothic UI")}
+@font-face{font-family:"Stelux KR";font-weight:400;src:local("Noto Sans KR"),local("Malgun Gothic")}
+@font-face{font-family:"Stelux KR";font-weight:600;src:local("Noto Sans KR Medium"),local("Malgun Gothic")}
+:root:lang(tr),:root:lang(vi),:root:lang(ru){--latin:"Stelux Num","Stelux Text"}/* letters this Inter does not carry: one font a word */
+:root:lang(zh-TW){--han:"PingFang TC","Stelux TC"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR"}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at 19% -22%,#16453648,transparent 48%),var(--bg);min-height:100vh}
 h1,h2,h3,p{margin:0}
 h1,.value,.ring strong{font-weight:600;letter-spacing:-.045em;line-height:1.12}
+h1{letter-spacing:-.03em}
 h1{font-size:clamp(30px,3.2vw,42px)}
 h2{font-size:17px;letter-spacing:-.025em;font-weight:600}
 h3{font-size:15px;margin:21px 0 10px}
@@ -19,7 +38,7 @@ button:hover,a:hover,summary:hover{color:var(--mint)}
 .wrap{width:min(1280px,92%);margin:auto}
 header{border-bottom:1px solid var(--line);background:#0b0f12d9}
 header .wrap{justify-content:space-between;min-height:72px}
-.brand{font-weight:650;font-size:20px;letter-spacing:-.045em;gap:10px}
+.brand{font-weight:600;font-size:20px;letter-spacing:-.03em;gap:10px}
 .brand span{width:32px;height:32px;background:url('/logo-mark.svg') center/contain no-repeat}
 /* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 看板).
    fitBrand() shows it only where all of it fits in the bar's row; else (.tight) it is kept for screen readers only. */
@@ -214,7 +233,7 @@ svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
 .device>.dwatch.orange{color:var(--orange)}
 .glist .gwatch{white-space:nowrap}
 .mark{display:inline-flex;vertical-align:middle;color:var(--mint)}
-.hot{color:var(--orange);font-weight:700}
+.hot{color:var(--orange);font-weight:600}
 .host-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
 /* Manage never breaks inside its word (管 / 理): when the row is too narrow it takes a line of its own, at the right (UX-12). */
 .host-foot>.inspect{flex:none;margin-inline-start:auto;white-space:nowrap}
@@ -319,7 +338,7 @@ h1[tabindex]:focus{outline:none;animation:none}
 .lbar.unknown{background:#ffffff0a}
 .lease .lstart{grid-area:3/1;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .lease .lpay{text-align:end;min-width:0}
-.lease .lpay>b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lease .lpay>b{display:block;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lease .lpay>b small{font-size:13px;color:var(--muted);font-weight:400}
 .lease .lpay>small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .lease .lpay>small i{font-style:normal;color:var(--mint);font-variant-numeric:tabular-nums}
@@ -510,7 +529,7 @@ button:disabled:hover{color:inherit}
 .inspect:disabled:hover{background:#74face11;color:var(--mint)}
 .chip.quiet{border-color:var(--line);background:#ffffff07;color:var(--text)}
 .chip.quiet:hover{background:#ffffff12;color:var(--mint)}
-.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--orange);color:#1d1305;font-size:12px;font-weight:700;line-height:19px;font-style:normal;text-align:center}
+.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--orange);color:#1d1305;font-size:12px;font-weight:600;line-height:19px;font-style:normal;text-align:center}
 .count::before{content:attr(data-c)}
 .hostline{margin-bottom:18px}
 .badges{flex-wrap:wrap}
@@ -1134,7 +1153,8 @@ dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;
 .tl>.spread{align-items:center;gap:8px 18px;flex-wrap:wrap}
 .tl h2 small{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
 .tl .key{margin:0;font-size:12px;color:var(--muted)}
-.tl .key span{display:inline-flex;align-items:center;gap:6px}
+.tl .key>span{display:inline-flex;align-items:center;gap:6px}
+.tl .key b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
 .tl .key i{display:block;width:10px;height:10px;border-radius:3px}
 .tl .key i.tl-tick{width:2px;height:12px;border-radius:1px;background:#f2b976b3}
 .tl,#modal{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;--tl-tick:#f2b976cc}
@@ -1156,6 +1176,17 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 .tl-name b{display:block;font-size:14px;overflow-wrap:anywhere}
 .tl-name small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .tl-now{display:inline-block;margin-top:8px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff0d}
+/* The share of the time in each state, under what the GPU does now: the strip itself stays as it is. */
+.tl-mix{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:10px;font-size:12px;line-height:16px;color:var(--muted)}
+.tl-part{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;opacity:1;transition:color var(--t-fast),opacity .3s ease}
+.tl-part[hidden]{display:none}.tl-part:hover{color:var(--text)}.tl .key .tl-part{cursor:default}
+@starting-style{.tl-part{opacity:0}}
+.tl-mix .tl-part{white-space:nowrap;min-height:20px}
+@media(pointer:coarse){.tl-mix{gap:0 14px}.tl-mix .tl-part{min-height:36px}}
+.tl-mix i{width:8px;height:8px;border-radius:3px;flex:none}.tl-mix b{display:inline;font-size:12px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.tl-sum.on{box-shadow:inset 0 0 0 1px #ffffff40}.tl-sum em{display:flex;flex-wrap:wrap;gap:0 10px;margin-top:3px;font-size:12px;font-style:normal;color:var(--muted)}.tl-sum u{text-decoration:none;white-space:nowrap}
+.tl-list time.span{min-width:0;color:var(--text)}
+.tl-sum span strong{margin-inline-start:auto;padding-inline-start:6px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
 .tl-now.r{color:var(--violet)}.tl-now.l{color:var(--mint)}.tl-now.o{color:var(--orange);background:#f2b9761a}.tl-now.s{color:var(--muted)}
 .tl-bar{height:16px;border-radius:5px;background-color:#ffffff0a}
 .tl-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px;font-size:13px}
@@ -1495,7 +1526,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .nm small.swapped{margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;line-height:16px;white-space:nowrap}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
-.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
+.tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:600;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
 
 /* The mode as a label after the GPU name, in Lium's own colours for its tiers: Secure cyan, Spot amber, FLEX violet. A solid
    outline with a faint glow only when Lium's own reading confirms the tier now; dashed and without the glow when unconfirmed,
@@ -1532,13 +1563,13 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tiertable tr.now th,.tiertable tr.now td{background:#78ffd20a}
 .tierrules,.tiersteps{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.7}
 .tieracts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
-.tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:650;font-size:14px;text-decoration:none}
+.tierlink{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 16px;border-radius:10px;background:var(--mint);color:#0a201d;font-weight:600;font-size:14px;text-decoration:none}
 .tiercheckbtn{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
 .tiercheck{min-height:1.5em;font-size:13.5px;line-height:1.6}
 .tierswitch{padding:2px 0}.tierswitch p{margin:6px 0;font-size:13.5px;line-height:1.6}.tierswitch .orange{color:var(--orange)}
 .tierlast{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:6px 0 10px}.tierlast>small{color:var(--muted);font-size:12.5px}
 .clockcard{padding:14px 16px 8px;margin:12px 0}
-.pricesheet .value{font-size:28px;font-weight:650}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
+.pricesheet .value{font-size:28px;font-weight:600}.pricesheet .value small{font-size:13px;color:var(--muted);font-weight:400}.pricesheet h4{margin:16px 0 4px}.pricesheet .reason{overflow-wrap:anywhere}.pricesheet .acts{margin-top:14px}
 .clockcard .kvs{margin-top:6px}
 /* What the lock waits for can be a sentence or two: it takes the sheet's whole width under its own label, so the label is never
    squeezed into a column of single letters beside it. */
@@ -1557,12 +1588,12 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .percard .gdesk .gtable :is(th,td).inc{background:#ffffff08;box-shadow:inset 1px 0 #ffffff14,inset -1px 0 #ffffff14}
 .percard .gdesk .gtable tr.gband td.inc{background:#1f262d}
 .percard .gdesk .gtable tr.gband.today td.inc{background:#222a31}
-.percard .gdesk .gtable tr.grp th.inc{color:var(--text);font-weight:650}
-.gtable td.inc .v,.percard .gdesk .gtable tr.gband td.inc{font-size:15.5px;font-weight:650;color:var(--text)}
+.percard .gdesk .gtable tr.grp th.inc{color:var(--text);font-weight:600}
+.gtable td.inc .v,.percard .gdesk .gtable tr.gband td.inc{font-size:15.5px;font-weight:600;color:var(--text)}
 .percard .gdesk .gtable tr.gband td.inc small{font-weight:400}
 @media(hover:hover){.gtable tr.card:hover td.inc{background:#ffffff0e}}
 .dsums span.inc{padding:1px 8px;border-radius:6px;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff14;color:var(--text)}
-.dsums span.inc b{color:var(--text);font-weight:650}
+.dsums span.inc b{color:var(--text);font-weight:600}
 
 /* The pricing cards side by side (owner, 2026-12-18): each card is five slots (head, price and verdict, market samples, the
    7 days, the folded sections) on a subgrid of the pair, so a slot starts at the same height in both cards whatever the other
@@ -1710,7 +1741,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .facts>div{min-width:0;padding:10px 14px 9px;border-inline-start:1px solid var(--line)}
 .facts>div:first-child{border-inline-start:0}
 .facts>div>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.facts b{display:block;margin-top:2px;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.facts b{display:block;margin-top:2px;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .facts b small{margin-inline-start:3px;font-size:12px;font-weight:500;color:var(--muted)}
 .facts>div>small .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts>div>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;min-height:calc(2*1.35em);font-size:12px;line-height:1.35;color:var(--gray)}
@@ -1721,7 +1752,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 @container mon (max-width:559px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
 /* The bell (owner, 2026-12-19): the open notices counted on it; its sheet lists the notices now and those cleared. */
 .tools .bell{position:relative;overflow:visible}
-.bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
+.bell .bellcount{position:absolute;top:-6px;inset-inline-end:-8px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--orange);color:#1d1307;font-size:12px;font-weight:600;line-height:17px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--bg)}
 .bells .bellhead{margin:18px 0 2px}
 .bells .bellhead:first-child{margin-top:2px}
 .bells h3{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
@@ -1767,7 +1798,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkkpi>div>span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
 .mkkpi>div>span{height:18px}
 .mkkpi>div>span .hint{margin:-6px 0}
-.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:650;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.mkkpi b{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
 .mkkpi small{font-size:12px;color:var(--muted);line-height:1.4}
 .mkkpi .k-ask b{color:var(--violet)}
 .mkkpi .k-cheap b{color:var(--cheap)}
@@ -1794,6 +1825,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tierhead .mkkey .kmid::before,.tierhead .mkkey .kcheap::before{content:"";width:14px;height:2.5px;border-radius:2px;background:var(--mint)}
 .tierhead .mkkey.bars .kmid::before{transform:scaleY(3.2);border-radius:2px/1px}
 .tierhead .mkkey .kcheap::before{background:var(--cheap)}
+.tierhead .mkkey .kband::before{content:"";width:14px;height:9px;box-sizing:border-box;border-block:1px solid #80f4d08c;background:#80f4d02e}
+.tierhead .mkkey .kavg::before{content:"";width:16px;border-top:2px dotted #dfe6ea}
 .tierhead .mkkey .kask::before{content:"";width:16px;border-top:2px dashed var(--violet)}
 /* The market's price (owner, 2026-12-21), in three kinds the reader picks: step lines (v-lines, the default), columns (v-bars), and
    one smooth line under the median of now in large (v-curve). Your ask is violet dashes in each; a hair line with a tag for each
@@ -1815,7 +1848,12 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkbars i{flex:1 1 0;min-width:0;position:relative;display:flex;align-items:flex-end;justify-content:center}
 .mkbars u{width:min(74%,40px);border-radius:4px 4px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--mid) 78%,transparent),color-mix(in srgb,var(--mid) 16%,transparent));box-shadow:inset 0 1.5px var(--mid)}
 .mkbars b{position:absolute;left:50%;width:min(92%,48px);height:3px;border-radius:2px;background:var(--cheap);transform:translate(-50%,-50%)}
+/* A column of the band: from the lowest to the highest ask, the median across it. */
+.mkbars .rg u{position:absolute;left:50%;width:min(66%,34px);border-radius:4px;background:color-mix(in srgb,var(--mid) 24%,transparent);box-shadow:none;transform:translateX(-50%)}
+.mkbars .rg b{width:min(66%,34px);background:var(--mid)}
 .mkdraw{overflow:hidden}
+.mkdraw path.band{fill:color-mix(in srgb,var(--mid) 13%,transparent)}
+.mkdraw path.edge{fill:none;stroke:color-mix(in srgb,var(--mid) 48%,transparent);stroke-width:1.25;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .mkdraw svg{width:100%;height:100%}
 .mkdraw path.mid{fill:none;stroke:var(--mid);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .mkdraw path.cheap{fill:none;stroke:var(--cheap);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
@@ -1824,6 +1862,8 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 :is(.swap,.mix,.draw) .mkdraw>div{animation:wipe var(--t-draw) var(--ease-out) backwards}
 :is(.swap,.mix,.draw) .mkdraw svg{animation:unwipe var(--t-draw) var(--ease-out) backwards}
 .mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
+.mkplot.ranged{margin-top:16px}.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
+.mkplot>.avg{position:absolute;left:0;right:0;border-top:2px dotted #dfe6eab8;transform:translateY(-50%);pointer-events:none}
 .mkpks,.mkends{pointer-events:none}
 .mkpks{transition:opacity var(--t-fast)}
 .mkpk i,.mkends i,.mkplot .mk>i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
@@ -1834,8 +1874,9 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkpk.hi b{top:-17px}.mkpk.lo b{top:17px}
 .mkends i{box-shadow:0 0 0 5px color-mix(in srgb,var(--mid) 24%,transparent)}
 .mkplot .mkends i{width:8px;height:8px;box-shadow:0 0 0 2px var(--panel)}.mkends i.cheap{background:var(--cheap)}
-.mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:650;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
+.mkends .tag{position:absolute;left:100%;margin-left:12px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:600;line-height:17px;transform:translateY(-50%);white-space:nowrap;color:var(--text);background:#80f4d02b}
 .mkplot.sec .mkends .tag{background:#8fb8ff2e}.mkends .tag.cheap{background:#3892ff4d}
+.mkends .tag.avg{background:#dfe6ea2b}
 .mkends .tag.ask,.mkplot.sec .mkends .tag.ask{color:#16122a;background:var(--violet)}
 .mkends>b:not(.tag),.mkends>span{position:absolute;left:100%;margin-left:14px;width:98px;transform:translateY(-9px);font-size:13.5px;line-height:18px}
 .mkends>b:not(.tag){color:var(--mid)}
@@ -1848,6 +1889,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mkplot .mk.none{pointer-events:none}
 .mkplot .mk:not(.none)::before{content:"";position:absolute;top:-6px;bottom:0;left:50%;width:1px;background:#ffffff59;opacity:0}
 .mkplot .mk>i{left:50%;opacity:0}
+.mkplot .mk>i.edge{width:6px;height:6px;background:color-mix(in srgb,var(--mid) 60%,#11161b)}
 .mkplot .mk>i.cheap{background:var(--cheap)}.mkplot .mk>i.ask{background:var(--violet)}
 .mktip,.mkat{display:none;pointer-events:none}
 .mkplot :is(.mk:hover,.mk.on,.cols:focus-visible .mk.kb){z-index:4}
@@ -1864,6 +1906,10 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .mktip small{display:block;white-space:nowrap;max-width:132px;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:14px;color:#c3ccd4}
 .mktip b{display:block;font-size:14px;line-height:16px;color:var(--text)}
 .mktip .cheap{--c:var(--cheap)}.mktip .ask{--c:var(--violet)}.mktip path.cheap{stroke:var(--cheap)}.mktip path.ask{stroke:var(--violet)}
+/* With the band five prices stand at one time: a line each, the name before the price. */
+.mktip.row>span{display:flex;align-items:baseline;gap:8px;padding:2px 8px 3px;border-radius:6px}
+.mktip.row small{font-size:12px;line-height:18px}.mktip.row b{font-size:13px;line-height:18px}
+.mktip :is(.hi,.lo){--c:color-mix(in srgb,var(--mid) 55%,#8a96a0)}.mktip path:is(.hi,.lo){stroke:color-mix(in srgb,var(--mid) 55%,#8a96a0)}
 .mkat{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:0 8px;border-radius:6px;font-size:12px;line-height:20px;white-space:nowrap;color:#0e1317;background:#dfe6ea}
 .mkat.s{left:0;transform:none}
 .mkplot .cols:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
@@ -1910,7 +1956,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .idhelp li small{display:block;margin-top:4px;color:var(--muted)}
 .idhelp .num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:rgba(128,244,208,.13);color:var(--green)}
 .idhelp .addrbar{display:flex;align-items:center;gap:6px;margin-top:8px;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);
- font:12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);overflow-x:auto;white-space:nowrap}
+ font:inherit;font-size:12px;line-height:1.3;color:var(--muted);overflow-x:auto;white-space:nowrap}
 .idhelp .addrbar mark{background:rgba(128,244,208,.2);color:var(--text);border-radius:4px;padding:1px 3px}
 .idhelp .idtip{display:flex;gap:8px;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}
 .idhelp .idtip svg{flex:none;margin-top:2px}
@@ -2041,7 +2087,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 /* The panel's own filters beside the view switch (2026-12-21): status, model, order. */
 .gfs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:0}.gfs:empty{display:none}
 .pmbtn.gf{font-weight:500;color:#ffffffd6}.pmbtn.gf.ranged{color:var(--mint)}
-.pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:650;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 .pmbtn.gf .dir{flex:none;font-style:normal;color:var(--mint)}
 .pmlist.pick>.pmhead:last-child{padding:7px 12px 4px;border-top:1px solid #ffffff14;margin-top:5px}
 @media(max-width:700px){.livecards>.spread>.row{width:100%;justify-content:space-between}.gfs{order:3;width:100%;justify-content:flex-start}.gfs>.pmbtn{flex:1 1 auto;min-width:0;justify-content:space-between}}
@@ -2148,7 +2194,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .ipop small,.ipline span{color:var(--muted);line-height:1.5;font-size:12px}
 .ipstat>div{display:grid;gap:3px;min-width:0}
 .ipstat strong{font-size:clamp(15px,1.2vw,19px);letter-spacing:-.02em}
-.ipstat .mint,.ipline a,.ipline .link{color:var(--mint)}.ipstat .orange{color:var(--orange)}
+.ipstat .violet{color:var(--violet)}.ipstat .mint,.ipline a,.ipline .link{color:var(--mint)}.ipstat .orange{color:var(--orange)}
 .ipline a,.ipline .link{padding-block:5px;font-size:13px;gap:5px}
 /* The footer's figures stand apart (owner, 2026-12-20: 「这两个信息块连到一起了」): room and a thin line between them, and what an
    idle card earns in Pearl's own green, so it never reads as part of the asking price. */
@@ -2217,7 +2263,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .sshform{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 84px;gap:8px;padding:0 13px}
 .sshform label{display:grid;gap:4px;min-width:0}
 .sshform label span{font-size:12px;color:var(--muted)}
-.sshform input{min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.sshform input{min-width:0;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13px}
 .sshform input:focus{outline:2px solid #80f4d080;outline-offset:0;border-color:transparent}
 #sshout{padding:10px 13px 13px}
 #sshout .sshwait{display:block;font-size:12.5px;color:var(--muted)}
@@ -2232,10 +2278,10 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pfbtn{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border-radius:50%;border:0;background:none}
 .pfbtn .ava{width:34px;height:34px;font-size:13px;letter-spacing:.01em;transition:box-shadow var(--t-fast,.15s)}
 .pfbtn:hover .ava{box-shadow:0 0 0 3px #ffffff1f}.pfbtn[aria-expanded=true] .ava{box-shadow:0 0 0 2px #0b0f12,0 0 0 4px #80f4d080}
-.ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:700;font-size:13px;line-height:1}
+.ava{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--ava,#80f4d0);color:#0a1a17;font-weight:600;font-size:13px;line-height:1}
 .pfbtn.wait .ava{background:#ffffff14}
 .ava.big{width:40px;height:40px;font-size:15px}
-.ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap;background:#78ffd214;color:var(--mint)}
+.ptag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:600;white-space:nowrap;background:#78ffd214;color:var(--mint)}
 .ptag.role{background:#ffffff12;color:#e3e9ec}.ptag.gray{background:#ffffff0b;color:var(--muted)}.ptag.orange{background:#ffc97814;color:var(--orange)}
 #acctmenu{position:absolute;z-index:61;width:min(272px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:6px;
  border-radius:16px;border:1px solid #ffffff1f;background:#101418fa;
@@ -2372,7 +2418,7 @@ form.two input[readonly]{opacity:.6}
 .twig{display:inline-block;width:9px;height:9px;margin-inline-end:9px;border-inline-start:1px solid #ffffff2e;border-bottom:1px solid #ffffff2e;vertical-align:3px}
 .pay .paysum{margin:0;color:var(--muted);font-size:14px}.pay .paysum b{color:var(--text)}
 .pays{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;text-align:center}.pays p{margin:0 0 8px;color:var(--muted)}
-.pay code,dialog .kv code{display:inline;padding:0;border:0;background:none;font:12px ui-monospace,Consolas,monospace;color:#b9c6cf}code.wrap{word-break:break-all;white-space:normal}
+.pay code,dialog .kv code{display:inline;padding:0;border:0;background:none;font:inherit;font-size:12px;color:#b9c6cf}code.wrap{word-break:break-all;white-space:normal}
 /* The sheets */
 dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog .part b .pst{display:inline;margin-inline-start:7px;font-size:12px;font-weight:500}dialog .sumline b{color:var(--mint)}
 .dstate2{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:6px 0 2px}.dstate2 small{color:var(--muted);font-size:13px;line-height:1.5}
@@ -2380,7 +2426,7 @@ dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog
 dialog .acts{flex-wrap:wrap;margin-top:18px;gap:10px 14px}dialog a.inspect{display:inline-flex;align-items:center;gap:6px}
 .chk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.chk:first-of-type{border-top:0}
 .chk .what b{font-weight:600}.chk .what small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;line-height:1.5}.chk.off{opacity:.55}.chk .row{gap:12px}
-.protag{margin-inline-start:7px;padding:1px 6px;border-radius:6px;background:#b7acff1f;color:var(--violet);font-size:10.5px;font-weight:700;letter-spacing:.05em}
+.protag{margin-inline-start:7px;padding:1px 6px;border-radius:6px;background:#b7acff1f;color:var(--violet);font-size:10.5px;font-weight:600;letter-spacing:.05em}
 form.two,.two{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}form.two>:is(details,p,.acts){grid-column:1/-1;margin:0}.two.four{grid-template-columns:repeat(4,1fr)}
 dialog label{display:block;font-size:13px;color:var(--muted)}dialog form select{display:block;width:100%;margin-top:6px}dialog details .two{margin-top:8px}
 input[type=file]{height:auto;padding:9px 12px}input[type=date]{color-scheme:dark}
@@ -2436,7 +2482,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host-title .hask{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--muted);white-space:nowrap}
 .host-title :is(.badge,.protop)~.hask{margin-inline-start:0}
 .host-title .hask span{display:block;font-size:12.5px}
-.host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.host-title .hask b{display:block;color:var(--text);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .host-title .hask b small{font-size:12.5px;color:var(--muted);font-weight:400}
 .host .autos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .host .auto-item{display:inline-flex;align-items:center;gap:8px;width:auto;min-width:0;max-width:100%;min-height:34px;margin:0;padding:0 13px 0 11px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;
@@ -2445,7 +2491,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .auto-item::after{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .host .auto-item:has(b.orange)::after{background:var(--orange)}.host .auto-item:has(b.gray)::after{background:#85919d}
 .host .auto-item span{flex:none;white-space:nowrap}
-.host .auto-item b{min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.host .auto-item b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .host .auto-item:hover{background:linear-gradient(#1a2127,#1a2127) padding-box,linear-gradient(120deg,#b7acffd0,#80f4d099) border-box}
 /* A sheet of a host that runs the monitoring only: what it needs first, and the way there. */
 .proask{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:6px 0 14px;padding:12px 14px;border:1px solid transparent;border-radius:12px;
@@ -2471,7 +2517,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gt .gt1 .mode{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap}
 .gt .gstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
 .gt .gstats>div{min-width:0}
-.gt .gstats b{display:flex;align-items:baseline;gap:3px;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt .gstats b{display:flex;align-items:baseline;gap:3px;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gt .gstats b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}
 .gt .gstats span{display:block;margin-top:1px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt .gstats .hot b{color:var(--orange)}
@@ -2481,7 +2527,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gt .dlease{min-width:0;font-size:12.5px}
 .gt .gnow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:9px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
 .gt .gnow span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gt .gnow b{flex:none;font-size:14px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt .gnow b{flex:none;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .gt .gnow b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .gnow.green b{color:var(--mint)}.gt .gnow b .gray{color:var(--muted);font-weight:500;font-size:12.5px}
 .host .device.gt>.dwatch{margin-top:-3px}
 .host .hbase{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
@@ -2507,9 +2553,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
    "body:has(dialog[open])" is asked again at every change of the page, and then every element of a kind that any rule names behind a
    :has() is styled anew. A plain b, i or small there costs all of them, several times a refresh. */
 @container (min-width:560px){.host .hbase .hostpower .bolted>b{padding-inline-start:18px}}
-.host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:650;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.host .hbase :is(.hfi,.pay)>b{display:block;height:20px;margin:0;font-size:15px;line-height:20px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .host .hbase :is(.hfi,.pay)>b>small{display:inline;font-size:12px;line-height:1;font-weight:400;color:var(--muted);white-space:nowrap}
 .host .hbase :is(.pearl,.poolfoot)>b:not(.gray){color:var(--mint)}
+.host .hbase .rentfoot>b:not(.gray){color:var(--violet)}
 .host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
 .host .hbase :is(.hfi,.pay)>b.green{color:var(--mint)}.host .hbase :is(.hfi,.pay)>b.orange{color:var(--orange)}.host .hbase :is(.hfi,.pay)>b.yellow{color:var(--yellow)}.host .hbase :is(.hfi,.pay)>b.red{color:var(--red)}
 .host .hbase .hday{font-size:12px;line-height:16px;color:var(--muted)}
@@ -2593,7 +2640,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gsfigs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .gsf{min-width:0;padding:11px 13px 12px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
 .gsf>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gsf>b{display:block;margin-top:3px;font-size:17px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsf>b{display:block;margin-top:3px;font-size:17px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gsf>b small{font-size:12px;color:var(--muted);font-weight:400}
 .gsf>b .orange{color:var(--orange)}
 .gsf>b i{font-style:normal;color:var(--muted)}.gsf>b i.up{color:var(--mint)}
@@ -2627,15 +2674,15 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .idlehosts button:hover{background:#ffffff12;color:var(--text)}
 .idlehosts button.on{color:var(--text);border-color:#80f4d066;background:#80f4d012}
 .idlehead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:16px}
-.idlehead b{font-weight:650}
-.idlehead .idlechange{font-weight:650;font-variant-numeric:tabular-nums}
+.idlehead b{font-weight:600}
+.idlehead .idlechange{font-weight:600;font-variant-numeric:tabular-nums}
 .idlenote{margin:8px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:78ch}
 .idlenone{margin:10px 0;color:var(--muted);font-size:13.5px}
 .idlegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:16px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line)}
 .idlegrid>div{min-width:0;padding:12px 14px;background:var(--panel)}
 .idlegrid>.wide{grid-column:span 2}
 .idlegrid dt{color:var(--muted);font-size:12.5px;line-height:1.35}
-.idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .idlegrid dd small{font-size:12px;font-weight:400;color:var(--muted)}
 .idlegrid dd .n{display:block;margin-top:3px;line-height:1.4}
 .idlegrid .idlewhy .v{display:block;font-size:13.5px;font-weight:500;line-height:1.5}
@@ -2760,7 +2807,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
    as tall. Time runs from left to right in every language, as in the GPU activity panel. ---- */
 .host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-o:var(--orange);--tl-s:#7f8a96;container-type:inline-size;
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
-.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:650}
+.h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:600}
 /* On the smallest phones a long name (Russian, Spanish) has room in the size of the lines below it. */
 @container (max-width:200px){.h24 .gpuopen strong{font-size:12.5px}}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
@@ -2774,19 +2821,19 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tl-marks.hmarks{height:14px;line-height:14px;margin-top:1px}
 .hmarks span i{display:block;font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
 .h24 .hnow{display:flex;flex-wrap:wrap;align-items:baseline;align-content:flex-start;gap:4px;height:21px;min-width:0;margin-top:11px;overflow:hidden;line-height:20px;white-space:nowrap}
-.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:650;line-height:1.3}
+.hnow::before{content:"\200b";flex:none;width:0;margin-inline-end:-4px;font-size:16px;font-weight:600;line-height:1.3}
 .hnow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .hnow .hall{display:flex;flex:none;gap:12px;max-width:calc((100cqi - var(--need))*999999)}.hnow .hall>span{flex:none}
 .hnow .hone{margin-inline-start:-4px;max-width:min(100%,calc((var(--need) - 100cqi)*999999))}
 .hnow .dot{margin-inline-end:4px;vertical-align:1px}
-.hnow b{font-size:13.5px;font-weight:650}
+.hnow b{font-size:13.5px;font-weight:600}
 .hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .hnow time{margin-inline-start:auto;padding-inline-start:8px;font-size:12px}
-.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:16px}
+.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:44px}
 .hlanes{display:grid;gap:var(--gap)}
 .hlane{display:grid;grid-template-columns:var(--num) minmax(0,1fr);align-items:center;height:var(--lane)}
 .hstrip:not(.named) .hlane{grid-template-columns:minmax(0,1fr)}
-.hlane>i{font-style:normal;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
+.hlane>i{font-style:normal;white-space:nowrap;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
 .hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
 .hstrip .hmarks{margin-left:var(--num)}
 /* Lanes too thin for a gap between them: one block, with a fine line under each. */
@@ -2807,9 +2854,10 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .hlist li.quiet{color:var(--muted)}
 .h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
 .h24 .gnow b .forms{display:inline-flex;vertical-align:bottom}.h24 .gnow b .forms i{font-style:normal;white-space:pre;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}.h24 .gnow b .forms i+i{max-width:calc((var(--need) - 100cqi)*999999)}
-/* Its sheet: the lanes larger, each with its GPU's number, and the hours without readings as a state of their own. */
+/* Its sheet: the lanes larger, each under its GPU's name, and the hours without readings as a state of their own. */
 .tl-sum i.tl-n{background:#ffffff33}
-#modal .hstrip.named{--num:22px}
+#modal .hstrip.named{--num:0px}#modal .named .hlane{display:block;height:auto}
+#modal .hlane>i{display:block;margin-bottom:3px;font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis}
 #modal .tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
 #modal .hstrip+h3{margin-top:18px}
 #modal .hlanes{cursor:default}
