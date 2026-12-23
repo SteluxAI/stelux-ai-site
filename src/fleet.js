@@ -4826,18 +4826,32 @@ function fresh(r){overtake(r);r.turn++;r.got=Date.now();r.fails=0;r.due=r.hold=0
 // A view still going in takes new readings in before its next piece (onward()): true where it does.
 const goesOn=()=>!!pieces&&!document.hidden&&(pieces.stale=true)
 // What a drawing works out first and then has at hand: done in a task of its own, so neither it nor the drawing holds the page for long.
-function think(){try{rate=priceNow();forget();if(['overview','earn'].includes(screen))series()}catch{}}
-// The first page: true from its readings until it is drawn (render()).
-let outset=false
-function opens(){outset=true;think();later(()=>{if(outset)render()})}
+const think=[()=>{rate=priceNow();forget()},()=>{if(['overview','earn'].includes(screen))series()}]
+// Each of them after a frame of its own, then f, unless on() has ended meanwhile. The first is done at once; before the first page, where
+// nothing moves yet and every frame counts, all of them.
+function thinking(on,f){
+ const go=i=>{
+  try{think[i]();while(!drawn&&i+1<think.length)think[++i]()}catch{}
+  later(()=>{if(on())i+1<think.length?go(i+1):f()})
+ }
+ go(0)
+}
+// due: new readings are worked out and wait for the next frame to be drawn (render()). What comes meanwhile is drawn with them.
+let dueNext=0,dueTurn=0
+function drawSoon(){
+ if(document.hidden)return render()
+ // turn: newer readings than the ones being worked out start it over.
+ const turn=dueNext=++dueTurn
+ thinking(()=>dueNext===turn,render)
+}
 // New figures of a reading on the page: at once, or once a motion or a selection of text is over.
 function redraw(){
  if(!data||signedOut)return
- if(outset||goesOn())return
+ if(dueNext||goesOn())return
  const s=getSelection()
  if(s&&!s.isCollapsed&&$('#app').contains(s.anchorNode))late=true
  else if(inMotion())afterMotion()
- else render()
+ else drawSoon()
 }
 // The few words in a section's head while a reading of its own is not up to date, in the place of its small print: when it was last read (the
 // older one of two). '' otherwise, and for money that was never read: the section itself says that (ledgerWait()).
@@ -10456,8 +10470,11 @@ function warm(){
 }
 // Runs f in an idle moment of at least 40 ms: one with no frame due, so a longer piece of work holds up nothing. While the page
 // moves (figures counting, parts going in) its idle moments are short; after 4 s f runs in the next one there is.
+// Nothing of it while a view is being drawn or goes in, or while the page is not shown.
+const calmNow=()=>!pieces&&!dueNext&&!document.hidden
 function roomy(f,since=performance.now()){
- idle(d=>d?.timeRemaining&&d.timeRemaining()<40&&performance.now()-since<4000?roomy(f,since):f(d))
+ if(!calmNow())return void setTimeout(()=>roomy(f),400)
+ idle(d=>!calmNow()?roomy(f):d?.timeRemaining&&d.timeRemaining()<40&&performance.now()-since<4000?roomy(f,since):f(d))
 }
 // The first time a page shows a weight of type or a character it has not used yet, the browser loads that font then, in the
 // middle of the switch. So once per language, when the page is idle, the characters of every other page are set out of sight in
@@ -10474,22 +10491,28 @@ function letters(){
  if(!data||lettered.has(lng))return
  lettered.add(lng)
  const views=[['overview',-1],['earn',-1],['tune',-1],['pulse',-1],['manage',0]],seen=new Set(),lang=lng,jobs=[]
+ // rest: the parts of the view begun that are still to be drawn, one per moment.
+ let rest=[],at=null
  // each: ms a character took in the last piece (it may fall by half at most from one piece to the next); last: that piece's size.
  let each=0,last=0
  // roomed: called by roomy(), in a long idle moment or after its wait.
  const step=(deadline,roomed=false)=>{
   if(!data||lng!==lang)return
+  if(!calmNow())return void setTimeout(()=>idle(step),400)
   const left=()=>deadline?.timeRemaining?deadline.timeRemaining():8
-  const v=views[0]
+  const v=rest.length?at:views[0]
   if(v){
    // A view takes a while to draw (up to 70 ms on a 4x slower processor): it waits for a long idle moment (roomy()).
    if(!roomed&&left()<40)return roomy(d=>step(d,true))
-   views.shift()
    // Drawing another view writes its tables' lines and values, which the CSV files and the column sheets of the view on screen
    // read: they are put back as they were.
    const keep=[screen,host],vals=new Map(tableVals)
-   try{[screen,host]=v;for(const c of page().replace(/<[^>]*>|&[#\w]+;|\s/g,''))seen.add(c)}catch{}finally{[screen,host]=keep;tableVals.clear();for(const [a,b] of vals)tableVals.set(a,b)}
-   if(!views.length)for(const w of [400,500,600,700])jobs.push([w,[...seen]])
+   try{
+    ;[screen,host]=v
+    if(!rest.length){views.shift();at=v;rest=page()}
+    for(const c of rest.shift()().replace(/<[^>]*>|&[#\w]+;|\s/g,''))seen.add(c)
+   }catch{}finally{[screen,host]=keep;tableVals.clear();for(const [a,b] of vals)tableVals.set(a,b)}
+   if(!views.length&&!rest.length)for(const w of 'sys' in document.documentElement.dataset?[400,600]:[400,500,600,700])jobs.push([w,[...seen]])
    return idle(step)
   }
   const end=performance.now()+left()
@@ -10747,9 +10770,9 @@ function onward(job,learn){
  later(ms=>{
   learn?.(ms)
   if(pieces!==job||job.turn!==turn||queued)return
-  if(!job.stale)put(job)
-  else if(job.stale==='known')render()
-  else{job.stale='known';think();onward(job)}
+  if(!job.stale)return put(job)
+  job.stale=false
+  thinking(()=>pieces===job&&job.turn===turn&&!queued,()=>job.stale?onward(job):render())
  })
 }
 function finish(){if(pieces)put(pieces,0,true)}
@@ -12282,7 +12305,7 @@ function answer(lift,after){
 function render(){
  if(signedOut)return
  if(resting){clearTimeout(resting);resting=0}
- outset=false
+ dueNext=0
  const q=queued
  queued=null
  if(q?.lift)toTop()
@@ -12443,7 +12466,7 @@ function draw(){
     }
     for(const [el,text] of figures)if(el.isConnected&&el.textContent!==text)roll(el,text,el.textContent)
     if(moved){ease(moved);slide(bars)}
-    flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...pairs]
+    if(was)flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...pairs]
    }else{
     was=null
     // Taken before the old view leaves: for a moment the page would be only its header tall, and the scroll would drop to the top.
@@ -12453,7 +12476,7 @@ function draw(){
     if(piecewise)laying=lay([next],list,ghosted||0,before,true)
     else{if(kind)fresh=next;list.after(...next)}
    }
-  }else flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...now.map(n=>[n,n])]
+  }else if(was)flown=[...barParts().map(n=>[n,n]),[title,title],[list,list],...now.map(n=>[n,n])]
   if(moved)swapped=new Map(moved.filter(m=>m[1]))
   filter.value=host
   filter.classList.toggle('on',host>-1)
@@ -12481,7 +12504,7 @@ function draw(){
  // The overview's chart takes the room beside the GPU status card once for a window width (fillChart(), UX-13). The first
  // time is measured here, with the new view in place, before the reader's place is kept and before fly() reads where each
  // part went: a chart that changed its height after that would move under a motion already under way.
- fillChart()
+ fillSoon()
  // The overview's day filter is measured with the new view in place (a row where it fits, else its button).
  fitDaysSoon()
  hostParts()
@@ -13188,14 +13211,18 @@ async function askFleet(live,odd,even){
  if(!r.ok){if(r.status===429||r.status===503)notBefore=Date.now()+waitAsked(r)*1000;throw Error()}
  // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
  // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
- const next=await r.json().catch(error=>{if(error?.name==='SyntaxError')odd();throw error})
+ const text=await r.text()
  odd()
+ const next=JSON.parse(text)
  // No host at all is an answer too, where the account's own machines are read from Lium (one pasted API key, nothing installed).
  if(next.version!==1||!Array.isArray(next.hosts)||!N(next.time)||!next.hosts.length&&!(thing(next.account)&&things(next.account.nodes).length))throw Error()
  if(!sound(next))throw Error()
  even()
+ lastText=text
  return next
 }
+// The last answer as it came (lastText), and the one the page shows: the very same again brings nothing new.
+let lastText='',onShow=''
 // more: ask once again as soon as the running request ends, for a repair order placed meanwhile.
 async function refresh(more=false){
  if(!privateView||signedOut)return
@@ -13212,7 +13239,7 @@ async function refresh(more=false){
  else render()
  // unreadable: this answer came but cannot be read. odd takes it once the outcome is known, so a redraw while the answer is on its
  // way still says what the last one was.
- let unreadable=false,turned=false
+ let unreadable=false,turned=false,again=false
  try{
   if(!cloud&&!viewer)throw Error()
   // The per-card history changes slowly and is the larger part of the answer, so it is asked for only when the page's copy is
@@ -13224,6 +13251,13 @@ async function refresh(more=false){
   let live=cloud&&!!known&&!dim&&(known.gpus?Date.now()-cardsAt<270000||failed:half),sent=Date.now()
   let next=await askFleet(live,()=>unreadable=true,()=>unreadable=false)
   if(!next)return
+  // The very answer the page shows: its time is the only news (the status says it), and nothing is worked out or drawn again.
+  if(data&&!failed&&!half&&!lsLaid.length&&onShow===lastText){
+   again=true;odd=false;tries=0;fetched=Date.now();asked=sent
+   if(!live)cardsAt=fetched
+   return
+  }
+  onShow=lastText
   let plan=seatPlan(next)
   // Not one host of the last list in this one, each with its mark: it may be another person's or workspace's. The page asks who is signed in.
   if(cloud&&me&&plan.to?.length&&plan.now.length&&plan.to.every(j=>j<0)&&[...seats||[],...plan.now].every(s=>s.id)){await loadMe();if(signedOut)return}
@@ -13234,7 +13268,7 @@ async function refresh(more=false){
    return h.cards.length>0&&(!old||h.cards.some(c=>c.id&&!old.cards.some(x=>x.id===c.id)&&!old.timeline?.cards?.some(x=>x?.id===c.id)))
   }))){
    const at=Date.now()
-   try{const whole=await askFleet(false,()=>{},()=>{});if(!whole)return;next=whole;sent=at;live=false;half=false;plan=seatPlan(next)}
+   try{const whole=await askFleet(false,()=>{},()=>{});if(!whole)return;onShow=lastText;next=whole;sent=at;live=false;half=false;plan=seatPlan(next)}
    catch{half=true}
   }else if(!live)half=false
   // known: the last answer; from: where each host stood in it. same: everybody is where he was.
@@ -13292,13 +13326,14 @@ async function refresh(more=false){
   // Redrawing drops a text selection. Let the reader finish, for one refresh at most.
   const picked=getSelection()
   if(turned&&data&&!failed){}
+  else if(again&&!late&&$('.title'))showStatus()
   else if(data&&goesOn())showStatus()
   else if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
   // New readings that come while the page is moving wait for it to come to rest (afterMotion()): a choice's motion (fix-chart's
   // astir(): its parts' flight, the chart's sweep, rolling figures) and any other motion with an end (perf-b1's inMotion()).
   else if(data&&!failed&&$('.title')&&inMotion()){showStatus();afterMotion()}
-  // The first page of a visit is worked out while its placeholder still stands, and drawn in the next frame, with the money if that is here.
-  else if(data&&!failed&&!drawn&&!document.hidden)opens()
+  // Worked out now and drawn in the next frame: the first page of a visit too, while its placeholder still stands, with the money if that is here.
+  else if(data&&!failed)drawSoon()
   else render()
   // The open Lium settings follow the new readings.
   if(data&&!failed)lsDraw()
@@ -13342,7 +13377,7 @@ function afterMotion(since=performance.now()){
   resting=0
   if(!data||signedOut||failed||late)return
   if(inMotion()&&performance.now()-since<HOLD)return afterMotion(since)
-  render()
+  drawSoon()
  },100)
 }
 // The next poll, in ms. It asks nothing if the page is hidden by then.
