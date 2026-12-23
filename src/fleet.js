@@ -665,7 +665,7 @@ function demo(){
 // that list, and when the list changes each part brings its own along (follow()) or lets go of it. docs/IDENTITY.md lists them all.
 const hash8=s=>{let n=2166136261;for(const c of s)n=Math.imul(n^c.codePointAt(0),16777619);return (n>>>0).toString(16).padStart(8,'0')}
 const namesOf=list=>list.map(h=>{const same=list.filter(x=>x.model===h.model);return h.model+(same.length>1?' #'+(same.indexOf(h)+1):'')})
-const seatOf=(h,i,tags)=>{const v=x=>typeof x==='string'?x.slice(0,64):'';return {id:v(h.id),node:v(h.node),acct:v(h.lacct),tag:tags[i]||'',cards:[...new Set(h.cards.map(c=>v(c.id)).filter(Boolean))].sort().join('.')}}
+const seatOf=(h,i,tags)=>{const v=x=>typeof x==='string'?x.slice(0,64):'';return {id:v(h.id),node:v(h.node),acct:v(h.lacct),tag:tags[i]||'',cards:[...new Set(h.cards.map(c=>v(c.id)).filter(Boolean))].sort().join('.'),model:h.model,at:Number.isFinite(h.at)?h.at:0,mute:!h.cards.length}}
 // true, false, or null: nobody can tell. Null counts as another one.
 function sameHost(a,b){
  if(a.acct&&b.acct&&a.acct!==b.acct||a.node&&b.node&&a.node!==b.node)return false
@@ -712,10 +712,17 @@ const hold=o=>(holding.add(o),o)
 const rekey=(m,f)=>{const l=[...m];m.clear();for(const [k,v] of l){const n=f(k);if(n!==null)m.set(n,v)}}
 // What an answer's list is to the one before. from: for each of its hosts the place it had, -1 where it is not certain to be the same machine:
 // nothing is carried over to it then. A host with no mark at all (it waits for its first report) keeps its place as long as nothing is known.
+// A service that sends no id names a host no more once it has fallen silent. It is still the one whose last report the page knows: the same
+// slot and model, and no report since but for those of the next five minutes. It keeps the marks it had, for when it comes back.
 function seatPlan(next){
  const tags=tagsOf(next),names=namesOf(next.hosts),now=next.hosts.map((h,i)=>seatOf(h,i,tags)),first=!seats,was=seats||seats0,none=s=>!(s.id||s.node||s.cards)
  if(!was)return {now,names,first,to:null,from:now.map(()=>-1),turned:false,renamed:false}
- const here=first?now.map(s=>seatShort(s)):now,sure=placesTo(was,here),from=here.map((_,j)=>sure.indexOf(j))
+ const here=first?now.map(s=>seatShort(s)):now,sure=placesTo(was,here)
+ if(!first)was.forEach((a,i)=>{
+  const j=sure[i]<0?now.findIndex(b=>b.mute&&none(b)&&b.tag===a.tag&&b.model===a.model&&a.at&&b.at>=a.at&&b.at-a.at<=300):-1
+  if(j>=0&&!none(a)&&!sure.includes(j)){sure[i]=j;now[j]={...now[j],id:a.id,node:a.node,acct:a.acct,cards:a.cards}}
+ })
+ const from=here.map((_,j)=>sure.indexOf(j))
  const to=sure.map((j,i)=>j<0&&here[i]&&from[i]<0&&none(was[i])&&none(here[i])&&was[i].tag===here[i].tag?i:j),old=first?was.map(s=>s.name):seatNames
  return {now,names,first,to,from,old,tags:was.map(s=>s.tag),turned:was.length!==here.length||to.some((j,i)=>j!==i)||here.some((s,i)=>s.tag!==was[i].tag),renamed:names.some((n,i)=>(first?hash8(n):n)!==old[i])}
 }
