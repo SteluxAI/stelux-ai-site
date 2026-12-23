@@ -113,7 +113,7 @@ const icons={sortby:'M3 6h11M3 12h8M3 18h5M18 5v14m-3-3 3 3 3-3',tag:'M20.6 13.4
  shield:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
  download:'M12 3v12m-5-5 5 5 5-5M5 21h14',
  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
- lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', copy:'M9 9h11v11H9zM5 15V4h11', tick:'m5 12.5 4.5 4.5L19 7',
+ lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', unlock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.6-1.7', copy:'M9 9h11v11H9zM5 15V4h11', tick:'m5 12.5 4.5 4.5L19 7',
  alert:'M12 3 2 20h20zM12 10v4m0 3v.1', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0', copy:'M9 9h11v11H9zM5 15H4V4h11v1', list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1', plus:'M12 5v14M5 12h14'}
 const I=(id,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke-width="1.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`
 const N=Number.isFinite
@@ -6410,7 +6410,7 @@ function askSide(h){
  const d=N(ask)&&N(s)&&s>0?Math.round((ask-s)*100):0,by=price(Math.abs(d)/100),of=N(s)?price(s):''
  if(!d&&!out)return {tone:'green',say:N(ask)&&N(s)?T('at the suggested price','与建议价一致'):''}
  return {tone:out||Math.abs(d)>=3&&Math.abs(ask-s)/s>=FAR_OFF?'red':'yellow',way:(d||out)>0?'down':'up',
-  text:d?T('Suggested ','建议 ')+plain(of):out>0?T('Over ceiling ','超出上限 ')+plain(price(h.ceiling)):T('Under floor ','低于底价 ')+plain(price(h.floor)),
+  text:plain(d?of:price(out>0?h.ceiling:h.floor)),
   say:out?(out>0?T('over your ceiling','高于你的上限'):T('under your floor','低于你的底价')):d>0?T(`${by} over the suggested ${of}`,`比建议价 ${of} 高 ${by}`):T(`${by} under the suggested ${of}`,`比建议价 ${of} 低 ${by}`)}
 }
 // Auto pricing in a line: the asking price and the latest decision with its reason.
@@ -6427,26 +6427,24 @@ function priceSum(h){
 // 精简」; design A2: square buttons with a hairline, no PRO mark: 「为了干净就不要显示PRO了」). Each says its state in a few
 // words; the whole of it (the decision's reason, every card's lock) is the button's tooltip and stands in its sheet.
 function priceShort(h){
- const p=priceSum(h),d=h.last
- return watchOnly(h)||h.fixed||!h.auto||!d?.action&&!p.off?p:{...p,text:p.off||decision(d)+' '+String(price(d.price)).replace(/<[^>]*>/g,'')}
+ const p=priceSum(h)
+ return {tone:p.tone,way:p.way,text:p.off?p.off:N(h.price)?plain(price(h.price)):'—'}
 }
+// Their two buttons are one size in every host and every language (owner, 2026-12-23: 「这些按钮都是一个size，不会因为切换语言size就改变了」):
+// a price, or counted signs, and no words. The words stand in the tooltip and in the sheet.
 function lockShort(h){
- if(watchOnly(h)&&!h.cards.some(c=>c.guard===true)||!h.cards.length||!upToDate(h))return clockSum(h)
+ const all=clockSum(h)
+ if(watchOnly(h)&&!h.cards.some(c=>c.guard===true)||!h.cards.length||!upToDate(h))return {tone:all.tone}
  const s=h.cards.map(c=>({c,w:cardWatch(h,c)})),plain=v=>v.w.k==='locked'||v.w.k==='rented'&&v.c.locked===false
- const eco=s.filter(v=>v.w.k==='locked').length,free=s.filter(v=>v.w.k==='rented'&&v.c.locked===false).length,rest=s.filter(v=>!plain(v)),parts=[]
- if(eco)parts.push(T(`${eco} locked`,`${eco} 锁定`))
- if(free)parts.push(T(`${free} rented`,`${free} 出租`))
- // Cards in one state are named together: "GPU 0, 1 Checking"; past three of them by their number alone.
- const groups=new Map();for(const v of rest){const word=v.w.short||v.w.text;groups.set(word,[...(groups.get(word)||[]),v.c.index])}
- const named=[...groups].slice(0,2),more=rest.length-named.reduce((n,g)=>n+g[1].length,0)
- for(const [word,ids] of named)parts.push((ids.length>3?gpuCount(ids.length):'GPU '+ids.map(i=>num(i)).join(', '))+' '+word)
- if(more>0)parts.push('+'+more)
- return {tone:clockSum(h).tone,text:parts.join(' · ')}
+ const rest=s.filter(v=>!plain(v)),ask=rest.filter(v=>v.w.tone==='orange').length,n=k=>s.filter(v=>plain(v)&&v.w.k===k).length
+ // What needs a person comes first; there is room for two signs, and the tooltip has them all.
+ const signs=[['alert',ask],['lock',n('locked')],['unlock',n('rented')],['clock',rest.length-ask]].filter(x=>x[1])
+ return {tone:all.tone,html:signs.slice(0,2).map(([k,m])=>`<i class="is-${k}">${I(k,14)}${m}</i>`).join('')}
 }
 function autoStrip(h){
  const i=data.hosts.indexOf(h),p=priceShort(h),c=lockShort(h),pl=priceSum(h).text,cl=clockSum(h).text
- const item=(act,icon,label,name,text,tone,long,way='')=>`<button type="button" class="auto-item" data-act="${act}" title="${e(name+(cjk()?'：':': ')+long)}" aria-label="${e(name+(cjk()?'：':': ')+long)}">${I(icon,15)}<span>${label}</span><b${tone||way?` class="${[tone,way].filter(Boolean).join(' ')}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('pricing'+i,'tag',T('Pricing','调价'),T('Auto pricing','自动调价'),p.text,p.tone,pl,p.way)}${item('clocks'+i,'frost',T('Clock lock','调频'),T('Auto clock lock','自动调频'),c.text,c.tone,cl)}</div>`
+ const item=(act,icon,label,name,v,long)=>{const cls=[v.tone,v.way].filter(Boolean).join(' '),say=e(name+(cjk()?'：':': ')+long);return `<button type="button" class="auto-item" data-act="${act}" title="${say}" aria-label="${say}">${I(icon,15)}<span>${label}</span><b${cls?` class="${cls}"`:''}>${v.html||e(v.text||'—')}</b></button>`}
+ return `<div class="autos">${item('pricing'+i,'tag',T('Pricing','调价'),T('Auto pricing','自动调价'),p,pl)}${item('clocks'+i,'frost',T('Clock','调频'),T('Auto clock lock','自动调频'),c,cl)}</div>`
 }
 // A host that runs the monitoring programs only has neither setting: its sheet says so first and leads to turning PRO on
 // (owner, 2026-12-22: 「只有点击这两个功能出现弹窗开启的时候如果没有PRO功能的才会推荐先去开启PRO功能」). The card itself shows no PRO mark.
