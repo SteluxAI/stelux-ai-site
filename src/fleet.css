@@ -1357,7 +1357,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 /* A Pearl card without its lock, beside its memory clock: "checking" while the guard is between letting go and locking again. */
 .hour.loss>span{color:var(--orange)}
 /* High contrast: the parts' colours are replaced, so each part gets an outline and its figures always show. */
-@media(forced-colors:active){.sbar .seg{border:1px solid CanvasText;forced-color-adjust:none}.key i,.tl-bar{forced-color-adjust:none}}
+@media(forced-colors:active){.sbar .seg{border:1px solid CanvasText;forced-color-adjust:none}:is(.key,.tl-sum) i,.tl-bar,.hpart>span>i{forced-color-adjust:none}}
 /* The parts of a split bar named under it, each with its amount (UX-09, batch 2); a pointer's 44 px target that opens what its
    part opens. An entry never breaks inside: a line breaks between entries. */
 .sbarkey{gap:0 18px;margin:6px 0 -10px}
@@ -2621,7 +2621,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hrows.many>:is(.device,.h24){flex:0 0 calc(50% - 6px);scroll-snap-align:start}
 .host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
 .gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
-.gt .gt1>div:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* It cuts a long name off, but not the outline its button has while the keyboard is on it: that needs 4 px around the name. */
+.gt .gt1>div:first-child{min-width:0;margin:-4px;padding:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt .gt1 small{display:inline;font-size:12.5px;color:var(--muted)}
 .gt .gt1 .mode{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;white-space:nowrap}
 .gt .gstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
@@ -2905,35 +2906,49 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 
 /* ---- What the host did: the last item of its GPU row (host24()). It has a GPU tile's own size, frame, head line and foot line
    (.gt); between them the ring of the time chosen and, beside it, the hours of each part, in the room the tile beside it leaves: with
-   one GPU the card stands beside the tile, on a phone under it, as tall. The ring is as large as that room, the picture's 104 px at
-   most. A part that has no room beside it wraps out of sight whole. ---- */
+   one GPU the card stands beside the tile, on a phone under it, as tall; beside no tile (a silent host) it has as much. The ring is as
+   large as that room, the picture's 104 px at most. A part's name stays on one line, in short where it has no room (faces()), so three
+   parts always show; the fourth in a low, narrow card wraps out of sight whole. ---- */
 .host .h24{--tl-r:var(--violet);--tl-l:#5fd3ac;--tl-s:#7f8a96;container-type:inline-size;
  display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px;cursor:pointer}
 .h24 .gpuopen{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}.h24 .gpuopen::after{content:none}.h24 .gpuopen strong{font-weight:600}
+/* Beside the dates of a range the title has no room on one line in half of the languages: there it has two, in a smaller type (--need, as below). */
+.h24.tight .gpuopen{--one:calc((100cqi - var(--need))*999999);font-size:clamp(12px,var(--one),1em);line-height:clamp(14px,var(--one),1.45em);margin-block:clamp(-4px,var(--one),0px);white-space:normal}
 .h24 .pmbtn{position:relative;flex:none;max-width:70%;height:28px;margin-block:-4px;padding:0 8px;gap:5px;border-radius:4px;font-size:12px}
 .h24 .pmbtn>svg:first-child{width:12px;height:12px}.h24.tight .pmbtn>svg:first-child{display:none}
 .h24 .hface{display:flex}
 /* --need: the width of the card, of its ring or of the sheet's row of marks, from which a text has room (host24(), hostMarks()).
    Below it the text has no width at all; of a text's two faces (faces()) one always shows. It ends in .413 px: no browser lays a box out at
    such a width (they count in 1/64 or 1/60 px), so the two are never equal and the factor makes the smallest difference all or nothing. */
-.hface i{font-style:normal;white-space:nowrap;overflow:hidden;max-width:calc((100cqi - var(--need))*999999)}
-.hface i+i{max-width:calc((var(--need) - 100cqi)*999999)}
-.h24 .hbody{flex:1 1 0;display:flex;align-items:center;gap:clamp(12px,7cqi,18px);min-height:84px;margin:6px 0 4px;container-type:size}
+.hface i{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);margin:clamp(-2px,-1*var(--on),0px);padding:clamp(0px,var(--on),2px);font-style:normal;white-space:nowrap;overflow:hidden}
+.hface i+i{--on:calc((var(--need) - 100cqi)*999999)}
+.h24 .hbody{flex:1 1 0;display:flex;align-items:center;gap:clamp(12px,7cqi,18px);min-height:104px;margin:6px 0 4px;container-type:size}
 .hring{position:relative;flex:none;display:grid;place-content:center;justify-items:center;width:min(100cqb - 12px,104px,43cqi);aspect-ratio:1;container-type:inline-size;line-height:1.15}
 .hring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke:#28323a;stroke-width:11}
 .hring b{font-size:19.2cqi;font-weight:600;font-variant-numeric:tabular-nums}
-.hring small{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);max-height:var(--on);overflow:hidden;font-size:12px;line-height:16px;white-space:nowrap;color:var(--muted)}
-.hparts{flex:1 1 0;min-width:0;height:100cqb;display:flex;flex-flow:column wrap;justify-content:center;gap:9px 40px;overflow:hidden}
+.hring small{--on:calc((100cqi - var(--need))*999999);max-width:var(--on);max-height:var(--on);padding-inline:clamp(0px,var(--on),2px);overflow:hidden;font-size:12px;line-height:16px;white-space:nowrap;color:var(--muted)}
+/* The 2 px at its sides are for letters that reach a little out of their line (Arabic in Safari). */
+.hparts{flex:1 1 0;min-width:0;height:100cqb;display:flex;flex-flow:column wrap;justify-content:center;gap:9px 40px;margin-inline:-2px;padding-inline:2px;overflow:hidden}
 .hpart{flex:none;width:100%}
 .hpart b{display:block;font-size:16px;font-weight:600;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}.hpart b i{font-style:normal}
 .hpart small{font-size:12px;font-weight:400;line-height:1;color:var(--muted)}
-.hpart>span{display:block;padding-inline-start:14px;font-size:12.5px;line-height:17px;word-break:keep-all;color:var(--muted)}
-.hpart>span i{display:inline-block;width:8px;height:8px;margin-inline:-14px 6px;border-radius:50%}.hpart i.tl-n{box-shadow:inset 0 0 0 1.5px currentColor}
+:is(.hpart>span,.hsay){font-size:12.5px;line-height:17px;color:var(--muted)}
+.hpart>span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.hpart>span>i{flex:none;width:8px;height:8px;border-radius:50%}.hpart i.tl-n{box-shadow:inset 0 0 0 1.5px currentColor}
+.hpart>span>span{flex:1 1 0;min-width:0;margin:-2px;padding:2px;overflow:hidden;text-overflow:ellipsis}
+/* Its --need is the room beside the dot. */
+.hpart .hface{container-type:inline-size}
 /* The narrowest card, on the smallest phones with several GPUs: a long name (Vietnamese, Indonesian) has room there in a smaller type. */
-@container (max-width:200px){.h24 .gpuopen strong,.hpart>span{font-size:12px}.h24 .pmbtn{padding:0 6px;gap:3px}.h24 .hbody{gap:10px}}
+@container (max-width:200px){.h24 .gpuopen strong,.hpart>span{font-size:12px}.h24 .pmbtn{padding:0 6px;gap:3px}.h24 .hbody{gap:8px}.hpart>span{gap:5px}}
 /* Three of them, or four, in a smaller type where the tile is low; what does not fit even so is the smaller of standby and no readings. */
-@container (max-height:170px){.hparts[data-k="4"]{gap:clamp(3px,(100cqb - 123px)/3,7px) 40px}.hparts[data-k="4"] b{font-size:14px;line-height:16px}.hparts[data-k="4"] .hpart>span{font-size:12px;line-height:14px}}
-@container (max-height:128px){.hparts[data-k="4"] .less{order:1}.hparts:is([data-k="3"],[data-k="4"]){gap:clamp(3px,(100cqb - 97px)/2,8px) 40px}.hparts[data-k="3"] b{font-size:14px;line-height:16px}.hparts[data-k="3"] .hpart>span{font-size:12px;line-height:14px}}
+@container (width<360px) and (height<175px){.hparts[data-k="4"]{gap:clamp(3px,(100cqb - 123px)/3,7px) 40px}.hparts[data-k="4"] b{font-size:14px;line-height:16px}.hparts[data-k="4"] .hpart>span{font-size:12px;line-height:14px}}
+@container (width<360px) and (height<129px){.hparts[data-k="4"] .less{order:1}.hparts:is([data-k="3"],[data-k="4"]){gap:clamp(3px,(100cqb - 97px)/2,8px) 40px}.hparts[data-k="3"] b{font-size:14px;line-height:16px}.hparts[data-k="3"] .hpart>span{font-size:12px;line-height:14px}}
+/* A wide card (a host alone on its row): the parts in two columns, on the thirds its GPU's figures stand on, so all four have room. */
+@container (width>=360px){
+ .h24 .hbody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px}
+ .hparts{grid-column:span 2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:10px 6px}
+ .hsay{grid-column:span 2}
+}
 /* The arcs grow from where each begins when the page appears, and go to their new places when another time is chosen (morph() gives the
    card .turn for that one drawing); new readings show at once. */
 :is(.swap,.mix,.draw) .hring circle{animation:arc var(--t-draw) var(--ease-out) backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 70ms + var(--after,0ms) - var(--late,0ms))}
@@ -2957,6 +2972,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 @media(pointer:coarse){.h24 .pmbtn::after{content:"";position:absolute;inset:-8px -6px}}
 @media(max-width:560px){
  .host .hrows.solo{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;overflow:visible}
+ .host .hrows.solo:has(>p){grid-auto-rows:auto}
  .host .h24{font-size:13.5px}
  .h24 .pmbtn{margin-block:-5px}
 }
