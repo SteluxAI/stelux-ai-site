@@ -3844,8 +3844,9 @@ function hostRows(h,idx){
 // mining, its clocks locked or not; on standby. No money is on it.
 const SHORT_S=180,GAP_S=600
 const heState=(h,s)=>s==='r'?T('Rented','出租中'):s==='s'?T('Standby','待机'):ownJob(h)?miningName():modes().pearl
-// The same in the fewest words, for the card's parts; n: the time without readings.
-const hePart=(h,s)=>s==='r'?T('Rented','出租'):s==='s'?T('Standby','待机'):s==='n'?T('No readings','没有读数'):ownJob(h)?miningName():T('Idle job','默认任务')
+// The same in the fewest words, for the card's parts; n: the time without readings. brief: in fewer still, where the name has no room
+// on its one line.
+const hePart=(h,s,brief=false)=>s==='r'?T('Rented','出租'):s==='s'?T('Standby','待机'):s==='n'?brief?T('No data','无数据'):T('No readings','没有读数'):!ownJob(h)?T('Idle job','默认任务'):brief?T('Mining','挖矿'):miningName()
 // The host's GPUs, each with its record in the three states (locked and unlocked are one, 'l'): seg as read, runs as they are told
 // (hostSpells()). It begins with the first minute really kept: a host added an hour ago has not been silent for two days. A host
 // that reports no GPU now has the ones its record knows.
@@ -3973,12 +3974,13 @@ function inkWide(s,weight,px){
  }
  return w
 }
-// A text in full where the card is at least so wide, else in short.
-const faces=(full,brief,need)=>full===brief?`<span>${full}</span>`:`<span class="hface" style="--need:${Math.ceil(need)}.413px"><i>${full}</i><i aria-hidden="true">${brief}</i></span>`
+// A text in full where there is at least so much room, else in short, if that is shorter at all.
+const faces=(full,brief,need)=>inkWide(brief,400,12)<inkWide(full,400,12)?`<span class="hface" style="--need:${Math.ceil(need)}.413px"><i>${full}</i><i aria-hidden="true">${brief}</i></span>`:`<span>${full}</span>`
 // The time on the card's button, in full where the head has room for it beside the card's name, else in short. In a language whose
 // two names leave a narrow card no room for the calendar's mark beside them, the button goes without it (tightFace()).
-const tightFace=brief=>inkWide(T('Host activity','主机活动'),600,14)+inkWide(brief,600,12)+62>172
-const timeFace=(full,brief)=>faces(full,brief,inkWide(T('Host activity','主机活动'),600,14)+inkWide(full,600,12)+(tightFace(brief)?45:62))
+const headWide=time=>inkWide(T('Host activity','主机活动'),600,14)+inkWide(time,600,12)+45
+const tightFace=brief=>headWide(brief)+17>172
+const timeFace=(full,brief)=>faces(full,brief,headWide(full)+(tightFace(brief)?0:17))
 // The marks under the sheet's lanes, on the reader's own whole hours or midnights. One that would run into the edge, into "now" or into
 // its neighbour is left out below the width it needs.
 function hostMarks({from,to,past}){
@@ -4025,28 +4027,30 @@ function laneNote(box,x0,y0){
  return [who+heState(h,s),clockText(a)+' – '+(b>=x.end-GAP_S&&!silent(h)?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))]
 }
 // The ring's arcs, from the top and clockwise in every language; v: the minutes shown as rented, on the idle job, on standby and without
-// readings, which stay the bare ring. Parts stand a little apart, one alone closes the ring. What is shown has at least 2.4 of the 100,
-// given up by the largest, so that a rental of a few minutes is seen. Every time has the same three arcs, which move to another (morph()).
+// readings, which stay the bare ring. Parts stand a little apart; one alone closes the ring, and is drawn a little longer than it (just as
+// long, it left a hairline at the top on some screens). What is shown has at least 2.4 of the 100, given up by the largest, so that a
+// rental of a few minutes is seen. Every time has the same three arcs, which move to another (morph()).
 function hostArcs(v){
  const all=sum(v,x=>x),w=v.map(x=>x>0?Math.max(2.4,x/all*100):0),top=w.indexOf(Math.max(...w)),gap=w.filter(x=>x).length>1?1.3:0
  if(all)w[top]+=100-sum(w,x=>x)
  let at=gap/2
- return ['r','l','s'].map((k,j)=>{const arc=`<circle cx="50" cy="50" r="43" stroke="var(--tl-${k})" pathLength="100" stroke-dasharray="${w[j]?(w[j]-gap).toFixed(2):0} 100" stroke-dashoffset="${(-at).toFixed(2)}"/>`;at+=w[j];return arc}).join('')
+ return ['r','l','s'].map((k,j)=>{const arc=`<circle cx="50" cy="50" r="43" stroke="var(--tl-${k})" pathLength="100" stroke-dasharray="${w[j]?gap?(w[j]-gap).toFixed(2):101:0} 100" stroke-dashoffset="${(-at).toFixed(2)}"/>`;at+=w[j];return arc}).join('')
 }
 function host24(h,i){
- const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,title=T('Host activity','主机活动'),s=heOf(h),word=T('rented','出租')
+ const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,title=T('Host activity','主机活动'),s=heOf(h),tight=tightFace(heBrief(s)),word=T('rented','出租'),rent=T('Rental','出租').toLowerCase()
  // Rented and idle job always; standby and no readings (in breaks of more than ten minutes) from half a percent of the time, on the
  // ring as beside it. All of them are in the note under the pointer, with their shares and since when the record is kept.
  const m={r:t.r,l:t.l,s:t.s,n:t.gap},on=k=>t.any&&(k==='r'||k==='l'||m[k]>=t.all/200),keys=['r','l','s','n']
  const sums=t.any?keys.filter(k=>k==='r'||k==='l'||m[k]).map(k=>`${hePart(h,k)} ${sharePct(m[k],t.all)} · ${hostHours(m[k],n)}`):[hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
- const now=hostNow(h,list),ink=x=>inkWide(x,400,12.5),{say,brief=say}=now,foot=faces(say,ink(brief)<ink(say)?brief:say,ink(say)+inkWide(now.how,600,14)+9)
- // The figure is an element of another kind for minutes: from minutes to hours it does not count (roll()). A Japanese name may break
- // where its kanji end, and nowhere else.
- const part=k=>{const [,x,gap,unit]=/^([\d.,]*)(\s*)(.*)$/.exec(hostHours(m[k],n)),tag=n<2&&m[k]&&m[k]<60?'i':'span';return `<div class="hpart${k==='s'&&m.n>m.s?' less':''}"${on(k)?'':' hidden'}><b><${tag} data-n>${x}</${tag}>${gap}<small>${unit}</small></b><span><i class="tl-${k}"></i>${hePart(h,k).replace(/([一-龠])([ァ-ヶ])/g,'$1<wbr>$2')}</span></div>`}
- return `<div class="h24 gt${tightFace(heBrief(s))?' tight':''}" data-h24 data-span="${timeKey(s)}" data-act="hact${i}" role="group" aria-label="${e(hostText(h)+' · '+title+' · '+heName(s))}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="hact${i}" aria-label="${e(hostText(h)+' · '+title+T(' · details',' · 查看详情'))}"><strong>${title}</strong></button></div>${pmButton('he'+i)}</div>
+ const now=hostNow(h,list),ink=x=>inkWide(x,400,12.5),{say,brief=say}=now,foot=faces(say,brief,ink(say)+inkWide(now.how,600,14)+9)
+ // From which ring on a word has room under the share.
+ const inRing=x=>Math.ceil(inkWide(x,400,12)*1.35+13)
+ // The figure is an element of another kind for minutes: from minutes to hours it does not count (roll()).
+ const part=k=>{const [,x,gap,unit]=/^([\d.,]*)(\s*)(.*)$/.exec(hostHours(m[k],n)),tag=n<2&&m[k]&&m[k]<60?'i':'span';return `<div class="hpart${k==='s'&&m.n>m.s?' less':''}"${on(k)?'':' hidden'}><b><${tag} data-n>${x}</${tag}>${gap}<small>${unit}</small></b><span><i class="tl-${k}"></i>${faces(hePart(h,k),hePart(h,k,true),ink(hePart(h,k)))}</span></div>`}
+ return `<div class="h24 gt${tight?' tight':''}" data-h24 data-span="${timeKey(s)}" data-act="hact${i}" role="group" aria-label="${e(hostText(h)+' · '+title+' · '+heName(s))}"><div class="gt1"><div><button type="button" class="gpuopen" data-act="hact${i}"${tight?` style="--need:${Math.ceil(headWide(heBrief(s)))}.413px"`:''} aria-label="${e(hostText(h)+' · '+title+T(' · details',' · 查看详情'))}"><strong>${title}</strong></button></div>${pmButton('he'+i)}</div>
  <div class="hbody" data-act="hact${i}" data-name="${e(heName(s))}" data-hint="${e([...sums,hostKept(t,list),T(' Click for details.',' 点击查看明细。').trim()].filter(Boolean).join('\n'))}">
- <div class="hring" role="img" aria-label="${e(heName(s)+': '+sums.join(cjk()?'，':', '))}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/>${hostArcs(keys.map(k=>on(k)?m[k]:0))}</svg><b data-n>${t.any?sharePct(t.r,t.all):'—'}</b><small${t.any?'':' hidden'} style="--need:${Math.ceil(inkWide(word,400,12)*1.35+13)}.413px">${word}</small></div>
- <div class="hparts" data-k="${keys.filter(on).length}" aria-hidden="true">${keys.map(part).join('')}</div></div>
+ <div class="hring" role="img" aria-label="${e(heName(s)+': '+sums.join(cjk()?'，':', '))}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/>${hostArcs(keys.map(k=>on(k)?m[k]:0))}</svg><b data-n>${t.any?sharePct(t.r,t.all):'—'}</b><small${t.any?'':' hidden'} style="--need:${Math.min(inRing(word),inRing(rent))}.413px">${faces(word,rent,inRing(word))}</small></div>
+ <div class="hparts" data-k="${keys.filter(on).length}" aria-hidden="true">${keys.map(part).join('')}<span class="hsay"${t.any?' hidden':''}>${hostNone(t)?T('Not kept yet','还没有保存'):T('No readings','没有读数')}</span></div></div>
  <div class="gbase"><div class="gnow">${foot}<b${now.tone?` class="${now.tone}"`:''}>${now.how}</b></div></div></div>`
 }
 // The sheet behind the card: the hours of each state in the time it shows, a lane a GPU, and every change.
