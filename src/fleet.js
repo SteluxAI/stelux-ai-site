@@ -726,6 +726,14 @@ const KEPT=30
 let dayRange=null,reachRange=null,tlRange=null,rangeDraft=null
 // The time chosen on the Overview, as a host's activity card takes it (heOf()): {r} a range of days, {h} the last hours, {n} the last
 // days. heAt: the hosts whose card was given a time of its own, by the host's name; the next change of the Overview's time ends them.
+// The auto-pricing page has a time of its own (mkTime): the last seven days, until another is chosen there (owner, 2026-12-22: 「chart可以
+// 显示7天的数据」), whatever the other pages show. dayTime(): the one the day filter of the page in view moves, setDays() sets it.
+let mkTime={n:7}
+const dayTime=()=>screen==='tune'?mkTime:pageTime()
+function setDays(t){
+ if(screen==='tune'){mkTime=t;return}
+ dayRange=t.r||null;dayHrs=t.h||0;period=t.r?dayCount(t.r):t.h?1:t.n;heAt.clear()
+}
 const pageTime=()=>dayRange?{r:dayRange}:dayHrs?{h:dayHrs}:{n:period},timeKey=s=>s.r?s.r.a+'~'+s.r.b:s.h?s.h+'h':String(s.n),heAt=new Map()
 const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s
 const dayCount=r=>Math.round((Date.parse(r.b+'T00:00:00Z')-Date.parse(r.a+'T00:00:00Z'))/864e5)+1
@@ -759,11 +767,12 @@ function readAddress(){
  const q=new URLSearchParams(location.search),was=timeKey(pageTime())
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
- dayRange=q.get('days')==='range'?rangeOf(q.get('from'),q.get('to')):null
  // 2026-12-19 (owner): 24 hours took the place of 「今天」 in every filter; an old days=1 address opens as 24 hours.
- const dq=q.get('days')==='1'?'24h':q.get('days')
- dayHrs=dayRange?0:Object.hasOwn(HOURS,dq)?HOURS[dq]:0
- period=dayRange?dayCount(dayRange):dayHrs?1:[7,14,30].includes(+dq)?+dq:7
+ const timeOf=(k,a,b)=>{const r=q.get(k)==='range'?rangeOf(q.get(a),q.get(b)):null,v=q.get(k)==='1'?'24h':q.get(k);return r?{r}:Object.hasOwn(HOURS,v)?{h:HOURS[v]}:{n:[7,14,30].includes(+v)?+v:7}}
+ // On the auto-pricing page days= is that page's time, and over= the other pages', where it is not the seven days.
+ const t=screen==='tune'?timeOf('over','ofrom','oto'):timeOf('days','from','to')
+ if(screen==='tune')mkTime=timeOf('days','from','to')
+ dayRange=t.r||null;dayHrs=t.h||0;period=t.r?dayCount(t.r):t.h?1:t.n
  if(timeKey(pageTime())!==was)heAt.clear()
  style=q.get('chart')==='bar'?'bar':'area'
  by=q.get('by')==='month'?'month':'day'
@@ -787,9 +796,9 @@ function address(){
  if(local)q.set('local','1')
  if(screen!=='overview')q.set('tab',tabs[screen])
  if(host>-1)q.set('host',host)
- if(dayRange){q.set('days','range');q.set('from',dayRange.a);q.set('to',dayRange.b)}
- else if(dayHrs)q.set('days',dayHrs+'h')
- else if(period!==7)q.set('days',period)
+ const put=(t,k,a,b)=>{if(t.r){q.set(k,'range');q.set(a,t.r.a);q.set(b,t.r.b)}else if(t.h)q.set(k,t.h+'h');else if(t.n!==7)q.set(k,t.n)}
+ put(dayTime(),'days','from','to')
+ if(screen==='tune')put(pageTime(),'over','ofrom','oto')
  if(style!=='area')q.set('chart',style)
  if(by!=='day')q.set('by',by)
  if(tlRange){q.set('tl','range');q.set('tfrom',tlRange.a);q.set('tto',tlRange.b)}
@@ -2474,7 +2483,7 @@ function pmChoices(kind){
  // A host's activity card has the choices of the page's day filter; its button says the time in short where the card is narrow.
  if(own){const s=heOf(own);return {now:heName(s),brief:heBrief(s),range:s.r||null,list:[...hours(kind+'-',s.h),...HE_DAYS.map(n=>[kind+'-'+n,dayName(n),s.n===n])]}}
  if(kind==='chart')return {now:mvName(mview),list:MVIEWS.map(k=>['mv'+k,mvName(k),mview===k])}
- if(kind==='days')return {now:dayRange?rangeText(dayRange):dayHrs?hrsName(dayHrs):dayName(period),range:dayRange,list:[...hours('days',dayHrs),...[7,14,30].map(n=>['days'+n,dayName(n),!dayRange&&!dayHrs&&period===n])]}
+ if(kind==='days'){const t=dayTime();return {now:heName(t),range:t.r||null,list:[...hours('days',t.h),...[7,14,30].map(n=>['days'+n,dayName(n),t.n===n])]}}
  if(kind==='reach')return {now:reachRange?rangeText(reachRange):reachHrs?hrsName(reachHrs):dayName(reach),range:reachRange,list:[...hours('reach',reachHrs),...[7,30].map(n=>['reach'+n,dayName(n),!reachRange&&!reachHrs&&reach===n])]}
  return {now:tlRange?rangeText(tlRange):cap(spanName(tlSpan)),range:tlRange,list:SPANS.map(h=>['span'+h,cap(spanName(h)),!tlRange&&tlSpan===h])}
 }
@@ -2925,7 +2934,7 @@ const dayRule=()=>[T('Days on your clock','按本地时间计天'),T('Lium settl
 // The viewer's zone in a few characters: its offset from UTC now.
 const zoneName=()=>{const m=Math.round(zoneOffset(data?.time??Math.floor(Date.now()/1000))/60),a=Math.abs(m);return 'UTC'+(m<0?'−':'+')+Math.floor(a/60)+(a%60?':'+pad(a%60):'')}
 // The days the income panel shows (1, 7, 14 or 30), which the GPU status panel follows: 1 is today on the viewer's clock, so far.
-const daysName=()=>dayRange?rangeText(dayRange):dayHrs?T(`last ${dayHrs} hours`,`近 ${dayHrs} 小时`):period===1?T('today','今天'):T(`last ${period} days`,`近 ${period} 天`)
+const daysName=(t=pageTime())=>t.r?rangeText(t.r):t.h?T(`last ${t.h} hours`,`近 ${t.h} 小时`):t.n===1?T('today','今天'):T(`last ${t.n} days`,`近 ${t.n} 天`)
 // How the visible cards' time went over those days (the viewer's days), from their lines: rented, not rented (mining: Lium's
 // default job or the owner's own pool), on standby (not rented and no job: idle, from standbyRuns()), and time with no record (a
 // card or host off or away, after the card's first reading). null when there are no per-card rows (the local viewer's first look).
@@ -6085,21 +6094,36 @@ function lockSum(h){
  for(const v of s)if(v.w.k!=='locked'&&!(v.w.k==='rented'&&v.c.locked===false))parts.push(`GPU ${num(v.c.index)} ${v.c.hold&&v.w.short?v.w.short:v.w.text}`)
  return {tone:s.some(v=>v.w.tags.some(t=>t!=='temperature'))?'orange':'',text:parts.join(' · ')}
 }
+// How the asking price stands to the suggested one, for the pricing button's colour (owner, 2026-12-23: 「如果是保持价格的话应该显示绿色。
+// 如果价格高了低了才会显示黄色， 如果太高太低了才会显示红色」): green at the suggestion, or held with none to compare with; yellow a cent or
+// more over or under it; red from 15% (three cents at least), or outside the owner's own floor and ceiling.
+// Off the suggestion the button gives the suggested price, not "Hold" (「调价如果是建议的话不应该还写着保持吧，应该是给出建议价格」): text is
+// that, and up / down says which way the ask would move.
+const FAR_OFF=.15
+function askSide(h){
+ const ask=h.price,s=suggestOf(h)?.s,out=N(ask)&&(N(h.floor)&&ask<h.floor-.0005?-1:N(h.ceiling)&&ask>h.ceiling+.0005?1:0)
+ const d=N(ask)&&N(s)&&s>0?Math.round((ask-s)*100):0,by=price(Math.abs(d)/100),of=N(s)?price(s):''
+ if(!d&&!out)return {tone:'green',say:N(ask)&&N(s)?T('at the suggested price','与建议价一致'):''}
+ return {tone:out||Math.abs(d)>=3&&Math.abs(ask-s)/s>=FAR_OFF?'red':'yellow',way:(d||out)>0?'down':'up',
+  text:d?T('Suggested ','建议 ')+plain(of):out>0?T('Over ceiling ','超出上限 ')+plain(price(h.ceiling)):T('Under floor ','低于底价 ')+plain(price(h.floor)),
+  say:out?(out>0?T('over your ceiling','高于你的上限'):T('under your floor','低于你的底价')):d>0?T(`${by} over the suggested ${of}`,`比建议价 ${of} 高 ${by}`):T(`${by} under the suggested ${of}`,`比建议价 ${of} 低 ${by}`)}
+}
 // Auto pricing in a line: the asking price and the latest decision with its reason.
 function priceSum(h){
  const plain=x=>String(x??'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
  if(watchOnly(h))return {tone:'gray',text:plain(price(h.price))+T(' · set on Lium',' · 在 Lium 上设置')}
- if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))}
+ if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))+(suggestOf(h)?' · '+plain(askSide(h).say):'')}
  if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
- const d=h.last,r=d?.ok?plain(reason(d)):''
- return {tone:automation(h)?'orange':'',text:d?.action?plain(verdict(d))+(r?T(': ','：')+r:''):plain(price(h.price))}
+ // (automation() may hold the private build's switch: a fault is what priceFault() says.)
+ const d=h.last,r=d?.ok?plain(reason(d)):'',fault=priceFault(h),side=askSide(h),more=fault?plain(fault):plain(side.say)
+ return {tone:fault?'orange':side.tone,way:fault?'':side.way,off:fault?'':side.text,text:(d?.action?plain(verdict(d))+(r?T(': ','：')+r:''):plain(price(h.price)))+(more?' · '+more:'')}
 }
 // The two settings of a host's card, each a button that opens its sheet (owner, 2026-12-22: 「自动调价选项显示的字体太多了要更加
 // 精简」; design A2: square buttons with a hairline, no PRO mark: 「为了干净就不要显示PRO了」). Each says its state in a few
 // words; the whole of it (the decision's reason, every card's lock) is the button's tooltip and stands in its sheet.
 function priceShort(h){
  const p=priceSum(h),d=h.last
- return watchOnly(h)||h.fixed||!h.auto||!d?.action?p:{tone:p.tone,text:decision(d)+' '+String(price(d.price)).replace(/<[^>]*>/g,'')}
+ return watchOnly(h)||h.fixed||!h.auto||!d?.action&&!p.off?p:{...p,text:p.off||decision(d)+' '+String(price(d.price)).replace(/<[^>]*>/g,'')}
 }
 function lockShort(h){
  if(watchOnly(h)&&!h.cards.some(c=>c.guard===true)||!h.cards.length||!upToDate(h))return clockSum(h)
@@ -6116,8 +6140,8 @@ function lockShort(h){
 }
 function autoStrip(h){
  const i=data.hosts.indexOf(h),p=priceShort(h),c=lockShort(h),pl=priceSum(h).text,cl=clockSum(h).text
- const item=(act,icon,label,name,text,tone,long)=>`<button type="button" class="auto-item" data-act="${act}" title="${e(name+(cjk()?'：':': ')+long)}" aria-label="${e(name+(cjk()?'：':': ')+long)}">${I(icon,15)}<span>${label}</span><b${tone?` class="${tone}"`:''}>${e(text)}</b></button>`
- return `<div class="autos">${item('pricing'+i,'tag',T('Pricing','调价'),T('Auto pricing','自动调价'),p.text,p.tone,pl)}${item('clocks'+i,'frost',T('Clock lock','调频'),T('Auto clock lock','自动调频'),c.text,c.tone,cl)}</div>`
+ const item=(act,icon,label,name,text,tone,long,way='')=>`<button type="button" class="auto-item" data-act="${act}" title="${e(name+(cjk()?'：':': ')+long)}" aria-label="${e(name+(cjk()?'：':': ')+long)}">${I(icon,15)}<span>${label}</span><b${tone||way?` class="${[tone,way].filter(Boolean).join(' ')}"`:''}>${e(text)}</b></button>`
+ return `<div class="autos">${item('pricing'+i,'tag',T('Pricing','调价'),T('Auto pricing','自动调价'),p.text,p.tone,pl,p.way)}${item('clocks'+i,'frost',T('Clock lock','调频'),T('Auto clock lock','自动调频'),c.text,c.tone,cl)}</div>`
 }
 // A host that runs the monitoring programs only has neither setting: its sheet says so first and leads to turning PRO on
 // (owner, 2026-12-22: 「只有点击这两个功能出现弹窗开启的时候如果没有PRO功能的才会推荐先去开启PRO功能」). The card itself shows no PRO mark.
@@ -6380,17 +6404,18 @@ function openTier(i){
 // Market readings on their own scale, with the host's asking price drawn across them, and the Secure median as a dash across
 // each reading's column (a dashed series beside the bars) where the sample carries it.
 // The stretch the market samples are shown for: the day filter's days, from the first one's start to the last one's end.
-function marketWindow(){const w=localDays(period,dayRange,dayHrs);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w}}
+function marketWindow(){const w=localDays(mkTime.n||1,mkTime.r||null,mkTime.h||0);return {from:w[0].from,end:w.at(-1).end,first:w[0].date,last:w.at(-1).date,one:w.length===1,wins:w}}
 // ---- The market chart's bars (owner, 2026-12-19: the demo's look, then 「当选择任意timing filter的时候图表都和demo的看着一样」) ----
 // The window in equal slots, as the demo's row of bars (owner, 2026-12-19: 「这个demo的这个bar 的密集程度刚刚好…当用户选择不同filter
 // 的时候自动选择这个密集程度的不同的时间点」): the slot of MKUNITS (hours) whose count is nearest MKAIM, the longer on a tie (8 h:
 // 20 minutes, 24; 24 h: an hour, 24; 7 days: 8 hours, 21; 14 days: 16 hours, 21; 30 days: 36 hours, 20). A slot that divides a
 // day starts at each local midnight; whole days group days; any other runs on from the window's start. Up to the slot that holds
 // now. A slot's bar is the median of its readings; a slot without one has no bar.
-const MKAIM=22,MKUNITS=[1/3,1/2,1,2,3,4,6,8,12,16,24,36,48,72,96,168]
+// The curve takes more, shorter slots (56; 7 days: 3 hours), so that each move of the market is in it (owner, 2026-12-22).
+const MKAIM=22,MKFINE=56,MKUNITS=[1/3,1/2,1,2,3,4,6,8,12,16,24,36,48,72,96,168]
 const md=t=>wall(t).date.slice(5)
 function mkSlots(win){
- const len=win.end-win.from,off=x=>Math.abs(Math.ceil(len/(x*3600))-MKAIM),u=MKUNITS.reduce((b,x)=>off(x)<=off(b)?x:b),s=Math.round(u*3600)
+ const len=win.end-win.from,aim=mview==='curve'?MKFINE:MKAIM,off=x=>Math.abs(Math.ceil(len/(x*3600))-aim),u=MKUNITS.reduce((b,x)=>off(x)<=off(b)?x:b),s=Math.round(u*3600)
  const ws=win.wins||[{from:win.from,end:win.end}],list=[]
  if(u>=24&&u%24===0)for(let k=0;k<ws.length;k+=u/24){const g=ws.slice(k,k+u/24);list.push({from:g[0].from,end:g.at(-1).end})}
  else if(u<1||24%u===0)for(const w of ws)for(let t=w.from;t<w.end;t+=s)list.push({from:t,end:Math.min(t+s,w.end)})
@@ -6416,9 +6441,12 @@ const mkPos=new Map()
 // listings, their median, the cheapest one free, how many listings. A newer host keeps one an hour from its pricing review
 // (h.mh; six hours to a row after a week); before its first one, the older readings (h.market) stand as they are. Only this
 // host's own tier, and nothing from before its pricing took that tier on.
+// The older readings are one in four hours: each stands until the next, for four hours at most. Those from before the host's tier
+// changed (was) are of the tier it was in then: drawn in grey up to the change, and in no average or suggestion.
 function mkReadings(h,win,fine){
- const own=ownTier(h),since=N(h.platform?.since)?h.platform.since:0
- const conv=(rs,hrs)=>(Array.isArray(rs)?rs:[]).filter(r=>Array.isArray(r)&&r[0]>=since).map(r=>({at:r[0],hrs:hrs??r[1],lo:r[2],hi:r[3],mid:r[4],cheap:r[5],n:r[6]}))
+ const own=ownTier(h),since=own&&N(h.platform?.since)?h.platform.since:0
+ // The hour the tier changed in holds asks of both tiers: it is left out.
+ const conv=(rs,hrs)=>(Array.isArray(rs)?rs:[]).filter(Array.isArray).map(r=>({at:r[0],hrs:hrs??r[1],lo:r[2],hi:r[3],mid:r[4],cheap:r[5],n:r[6],to:r[0]+(hrs??r[1])*3600,was:r[0]<since})).filter(r=>!r.was||r.to<=since)
  let rows=conv(h.mh)
  // Only a host whose probe keeps the market by the hour (since 2026-12-19); an older probe keeps the chart of samples. Just after a
  // tier change the twenty-minute rows come before the first whole hour of the new tier: they count on their own.
@@ -6426,8 +6454,15 @@ function mkReadings(h,win,fine){
  if(!rows.length&&!f.length)return []
  if(f.length)rows=[...rows.filter(r=>r.at<f[0].at),...f]
  const first=rows[0].at
- const old=(h.market||[]).filter(m=>N(m.at)&&N(m.price)&&m.at<first&&(!own||sampleTier(h,m)===own)).map(m=>({at:m.at,hrs:0,lo:m.price,hi:m.price,mid:m.price,cheap:null,n:null,m}))
- return [...old,...rows].filter(r=>r.at<win.end&&r.at+Math.max(r.hrs*3600,1)>win.from).sort((a,b)=>a.at-b.at)
+ const old=(h.market||[]).filter(m=>N(m.at)&&N(m.price)&&m.at<first).map(m=>({m,t:own?sampleTier(h,m):own})).filter(x=>x.t===own||x.t!=='untagged'&&x.m.at<since)
+  .sort((a,b)=>a.m.at-b.m.at).map(({m,t},k,l)=>({at:m.at,hrs:0,lo:m.price,hi:m.price,mid:m.price,cheap:null,n:null,m,to:Math.min(m.at+14700,l[k+1]?.m.at??first),was:t!==own}))
+ return [...old,...rows].filter(r=>r.at<win.end&&r.to>win.from).sort((a,b)=>a.at-b.at)
+}
+// The chart begins where the record does (owner, 2026-12-22: 「需要包括lium的历史数据，不要造成现在这种空白」): Lium publishes the asks of
+// now and no history, so what was read before is all there is, and the days before the first reading are left off, not left empty.
+function mkFit(h,win){
+ const rd=mkReadings(h,win,true),t=rd.length?Math.floor(rd[0].at/3600)*3600:win.from
+ return t-win.from<10800||t>=data.time?win:{...win,from:t,begun:t,wins:win.wins.filter(w=>w.end>t).map(w=>w.from<t?{...w,from:t}:w)}
 }
 // Readings together: the lowest and highest ask of any, the median of their medians, the cheapest free, the most listings.
 const mkGroup=xs=>{const cs=xs.map(x=>x.cheap).filter(N),ns=xs.map(x=>x.n).filter(N)
@@ -6444,6 +6479,23 @@ const mkUnitR=u=>u<=1?T('Each column: an hour\'s lowest to highest ask','每列�
 // your ask (its place among the comparable listings, yours counted), the cheapest free comparable listing (the price to beat) and
 // the suggestion (against your ask, and what set it); then the spread of the listings in one line. The long reasons are in the tips.
 // The listings are the newest review's (h.mnow; the host's own left out), the cheapest free the review's own (h.loop), else theirs.
+// The suggested price: the review's own. A host whose program is from before the median rule names none while few comparable listings are
+// free (the 3090s, until both are free and their program is changed; owner, 2026-12-23: 「建议价等信息都应该显示了」). Then the page works
+// it out by that rule from the review's own listings: the lower of their median now and over the days kept, at most a cent over the
+// 30-day paid median (or what the host's waiting plan allows over it), inside the owner's floor and ceiling. why: what it stands on,
+// own: worked out here, over: what it may be over the paid median.
+function suggestOf(h){
+ const L=h.loop,a=Array.isArray(h.mnow?.a)?h.mnow.a:[]
+ if(N(L?.target))return {s:L.target}
+ // A review that works by the rule itself and names none has its reason: too few listings to go by.
+ if(!L||L.spread===0||!N(L.paid)||!N(h.floor)||!N(h.ceiling)||sum(a,x=>x[1])<5)return null
+ const c=x=>Math.floor(x*100+1e-6),now=middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0]))).mid,since=N(h.platform?.since)?h.platform.since:0,days=new Map()
+ for(const r of Array.isArray(h.mh)?h.mh:[])if(N(r[4])&&r[0]>=since&&r[0]>=data.time-7*86400){const d=localDate(r[0]);days.set(d,[...(days.get(d)||[]),r[4]])}
+ const past=days.size>1?middle([...days.values()].map(v=>middle(v).mid)).mid:null,ref=N(past)?Math.min(past,now):now
+ const over=N(h.pricePlan?.guard)?h.pricePlan.guard/100:.01,t=Math.min(c(ref),c(L.paid+over),c(h.ceiling)),fl=Math.round(h.floor*100)
+ return {s:Math.max(fl,t)/100,own:true,over,why:t<fl?T('Held at your floor','按你的底价'):t===c(now)?T('Comparable listings\' median','可比挂牌中位价'):t===c(ref)?T('Median of the last days','近几天的中位价'):
+  t===c(L.paid+over)?over===.01?T('A cent over the 30-day paid median','30 天成交中位高 1 分'):T(`${mkCents(over)} over the 30-day paid median`,`30 天成交中位高 ${mkCents(over)}`):T('Your ceiling','你的上限')}
+}
 function mkKpis(h,lastC,at){
  const m=h.mnow,L=h.loop,ask=N(h.price)?h.price:null,a=m&&Array.isArray(m.a)&&m.a.length?m.a:null
  const n=a?sum(a,x=>x[1]):0,free=a?sum(a,x=>x[2]):0,frees=a?a.filter(x=>x[2]>0).map(x=>x[0]):[]
@@ -6482,6 +6534,9 @@ function mkKpis(h,lastC,at){
   const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
   const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing follows it up, a cent a day at the 13:00 (New York) review, and steps a raise back the next day if that day earned less; it lowers only on a day the cards were rented under half the time with a cheaper listing free.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价按它提价：每天纽约时间 13:00 评估，每次最多提一分；提价后第二天如果收益下降会自动退回；只有当天出租率低于 50% 且有更便宜的空闲同款时才降价。'))
   cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
+ }else if(suggestOf(h)){
+  const {s,why,over}=suggestOf(h),d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
+  cells.push(cell('k-sug',T('Suggested price','建议价')+hint(T('Suggested price','建议价'),T(`By the median ask of the comparable listings, now or over the last days, whichever is lower; at most ${mkCents(over)} over the 30-day median of prices paid; inside your floor and ceiling. This host's pricing program is older and names a price only while enough listings are free, so the page works this one out.`,`按可比挂牌的中位价（现在或近几天，取低的），最多比 30 天成交中位高 ${mkCents(over)}，不超出你的底价和上限。这台主机的调价程序是旧版，空闲挂牌够多时才给建议价，所以这个数由页面算出。`)),price(s)+chip,why))
  }else if(L&&N(L.comparable))cells.push(cell('k-sug',T('Suggested price','建议价'),'—',T('Too few free listings','空闲挂牌太少')))
  if(!cells.length)return ''
  let line=''
@@ -6513,14 +6568,15 @@ function mkSpotSay(h){
 }
 // The market's price, drawn in one of three ways the reader picks beside the days (owner, 2026-12-21: 「用户可以选择default的原版chart,
 // bar chart 还是 新设计的这个chart」); the browser remembers it.
-// lines, the default: the comparable listings' median ask (mint) and the cheapest one free then (blue) in steps, the ground between
+// curve comes first since 2026-12-22 (owner: 「如果能达到这个demo的效果我喜欢让curver view 变成default」).
+// lines: the comparable listings' median ask (mint) and the cheapest one free then (blue) in steps, the ground between
 // them shaded; bars: the median as columns, the cheapest a blue mark on each; curve (plan A of four he was shown): the median of now
 // in large with its change over the days, and one smooth line with its highest and lowest point marked. In all of them your ask is
 // the violet dashes, and under the pointer, the arrow keys or a finger the prices of that time stand as tags on a hair line. The
 // scale never spans less than four cents (or 6% of the price), so a market that did not move looks like one.
-const MVIEWS=['lines','bars','curve']
+const MVIEWS=['curve','lines','bars']
 let gnew=false
-let mview=(()=>{try{const v=localStorage.getItem('stelux-mview');return MVIEWS.includes(v)?v:'lines'}catch{return 'lines'}})()
+let mview=(()=>{try{const v=localStorage.getItem('stelux-mview');return MVIEWS.includes(v)?v:'curve'}catch{return 'curve'}})()
 const mvName=k=>({lines:T('Line chart','折线图'),bars:T('Bar chart','柱状图'),curve:T('Curve','曲线图')})[k]
 const mvIcon={lines:'steps',bars:'bars',curve:'curve'}
 const mkCents=d=>zh?+(d*100).toFixed(1)+' 分':price(d)
@@ -6542,7 +6598,7 @@ function mkSpread(l,gap,lo,hi){
 // The market's middle over the last seven days, whatever days are shown: each reading's median for as long as it stood (six hours at
 // most, so a silence weighs nothing). Null before a quarter of a day is there; how long it goes back is in its name.
 function mkAvg(h){
- const end=data.time,from=end-7*86400,rd=mkReadings(h,{from,end},false);let w=0,v=0
+ const end=data.time,from=end-7*86400,rd=mkReadings(h,{from,end},false).filter(r=>!r.was);let w=0,v=0
  rd.forEach((r,i)=>{const a=Math.max(r.at,from),b=Math.min(rd[i+1]?.at??r.at+Math.max(r.hrs*3600,3600),a+21600,end);if(b>a){w+=b-a;v+=r.mid*(b-a)}})
  const hrs=rd.length?(end-Math.max(rd[0].at,from))/3600:0
  return w&&hrs>=6?{v:Math.round(v/w*1000)/1000,hrs}:null
@@ -6551,7 +6607,7 @@ const mkAvgName=a=>{const d=Math.min(7,Math.max(1,Math.round(a.hrs/24))),k=Math.
 // cols: one entry a slot, null where nothing was read: {say,act,name,mid,cheap,lo,hi}. With lo and hi (the lowest and the highest ask
 // of the comparable listings) the ground is the band between them (owner, 2026-12-22: 「给出市场上的高位价格，低位价格，7天平均值
 // 然后我目前的价格」); the cheapest one free is then in the note under the pointer and in the figures below.
-function mkPlot(at,kind,cols,S,win,ask,say,avg=null){
+function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  const n=cols.length,got=cols.filter(Boolean)
  if(!got.length)return ''
  // One frame for the three kinds (owner, 2026-12-21: the same size, place and notes whichever is chosen): only the ink differs.
@@ -6562,20 +6618,23 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null){
  const cut=v=>Math.min(Math.max(v,cLo-room),cHi+room)
  const all=[...core,...got.flatMap(c=>band?[cut(c.lo),cut(c.hi)]:[c.cheap])].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*1.36,hi*.06,.04),base=Math.max(0,(lo+hi-span)/2)
  const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),px=v=>top(v)/100*MKH,x=i=>i/n*1000
- const runs=[];cols.forEach((c,i)=>{if(!c)return;const r=runs.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else runs.push([i])})
+ const kin=i=>cols[i-1]&&!cols[i-1].was===!cols[i].was,runs=[];cols.forEach((c,i)=>{if(!c)return;const r=runs.at(-1);if(r&&r.at(-1)===i-1&&kin(i))r.push(i);else runs.push([i])})
+ const now=runs.map(r=>!cols[r[0]].was),part=(l,on)=>l.filter((_,k)=>now[k]===on).join('')
  const bow=get=>runs.map(r=>mkCurve([[x(r[0]),top(get(cols[r[0]]))],...r.map(i=>[x(i+.5),top(get(cols[i]))]),[x(r.at(-1)+1),top(get(cols[r.at(-1)]))]])),lines=curve?bow(c=>c.mid):[]
- const steps=get=>{let d='',was=null;cols.forEach((c,i)=>{const v=c?get(c):null;if(!N(v)){was=null;return}d+=(was===null?`M${x(i).toFixed(1)} ${y(v)}`:was===v?'':`V${y(v)}`)+`H${x(i+1).toFixed(1)}`;was=v});return d}
+ const steps=(get,on=true)=>{let d='',was=null;cols.forEach((c,i)=>{const v=c&&!c.was===on?get(c):null;if(!N(v)){was=null;return}d+=(was===null?`M${x(i).toFixed(1)} ${y(v)}`:was===v?'':`V${y(v)}`)+`H${x(i+1).toFixed(1)}`;was=v});return d}
  // The ground under the curve; in the line chart, that between the two lines (none where no comparable listing was free).
- const ground=[];if(!curve)cols.forEach((c,i)=>{if(!c||dips&&!N(c.cheap))return;const r=ground.at(-1);if(r&&r.at(-1)===i-1)r.push(i);else ground.push([i])})
+ const ground=[];if(!curve)cols.forEach((c,i)=>{if(!c||dips&&!N(c.cheap))return;const r=ground.at(-1);if(r&&r.at(-1)===i-1&&kin(i))r.push(i);else ground.push([i])})
  const hiAt=c=>cut(c.hi),loAt=c=>cut(c.lo),edges=!band?null:curve?[bow(hiAt),bow(loAt)]:null
  // Backwards along the lower edge: the curve's own points turned round, so the band closes on exactly the line drawn.
  const back=d=>{const n=d.match(/[MHC][^MHC]*/g).map(q=>[q[0],q.slice(1).trim().split(/\s+/).map(Number)]);let px=0,py=0;const seg=n.map(([k,v])=>{const from=[px,py];if(k==='M'){[px,py]=v;return null}if(k==='H'){px=v[0];return `H${from[0]}`}px=v[4];py=v[5];return `C${v[2]} ${v[3]} ${v[0]} ${v[1]} ${from[0]} ${from[1]}`}).filter(Boolean);return `L${px} ${py}`+seg.reverse().join('')}
- const area=band?curve?runs.map((r,k)=>edges[0][k]+back(edges[1][k])+'Z').join(''):runs.map(r=>`M${x(r[0]).toFixed(1)} ${y(hiAt(cols[r[0]]))}`+r.map(i=>`V${y(hiAt(cols[i]))}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${y(loAt(cols[i]))}H${x(i).toFixed(1)}`).join('')+'Z').join(''):curve?runs.map((r,k)=>lines[k]+`V100H${x(r[0]).toFixed(1)}Z`).join(''):ground.map(r=>`M${x(r[0]).toFixed(1)} ${y(cols[r[0]].mid)}`+r.map(i=>`V${y(cols[i].mid)}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${dips?y(cols[i].cheap):100}H${x(i).toFixed(1)}`).join('')+'Z').join('')
+ const area=on=>(band||curve?runs:ground).map((r,k)=>!cols[r[0]].was!==on?'':
+  band?curve?edges[0][k]+back(edges[1][k])+'Z':`M${x(r[0]).toFixed(1)} ${y(hiAt(cols[r[0]]))}`+r.map(i=>`V${y(hiAt(cols[i]))}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${y(loAt(cols[i]))}H${x(i).toFixed(1)}`).join('')+'Z':
+  curve?lines[k]+`V100H${x(r[0]).toFixed(1)}Z`:`M${x(r[0]).toFixed(1)} ${y(cols[r[0]].mid)}`+r.map(i=>`V${y(cols[i].mid)}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${dips?y(cols[i].cheap):100}H${x(i).toFixed(1)}`).join('')+'Z').join('')
  const end=cols.findLastIndex(Boolean),last=cols[end],first=got[0],live=win.end>data.time,medName=kind==='sec'?T('Secure median','Secure 中位'):T('Comparable median','可比中位价')
  // The highest and the lowest price, each marked once, at the middle of the longest time it stood (the latest of equals).
- const hiOf=band?c=>c.hi:c=>c.mid,loOf=band?c=>c.lo:c=>c.mid,low=Math.min(...got.map(loOf)),high=Math.max(...got.map(hiOf)),peak=(v,get,cls,name)=>{
+ const mine=got.some(c=>!c.was)?got.filter(c=>!c.was):got,hiOf=band?c=>c.hi:c=>c.mid,loOf=band?c=>c.lo:c=>c.mid,low=Math.min(...mine.map(loOf)),high=Math.max(...mine.map(hiOf)),peak=(v,get,cls,name)=>{
   let best=null,cur=null
-  cols.forEach((c,i)=>{if(c&&Math.abs(get(c)-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
+  cols.forEach((c,i)=>{if(c&&mine.includes(c)&&Math.abs(get(c)-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
   const l=((best[0]+best[1]+1)/2/n*100).toFixed(1)
   return `<span class="mkpk ${cls}" style="--x:${l}%;top:${y(cut(v))}%"><i></i><b>${name} ${price(v)}${band&&cut(v)!==v?cls==='hi'?' ↑':' ↓':''}</b></span>`}
  const peaks=(band||curve)&&high-low>.0005?peak(high,hiOf,'hi',T('Highest','最高'))+peak(low,loOf,'lo',T('Lowest','最低')):''
@@ -6585,16 +6644,17 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null){
  const vs=Math.abs(gapA)<.0005?T('at the median','和中位一样'):over?T(`${mkCents(-gapA)} over median`,`比中位高 ${mkCents(-gapA)}`):T(`${mkCents(gapA)} under median`,`比中位低 ${mkCents(gapA)}`)
  // A slot under the pointer: its prices as tags beside the hair line, on the side with room, each tied to its point.
  const tip=(c,i)=>{
-  const r=i<n/2,l=mkSpread([['hi',T('Highest','最高'),band?c.hi:null],['mid',medName,c.mid],['cheap',T('Cheapest free','最便宜空闲'),c.cheap],['lo',T('Lowest','最低'),band?c.lo:null],['ask',T('Your ask now','你现在的挂牌'),ask]].filter(t=>N(t[2])).map(([k,name,v])=>({k,name,v,y:px(band?cut(v):v),at:px(band?cut(v):v)})),band?28:44,band?13:19,MKH-(band?13:19))
+  const r=i<n/2,l=mkSpread([['hi',T('Highest','最高'),band&&(!c.was||c.hi>c.lo)?c.hi:null],['mid',c.was?T('Median before the change','切换前中位价'):medName,c.mid],['cheap',T('Cheapest free','最便宜空闲'),c.was?null:c.cheap],['lo',T('Lowest','最低'),band&&(!c.was||c.hi>c.lo)?c.lo:null],['ask',T('Your ask now','你现在的挂牌'),c.was?null:ask]].filter(t=>N(t[2])).map(([k,name,v])=>({k,name,v,y:px(band?cut(v):v),at:px(band?cut(v):v)})),band?28:44,band?13:19,MKH-(band?13:19))
   return `<span class="mktip ${r?'r':'l'}${band?' row':''}"><svg width="18" height="${MKH}">${l.map(t=>`<path class="${t.k}" d="M${r?0:18} ${t.y.toFixed(1)}L${r?18:0} ${t.at.toFixed(1)}"/>`).join('')}</svg>${l.map(t=>`<span class="${t.k}" style="top:${t.at.toFixed(1)}px"><small>${t.name}</small><b>${price(t.v)}</b></span>`).join('')}</span><span class="mkat${i/n<.26?' s':''}">${c.name} ›</span>`}
  // One slider over the slots: Tab reaches it once, the arrow keys walk them (the latest first), Enter opens the one shown.
  // Where the keys left it stays over a refresh (mkPos).
  const mkey=at+'|'+kind+'|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??got.length-1,got.length-1)
  const slider=` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${got.length}" aria-valuenow="${on+1}" aria-valuetext="${e(got[on].say)}" data-mkey="${e(mkey)}"`
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
- // or every second, third … of them, four or five in all. A window that runs to now ends in that word.
+ // or every second, third … of them, three or four in all. A window that runs to now ends in that word.
  const day1=win.one||win.end-win.from<=86400,word=k=>live&&k===n-1&&n>1?T('now','现在'):(day1?hhmm:md)(S.list[k].from)
- const days=day1?[]:S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),nth=Math.ceil(days.length/5),dayAt=days.filter((_,k)=>k%nth===0)
+ const days=day1?[]:S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),nth=Math.ceil(days.length/4),dayAt=days.filter((_,k)=>k%nth===0)
+ if(dayAt.length&&dayAt[0]/n>.13)dayAt.unshift(0)
  const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
  const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%"`:''}>${word(k)}</span>`}).join('')
  const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
@@ -6603,10 +6663,12 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null){
  const dot=(v,cls='')=>`<i${cls} style="left:${(x(mview==='bars'?end+.5:end+1)/10).toFixed(1)}%;top:${y(v)}%"></i>`
  const ends=
   `${mview==='bars'?'':(!band&&N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
- const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c&&band?`<i class="rg"><u style="top:${y(hiAt(c))}%;height:${Math.max(top(loAt(c))-top(hiAt(c)),1).toFixed(2)}%"></u><b style="top:${y(c.mid)}%"></b></i>`:c?`<i><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
-  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs><path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area}"/>${band?`<path class="edge" d="${curve?edges.flat().join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?lines.join(''):steps(c=>c.mid)}"/></svg>`
+ const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c&&band?`<i class="rg${c.was?' was':''}"><u style="top:${y(hiAt(c))}%;height:${Math.max(top(loAt(c))-top(hiAt(c)),1).toFixed(2)}%"></u><b style="top:${y(c.mid)}%"></b></i>`:c?`<i${c.was?' class="was"':''}><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
+  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area was" d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
+ const to=cols.findIndex((c,i)=>c&&!c.was&&cols.slice(0,i).some(q=>q?.was)),turn=now.includes(false)?to<0?n:to:0,edge=turn?cols.slice(0,turn).findLast(Boolean):null
+ const swap=turn&&sw?`<div class="mksw${turn/n<.3?' r':''}${top(edge.mid)<50?' b':''}" style="left:${(x(turn)/10).toFixed(1)}%" aria-hidden="true"><small>${sw}</small></div>`:''
  return `<div class="mkplot ${kind} v-${mview}${band?' ranged':''}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" data-w="${word1}" aria-hidden="true"><div>${ink}</div></div>
- ${avg?`<i class="avg" style="top:${y(avg.v)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
+ ${avg?`<i class="avg" style="top:${y(avg.v)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${swap}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
  <div class="mkends" aria-hidden="true">${ends}</div>
  <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${tip(c,i)}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
  <div class="mkx v-${mview}" aria-hidden="true">${times}</div>`
@@ -6621,23 +6683,23 @@ function mkNow(h,win,rd){
 }
 // The chart, then where your ask stands now, the suggestion and why, and the Spot offers of Secure hosts.
 function mkLineChart(h,at,win,note){
- const S=mkSlots(win),rd=mkReadings(h,win,S.u<1),ask=N(h.price)?h.price:null
+ const S=mkSlots(win),host=data.hosts[at]||h,rd=mkReadings(host,win,S.u<1),ask=N(h.price)?h.price:null
  if(!rd.length)return ''
- const list=S.list.map(sl=>{const xs=rd.filter(r=>r.at<sl.end&&r.at+Math.max(r.hrs*3600,1)>sl.from)
+ const list=S.list.map(sl=>{const all=rd.filter(r=>r.at<sl.end&&r.to>sl.from),xs=all.some(r=>!r.was)?all.filter(r=>!r.was):all
   if(!xs.length)return [sl,null]
   const cs=xs.map(x=>x.cheap).filter(N)
-  return [sl,{act:`mkspan${at}.${sl.from}.${sl.end}`,v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at))}]})
+  return [sl,{act:`mkspan${at}.${sl.from}.${sl.end}`,v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at)),was:xs[0].was}]})
  const now=mkNow(h,win,rd),tail=list.at(-1)
  if(now&&data.time<tail[0].end)tail[1]={...now,act:tail[1]?.act||list.findLast(x=>x[1])?.[1].act}
- const got=list.filter(x=>x[1]).map(x=>x[1]),vals=got.map(r=>r.v)
+ const all=list.filter(x=>x[1]).map(x=>x[1]),got=all.some(r=>!r.was)?all.filter(r=>!r.was):all,vals=got.map(r=>r.v)
  const cols=list.map(([sl,r])=>{
   if(!r)return null
-  const name=r.now?T('Now','现在')+' · '+hhmm(r.t):mkSpanName(sl.from,sl.end),what=mkSay({lo:r.lo,hi:r.hi,mid:r.v,cheap:r.cheap},ask)
-  return {say:name+' · '+what,act:r.act,name,mid:r.v,cheap:r.cheap,lo:r.lo,hi:r.hi}
+  const name=r.now?T('Now','现在')+' · '+hhmm(r.t):mkSpanName(sl.from,sl.end),what=(r.was?T('Before the tier change · ','切换档位前 · '):'')+mkSay({lo:r.lo,hi:r.hi,mid:r.v,cheap:r.cheap},r.was?null:ask)
+  return {say:name+' · '+what,act:r.act,name,mid:r.v,cheap:r.cheap,lo:r.lo,hi:r.hi,was:r.was}
  })
- const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(data.hosts[at]||h),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
+ const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(top-low>.0005?T('; ','；')+T('Highest','最高')+' '+price(top)+T('; ','；')+T('Lowest','最低')+' '+price(low):'')+(avg?T('; ','；')+mkAvgName(avg)+' '+price(avg.v):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
- return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg)}
+ return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg,N(host.platform?.since)?T(`${tierText(ownTier(host))} since ${md(host.platform.since)}`,`${md(host.platform.since)} 切到 ${tierText(ownTier(host))}`):'')}
  ${mkKpis(h,lastC,at)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
 }
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
@@ -6648,7 +6710,7 @@ function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
  // With the cross-tier option on, auto pricing may compare with Secure listings: say so, and whether the latest review did.
  // Lium sets no minimum price for Spot (docs.lium.io, read 2026-12-18; owner, 2026-12-18): a latest reading under the host's
  // floor is said, so a held price is read as the market's doing, not the host's.
- const rd=mkReadings(h,win,mkSlots(win).u<1),lowAt=rd.length?rd.at(-1).mid:values.length?values.at(-1).price:null,ownW=v?.own,spot=ownTier(h)==='spot'
+ const rd=mkReadings(data.hosts[at]||h,win,mkSlots(win).u<1),mine=rd.filter(r=>!r.was),lowAt=mine.length?mine.at(-1).mid:values.length?values.at(-1).price:null,ownW=v?.own,spot=ownTier(h)==='spot'
  const under=N(lowAt)&&N(h.floor)&&lowAt<h.floor-.0005?`<p class="tiernote under">${ownW?T(`The latest ${ownW} median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新 ${ownW} 中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`):T(`The latest same-tier median, ${price(lowAt)}, is under your auto-pricing floor of ${price(h.floor)}: auto pricing does not go below the floor.`,`最新同档位中位价 ${price(lowAt)} 低于你的自动调价下限 ${price(h.floor)}：自动调价不会降到下限以下。`)}${spot?(cjk()?'':' ')+T('Lium sets no minimum price for Spot, so very low listings can pull the market down.','Lium 的 Spot 挂牌没有最低价，很低的挂牌会把行情拉低。'):''}</p>`:''
  const note=under+(words&&values.length?`<p class="tiernote">${words}</p>`:'')+(v?.cross?`<p class="tiernote">${T('Cross-tier reference is on: when its own tier has too few listings, auto pricing compares with Secure listings in the region','跨档位参考已开启：同档位挂牌太少时，自动调价参考本地区的 Secure 挂牌')}${v.secure?T(' · the latest review did',' · 最近一次评估用了 Secure 挂牌'):''}</p>`:'')
  const sampled=T(`Sampled ${tries} time${tries>1?'s':''}`,`已采样 ${tries} 次`)
@@ -6725,12 +6787,12 @@ function openMarketSpan(i,from,end){
  const h=data.hosts[i],d={from,end},name=mkSpanName(from,end)
  if(!h||!(end>from))return
  const own=ownTier(h),ask=N(h.price)?h.price:null
- const rd=mkReadings(h,d,end-from<3600)
+ const all=mkReadings(h,d,end-from<3600),rd=all.some(x=>!x.was)?all.filter(x=>!x.was):all
  if(rd.length){
-  const r=mkGroup(rd),hrs=x=>x.hrs?' · '+mkLen(x.hrs):''
+  const r=mkGroup(rd),was=rd[0].was,hrs=x=>x.hrs?' · '+mkLen(x.hrs):''
   const rows=[kv(T('Readings','采样次数'),num(rd.length)),kv(T('Asks of comparable listings','可比挂牌价'),wide(r)?price(r.lo)+' – '+price(r.hi):price(r.lo)),kv(T('Median','中位'),price(r.mid)),
    ...(N(r.cheap)?[kv(T('Cheapest free','最便宜的空闲挂牌'),price(r.cheap))]:[]),...(N(r.n)?[kv(T('Comparable listings','可比挂牌数'),num(r.n))]:[]),
-   kv(T('Your ask now','你现在的挂牌'),N(ask)?price(ask)+' · '+mkWhere(ask,r):'—')]
+   was?kv(T('Tier of this reading','采样档位'),T('Before the tier change','切换前')):kv(T('Your ask now','你现在的挂牌'),N(ask)?price(ask)+' · '+mkWhere(ask,r):'—')]
   const each=rd.map(x=>{const t=e(clockText(x.at))+hrs(x),v=wide(x)?price(x.lo)+'–'+price(x.hi)+' · '+T('median ','中位 ')+price(x.mid):price(x.mid)
    return x.m?`<button type="button" class="kv dayrow" data-act="sample${i}.${h.market.indexOf(x.m)}"><span>${t}</span><b>${v}</b></button>`:`<div class="kv"><span>${t}</span><b>${v}</b></div>`}).join('')
   return modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${wide(r)?price(r.lo)+' – '+price(r.hi):price(r.mid)}</strong><span>${T('asks of comparable listings','可比挂牌价')} · ${name}</span></div>
@@ -6753,6 +6815,9 @@ function openMarketSpan(i,from,end){
 // private review loop late without an issue code) keeps the general "Check timer". (The private build replaces the first test
 // with its review loop's own, so that test keeps its shape.)
 function automation(h){
+ return priceFault(h)
+}
+function priceFault(h){
  const on=h.auto&&h.sampling?badge(T('Automation on','自动调价已启用')):''
  if(h.fixed)return badge(T('Fixed price · auto-pricing off','固定价格 · 自动调价已关闭'),'gray')
  if(on||unsaid(h)&&h.auto!==false)return ''
@@ -6773,7 +6838,7 @@ function pricing(h){
   <div class="reason">${h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。')}</div></div></section>`
  const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview(),step=nextStep(h)
  // The readings of another tier (before a change), or of none the page can tell, are left out of this tier's figures.
- const win=marketWindow(),shown=h.market.map((m,j)=>({...m,j})).filter(m=>inWindow(m,win))
+ const win=mkFit(h,marketWindow()),shown=h.market.map((m,j)=>({...m,j})).filter(m=>inWindow(m,win))
  const own=ownTier(h),hm={...h,all:h.market.length,market:own?shown.map(m=>sampleTier(h,m)===own?m:{...m,price:null}):shown},values=hm.market.filter(m=>N(m.price))
  // The latest reading before the window, of this tier, and the latest with a Secure median: what the first slots carry.
  const before=h.market.map((m,j)=>({...m,j})).filter(m=>N(m.at)&&m.at<win.from)
@@ -6781,18 +6846,18 @@ function pricing(h){
  hm.prevSec=before.findLast(m=>N(secureMid(m)))||null
  const off=own?shown.filter(m=>N(m.price)&&sampleTier(h,m)!==own).length:0
  // Switched inside the window with no reading of the new tier yet: the chart's own words say how many are left out (marketChart).
- const fresh=!values.length&&!mkReadings(hm,win,mkSlots(win).u<1).length&&N(h.platform?.since)&&!!own&&h.platform.since>win.from
+ const fresh=!values.length&&!mkReadings(h,win,mkSlots(win).u<1).length&&N(h.platform?.since)&&!!own&&h.platform.since>win.from
  hm.off=fresh?off:0
  return `<section class="panel full tunecard"><div class="slot">${hostTitle(h)}
  <div class="spread"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>
  ${automation(h)}</div></div><div class="slot">
  ${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
   <div class="reason"><strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${step}</div></div>
- <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(hm,win,S.u<1),offSay=off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
+ <div class="slot mk">${(()=>{const S=mkSlots(win),rd=mkReadings(h,win,S.u<1),offSay=rd.some(r=>r.was)?T(`Grey: before the tier change, the median of the tier the host was in then. It counts in no average and no suggestion.`,`灰色线：切换档位前，按当时档位的中位价。不计入平均价和建议价。`):off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
   // The count, the readings left out and what one point stands for are in the tip; the curve names its own marks,
   // the other two have a key.
-  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${daysName()}</span></h3>${`<small class="mkkey ${mview}"><span class="kmid">${T('Comparable median','可比中位价')}</span>${rd.some(wide)?`<span class="kband">${T('Lowest to highest','最低到最高')}</span>${(a=>a?`<span class="kavg">${mkAvgName(a)}</span>`:'')(mkAvg(h))}`:rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small>`}</div>`
-  return `<div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName()}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
+  if(rd.length)return `<div class="spread tierhead"><h3>${notes().market[0]}${tipWith('market',[T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u),offSay,mkHow()])}<span class="mkspan">${win.begun?T(`since ${md(win.begun)}`,`${md(win.begun)} 起`):daysName(mkTime)}</span></h3>${`<small class="mkkey ${mview}"><span class="kmid">${T('Comparable median','可比中位价')}</span>${rd.some(wide)?`<span class="kband">${T('Lowest to highest','最低到最高')}</span>${(a=>a?`<span class="kavg">${mkAvgName(a)}</span>`:'')(mkAvg(h))}`:rd.some(r=>N(r.cheap))?`<span class="kcheap">${T('Cheapest free','最便宜空闲')}</span>`:''}${N(h.price)?`<span class="kask">${T('Your ask','你的挂牌')}</span>`:''}</small>`}</div>`
+  return `<div class="spread tierhead"><h3>${notes().market[0]}${tipFor('market')}<span class="mkspan">${daysName(mkTime)}</span></h3><small>${N(h.price)?`<span class="askkey">${T('Your ask ','你的挂牌 ')}${price(h.price)}</span> · `:''}${tierCounts(hm,values)}</small></div>
  ${offSay?`<p class="tiernote">${offSay}</p>`:''}`})()}
  ${marketChart(hm,values,data.hosts.indexOf(h),win)}</div>
  <div class="slot"><h3>${T('7 days at this price','近 7 天 · 当前价')}</h3>
@@ -7882,8 +7947,8 @@ function firstWeekday(){
 }
 function openRange(kind){
  if(!data)return
- const own=heHost(kind),s=own&&heOf(own),r=own?s.r:kind==='days'?dayRange:kind==='reach'?reachRange:tlRange,today=localDate(data.time),first=keptFrom()
- const n=own?s.n||1:kind==='days'?period:kind==='reach'?reach:Math.max(1,Math.round(tlSpan/24))
+ const own=heHost(kind),s=own?heOf(own):kind==='days'?dayTime():null,r=s?s.r:kind==='reach'?reachRange:tlRange,today=localDate(data.time),first=keptFrom()
+ const n=s?s.n||1:kind==='reach'?reach:Math.max(1,Math.round(tlSpan/24))
  const b=r?.b&&r.b<=today?r.b:today,a=r?.a&&r.a<=b?r.a:nextDate(b,-(Math.min(n,KEPT)-1))
  rangeDraft={kind,a:a<first?first:a,b,month:b.slice(0,7),next:'a'}
  modal(T('Custom date range','自定义日期范围'),rangeBody(),false,'range')
@@ -7957,7 +8022,7 @@ function rangeApply(){
  const r={a,b}
  // A host's activity card: its time alone changes.
  if(HE_KIND.test(d.kind)){rangeDraft=null;$('#modal').close();return heSet(+d.kind.slice(2),{r})}
- if(d.kind==='days'){dayRange=r;period=dayCount(r);dayHrs=0;heAt.clear()}
+ if(d.kind==='days')setDays({r})
  else if(d.kind==='reach'){reachRange=r;reach=dayCount(r);reachHrs=0}
  else tlRange=r
  rangeDraft=null
@@ -9022,7 +9087,7 @@ function place(el){
  return [panel?.querySelector('h2,h3')?.textContent,el.querySelector('summary')?.textContent,panel?[...panel.querySelectorAll(el.localName==='details'?'details':'.scroll')].indexOf(el):0].join('|')
 }
 // What the reader chose to look at. A change in it is a choice ('mix' on the same page), not new readings.
-const viewKey=()=>[screen,host,screen==='earn'?dayPick+payMore:'',by,period,dayHrs,lng,reach,reachHrs,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
+const viewKey=()=>[screen,host,timeKey(mkTime),screen==='earn'?dayPick+payMore:'',by,period,dayHrs,lng,reach,reachHrs,tlSpan,dayRange?.a,dayRange?.b,reachRange?.a,reachRange?.b,tlRange?.a,tlRange?.b].join()
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
 const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
@@ -11332,8 +11397,8 @@ document.addEventListener('click',event=>{
  else if(k.startsWith('manage')){host=+k.slice(6);screen='manage';lift=true}
  else if(/^tunepage\d+$/.test(k)){$('#modal').close();host=+k.slice(8);screen='tune';lift=true}
  else if(k==='byday'||k==='bymonth')by=k.slice(2)
- else if(/^days(7|14|30)$/.test(k)){period=+k.slice(4);dayRange=null;dayHrs=0;heAt.clear()}
- else if(/^days(8|24)h$/.test(k)){dayHrs=+k.slice(4,-1);period=1;dayRange=null;heAt.clear()}
+ else if(/^days(7|14|30)$/.test(k))setDays({n:+k.slice(4)})
+ else if(/^days(8|24)h$/.test(k))setDays({h:+k.slice(4,-1)})
  else if(/^span\d+$/.test(k)&&[8,24,48,168,720].includes(+k.slice(4))){tlSpan=+k.slice(4);tlRange=null}
  else if(/^reach(7|30)$/.test(k)){reach=+k.slice(5);reachRange=null;reachHrs=0}
  else if(/^reach(8|24)h$/.test(k)){reachHrs=+k.slice(5,-1);reach=1;reachRange=null}

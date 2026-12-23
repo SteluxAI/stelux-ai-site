@@ -1954,6 +1954,13 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mkplot>.ask{position:absolute;left:0;right:0;border-top:1.5px dashed #b7acffb0;transform:translateY(-50%);pointer-events:none}
 .mkplot.ranged{margin-top:16px}.mkplot.ranged>.ask{border-top:2px dashed var(--violet)}
 .mkplot>.avg{position:absolute;left:0;right:0;border-top:2px dotted #dfe6eab8;transform:translateY(-50%);pointer-events:none}
+/* The tier before a change (owner, 2026-12-22: no empty stretch): grey, up to a thin line that names the change. */
+.mkdraw path.mid.was{stroke:#8996a0}.mkdraw path.edge.was{stroke:#8996a066}.mkdraw path.area.was{fill:#8996a01c}
+.mkbars .was>u,.mkbars .was>b{filter:grayscale(1) brightness(.85)}
+.mksw{position:absolute;top:-6px;bottom:0;width:0;border-inline-start:1px dashed #ffffff47;pointer-events:none}
+/* One line in from the frame: the rows above and under it are the highest and the lowest price's own. */
+.mksw small{position:absolute;top:24px;right:5px;margin:0;padding:0 3px;border-radius:4px;background:var(--panel);font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap}
+.mksw.r small{right:auto;left:5px}.mksw.b small{top:auto;bottom:22px}
 .mkpks,.mkends{pointer-events:none}
 .mkpks{transition:opacity var(--t-fast)}
 .mkpk i,.mkends i,.mkplot .mk>i{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--mid);box-shadow:0 0 0 2px var(--panel);transform:translate(-50%,-50%)}
@@ -2580,6 +2587,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .auto-item svg{flex:none;color:#b7acff}
 .host .auto-item::after{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .host .auto-item:has(b.orange)::after{background:var(--orange)}.host .auto-item:has(b.gray)::after{background:#85919d}
+/* The asking price against the suggested one: its colour, and the dot turns into an arrow that says which way it is off. */
+.host .auto-item b.green{color:var(--mint)}.host .auto-item b.yellow{color:var(--yellow)}.host .auto-item b.red{color:var(--red)}
+.host .auto-item:has(b.yellow)::after{background:var(--yellow)}.host .auto-item:has(b.red)::after{background:var(--red)}
+.host .auto-item:has(b:is(.up,.down))::after{width:9px;height:7px;border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}.host .auto-item:has(b.down)::after{clip-path:polygon(0 0,100% 0,50% 100%)}
 .host .auto-item span{flex:none;white-space:nowrap}
 .host .auto-item b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .host .auto-item:hover{background:linear-gradient(#1a2127,#1a2127) padding-box,linear-gradient(120deg,#b7acffd0,#80f4d099) border-box}
