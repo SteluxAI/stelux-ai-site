@@ -3469,6 +3469,17 @@ function tlTotals(card,{from,to}){
  const inside=card.blips.filter(t=>t>=from&&t<=to)
  return {...m,none:Math.max(0,Math.round((to-from)/60)-m.r-m.l-m.o-m.s),blips:inside.length,day:card.blips.filter(t=>t>=to-86400).length,inside}
 }
+// The share of that time in each state, in whole percent that add up to 100, for the head of a strip and the legend (owner, 2026-12-22:
+// 「在不改变这个chart情况下加入当前filter的%」). Time without readings counts for none, as in the host's activity card (hostSums()).
+const tlShort=()=>({r:T('Rented','出租'),l:T('Idle','空闲'),o:T('Not locked','未锁频'),s:T('Standby','待机')})
+function tlShares(m){
+ const keys=['r','l','o','s'],p=shares(keys.map(k=>m[k])),some=keys.filter(k=>m[k]).length
+ return Object.fromEntries(keys.map((k,i)=>[k,!m[k]?'':!p[i]?'<1%':p[i]===100&&some>1?'>99%':p[i]+'%']))
+}
+function tlMix(m){
+ const p=tlShares(m),name=tlShort()
+ return `<span class="tl-mix">${['r','l','o','s'].map(k=>`<span${p[k]?'':' hidden'}><i class="tl-${k}"></i>${name[k]} <b>${e(p[k])}</b></span>`).join('')}</span>`
+}
 function tlSum(card,win){
  const m=tlTotals(card,win)
  return ['r','l','o','s'].filter(k=>m[k]).map(k=>tlName()[k]+' '+minutes(m[k])).join(cjk()?'，':', ')+(m.blips?T(', brief unlocks '+m.blips,'，短暂解锁 '+m.blips+' 次'):'')+(cjk()?'。':'.')
@@ -3517,7 +3528,7 @@ function openActivity(i,id){
  if(!card)return
  const win=tlWindow(tlList()),m=tlTotals(card,win),all=changes(card,win),long=tlHours()>48
  const recent=m.inside.map(t=>long||tlHours()>24?clockText(t):clockText(t).slice(6))
- const tile=(k,label,v)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${v}</b></div>`
+ const pct=tlShares(m),tile=(k,label,v)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${v}${pct[k]?` <small>${e(pct[k])}</small>`:''}</b></div>`
  modal(`${hostName(h)} · GPU ${num(c?.index)} · ${spanName()}`,`<div class="tl-sums${m.s?' five':''}">${tile('r',tlName().r,minutes(m.r))}${tile('l',tlName().l,minutes(m.l))}${tile('o',tlName().o,minutes(m.o))}${m.s?tile('s',tlName().s,minutes(m.s)):''}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
  <div class="tl-bar big" style="${tlPaint(card,win)}" role="img" aria-label="${e(tlSum(card,win))}"></div><div class="tl-ends"><span>${clockText(win.from)}</span><span>${tlEnd(win)}</span></div>
  <h3>${T('Every change','全部变化')}</h3>${all.length?`<ul class="tl-list">${all.slice(0,200).map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${T('No change in this time.','这段时间内没有变化。')}</p>`}
@@ -3554,19 +3565,21 @@ function activityStrip(){
  const slim=viewOf(visible().reduce((a,h)=>a+h.cards.length,0))!=='tiles'
  const win=tlWindow(list),first=Math.min(...list.map(x=>x.card.first)),short=first>win.from+3600
  let idle=false
+ const all={r:0,l:0,o:0,s:0}
  const rows=list.map(({h,c,card})=>{
   const i=data.hosts.indexOf(h),last=card.seg.at(-1),now=last&&last[1]>=card.end-600?last:null,len=now?Math.round((now[1]-now[0])/60):0
   const m=tlTotals(card,win),ch=changes(card,win).slice(0,5),past=tlPast(),n=past?m.blips:m.day
   if(m.s)idle=true
+  for(const k in all)all[k]+=m[k]
   return `<div class="tl-row"><div class="tl-name"><b>${hostName(h)} · GPU ${num(c.index)}</b><small>${e(brand(c,c.name||hostName(h)))||'&nbsp;'}</small>
-   ${now?now[2]==='o'&&len<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(len)}</span>`:''}</div>
+   ${now?now[2]==='o'&&len<=3?`<span class="tl-now">${T('Brief unlock (checking)','短暂解锁（检查中）')}</span>`:`<span class="tl-now ${now[2]}">${tlName()[now[2]]} · ${minutes(len)}</span>`:''}${tlMix(m)}</div>
    <div class="tl-track"><div class="tl-bar" role="button" tabindex="0" style="${tlPaint(card,win)}" data-tl="${i} ${e(card.id)}" data-act="tl${i} ${e(card.id)}" data-name="${spanName()}" data-hint="${e(tlSum(card,win)+T(' Point along it for each stretch; click for all of it.',' 移动鼠标看每一段，点击查看全部。'))}" aria-label="${e(spanName()+': '+tlSum(card,win))}"></div>
    <ul class="tl-list">${[0,1,2,3,4].map(k=>{const x=ch[k];return x?`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}<small${x.more?'':' hidden'}>${x.more||''}</small></li>`:'<li hidden><i class="dot"></i><time></time> <small hidden></small></li>'}).join('')}
    <li class="quiet"${n?'':' hidden'}><i class="dot gray"></i><span>${!n?'':past?T(`Brief unlocks in these days: ${n} (the lock service re-checking; locked again within minutes)`,`这几天短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`):T(`Brief unlocks in the last 24 h: ${n} (the lock service re-checking; locked again within minutes)`,`最近 24 小时短暂解锁 ${n} 次（锁频服务复查，几分钟内锁回）`)}</span></li>
    <li class="quiet"${!ch.length&&!n?'':' hidden'}>${T('No change in this time','这段时间内没有变化')}</li></ul></div></div>`
- }).join('')
- return `<section class="panel full tl${slim?' slim':''}"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。')+' '+T('Gray is standby: no renter and no job running.','灰色＝待机：没有租客，也没有任务在跑。'))}</h2>
- <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}</span>`).join('')}<span${idle?'':' hidden'}><i class="tl-s"></i>${tlName().s}</span><span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
+ }).join(''),pct=tlShares(all)
+ return `<section class="panel full tl${slim?' slim':''}"><div class="spread"><h2>${T('GPU activity','显卡活动')} <small>${spanName()}</small>${hint(T('GPU activity','显卡活动'),T('Each bar is one card over the chosen time, from its own once-a-minute readings: violet while rented, mint while its memory clock is locked for Pearl mining, orange while unlocked without a renter. Small marks are brief unlocks while the guard checks the card (counted, not drawn, over 7 and 30 days). The hosts send their last 48 hours; the service keeps each finished day for 30 days, so 7 and 30 days fill in from the day it began keeping them.','每条是一张卡在所选时间内的状态，来自主机每分钟的读数：紫色＝出租中，绿色＝显存锁频在挖 Pearl，橙色＝解锁了但没有出租。小竖线是锁频服务检查时的短暂解锁（7 天和 30 天只计次数，不画出）。主机上报最近 48 小时；服务把每个结束的日子保存 30 天，所以 7 天和 30 天从开始保存的那天起逐渐填满。')+' '+T('Gray is standby: no renter and no job running.','灰色＝待机：没有租客，也没有任务在跑。')+' '+T('The percentages count the time with readings.','百分比按有读数的时间计算。'))}</h2>
+ <div class="row"><div class="key">${['r','l','o'].map(k=>`<span><i class="tl-${k}"></i>${tlName()[k]}<b${pct[k]?'':' hidden'}>${e(pct[k])}</b></span>`).join('')}<span${idle?'':' hidden'}><i class="tl-s"></i>${tlName().s}<b${pct.s?'':' hidden'}>${e(pct.s)}</b></span><span${tlHours()<=48?'':' hidden'}><i class="tl-tick"></i>${T('Brief unlock','短暂解锁')}</span></div>
  </div></div>
  <p class="tl-note"${short?'':' hidden'}>${short?T('Kept since ','记录从 ')+clockText(first)+T(': earlier days are not kept yet.',' 开始保存，更早的还没有。'):''}</p>
  <div class="tl-axis"><div></div><div class="tl-marks">${tlMarks(win)}<span class="end">${tlEnd(win)}</span></div></div>${rows}</section>`
