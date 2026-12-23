@@ -3897,7 +3897,7 @@ function hostNow(h,list){
   return one(tone[s],s==='u'?modes().unknown:heState(h,s),c.m,c.open?null:c.from,c.open)
  }
  const all=cards.length,said=kinds.map(([s,{length:n}])=>[tone[s],s==='r'?T(`${n} rented`,`${n} 张在租`):s==='s'?T(`${n} standby`,`${n} 张待机`):s==='u'?n+' '+modes().unknown:ownJob(h)?n+' '+miningName():n===1?T(`${n} idle job`,`${n} 张默认任务`):T(`${n} idle jobs`,`${n} 张默认任务`)])
- const need=Math.ceil(sum(said,([,t])=>inkWide(t,650,13.5)+17)+12*(said.length-1))+2,[s,{length:n}]=kinds[0]
+ const need=Math.ceil(sum(said,([,t])=>inkWide(t,600,13.5)+17)+12*(said.length-1))+2,[s,{length:n}]=kinds[0]
  return {at:null,html:`<span class="hall" style="--need:${need}.4px">${said.map(([t,text])=>say(t,text)).join('')}</span><span class="hone" style="--need:${need}.4px" aria-hidden="true">${say(tone[s],s==='r'?T(`${n} of ${all} rented`,`${all} 张中 ${n} 张在租`):`${n}/${all} ${s==='u'?modes().unknown:heState(h,s)}`)}</span>`}
 }
 // How wide a text is drawn, in px: what a narrow card has room for is told to the style sheet as a width (--need), so it holds at
@@ -3917,10 +3917,10 @@ function inkWide(s,weight,px){
 }
 // The time on the card's button, in full where the head has room for it beside the card's name, else in short. In a language whose
 // two names leave a narrow card no room for the calendar's mark beside them, the button goes without it (tightFace()).
-const tightFace=brief=>inkWide(T('Host activity','主机活动'),650,14)+inkWide(brief,600,12)+62>172
+const tightFace=brief=>inkWide(T('Host activity','主机活动'),600,14)+inkWide(brief,600,12)+62>172
 function timeFace(full,brief){
  if(full===brief)return `<span>${full}</span>`
- return `<span class="hface" style="--need:${Math.ceil(inkWide(T('Host activity','主机活动'),650,14)+inkWide(full,600,12))+(tightFace(brief)?45:62)}.4px"><i>${full}</i><i>${brief}</i></span>`
+ return `<span class="hface" style="--need:${Math.ceil(inkWide(T('Host activity','主机活动'),600,14)+inkWide(full,600,12))+(tightFace(brief)?45:62)}.4px"><i>${full}</i><i>${brief}</i></span>`
 }
 // The marks under the lanes, on the reader's own whole hours or midnights: two to four on the card, more on the sheet (fine). One
 // that would run into the edge, into "now" or into its neighbour is left out below the width it needs.
@@ -3949,13 +3949,14 @@ function hostMarks({from,to,past},fine=false){
  return `<div class="tl-marks hmarks">${out.join('')}<span class="end">${end}</span></div>`
 }
 // The lanes, one a GPU, thinner the more there are, so that two changes have room under eight of them as well; two of them carry
-// their numbers, which would run into one another beside thinner ones (the sheet has them for any number). The time they span goes with them, so the note under the pointer (laneNote())
+// their GPU's number, which would run into one another beside thinner ones; the sheet has every GPU's whole name over its lane (owner,
+// 2026-12-22). The time they span goes with them, so the note under the pointer (laneNote())
 // reads the card's own time and not the page's.
 function hostLanes(h,i,list,win,big=false){
- const n=list.length,lane=big?n<2?24:n<5?16:n<9?11:8:n<2?16:n===2?9:n===3?6:n<7?Math.floor(25/n)-1:Math.max(1,Math.floor(24/n)),gap=big?n<5?6:4:n<4?3:n<7?1:0,name=heName(heOf(h)),named=n>1&&(big||n<3)
+ const n=list.length,lane=big?n<2?24:n<5?16:n<9?11:8:n<2?16:n===2?9:n===3?6:n<7?Math.floor(25/n)-1:Math.max(1,Math.floor(24/n)),gap=big?n<9?8:6:n<4?3:n<7?1:0,name=heName(heOf(h)),named=n>1&&(big||n<3)
  const say=x=>['r','l','s'].map(k=>[k,x?tlTotals(x,win)[k]:0]).filter(([,m])=>m).map(([k,m])=>heState(h,k)+' '+minutes(m)).join(cjk()?'，':', ')||T('No readings','没有读数')
  const sum=(n>1?list.slice(0,8).map(({c,x})=>`GPU ${num(c.index)}: ${say(x)}`).join(' · '):say(list[0]?.x))+(cjk()?'。':'.')+T(' Point along it for each stretch; click for all of it.',' 移动鼠标看每一段，点击查看全部。')
- return `<div class="hstrip${named?' named':n>1?gap?' thin':' thin flush':''}" style="--lane:${lane}px;--gap:${gap}px"><div class="hlanes" data-lanes="${i} ${win.from} ${win.to}" data-name="${e(name)}" data-hint="${e(sum)}"${big?'':` data-act="hact${i}"`}>${list.map(({c,x})=>`<div class="hlane">${named?`<i aria-hidden="true">${num(c.index)}</i>`:''}<div class="tl-bar" style="${x?tlPaint(x,win):''}" role="img" aria-label="${e((n>1?'GPU '+num(c.index)+' · ':'')+name+': '+say(x))}"></div></div>`).join('')}</div>${hostMarks(win,big)}</div>`
+ return `<div class="hstrip${named?' named':n>1?gap?' thin':' thin flush':''}" style="--lane:${lane}px;--gap:${gap}px"><div class="hlanes" data-lanes="${i} ${win.from} ${win.to}" data-name="${e(name)}" data-hint="${e(sum)}"${big?'':` data-act="hact${i}"`}>${list.map(({c,x})=>`<div class="hlane">${named?`<i aria-hidden="true">${big?[hostName(h),'GPU '+num(c.index),e(brand(c,c.name||hostText(h)))].filter(Boolean).join(' · '):'GPU '+num(c.index)}</i>`:''}<div class="tl-bar" style="${x?tlPaint(x,win):''}" role="img" aria-label="${e((n>1?'GPU '+num(c.index)+' · ':'')+name+': '+say(x))}"></div></div>`).join('')}</div>${hostMarks(win,big)}</div>`
 }
 // What a host's lanes show at a point: the GPU's lane nearest to it, and the stretch there, from when to when and how long. A stretch
 // too short to be hit is taken from close by, one with a line of its own (hostChanges()) before one without. The idle job that went on

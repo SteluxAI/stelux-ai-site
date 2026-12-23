@@ -2786,11 +2786,11 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .hnow b{font-size:13.5px;font-weight:600}
 .hnow :is(small,time){display:block;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .hnow time{margin-inline-start:auto;padding-inline-start:8px;font-size:12px}
-.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:16px}
+.hstrip{direction:ltr;min-width:0;--num:0px}.h24 .hstrip{margin-top:3px}.hstrip.named{--num:44px}
 .hlanes{display:grid;gap:var(--gap)}
 .hlane{display:grid;grid-template-columns:var(--num) minmax(0,1fr);align-items:center;height:var(--lane)}
 .hstrip:not(.named) .hlane{grid-template-columns:minmax(0,1fr)}
-.hlane>i{font-style:normal;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
+.hlane>i{font-style:normal;white-space:nowrap;font-size:12px;line-height:var(--lane);color:var(--muted);font-variant-numeric:tabular-nums}
 .hstrip .tl-bar{height:var(--lane);border-radius:min(5px,calc(var(--lane)/3))}
 .hstrip .hmarks{margin-left:var(--num)}
 /* Lanes too thin for a gap between them: one block, with a fine line under each. */
@@ -2809,9 +2809,10 @@ dialog h4{margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--text)}
 .hlist small i{font-style:normal;overflow:hidden;max-width:calc((100cqi - var(--need,0px))*9999)}.hlist small i+i{max-width:calc((var(--need,0px) - 100cqi)*9999)}
 .hlist li.quiet{color:var(--muted)}
 .h24 .gbase{flex:none;min-height:0;margin-top:5px}.h24 .gnow b small{font-size:12px}
-/* Its sheet: the lanes larger, each with its GPU's number, and the hours without readings as a state of their own. */
+/* Its sheet: the lanes larger, each under its GPU's name, and the hours without readings as a state of their own. */
 .tl-sum i.tl-n{background:#ffffff33}
-#modal .hstrip.named{--num:22px}
+#modal .hstrip.named{--num:0px}#modal .named .hlane{display:block;height:auto}
+#modal .hlane>i{display:block;margin-bottom:3px;font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis}
 #modal .tl-marks.hmarks{height:15px;line-height:15px;margin-top:2px}
 #modal .hstrip+h3{margin-top:18px}
 #modal .hlanes{cursor:default}
