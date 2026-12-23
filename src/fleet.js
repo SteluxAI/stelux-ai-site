@@ -1144,7 +1144,7 @@ function panelMe(){
  <h3>${T('Sign-in e-mail','登录邮箱')}</h3>
  <p><span dir="ltr">${e(u.email)}</span> ${badge(u.verified?T('Verified','已验证'):T('Not verified','未验证'),u.verified?'green':'orange')}</p>
  <p class="muted">${T('Changing it needs your identity confirmed again and the new address verified, and keeps this one until then. It is not offered in this version.','更改需要重新验证身份并验证新地址，验证成功前保留原地址。此版本暂不提供。')}</p>
- <div class="row"><button type="submit" class="doc green">${T('Save','保存')}</button><span id="pmsaid" class="muted" role="status"></span></div></form>`)
+ <div class="row savebar"><button type="submit" class="doc green">${T('Save','保存')}</button><span id="pmsaid" class="muted" role="status"></span></div></form>`)
 }
 async function saveMe(f){
  const name=f.pname.value.trim(),color=+(f.querySelector('[name=pcolor]:checked')?.value??0),say=$('#pmsaid')
@@ -8549,7 +8549,7 @@ function tariffForm(){
  <label class="field">${T('Power supply efficiency','电源效率')} <small>%</small><input id="t-eff" type="number" inputmode="decimal" min="50" max="100" step="0.5" value="${N(v.eff)?+(v.eff*100).toFixed(1):''}"${off}></label>
  <p class="line">${T('The share of the wall\'s power that reaches the host; the rest is lost as heat: host power × (1/efficiency − 1). 80 PLUS Gold is about 90%.','从插座取的电有多少送到主机，其余变成热量损失：主机用电 × (1/效率 − 1)。80 PLUS 金牌电源约 90%。')}</p>
  <p class="orange" id="t-error" role="alert" hidden></p>
- <div class="row">${ro?button('close',T('Close','关闭'),T('Close','关闭'),'inspect'):`<button class="inspect primary"${saving?' disabled':''}>${saving?T('Saving…','正在保存…'):T('Save','保存')}</button>${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}`}</div></form>`
+ <div class="row savebar">${ro?button('close',T('Close','关闭'),T('Close','关闭'),'inspect'):`<button class="inspect primary"${saving?' disabled':''}>${saving?T('Saving…','正在保存…'):T('Save','保存')}</button>${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}`}</div></form>`
 }
 // The average the two bill figures give, said as the form fills in.
 const avgText=b=>N(b?.usd)&&N(b?.kwh)&&b.kwh>0?T('Average: ','平均电价：')+`<b>${perKwh(billRate(b))}/kWh</b>`:T('Fill in both figures to see the average.','填好两个数字后显示平均电价。')
@@ -11909,6 +11909,49 @@ async function addById(){
  if(!cloud&&!n)return openAddHost(true,T('Sample data: no machine with this ID.','示例数据里没有这个 ID 的机器。'),'gray')
  return placeNode(h,'added')
 }
+// A phone's keyboard lies over the page: the window keeps its height, and only the part above the keyboard is still seen
+// (visualViewport). A sheet stands at the window's foot, so its last line, the one that saves, was under the keys. While they are up
+// the sheet stands on top of them (--keys: how much of the window they take) and is no higher than the room above (--seen).
+// Chrome on Android 15 and later counts the strip of the system's bar (24 px and more) among what is seen, though the keys cover it: that
+// strip (barRest, read while no keyboard is up; it reads 0 under one) stays free below the line that saves (--under).
+const view=window.visualViewport
+let overDue=0,barRest=[0,0]
+// The window's foot as the page counts it (the browsers do not agree on innerHeight while a keyboard is up), and the system's strip there now.
+function footNow(){
+ const n=document.createElement('i')
+ n.style.cssText='position:fixed;bottom:0;display:block;visibility:hidden;box-sizing:content-box;height:0;padding-bottom:env(safe-area-inset-bottom,0px)'
+ document.body.append(n)
+ const r=n.getBoundingClientRect()
+ n.remove()
+ return [r.bottom,Math.round(r.height)]
+}
+const barRead=()=>{if(view&&innerHeight-view.height<40)barRest=[innerWidth,footNow()[1]]}
+function overKeys(){
+ overDue=0
+ const m=$('#modal')
+ if(!m)return
+ const [foot,bar]=m.open&&view.scale<1.05?footNow():[0,0]
+ // What the browser has moved up to show the field is hidden above, not below.
+ const seen=Math.round(view.height),keys=Math.max(0,Math.round(foot-view.offsetTop-view.height))
+ // (A bar of the browser's own over the keys, with a keyboard of another kind, covers as much as one line.)
+ if(foot-seen<40){if(m.dataset.keys!==undefined){delete m.dataset.keys;delete m.dataset.low;for(const k of ['--keys','--seen','--under'])m.style.removeProperty(k)}return}
+ if(m.dataset.keys===`${keys} ${seen}`)return
+ m.dataset.keys=`${keys} ${seen}`
+ m.style.setProperty('--keys',keys+'px')
+ m.style.setProperty('--seen',seen+'px')
+ m.style.setProperty('--under',(barRest[0]===innerWidth?Math.max(0,barRest[1]-bar):0)+'px')
+ // (On its side a phone leaves a few lines: the title makes room for them.)
+ m.toggleAttribute('data-low',seen<260)
+ // The field typed in stays between the sheet's title and its last line.
+ const a=document.activeElement
+ if(!m.contains(a)||!a.matches('input,textarea,select'))return
+ const b=m.getBoundingClientRect(),r=(a.closest('.rq-input')||a).getBoundingClientRect(),top=b.top+(seen<260?0:m.firstElementChild?.offsetHeight||0)+8,last=[...m.querySelectorAll(KEYROW)].at(-1),low=b.bottom-(last?.offsetHeight||0)-8
+ if(r.bottom>low)m.scrollTop+=r.bottom-low
+ else if(r.top<top)m.scrollTop-=top-r.top
+}
+const KEYROW='.rq-form>.rq-actions,form>.row.acts,form>.savebar,.ck-foot'
+const overSoon=()=>{overDue||=requestAnimationFrame(overKeys)}
+for(const k of ['resize','scroll'])view?.addEventListener(k,()=>{if(document.querySelector('dialog[open]'))overSoon()})
 function modal(title,content,wide=false,kind=''){
  const el=$('#modal')
  // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it. A menu open in the sheet goes with it.
@@ -11919,6 +11962,7 @@ function modal(title,content,wide=false,kind=''){
  if(!el.open){const a=document.activeElement,act=a?.dataset?.act;opener=act?{act,nth:controls(act).indexOf(a)}:a?.dataset?.mkey?{mkey:a.dataset.mkey}:null}
  if(!el.dataset.watched){el.dataset.watched=1;el.addEventListener('close',()=>{
   closedAt=performance.now()+300
+  if(el.dataset.keys!==undefined)overSoon()
   if(el.contains(pmOpen()))closePm(false)
   // The browser gives the focus back to the control that opened the sheet. When a refresh redrew that control meanwhile, or it
   // is hidden at this width, or another page is shown now, the focus is left in the closed sheet or on <body>: then it goes to
@@ -11935,9 +11979,12 @@ function modal(title,content,wide=false,kind=''){
  el.className=wide?'wide':''
  el.innerHTML=rtl(`<div class="spread"><h2 id="modal-title">${title}</h2>${button('close',T('Close','关闭'),I('close'),'square')}</div>${content}`)
  el.setAttribute('aria-labelledby','modal-title')
+ barRead()
  el.showModal()
  if(!same||same!==$('#modal-title').textContent)el.scrollTop=0
  el.querySelector('input')?.select()
+ // Another sheet can come while the keyboard is still up.
+ if(view&&innerHeight-view.height>40)overSoon()
  lsSoon()
 }
 // The parts of an answer the page walks through are made what it expects: each list a list, each line of a list of records an
