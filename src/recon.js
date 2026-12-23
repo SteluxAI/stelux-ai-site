@@ -86,15 +86,15 @@ export const payTime=d=>startOf(d)+2*DAY+17*HOUR
 // What the account's list says of one day. listed: whether it names the day (null: the list could not be read); booked: whether the
 // account ledger has a booked line of this kind for it; zero: Lium's own figure of the day is a full zero, so there is nothing to book;
 // old: what was known before. 1 open, 0 settled, 2 off the list without a booked line, null not known.
-// A day that was open stays unsettled until its line is there, however old it is. A day never seen open is settled where a list that
-// reaches it does not name it.
+// A day that was open stays unsettled until its line is there, however old it is. A day never seen open and not on the list is not known
+// either: that nobody named it is no word that it was booked (until 2026-12-23 it read settled within the list's reach).
 export function openState(d,{from,to,listed,booked=false,zero=false,old=null}){
  if(listed)return 1
  if(booked)return 0
  if(d>to)return old
  const reached=d>=from&&d>shift(to,-LOOKBACK)
  if(listed===null)return old===1&&!reached?2:old
- if(reached&&(zero||old!==1&&old!==2))return 0
+ if(reached&&zero)return 0
  return old===1||old===2?2:old
 }
 // What the two-day rule makes of one reward record of Lium's: {state, why, usd, policy, days, edge}. rec: {unused, from, basis, final,
