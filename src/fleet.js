@@ -591,10 +591,9 @@ function demo(){
     const base=i?{mem:'auto',cap:2400,eco:null,off:0,temp:78}:{mem:810,cap:1800,eco:null,off:0,temp:76},own=!i&&c.index===1,set=own?{...base,cap:1785,eco:1650}:base
     c.clk={n:'gpu'+c.index,set,base,own,eco:false,sup,offr:i?[-1000,1000]:[-500,1000],held:c.locked?{memory:set.mem,core:set.cap,offset:set.off}:null}
    }
-   const fanCtl={at:time-2,on:!!i,min:i?60:null,target:i?70:null,gpus:cards.map(c=>({i:c.index,want:i?62:null,by:i?'min':'driver'}))}
    const history=Array.from({length:7},(_,k)=>({at:time-86400*k-2160,action:'hold',reason:'collecting_seven_days_at_current_price',price:floor,ok:true}))
    return {at:time,model,floor,ceiling:floor+.01,price:floor,auto:true,sampling:!i,paid:'paid',online:true,issues:i?[]:['observer'],since:i?{'lock:0':time-140}:{observer:time-95},cpu:{watts:i?38:62,meter:i?412873.2:688102.5},
-     ledger,cards,fanCtl,fanSet:true,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
+     ledger,cards,history,last:history[0],replay:true,reference:{yesterday_samples:6,yesterday_median:floor+.01,morning_samples:4,morning_median:floor+.02},
      peers:8,available:floor+.02,window:{coverage:.96,occupancy_lower_bound:i?.61:.73,median:34,completed_waits:6,longest_open_minutes:32,fresh:true},
      market:Array.from({length:180},(_,k)=>({at:time-(180-k)*14400,price:floor+Math.sin((k-158)/2)*.017,...k>=120&&{secure:{median:+(floor+.04+Math.sin((k-158)/3)*.008).toFixed(3),cheapest:floor+.02,count:i?5:11}}})),
      ...demoMarket(time,i,floor),
