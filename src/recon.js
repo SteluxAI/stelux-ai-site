@@ -596,8 +596,8 @@ export function payState(line,given){
 //         what it is, can be taken back, and is no proof of a transfer.
 export function creditOf(p,events){
  if(p?.source!=='lium'||p.status!=='received')return null
- // least: from what on a rest is open. The owner's word is about the whole payout; records are about their own amounts, to a hundredth.
- const due=dueOf(p),near=Math.max(10000,due*.01);let by=[],least=Infinity
+ // least: from what on a rest is open. The owner's word is about the whole payout; records are about their own amounts, to the cent.
+ const due=dueOf(p),near=10000;let by=[],least=Infinity
  for(const e of events||[]){
   if(e?.payout!==p.id)continue
   const d=e.data||{},entry={kind:d.kind||(d.source==='csv'||d.source==='wallet'?'statement':'owner'),usd:e.usd??null,at:e.at??null,day:d.day??null,source:d.source??null,records:Array.isArray(d.records)?d.records:[],earlier:false}
