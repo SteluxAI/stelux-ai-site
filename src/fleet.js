@@ -12477,8 +12477,8 @@ function draw(){
  }
  shown=data.time
  // The view's parts; view: all of it as HTML, where it is worked out at once (whole()).
- const make=page(),whole=()=>view??=make.map(f=>f()).join('')
  let view=null,laying=null
+ const make=page(),whole=()=>view??=make.map(f=>f()).join('')
  const app=$('#app'),filter=$('#filter'),list=$('#notices')
  // The kind of the market chart (step lines, columns, curve) is such a choice as well: its charts are drawn in anew, with motion.
  // A choice on the same page (line or bars is one too: it is no part of the view's key, so what is open or scrolled stays
