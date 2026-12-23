@@ -1565,7 +1565,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .tierchip{gap:3px}.tierchip .caret{flex:none;margin-inline-end:-2px;opacity:.75}
 .host-title h2 .tierchip{margin-left:10px;vertical-align:2px}
 /* On a phone the label's arrow takes no more room than the label had before it: the asking price stays beside the host's name. */
-@media(max-width:430px){.host-title h2 .tierchip{margin-left:8px;padding-inline:7px 6px;gap:2px}}
+@media(max-width:480px){.host-title h2 .tierchip{margin-left:7px;padding-inline:6px 5px;gap:1px}}
 .hostline small .tierchip{margin-right:6px}
 .tierchip:focus-visible,.auto-item:focus-visible,.gpuopen:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .autos{display:grid;gap:0;margin:-6px 0 8px}

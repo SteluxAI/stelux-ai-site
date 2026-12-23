@@ -6124,8 +6124,9 @@ function modeOf(h){
   const fresh=h.online!==false&&at!==null&&data.time-at<=TIER_FRESH&&at-data.time<=120
   if(!fresh)return {...base,k:'stale',tier:cur,tone:'gray',tag:tierText(cur)+T(' · out of date',' · 已过期'),short:'Lium '+tierText(cur)+T(' · reading out of date',' · 平台读数已过期')}
   if(set&&eff&&set!==eff)return {...base,k:'pending',tier:eff,tone:'orange',tag:tierText(set)+T(' · pending',' · 待生效'),short:T(`Set to ${tierText(set)} · paid as ${tierText(eff)} now`,`已设置 ${tierText(set)} / 当前按 ${tierText(eff)} 计`)}
-  // Not while the host is bringing its settings in line after a change: that is on its way, not at odds.
-  if(cfg&&cfg!==cur&&!lsFollows(h))return {...base,k:'conflict',tier:cur,tone:'orange',tag:tierText(cur)+T(' · mismatch',' · 不一致'),short:T(`Lium ${tierText(cur)} · settings disagree`,`Lium ${tierText(cur)} · 配置不一致`)}
+  // Not while the host is bringing its settings in line after a change: that is on its way, not at odds. Nor with auto pricing off: then nothing
+  // goes by the settings' mode, and the host's Lium settings say it.
+  if(cfg&&cfg!==cur&&h.fixed!==true&&!lsFollows(h))return {...base,k:'conflict',tier:cur,tone:'orange',tag:tierText(cur)+T(' · mismatch',' · 不一致'),short:T(`Lium ${tierText(cur)} · settings disagree`,`Lium ${tierText(cur)} · 配置不一致`)}
   return {...base,k:'ok',tier:cur,tone:cur,tag:tierText(cur),short:'Lium '+tierText(cur)}
  }
  if(cfg)return {...base,k:'config',tier:cfg,tone:'gray',tag:tierText(cfg)+T(' · to confirm',' · 待核实'),short:T(`Pricing set to ${tierText(cfg)} · platform to confirm`,`定价配置 ${tierText(cfg)} · 平台待核实`)}
@@ -6498,7 +6499,9 @@ const tierBehind=h=>{const on=h.platform?.tier,own=h.tiers?.own;return ['spot','
 // Also where the host's program leaves its settings' mode out (an older one): Lium changed the mode less than a day ago, nothing says that
 // the settings took it on since, and the reviews have stopped.
 const tierLags=h=>tierBehind(h)||!!tierKey(h.platform?.tier)&&!tierKey(h.tiers?.own)&&h.last?.ok===false&&h.lium?.next>data.time&&!(h.platform?.since>=h.lium.next-86400)
-const lagName=h=>tierCan(h)?T('Auto pricing waits for the host\'s settings','自动调价在等主机设置跟上'):T('Auto pricing stands still: the host\'s program needs an update','自动调价停着，需先更新主机程序')
+// What stands in the way: for auto pricing that is on and stands still, and (lagShort) for one that is off and cannot be switched on yet.
+const lagShort=h=>tierCan(h)?T('Waits for the host\'s settings','等主机设置跟上'):T('The host\'s program needs an update','需先更新主机程序')
+const lagName=h=>h.fixed?lagShort(h):tierCan(h)?T('Auto pricing waits for the host\'s settings','自动调价在等主机设置跟上'):T('Auto pricing stands still: the host\'s program needs an update','自动调价停着，需先更新主机程序')
 // Whether this host's program can bring its settings in line with a mode Lium has: a newer one says so (follow), one before it can where it takes
 // the pricing orders (quick) and has a mode key of its own. No other does: auto pricing stands still there until its program is updated.
 const tierCan=h=>h.switch?.follow===true||h.quick===true&&h.switch?.key===true&&!h.switch.refused
@@ -6507,6 +6510,19 @@ const tierComes=h=>!tierBehind(h)?'':lsFollows(h)?T('The host is bringing its pr
 // An order of these the service carried out itself: its row says so, open, done or expired; a failed one by its code. Else the host's.
 const LIUM_CODES=new Set(['recent','cluster','flex','wait','key','scope_read','scope_tier','scope_price','scope_node','below_min','above_max','raise','refused','down'])
 const byLium=o=>o?.note==='lium'||LIUM_CODES.has(o?.note)
+// A price that Lium has while the host did not take the switch-off of auto pricing that went out before it: a day later its pricing could move that
+// price. '': not so. 'again': the service tells the host again by itself (offAgain() in lium-set.mjs counts by the same rule). 'over': three times did
+// not help, and the owner is called; the service goes on trying for some hours, which does not take the call away meanwhile. Only while that price is
+// the last word on this host's pricing.
+function rateLeft(h){
+ const i=data.hosts.indexOf(h),list=h.fixed===false&&i>=0?ordersNow().flatMap(o=>{const k=o.host===i&&/^rate\.(on|off|pick|edit)\./.exec(o.action||'')?.[1];return k?[{...o,k}]:[]}):[]
+ const n=list.findIndex(o=>o.k!=='on'&&o.k!=='off'&&o.note==='lium'),price=list[n]
+ if(n<0||list.slice(0,n).some(o=>o.k==='on'))return ''
+ const first=list.slice(n+1).find(o=>o.k==='off'),lead=first?price.created-first.created:1/0
+ if(lead>60&&(lead>600||(first.done??1/0)<price.created))return ''
+ const tries=list.filter(o=>o.k==='off'&&o.id>=first.id),last=tries[0]
+ return tries.some(o=>o.state==='done')||underway(last)&&tries.length<4?'':tries.length>2||last.note==='unknown'?'over':'again'
+}
 // The host is bringing its settings in line with the mode Lium has: an order for it is on its way there, or went through and its
 // next review will show it, or the change was made this moment and the service sends that order by itself (tierCan).
 function lsFollows(h){
@@ -6641,9 +6657,11 @@ function lsMode(h,i,lead){
  const odd=m.k==='pending'?[m.set==='secure'?T('Set to Secure. The running rental keeps Spot terms to its end','已设为 Secure；当前租约到结束都按 Spot 条件'):T(`Set to ${tierText(m.set)}. Paid as ${tierText(m.eff)} until the rental ends`,`已设为 ${tierText(m.set)}；当前租约结束前按 ${tierText(m.eff)} 计`)]
   :m.k==='stale'?[T(`This reading is from ${stamp(m.at,true)}`,`这是 ${stamp(m.at,true)} 的读数`),'orange']:m.k==='config'?[T('From the host\'s pricing settings. Lium has not confirmed it','来自主机的调价设置，Lium 还没有确认'),'orange']:null
  const second=now?.text&&!(q&&now.run)?[now.text+next,now.tone]:odd||(why?[why.text+why.tip]:null)
- const third=!late||now?.busy?null:comes?[comes,lsFollows(h)?'violet':'gray']
-  :[(h.fixed||h.auto===false?own?T(`The host's pricing settings still say ${tierText(own)}`,`主机的调价设置仍是 ${tierText(own)}`):T('The host\'s pricing settings have not followed yet','主机的调价设置还没跟上')
-   :own?T(`The host's pricing settings still say ${tierText(own)}: auto pricing holds the price`,`主机的调价设置仍是 ${tierText(own)}，自动调价先保持价格`):T('The host\'s pricing settings have not followed yet: auto pricing holds the price','主机的调价设置还没跟上，自动调价先保持价格'))+(free?button('lsfollow'+i,T('Bring the host\'s pricing settings in line','让主机的调价设置一致'),T('Sync','同步'),'ls-link'):''),'orange']
+ // Where its program cannot follow at all, that does not end by itself: what helps is said, and the reason is beside it. With auto pricing off
+ // nothing waits for it.
+ const off=h.fixed||h.auto===false,still=own?T(`The host's pricing settings still say ${tierText(own)}`,`主机的调价设置仍是 ${tierText(own)}`):T('The host\'s pricing settings have not followed yet','主机的调价设置还没跟上')
+ const third=!late||now?.busy?null:comes?[comes,lsFollows(h)?'violet':'gray']:!off&&!tierCan(h)?[lagName(h)+hint(T('Mode','模式'),still),'orange']
+  :[(off?still:own?T(`The host's pricing settings still say ${tierText(own)}: auto pricing holds the price`,`主机的调价设置仍是 ${tierText(own)}，自动调价先保持价格`):T('The host\'s pricing settings have not followed yet: auto pricing holds the price','主机的调价设置还没跟上，自动调价先保持价格'))+(free?button('lsfollow'+i,T('Bring the host\'s pricing settings in line','让主机的调价设置一致'),T('Sync','同步'),'ls-link'):''),off?'gray':'orange']
  const seg=`<div class="ls-seg" role="group" aria-label="${T('Mode','模式')}">${['spot','secure'].map(t=>{const on=t===cur,off=!on&&(!!lead||!!now?.busy||!!stop[t]);return `<button type="button" data-act="lsto${i}.${t}" class="${t}${on?m.k==='config'||m.k==='stale'?' on unsure':' on':''}${to===t?' next':''}"${pressed(on)}${off?' disabled':''}>${TIER_WORDS[t]}</button>`}).join('')}</div>`
  return lsItem('mode',T('Mode','模式'),[mean,'gray'],[second,third],seg,sync?`<p>${T('Lium already has this mode. This only brings the host\'s pricing settings in line with it; nothing changes on Lium.','Lium 上已经是这个模式。这一步只把主机的调价设置改成一致，不会改动 Lium。')}</p>${lsActs(i,T('Sync','同步'),now)}`:to?lsAskMode(h,i,to,now):'',sync?T('Sync','同步'):to?liumActs()['to'+to]:'')
 }
@@ -6652,7 +6670,7 @@ function lsAskMode(h,i,to,now){
  const line=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`,secure=to==='secure',hold=sets(h,'tier')&&h.auto===true&&!h.fixed&&!(tierCan(h)&&!renting(h))
  return `<dl>${line(T('Idle pay','空闲补助'),secure?T('At the Secure rate','按 Secure 费率')+hint(T('Idle pay','空闲补助'),T('Lium shows a Secure host only while it meets every idle-pay requirement, the price at or under Lium\'s soft limit included. Otherwise it hides it, with no penalty.','主机要满足全部空闲补助条件（包括价格不超过 Lium 的软上限）才会出现在 Secure 列表，否则会被隐藏，不处罚。')):T('Only while Lium\'s default job runs, at most 80% of the Secure rate','仅在跑 Lium 默认任务时，最多为 Secure 的 80%'))}
  ${line(T('Rented extra','出租奖励'),secure?T('Yes','有'):T('None','无'))}${line(T('Interruption penalty','中断处罚'),secure?T('Yes: 24 hours of the rental\'s price','扣这笔租约 24 小时租金'):T('None','无'))}
- ${secure&&letOut(h)?line(T('Running rental','当前租约'),T('Keeps Spot terms to its end','到结束都按 Spot 条件')):''}${hold?line(T('Auto pricing','自动调价'),tierCan(h)?T('Holds the price until the host\'s settings follow','先保持价格，等主机设置跟上'):T('Stops until this host\'s program is updated. A price can still be set by hand','会停住，直到主机程序更新；仍可手动改价')):''}
+ ${secure&&letOut(h)?line(T('Running rental','当前租约'),T('Keeps Spot terms to its end','到结束都按 Spot 条件')):''}${hold?line(T('Auto pricing','自动调价'),tierCan(h)?T('Holds the price until the host\'s settings follow','先保持价格，等主机设置跟上'):sets(h,'price')?T('Stops until this host\'s program is updated. A price can still be set by hand','会停住，直到主机程序更新；仍可手动改价'):T('Stops until this host\'s program is updated. No price can be set from here until then','会停住，直到主机程序更新；在那之前这里也不能改价')):''}
  ${line(T('Next change','下次切换'),T('After 24 hours at the earliest','最早 24 小时后'))}</dl>${lsActs(i,liumActs()['to'+to],now)}`
 }
 function lsNew(h,i,lead){
@@ -6721,6 +6739,8 @@ function openTier(i){
  if(!lsAsk||!lsRun.has(lsAsk.tag+':'+LS_ROW[lsAsk.act]))lsAsk=null
  modal(`${hostName(h)} · ${T('Lium settings','Lium 设置')}`,lsBox(h,i),true,'lium')
  $('#modal').addEventListener('close',()=>{const key=lsAsk&&lsAsk.tag+':'+LS_ROW[lsAsk.act];if(key&&!lsRun.has(key)){lsAsk=null;lsDraw()}},{once:true})
+ // A question that stood in the same rows on the host's own page is over: it goes from there too.
+ lsDraw()
 }
 // The rows on a host's own page, in a panel of their own.
 const liumPart=(h,i)=>`<section class="panel full liumset"><div class="spread"><h2>${T('Lium settings','Lium 设置')}</h2></div>${lsBox(h,i)}</section>`
@@ -7783,7 +7803,7 @@ const follows=(h,x)=>FOLLOWS.has(x)&&powerOff(h)
 // The host's own state beside its name: nothing while all is well; Offline in gray when it is meant to be off (paused with no
 // renter, or in its maintenance window), in orange when it is not.
 const offBadge=h=>upToDate(h)?'':offDuty(h)?(powerOff(h)?badge(T('Offline','离线'),'gray'):''):blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Offline','离线'):T('No data','无数据'),'orange')
-const flagged=h=>h.issues.filter(x=>!mending(h,x)&&!follows(h,x)&&!(x==='pricing'&&tierComes(h)))
+const flagged=h=>h.issues.filter(x=>!mending(h,x)&&!follows(h,x)&&!(x==='pricing'&&(tierComes(h)||h.fixed&&tierLags(h))))
 // Everything wrong with one host, in plain words, each with the repair that fits (fix) or none.
 // wait: the key the service times it under. soon: why it normally clears by itself.
 // The newest set of host programs, when this host's machine runs an older one: eight digits made from its name, for the notice's
@@ -7822,11 +7842,14 @@ function conditions(h){
  }
  // Auto-pricing switched off on purpose (a fixed price) is no fault: only a timer that should run and does not is.
  if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
- // The reviews stop while the host's pricing settings name another mode than Lium has. No timer failed, and no restart mends it.
+ // The reviews stop while the host's pricing settings name another mode than Lium has. No timer failed, and no restart mends it. With auto
+ // pricing off nothing waits for them: the price sheet says why there is no suggestion, and nobody is called.
  else if(has('pricing')&&tierLags(h)){
   const soon=tierComes(h),on=tierText(h.platform.tier)
-  add('pricing',lagName(h),T(`Lium has this host as ${on}, its pricing settings do not yet. The price stays as it is until they do.`,`Lium 上已是 ${on}，主机的调价设置还没跟上；在那之前价格保持不变。`),null,soon?{mending:true,calm:true,soon}:{go:['tier'+i,T('Lium settings','Lium 设置')]})
+  if(soon||!h.fixed)add('pricing',lagName(h),T(`Lium has this host as ${on}, its pricing settings do not yet. The price stays as it is until they do.`,`Lium 上已是 ${on}，主机的调价设置还没跟上；在那之前价格保持不变。`),null,soon?{mending:true,calm:true,soon}:{go:['tier'+i,T('Lium settings','Lium 设置')]})
  }else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
+ // The owner's price is in, and the host did not switch its auto pricing off, however often it was told.
+ if(rateLeft(h)==='over')add('autoon',T('Auto pricing is still on','自动调价还开着'),T('Your price is in effect, but the host did not switch auto pricing off. It may change this price later.','你设的价格已生效，但主机没有关掉自动调价，它之后可能改掉这个价格。'),null,{go:['pricing'+i,T('Auto pricing','自动调价')]})
  if(h.sampling===false&&!watchOnly(h))add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
  // Lium moves a node to FLEX by itself when its whole GPU set is replaced by another of the same model and count (docs.lium.io,
  // node tier, read 2026-12-18). Told at once, from a reading that is not out of date, unless the host is meant to be FLEX.
@@ -9839,6 +9862,8 @@ const viewKey=()=>[screen,host,screen==='tune'?[...mkAt].map(([k,t])=>k+' '+time
 // The controls of one name that can take the focus. One in a sheet already closed (still fading out) cannot.
 const controls=act=>[...document.querySelectorAll('[data-act="'+CSS.escape(act)+'"]')].filter(x=>!x.closest('dialog:not([open])'))
 const toHeading=()=>$('#app h1')?.focus({preventScroll:true})
+// The row of a host's Lium settings, on its own page, that holds the control in use.
+const rowOf=el=>{const item=el?.closest?.('#app .ls-item'),tag=item?.closest('.ls')?.dataset.ls;return tag?[tag,item.dataset.row]:null}
 function held(){
  // A control in a sheet that is closing is not the one in use: the sheet gives the focus back to its opener (modal()).
  const app=$('#app'),el=document.activeElement,act=el?.closest?.('dialog:not([open])')?undefined:el?.dataset?.act,term=noted&&(pinned||noted!==el)?noted:el?.dataset?.hint?el:null
@@ -9847,7 +9872,7 @@ function held(){
  const panels=[...app.querySelectorAll('section')],first=seen||!scrollY?-1:panels.findIndex(s=>s.getBoundingClientRect().bottom>0)
  return {top:seen?box.top:null,first,edge:first<0?null:panels[first].getBoundingClientRect().top,key:viewKey(),
   open:new Set([...app.querySelectorAll('details')].filter(d=>d.open).map(place)),left:new Map([...app.querySelectorAll('.scroll')].filter(s=>s.scrollLeft).map(s=>[place(s),s.scrollLeft])),
-  act,nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',gcm:el?.id==='gcmodel',heading:el?.localName==='h1',
+  act,row:rowOf(el),nth:act?controls(act).indexOf(el):-1,filter:el?.id==='filter',gcm:el?.id==='gcmodel',heading:el?.localName==='h1',
   term:[...app.querySelectorAll('[data-hint]')].indexOf(term),name:term?.dataset.name,note:noted===term?term:null,over:noted===term&&!pinned&&term!==el,sheet:term&&!app.contains(term)?term:null,pin:pinned,lane:pinned&&term&&term===laneHeld?.[0]?laneHeld.slice(1):null,focus:!!el?.dataset?.hint&&term===el}
 }
 function restore(k){
@@ -9875,6 +9900,8 @@ function restore(k){
  if(k.note&&noted===k.note&&!k.kept)hideNote()
  const same=k.act?controls(k.act):[],el=k.filter?$('#filter'):k.gcm?$('#gcmodel'):same[k.nth]||same[0]
  el?.focus({preventScroll:true})
+ // New readings can end an open question there: its row's words have the focus then, as in the sheet (lsKeep()).
+ if(k.row&&document.activeElement===document.body)lsAt(k.row[0])?.querySelector(`[data-row="${k.row[1]}"] .ls-say`)?.focus({preventScroll:true})
  // The control in use went with the view (a link to another page, a closed notice, a cleared table) or cannot take the focus
  // here, or the heading had it: the new heading takes it, so screen readers say where the reader is and Tab goes on from there,
  // not from <body>.
