@@ -9384,8 +9384,8 @@ const MARK='.tick,.mk[data-act],.lend.row',SAYS='.tip,.mktip,.mkat,.lpop',IN_USE
 // stoodAt: how far the page and an open sheet were scrolled when that was last asked.
 let stood=null,fits=true,low=false,drew=-1e9,anew=0,stoodAt=''
 const hostOf=m=>m?.closest('.mkplot')||m
-// (Where the page writes a slot's prices only once it is come to, mkTip() does that; here they have to stand before they are asked for.)
-const written=m=>{if(typeof mkTip==='function'&&m.matches('.mk'))mkTip(m);return m}
+// (A slot's prices are written once it is come to: here they have to stand before they are asked for.)
+const written=m=>{if(m.matches('.mk'))mkTip(m);return m}
 const soon=(ms=120)=>{clearTimeout(anew);anew=setTimeout(()=>stand(),ms)}
 // The marks whose words are up now, in the order the style sheet gives them: the one a finger chose, the one the pointer is on (not
 // while the wheel turns), the one the keys are on. Under an open sheet none is.
@@ -9432,7 +9432,6 @@ function stand(m){
   fits=!(host&&host===was&&!fits&&!noted&&!tip.hidden&&!host.matches('.mkplot'))
   for(const h of new Set(up.map(hostOf))){const j=judge(h);if(h===host)own=j.own;if(!j.whole)fits=false}
  }
- up.forEach(mkTip)
  stood=up[0]||null
  document.documentElement.classList.toggle('told',!fits)
  if(!fits)quoteAt(stood,own)
