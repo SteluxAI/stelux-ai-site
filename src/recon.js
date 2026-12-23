@@ -6,23 +6,30 @@
 // lists the days whose rewards, or whose rent, are not settled yet (pending_idle_days, pending_rental_days). They can disagree: a
 // node's flag may already be off while the account still waits for that day. A day counts as settled only when BOTH say so, and
 // where the account ledger was not read at all it is "unverified", never "settled".
-// The account's list of open days looks back seven days only (Lium's support, 2026-12-20; its published documents do not say so).
-// So a day that is no longer on it has settled only if the list still reaches that day, or the ledger has a booked line for it. An
-// older day that just dropped off the list with no such line is "unverified" too. The same answer: hours for which no validator
-// report came in count as zero and are not paid later, and a day with such hours is closed seven days on, then booked, and paid
-// with the next daily payout.
+// Three clocks that are never mixed (owner, 2026-12-23): LOOKBACK is how far the account's list of open days reaches back at Lium's
+// API, and openState() alone uses it; RULES are the dashboard's own hours for a reminder; UNUSED is Lium's rule for a reward record
+// the chain never used. None of them says when a day is booked: only Lium can name such a day, and only a booked line is a booking.
+// Nothing closes by age or by absence. A day that was open and is no longer on the list, with no booked line in the ledger, is
+// "unverified", after two days as after ninety. Hours without validator reports are missing readings: what Lium pays for them its
+// ledger says, and until then their amount is unknown, which is neither zero nor lost.
 // Six stages, never mixed: estimated, pending, booked by Lium, payout sent, received, to be reconciled. Booked is the ledger;
 // sent and received need a payout record or the owner's own word. Nothing here ever infers a payment from a ledger line.
 export const PARTS=['rent','idle','extra','adj']
 // Hours after a UTC day ends. The dashboard's own reminder rules, not a promise of Lium's.
 export const RULES={long:48,check:72,alert:168,receipt:48}
+// Days the account's list of open days reaches back at the API (Lium's support, 2026-12-20; its published documents do not say so).
+// For openState() and for nothing else: no date, no reminder and no claim about an amount comes from it.
 export const LOOKBACK=7
+// What Lium's support said of a reward record the chain never used: it counts as zero after two days, before that after seven.
+// Support's word, not on Lium's published pages; it is about one record, sets no deadline for a day and says nothing of a payout.
+export const UNUSED={version:2,days:2,was:{version:1,days:7},scope:'reward-record',source:'support',told:'2026-12-23',published:false}
 const DAY=86400,HOUR=3600
 const num=x=>typeof x==='number'&&Number.isFinite(x)
 // Dollars (a number, or text as a statement writes it) as whole millionths. Text is read digit by digit, never through a float.
 export function micro(v){
  if(num(v))return Math.abs(v)<1e9?Math.round(v*1e6)+0:null
- if(typeof v!=='string')return null
+ // No statement writes an amount in more than forty characters, and the pattern below takes far too long on a long one.
+ if(typeof v!=='string'||v.length>40)return null
  const m=/^\s*([+-])?\$?\s*([+-])?(\d{1,3}(?:,\d{3})+|\d{1,9})?(?:\.(\d*))?\s*(?:USDT|USD)?\s*$/i.exec(v)
  if(!m||m[1]&&m[2]||m[3]===undefined&&!m[4])return null
  const part=(m[4]||'').padEnd(7,'0'),whole=+(m[3]||'0').replaceAll(',','')*1e6+ +part.slice(0,6)+(part[6]>='5'?1:0)
@@ -37,16 +44,41 @@ export const shift=(d,n)=>dayOf(startOf(d)+n*DAY)
 export const ageOf=(d,now)=>(now-startOf(d)-DAY)/HOUR
 // Lium's published payout time for a day: 17:00 UTC two days later (docs.lium.io, Payouts, read 2026-12-20).
 export const payTime=d=>startOf(d)+2*DAY+17*HOUR
-// The UTC date by which a day with missing reports is closed and booked: seven days after it ended (the 16th -> the 24th).
-export const bookBy=d=>shift(d,LOOKBACK+1)
-// What the account's list says of one day. listed: whether it names the day; booked: whether the account ledger has a booked line of
-// this kind for it; old: what was known before. 1 open, 0 settled, 2 dropped off the list without a booked line, null not known.
-export function openState(d,{from,to,listed,booked=false,old=null}){
+// What the account's list says of one day. listed: whether it names the day (null: the list could not be read); booked: whether the
+// account ledger has a booked line of this kind for it; zero: Lium's own figure of the day is a full zero, so there is nothing to book;
+// old: what was known before. 1 open, 0 settled, 2 off the list without a booked line, null not known.
+// A day that was open stays unsettled until its line is there, however old it is. A day never seen open is settled where a list that
+// reaches it does not name it.
+export function openState(d,{from,to,listed,booked=false,zero=false,old=null}){
  if(listed)return 1
  if(booked)return 0
- if(d<from||d>to)return old
- if(d>shift(to,-LOOKBACK))return 0
+ if(d>to)return old
+ const reached=d>=from&&d>shift(to,-LOOKBACK)
+ if(listed===null)return old===1&&!reached?2:old
+ if(reached&&(zero||old!==1&&old!==2))return 0
  return old===1||old===2?2:old
+}
+// What the two-day rule makes of one reward record of Lium's: {state, why, usd, policy, days, edge}. rec: {unused, from, basis, final,
+// usd, policy}, each as Lium says it. No amount is worked out: usd is null except for the zero Lium itself calls final.
+//   'final_zero'  Lium's own reading says the figure is final and zero, at any age
+//   'expired'     Lium says the chain never used the record (unused: true), the start of its clock is known (from, in seconds, with
+//                 basis 'verified'), and the days of the rule are over. Counts as zero by Lium's rule, waiting for Lium's figure.
+//   'open'        the same, and the days are not over: at the edge itself they are
+//   'used'        Lium says the chain used it: the rule is not about it
+//   'await'       anything else. why: 'unknown' (Lium does not say whether it was used), 'clock' (nobody can say since when),
+//                 'policy' (judged by a version of the rule that is not known here)
+// policy on a record: the version it was judged by. It keeps that one: a later version never judges it again by itself.
+// No reading of today says "never used", so every record there is waits.
+export function unusedState(rec,now,policy=UNUSED){
+ const r=rec!==null&&typeof rec==='object'?rec:{},v=r.policy==null||r.policy===policy.version?policy:policy.was&&r.policy===policy.was.version?policy.was:null
+ const out=(state,why='',more={})=>({state,why,usd:null,policy:v?v.version:r.policy,days:v?v.days:null,edge:null,...more})
+ if(r.final===true&&r.usd===0)return out('final_zero','lium',{usd:0})
+ if(r.unused===false)return out('used')
+ if(r.unused!==true)return out('await','unknown')
+ if(!v)return out('await','policy')
+ if(r.basis!=='verified'||!num(r.from)||!num(now))return out('await','clock')
+ const edge=r.from+v.days*DAY
+ return now>=edge?out('expired','figure',{edge}):out('open','',{edge})
 }
 export function levelOf(d,now,rules=RULES){
  const h=ageOf(d,now)
@@ -86,17 +118,20 @@ export function account(a){
 // node: whether the node ledger still marks the day as settling. Lium keeps one list of open days for idle pay and rented extra
 // together ("Idle pay and rented extra · Pending"), and one for rent.
 //   state: 'none' (nothing earned, nothing to wait for), 'pending', 'settled', 'unverified'
-//   why:   'today', 'account', 'node', 'unknown' (no amount yet); 'dropped' (off the list by age, no booked line seen), 'nobook'
-//          (the account's ledger was read and says nothing of the day), 'node' (only the node ledger was read), ''
-export function partState(a,d,part,v,node,now){
+//   why:   'today', 'account', 'node', 'unknown' (no amount yet); 'dropped' (off the list, no booked line seen), 'nobook'
+//          (the account's ledger was read and says nothing of the day), 'node' (only the node ledger was read), 'reports' (the same,
+//          and some of the day's hours have no validator reports: the node's word closes no such day, nor does time), ''
+// blind: the seconds of the day without validator reports (gapIn()). They are asked about rewards only, never about rent.
+export function partState(a,d,part,v,node,now,blind=0){
  if(ageOf(d,now)<0)return {state:'pending',why:'today'}
- const r=a?.row.get(d),open=part==='rent'?r?.rentOpen:r?.idleOpen,zero=v===0
+ const r=a?.row.get(d),open=part==='rent'?r?.rentOpen:r?.idleOpen,zero=v===0,silent=part!=='rent'&&blind>0&&open==null
  if(open===1)return part==='extra'&&zero?{state:'none',why:''}:{state:'pending',why:'account'}
  if(part!=='rent'&&node)return {state:'pending',why:'node'}
- // No amount: nothing to wait for once the account is done with the day; still to come while the day is young; else not known.
- if(!num(v))return part==='rent'&&open!==2||open===0?{state:'none',why:''}:ageOf(d,now)<LOOKBACK*24?{state:'pending',why:'unknown'}:{state:'unverified',why:open===2?'dropped':'nobook'}
- if(zero)return {state:'none',why:''}
- return open===0?{state:'settled',why:''}:{state:'unverified',why:open===2?'dropped':a?'nobook':'node'}
+ // No amount: nothing to wait for once the account is done with the day; else not known, at any age. Where the account's reading covers
+ // the day and says nothing of it, that is all there is; where nobody has answered yet, the amount is still to come.
+ if(!num(v))return part==='rent'&&open!==2||open===0?{state:'none',why:''}:open===2?{state:'unverified',why:'dropped'}:r&&!(isDay(a.to)&&d>a.to)?{state:'unverified',why:'nobook'}:{state:'pending',why:'unknown'}
+ if(zero)return silent?{state:'unverified',why:'reports'}:{state:'none',why:''}
+ return open===0?{state:'settled',why:''}:{state:'unverified',why:open===2?'dropped':silent?'reports':a?'nobook':'node'}
 }
 // How sure one amount is: the one rule every figure goes by, wherever it stands (the head, the bars, the tables, a sheet, a file).
 // It is final only once it is booked: settled by the account's ledger or, where that ledger was never read, closed by the node's.
@@ -136,7 +171,8 @@ export const near=(x,y)=>Math.abs(x-y)<=Math.max(10000,Math.round(Math.max(Math.
 export function accountDay(a,d,now,rules=RULES){
  const r=a.row.get(d)||{rent:null,idle:null,extra:null,adj:null,settling:0,missing:0,nodes:0,idleOpen:null,rentOpen:null},node=r.settling>0
  const parts={}
- for(const k of ['rent','idle','extra'])parts[k]={usd:num(r[k])?r[k]:null,...partState(a,d,k,r.missing&&k!=='rent'&&!r[k]?null:r[k],node,now)}
+ // A sum of nothing while a node has no figure yet is no zero: the amount is not known, in what is shown as in what is judged.
+ for(const k of ['rent','idle','extra']){const v=r.missing&&k!=='rent'&&!r[k]?null:r[k];parts[k]={usd:num(v)?v:null,...partState(a,d,k,v,node,now)}}
  const own=a.adj.get(d)
  parts.adj={usd:(r.adj||0)+(own?.usd||0),state:(r.adj||0)+(own?.usd||0)?['pending','unverified'].includes(parts.rent.state)?parts.rent.state:'settled':'none',why:parts.rent.state==='unverified'?parts.rent.why:''}
  const level=levelOf(d,now,rules),today=ageOf(d,now)<0,done=k=>parts[k].state==='settled'
@@ -161,7 +197,8 @@ export const accountDays=(a,now,rules=RULES)=>[...new Set([...a.row.keys(),...a.
 // the other keeps its key, its age and whatever the owner said about it. sev: 'info' shows in the tables only; 'warn' and 'high'
 // raise a notice. reasons say why, in codes the page puts into words; none of them calls a delay a missed payment.
 // more: {delays, hosts, before}, as settlements() takes them. Which open day needs a look is its word: one that only waits or is delayed is
-// 'info' under 'open:', one that is overdue is told under 'check:', another key, so what was said about the delay does not hide it.
+// 'info' under 'open:', one that is to be checked (overdue or aged) is told under 'check:', another key, so what was said about the delay
+// does not hide it. by: the day Lium named for the booking, null where it named none (said: 'lium' or null).
 export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}){
  const out=[],days=a?accountDays(a,asOf(a,now),rules):[],dayOn=new Map(days.map(x=>[x.day,x])),items=a?itemsOf([a],{now,rules,delays:more?.delays,hosts:more?.hosts,before:more?.before},dayOn).filter(i=>i.account===(a.id??null)):[]
  for(const part of ['rent','idle'])for(const i of items){
@@ -171,7 +208,7 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
   if(i.after)reasons.push('later')
   if(level!=='normal')reasons.push(level)
   if(part==='idle'&&x.parts.rent.state==='settled'&&level!=='normal')reasons.push('rent_first')
-  for(const k of ['node_settled','announced','unbooked','overdue'])if(i.reasons.includes(k))reasons.push(k)
+  for(const k of ['node_settled','announced','unbooked','overdue','aged'])if(i.reasons.includes(k))reasons.push(k)
   if(!reasons.length)continue
   const due=i.stage==='check'
   out.push({key:(due?'check:':'open:')+part+':'+i.day,type:'open',part,day:i.day,usd:i.usd,age:i.age,reasons,after:i.after,by:i.expected,said:i.by,...i.host!=null&&{host:i.host},stage:i.stage,
@@ -179,7 +216,7 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
  }
  const left=new Map(items.filter(i=>i.reasons.includes('dropped')).map(i=>[i.part+i.day,i]))
  for(const x of days){
-  // Off the account's seven-day list, and no booked line of the account seen for it: not settled, to be looked at.
+  // Off the account's list of open days, and no booked line of the account seen for it: not settled, to be looked at.
   for(const part of ['idle','rent']){const i=left.get(part+x.day);if(i)out.push({key:'dropped:'+part+':'+x.day,type:'dropped',part,day:x.day,usd:i.usd,reasons:['dropped'],stage:i.stage,sev:'warn'})}
   for(const w of x.wrong)out.push({key:'differs:'+w.part+':'+x.day,type:'differs',part:w.part,day:x.day,usd:w.book-w.node,node:w.node,book:w.book,reasons:['totals'],sev:'warn'})
   if(x.parts.adj.usd<0)out.push({key:'adjust:'+x.day,type:'adjust',part:'adj',day:x.day,usd:x.parts.adj.usd,owed:x.owed,reasons:['negative'],sev:'info'})
@@ -276,10 +313,11 @@ export function pairUp(rows,payouts,{skip=()=>false,account=null}={}){
  return out
 }
 // The open days of one kind told as one thing: "2 idle reward settlements, $1.20, Mar 3 to 4, although Mar 5 has settled".
+// by: the first and the last of the days Lium named for their booking, only where it named one for each of them; else null.
 export function openGroups(list){
  return ['idle','rent'].flatMap(part=>{
   const set=list.filter(f=>f.type==='open'&&f.part===part&&f.sev!=='info').sort((a,b)=>a.day<b.day?-1:1)
-  return set.length?[{part,days:[...new Set(set.map(f=>f.day))],usd:set.reduce((s,f)=>s+f.usd,0),after:set.map(f=>f.after).filter(Boolean).sort().at(-1)??null,age:set[0].age,by:part==='idle'?[set[0],set.at(-1)].map(f=>f.by??bookBy(f.day)):null,
+  return set.length?[{part,days:[...new Set(set.map(f=>f.day))],usd:set.reduce((s,f)=>s+f.usd,0),after:set.map(f=>f.after).filter(Boolean).sort().at(-1)??null,age:set[0].age,by:set.every(f=>f.by)?[set[0],set.at(-1)].map(f=>f.by):null,
    sev:set.some(f=>f.sev==='high')?'high':'warn',set}]:[]
  })
 }
@@ -406,6 +444,64 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
  }
  return t
 }
+// ---- Booked, sent, received: three answers about one line (owner, 2026-12-23) ----
+// line: {account, day, part, host?}. Each answer stands on evidence of its own and none is worked out from another: a booked line may be
+// unpaid, a payout sent may not have arrived. Whole millionths of a dollar, before the payout's fee (the fee is on the payment, once).
+// given: {day, payouts, allocations, marks, at}
+//   day          accountDay() of that account and day. at: when that account was read, in seconds
+//   payouts      the payment records: {id, account, source, status, sent, received, gross, fee, net, tx, gone, reverses?}
+//   allocations  what ties a payment to its days: [{payout, account?, day, part, usd, made}]; one payment may have many days
+//   marks        marksNow()'s answer; a 'paid' mark is support's word and stands beside the payout as a note
+// Returns {booked, sent, received}:
+//   booked    {state, usd, why, source, at, scope}: 'booked' (in the account's ledger), 'open', 'unverified', 'none', 'unknown'
+//   sent      {state, usd, left, why, source, at, days, link, payouts, undone, note}: 'sent', 'part', 'reversed', 'failed', 'unverified'
+//   received  {state, usd, left, why, source, at, link, payouts}: 'received', 'part', 'unverified'
+//   source    of a payout: 'lium_payout' (Lium's ledger names it), 'owner' (typed in), 'deposit' (from a wallet's or exchange's file)
+//             of a receipt: 'owner' or 'deposit'. at: the newest payment's UTC day. days: whole days from the line's day to that one
+//   link      linkOf(): what is tied by its amount alone ('candidate') proves nothing, so the state stays 'unverified'
+//   undone    payments of the line that came back or failed. They pay nothing: the line is open to the next payment.
+//   why       'account' where one host was asked for: a payout is the account's, and no share of it is given to a machine
+//   note      {source: 'support', told, id, rev, said}, or null. It changes no state.
+// One record given twice, and two records of one transaction, count once; a tie counts once for a payment, day and part.
+const REVERSED=['reversed','returned']
+export function payState(line,given){
+ const q=line&&typeof line==='object'?line:{},g=given&&typeof given==='object'?given:{},rows=v=>Array.isArray(v)?v.filter(x=>x!==null&&typeof x==='object'):[]
+ const p=g.day?.parts?.[q.part]??null,wrong=(g.day?.wrong||[]).find(w=>w.part===q.part),usd=p&&num(p.usd)?p.usd+(wrong&&p.state==='settled'?wrong.book-wrong.node:0):null
+ const booked=!p?{state:'unknown',usd:null,why:'',source:null}:{state:p.state==='settled'?'booked':p.state==='pending'?'open':p.state,usd,why:p.why||'',source:moneyOf(p).source||null}
+ Object.assign(booked,{at:p&&num(g.at)?g.at:null,scope:'account'})
+ const said=marksFor(g.marks,{...q,host:q.host??undefined}).find(m=>m.type==='paid'&&!markDoubt(m)&&m.state!=='revoked')??null
+ const note=said&&{source:'support',told:num(said.told)?said.told:null,id:said.id,rev:said.rev??0,said:typeof said.source==='string'?said.source:null}
+ const sent={state:'unverified',usd:null,left:null,why:'',source:null,at:null,days:null,link:'none',payouts:[],undone:[],note},received={state:'unverified',usd:null,left:null,why:'',source:null,at:null,link:'none',payouts:[]}
+ if(q.host!=null)return {booked,sent:{...sent,why:'account'},received:{...received,why:'account'}}
+ // The records of this account, each payment once: by its id, then by its transaction. Lium's own row stands for a transaction it names.
+ const mine=x=>(x.account??null)===(q.account??null),one=new Map(),same=new Map(),byTx=new Map()
+ for(const x of rows(g.payouts))if(mine(x)&&!x.gone&&!one.has(x.id))one.set(x.id,x)
+ for(const x of [...one.values()].sort((x,y)=>(y.source==='lium')-(x.source==='lium'))){const tx=typeof x.tx==='string'&&x.tx?x.tx.toLowerCase():null,first=tx&&byTx.get(tx);same.set(x.id,first||x.id);if(tx&&!first)byTx.set(tx,x.id)}
+ const back=new Set([...one.values()].filter(x=>x.reverses!=null).map(x=>same.get(x.reverses)??x.reverses)),ties=new Map()
+ for(const l of rows(g.allocations)){
+  const id=same.get(l.payout)
+  if(id===undefined||l.day!==q.day||l.part!==q.part||!num(l.usd)||l.account!=null&&!mine(l))continue
+  const was=ties.get(id)
+  if(!was||l.made==='owner'&&was.made!=='owner')ties.set(id,{payout:id,usd:l.usd,made:l.made})
+ }
+ const of=id=>[...one.values()].filter(x=>same.get(x.id)===id),undone=l=>back.has(l.payout)||of(l.payout).some(x=>REVERSED.includes(x.status)),failed=l=>of(l.payout).every(x=>x.status==='failed')
+ const all=[...ties.values()],dead=all.filter(l=>undone(l)||failed(l)),live=all.filter(l=>!dead.includes(l)),sum=list=>list.reduce((s,l)=>s+l.usd,0),wide=u=>Math.max(20000,Math.round(Math.abs(u)*.01))
+ const put=(o,list,full,dayOn,from)=>{
+  o.link=linkOf(list);o.payouts=list.map(l=>l.payout)
+  const sure=list.filter(l=>l.made==='owner')
+  if(!sure.length){if(o.link==='candidate')o.why='candidate';o.left=usd;return}
+  o.usd=sum(sure);o.left=usd===null?null:usd-o.usd;o.state=o.left!==null&&o.left>wide(usd)?'part':full
+  if(o.left!==null&&Math.abs(o.left)<=wide(usd)&&o.state===full)o.left=Math.abs(o.left)<=2?0:o.left
+  const last=sure.flatMap(l=>of(l.payout).map(x=>({x,day:dayOn(x)}))).filter(e=>isDay(e.day)).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0).at(-1)
+  if(last){o.at=last.day;o.source=from(last.x)}
+ }
+ put(sent,live,'sent',x=>x.sent||x.received,x=>x.source==='lium'?'lium_payout':x.source==='manual'?'owner':'deposit')
+ put(received,live.filter(l=>of(l.payout).some(x=>x.status==='received')),'received',x=>x.status==='received'?x.received||x.sent:null,x=>x.source==='manual'||x.source==='lium'?'owner':'deposit')
+ sent.undone=dead.map(l=>l.payout)
+ if(sent.at&&isDay(q.day))sent.days=Math.round((startOf(sent.at)-startOf(q.day))/DAY)
+ if(!live.length&&dead.length)sent.state=dead.some(undone)?'reversed':'failed'
+ return {booked,sent,received}
+}
 // ---- A payment statement as a file ----
 // Reads the CSV an exchange or a wallet gives, or Lium's own statement: comma, semicolon or tab, quoted cells, any order of
 // columns. A row needs a date and an amount above zero; the rest is optional. Nothing is guessed about a row that lacks them: it
@@ -506,18 +602,53 @@ export function ticket(list,payouts=[]){
  }
  return out.length?['Hi Lium team,',...out,'Thank you!'].join('\n\n'):''
 }
-// ---- Hours Lium does not pay ----
-// Known hours without validator reports, as Lium has told them: [{from, to, ...}] in Unix seconds. The seconds of a UTC day in them.
-export const gapIn=(d,gaps)=>(gaps||[]).reduce((s,g)=>s+Math.max(0,Math.min(g.to,startOf(d)+DAY)-Math.max(g.from,startOf(d))),0)
+// ---- Hours without validator reports: how much of a day is covered ----
+// Known hours without validator reports, as Lium has told them: [{from, to, ...}] in Unix seconds, each from its first second up to and
+// without its last (half-open). They say that readings are missing. They do not say that nothing was earned, that the machine was at
+// fault, that every GPU was idle then, or what Lium pays: for the hours of 16 and 17 December 2026 it did pay.
+// The same hours told twice are the same hours: laid together, oldest first, as {from, to} alone.
+export function gapsMerged(gaps){
+ const out=[]
+ for(const g of (Array.isArray(gaps)?gaps:[]).filter(g=>g&&num(g.from)&&num(g.to)&&g.from<g.to).map(({from,to})=>({from,to})).sort((x,y)=>x.from-y.from||x.to-y.to)){
+  const last=out.at(-1)
+  if(last&&g.from<=last.to)last.to=Math.max(last.to,g.to);else out.push(g)
+ }
+ return out
+}
+const shared=(list,from,to)=>list.reduce((s,g)=>s+Math.max(0,Math.min(g.to,to)-Math.max(g.from,from)),0)
+// The seconds of a UTC day in them, each second once.
+export const gapIn=(d,gaps)=>shared(gapsMerged(gaps),startOf(d),startOf(d)+DAY)
+// One UTC day of one machine or one GPU against those hours: {day, missing, idle, touched, least, most, reported, rate, why}, in seconds.
+//   runs      its idle stretches, [{from, to}] or [[from, to]]: with them everything here is counted, not guessed
+//   idle      its idle seconds of the day, where the stretches are not on record
+//   carry     a note says that the day's booking and the next day's hours do not belong together (carryOf())
+//   missing   the day's seconds without reports. touched: the idle ones of them; null where only the bounds are known (least, most)
+//   reported  the idle seconds with reports. rate: whether a rate may be worked out from the day at all. why not: 'coverage' (idle time
+//             in the missing hours, or not known to be outside them, or a carry-over), 'idle-time' (no idle time on record)
+export function dayCoverage(day,gaps,{idle=null,runs=null,carry=false}={}){
+ const from=startOf(day),to=from+DAY,list=gapsMerged(gaps),missing=shared(list,from,to)
+ const stood=Array.isArray(runs)?gapsMerged(runs.map(r=>Array.isArray(r)?{from:r[0],to:r[1]}:r)).map(r=>({from:Math.max(r.from,from),to:Math.min(r.to,to)})).filter(r=>r.from<r.to):null
+ const secs=stood?shared(stood,from,to):num(idle)&&idle>=0?Math.min(idle,DAY):null
+ const least=stood?stood.reduce((s,r)=>s+shared(list,r.from,r.to),0):secs===null?0:Math.max(0,secs+missing-DAY),most=stood?least:secs===null?missing:Math.min(secs,missing)
+ const touched=least===most?least:null,why=touched!==0||carry?'coverage':secs===null?'idle-time':null
+ return {day,missing,idle:secs,touched,least,most,reported:touched===null||secs===null?null:secs-touched,rate:why===null,why}
+}
+// What an open day may come to by the hours that have reports: {usd, secs, unknown, unknownUsd}. cov: dayCoverage(); perHour: the usual
+// pay of an idle hour. unknown: the idle seconds without reports, whose amount is not known: it is not zero and not estimated, so
+// unknownUsd is always null. usd null: nothing to go by.
+export function estimateOpen(cov,perHour){
+ const secs=cov?.reported??null
+ return {usd:secs!==null&&num(perHour)&&perHour>=0?Math.round(perHour*secs/HOUR):null,secs,unknown:cov?.touched??null,unknownUsd:null}
+}
 // What a day's idle pay came to beside what its idle hours usually earn: rate in micro-dollars per idle hour, from settled days
-// without such hours. An estimate for reading, never a sum anyone owes. null where there is nothing to go by.
+// that are covered in full. An estimate for reading, never a sum anyone owes. null where there is nothing to go by.
 export function shortfall(idleUsd,idleHours,rate){
  if(!num(idleUsd)||!num(idleHours)||!num(rate)||idleHours<=0||rate<=0)return null
  const usual=Math.round(idleHours*rate),less=usual-idleUsd
  return less>=100000&&less>=usual*.1?{usual,less}:null
 }
 // ---- Idle pay per idle hour against the same machine's own settled days (owner, 2026-12-22) ----
-// A day's idle pay is judged by its rate: Lium's own figure over the idle hours it could pay, beside the same machine's settled
+// A day's idle pay is judged by its rate: Lium's own figure over the idle hours, beside the same machine's settled
 // days. What this says is an observation ("lower than its own earlier days"), never that Lium owes anything, and the difference
 // from the usual rate is an estimate for reading that enters no total.
 // A day that is not settled in every source is not judged. What Lium shows of it is a part of the amount, and nobody knows of which
@@ -542,20 +673,23 @@ export const median=xs=>{const v=xs.filter(num).sort((a,b)=>a-b),n=v.length;retu
 // A day here: {day, pay, secs, blind, settled, today, over, mining, odd, tier, guess}. pay: Lium's own figure of the idle reward in
 // micro-dollars (null: it has none yet; an amount worked out by this dashboard is never given here). secs: the idle seconds
 // (null: not known, which is not the same as none). blind: those of them for which Lium is known to have got no validator
-// reports: it pays nothing for them, so they are no part of the rate. settled: true only where every source says so (the node and the
-// account's ledger); anything else is not settled. A final zero comes as pay 0 with settled true. over: seconds since the day ended. mining: the machine ran
+// reports; carry: true where the day's booking holds hours of the next day, or the next day's hours were booked with it (carryOf()). In both
+// the amount and the hours do not belong together, so the day has no rate at all: not over all its hours and not over the reported ones
+// (reason 'coverage'). It is no part of any usual rate and no day-after that decides with a low one, and is counted (base.uncovered).
+// settled: true only where every source says so (the node and the account's ledger); anything else is not settled. A final zero comes as pay 0 with settled true. over: seconds since the day ended. mining: the machine ran
 // the owner's own pool that day, so its idle time was not Lium's to pay. odd: a day Lium itself declared wrong account-wide.
 // tier: the rental tier that day, as a word: days of another tier are never compared. guess: the idle time was not on record in full.
-const idleSecs=d=>num(d.secs)&&d.secs>=0?Math.max(0,d.secs-(num(d.blind)&&d.blind>0?d.blind:0)):null
-// Micro-dollars per idle hour, from the raw amount and the raw seconds. null: no figure, or too little idle time to say. Arithmetic
-// only: it does not ask whether the day is settled, so for a day that is not, nobody should ask it.
+const idleSecs=d=>num(d.secs)&&d.secs>=0?d.secs:null
+const uncovered=d=>d.blind>0||d.carry===true
+// Micro-dollars per idle hour, from the raw amount and the raw seconds. null: no figure, too little idle time to say, or a day that is
+// not covered. Arithmetic only: it does not ask whether the day is settled, so for a day that is not, nobody should ask it.
 export function idleRate(d,rule=IDLE){
  const secs=d?idleSecs(d):null
- return d&&!d.mining&&num(d.pay)&&d.pay>=0&&secs!==null&&secs>=rule.see*HOUR?d.pay*HOUR/secs:null
+ return d&&!d.mining&&!uncovered(d)&&num(d.pay)&&d.pay>=0&&secs!==null&&secs>=rule.see*HOUR?d.pay*HOUR/secs:null
 }
 const sameTier=(a,b)=>(a.tier??null)===(b.tier??null)
 // A day the usual rate may be worked out from: settled and over, nothing known to be wrong with it.
-const idleFit=(d,rule)=>d.settled===true&&!d.today&&!d.mining&&!d.odd&&!(d.blind>0)&&idleRate(d,rule)!==null
+const idleFit=(d,rule)=>d.settled===true&&!d.today&&!d.mining&&!d.odd&&idleRate(d,rule)!==null
 // The usual rate for days[k], from the days before it: {rate, how, n, m7, m14, m30, last, prev, moved}.
 //  how 'median': the median of the newest `base` fitting days of the last `far`, `days` of them or more.
 //      'last':   fewer than that: the newest fitting day alone (low confidence).
@@ -564,6 +698,8 @@ const idleFit=(d,rule)=>d.settled===true&&!d.today&&!d.mining&&!d.odd&&!(d.blind
 //  prev: the newest earlier settled day with a rate: what "against the day before" is measured by.
 //  moved: there are earlier days in another tier, so the usual rate started over.
 //  left:  with `out` only: the days of the last `far` that had a rate to compare with and were left out.
+//  uncovered: the settled days of the last `far` in its tier that have no rate because of missing reports or a carry-over; there only
+//         where there are any.
 export function idleBase(days,k,rule=IDLE,out=null){
  const d=days[k],skip=outSet(out),from=n=>shift(d.day,-n),old=days.filter(x=>x.day<d.day&&x.day>=from(rule.far)).sort((a,b)=>a.day<b.day?-1:1)
  const rated=x=>sameTier(x,d)&&x.settled===true&&!x.today&&!x.odd&&idleRate(x,rule)!==null,kept=skip?old.filter(x=>!skip.has(x.day)):old
@@ -571,8 +707,9 @@ export function idleBase(days,k,rule=IDLE,out=null){
  const face=x=>x?{day:x.day,rate:idleRate(x,rule),secs:idleSecs(x),pay:x.pay,settled:true}:null
  const prev=face(kept.filter(rated).at(-1)),last=face(fit.at(-1))
  const m7=median(rates(newest)),m14=median(rates(fit.filter(x=>x.day>=from(14)))),m30=median(rates(fit))
- const how=newest.length>=rule.days&&m7>0?'median':last&&last.rate>0?'last':null
+ const how=newest.length>=rule.days&&m7>0?'median':last&&last.rate>0?'last':null,gone=old.filter(x=>sameTier(x,d)&&x.settled===true&&!x.today&&!x.mining&&uncovered(x)).length
  return {rate:how==='median'?m7:how==='last'?last.rate:null,how,n:newest.length,m7,m14,m30,last,prev,moved:old.some(x=>!sameTier(x,d)),
+  ...(gone&&{uncovered:gone}),
   ...(skip&&{left:old.filter(x=>skip.has(x.day)&&rated(x)).length})}
 }
 const EPS=1e-9
@@ -581,8 +718,9 @@ const under=l=>l==='watch'||l==='warning'||l==='major'
 // What days[k] comes to. {day, pay, secs, hours, rate, settled, base, change, vs, level, kind, state, expected, less, low, notice, why}:
 //  kind   'open' (the day is not over, or only just), 'mining', 'unpaid' (Lium has no figure yet; settled tells whether one can still
 //         come), 'settling' (not settled in every source: pay is the part Lium shows now, which may be a provisional zero),
-//         'unknown' (the idle time is not known), 'short' (too little idle time), 'new' (nothing to compare with), 'zero' (settled
-//         with no idle reward), 'low', 'high', 'ok'
+//         'coverage' (settled, but part of its idle time has no validator reports, or its booking and its hours are not of one day:
+//         the amount stands, nothing is worked out from it), 'unknown' (the idle time is not known), 'short' (too little idle time),
+//         'new' (nothing to compare with), 'zero' (settled with no idle reward), 'low', 'high', 'ok'
 //  level  'normal', 'watch', 'warning', 'major', 'high'; null where nothing can be said
 //  state  'none' (nothing to say), 'normal', 'monitoring' (a little under, or under with too little to go by: watched),
 //         'awaiting' (settled and low, but the day after it still settles), 'confirmed' (settled, a usual rate from enough days, idle
@@ -591,28 +729,29 @@ const under=l=>l==='watch'||l==='warning'||l==='major'
 //  expected, less: what the idle hours come to at the usual rate, and that less the pay. An estimate for reading only.
 //  low    confidence is low: a usual rate from one day, idle time not on record in full, a short day
 //  notice the day is worth telling the owner unasked: confirmed, 30% under or more, and not known to be booked wrongly
-//  why    [{k, sure}], what is known about it: 'settling', 'reports' (hours without validator reports, already left out of the
-//         rate), 'tier' (the tier changed, so there is little to compare with), 'shifted' (the day after carries the rest),
+//  why    [{k, sure}], what is known about it: 'settling', 'coverage' (hours without validator reports, or a carry-over: the day has
+//         no rate), 'tier' (the tier changed, so there is little to compare with), 'shifted' (the day after carries the rest),
 //         'level' (the day before was as low and is settled: the rate itself may have changed), 'unknown'. sure: a fact on
 //         record; else no more than a possible reason.
 // Lium pays idle time by verification cycle, so idle that ends near the end of a UTC day is partly paid on the next day: a
 // settled day is called low only with the next day added (the rate of the two together), and waits while that day still settles.
 // leave: the days left out (`out`, above). left: the usual rate's own count, 0 where the day has none. A low day whose next day is left out
-// cannot be told with it: it is watched ('monitoring'), never confirmed. The same where that day has no figure or no full idle time of its own.
+// cannot be told with it: it is watched ('monitoring'), never confirmed. The same where that day has no figure, no full idle time of its
+// own, or is not covered.
 export function idleJudge(days,k,rule=IDLE,leave=null){
  const skip=outSet(leave),d=days[k],secs=idleSecs(d),hours=secs===null?null:secs/HOUR,settled=d.settled===true&&!d.today,rate=settled?idleRate(d,rule):null,wrong=x=>!!x.odd||!!skip?.has(x.day)
  const out={day:d.day,pay:num(d.pay)&&d.pay>=0?d.pay:null,secs,hours,rate,settled,base:null,change:null,vs:null,level:null,kind:'ok',state:'none',expected:null,less:null,low:false,notice:false,why:[],...(skip&&{left:0})}
  if(d.today||num(d.over)&&d.over<(settled?0:rule.rest*HOUR))return {...out,kind:'open'}
  if(d.mining)return {...out,kind:'mining',why:[{k:'mining',sure:true}]}
  if(out.pay===null)return {...out,kind:'unpaid',why:settled?[]:[{k:'settling',sure:true}]}
- if(!settled)return {...out,kind:'settling',why:[{k:'settling',sure:true},...(d.blind>0?[{k:'reports',sure:true}]:[])]}
+ if(!settled)return {...out,kind:'settling',why:[{k:'settling',sure:true},...(uncovered(d)?[{k:'coverage',sure:true}]:[])]}
+ if(uncovered(d))return {...out,kind:'coverage',why:[{k:'coverage',sure:true}]}
  if(secs===null)return {...out,kind:'unknown'}
- if(rate===null)return {...out,kind:'short',why:d.blind>0?[{k:'reports',sure:true}]:[]}
+ if(rate===null)return {...out,kind:'short'}
  const base=idleBase(days,k,rule,skip),why=[]
  out.base=base
  if(skip)out.left=base.left
  if(base.prev&&base.prev.rate>0)out.vs=(rate-base.prev.rate)/base.prev.rate
- if(d.blind>0)why.push({k:'reports',sure:true})
  if(base.moved&&base.how!=='median')why.push({k:'tier',sure:true})
  const zero=d.pay===0
  if(!base.how)return zero?{...out,kind:'zero',state:'monitoring',low:true,why:[...why,{k:'unknown',sure:false}]}:{...out,kind:'new',why}
@@ -622,13 +761,13 @@ export function idleJudge(days,k,rule=IDLE,leave=null){
   // The day after decides with it: while that one is open nothing is final; once it has settled the two are judged together.
   const next=days.find(x=>x.day===shift(d.day,1)),ns=next&&!next.mining?idleSecs(next):null
   if(!next||next.today||next.settled!==true){if(state==='confirmed')state='awaiting'}
-  else if(wrong(next)||next.guess||!(num(next.pay)&&next.pay>=0)||ns===null){if(state==='confirmed')state='monitoring'}
+  else if(wrong(next)||next.guess||uncovered(next)||!(num(next.pay)&&next.pay>=0)||ns===null){if(state==='confirmed')state='monitoring'}
   else if(!under(idleLevel(((d.pay+next.pay)*HOUR/(secs+ns)-base.rate)/base.rate,rule))){level='normal';state='normal';why.push({k:'shifted',sure:true})}
  }
  if(under(level)){
   const p=base.how==='median'&&base.prev?idleLevel((base.prev.rate-base.rate)/base.rate,rule):null
   if(p==='warning'||p==='major')why.push({k:'level',sure:false})
-  if(!why.some(w=>w.k==='reports'||w.k==='tier'||w.k==='level'))why.push({k:'unknown',sure:false})
+  if(!why.some(w=>w.k==='tier'||w.k==='level'))why.push({k:'unknown',sure:false})
  }
  const told=under(level)||level==='high',expected=told?Math.round(base.rate*hours):null
  return {...out,change,level,kind:under(level)?zero?'zero':'low':level==='high'?'high':'ok',state,expected,less:expected===null?null:expected-d.pay,low,
@@ -659,9 +798,10 @@ export function idleLife(now,then=null){
 // which Lium settles together) and 'rent'. Every place that speaks of a settlement takes its stage from here.
 //   waiting   not settled, and nothing unusual about it
 //   delayed   not settled, and a later day of the group is booked ('later'), the watch time is over ('long'), or Lium announced a delay for
-//             this very day and part ('announced'); or a day told of before left the open list early, with no booked line ('unbooked')
-//   check     not booked and the expected day is over ('overdue'); off the account's open list with no booked line ('dropped'); or the
-//             account and the nodes have different final amounts ('differs')
+//             this very day and part ('announced'); or the day left the account's open list with no booked line ('unbooked')
+//   check     not booked and the day Lium named for it is over ('overdue'); Lium named none and the dashboard's own hours for a reminder
+//             are over ('aged'); off the account's open list with no booked line and either of the two ('dropped'); or the account and the
+//             nodes have different final amounts ('differs')
 //   resolved  it was delayed or to be checked before, and the account has a booked line for it now ('booked')
 // A provisional zero is never to be checked: there is no amount to ask about. A day on which no machine stood idle waits for no idle
 // reward ('no_idle'): without an amount above zero it stays 'waiting'.
@@ -672,9 +812,10 @@ export function idleLife(now,then=null){
 //   page and the service both hand them over, so they come to the same stage.
 //   A host row of a day that account does not have makes no item.
 // now: seconds. An account whose last reading is over three hours old is judged as of that reading (asOf()). A time that is over (the
-//   watch time, the expected day, the hours for rent) counts only once a reading was taken after it: the day may have been booked since
-//   the last one. So nothing is told between two readings and taken back when the second one stays away.
-// rules: the owner's hours; `long` is the watch time, `check` is when rent is to be checked. An hour that is no number is RULES' own.
+//   watch time, the day Lium named, the hours for a reminder) counts only once a reading was taken after it: the day may have been booked
+//   since the last one. So nothing is told between two readings and taken back when the second one stays away.
+// rules: the owner's hours; `long` is the watch time, `check` is when rent is to be looked at and `alert` when a reward is, where Lium
+//   named no day. They are a reminder: they date nothing and close nothing. An hour that is no number is RULES' own.
 // hosts: [{account, host, day, at, idle, parts: {idle, extra, rent}}], a part as partState() has it: {usd, state, why}. usd is the node's own
 //   figure (null: none). idle: the seconds that machine stood idle that day, where they are known. A part with local: true is worked out by the dashboard: it is an estimate, never Lium's figure.
 //   score, estimate and received of a part are handed on as they are. None of them is ever worked out from another.
@@ -692,11 +833,11 @@ export function idleLife(now,then=null){
 //             settled what the account still lists), 'node_open' (the other way round), 'part_booked' (a line is booked, the rest is open)
 //   usd       what waits, by Lium's provisional figures; on a booked item what is booked. null: no figure. A zero is a provisional zero.
 //   noFigure  the parts that wait without a figure, so usd may be too small. extra: rented extra is in the item.
-//   parts     [{part, usd, state, held, expected, by, overdue, delay}]. state: 'settling', 'left' (off the open list with no booked line),
+//   parts     [{part, usd, state, held, expected, by, overdue, aged, delay}]. state: 'settling', 'left' (off the open list with no booked line),
 //             'settled', 'unverified', 'none'. held: the item waits for this part. A rented extra of zero, or without a figure, is never held.
-//   expected  the UTC day by which it should be booked. by: 'lium' (announced, delay is the announcement) or 'rule' (worked out here from
-//             the seven-day look-back). Rent has neither unless Lium names a day. The item's own is the earliest of its parts'.
-//             host: the one host that day was said of, null for the whole account.
+//   expected  the UTC day Lium named for the booking (delay is the announcement), by: 'lium'. Both null where it named none, and once a line
+//             of the day is booked: a booking ends every prediction. The item's own is the earliest of its parts'. No day is ever worked
+//             out here. host: the one host that day was said of, null for the whole account.
 //   booked    the account's booked line for the group, null where none was seen. node, book: the two amounts where they differ.
 //   after     the newest later day that is booked. age: whole hours since the day ended. at: when the figures were read.
 //   from      whose figures usd rests on: 'account' or 'hosts'. hostUsd is the hosts' own sum: never add it to usd.
@@ -707,7 +848,7 @@ const figure=v=>num(v)&&v>=0?v:null
 const addUp=list=>{const v=list.filter(num);return v.length?v.reduce((s,x)=>s+x,0):null}
 const listOf=v=>Array.isArray(v)?v.filter(x=>x!==null&&typeof x==='object'):[]
 const waits=p=>p.state==='settling'||p.state==='left'
-// A state of partState() in the words of an item. Hours without reports leave a day open until it is booked, whatever the node says.
+// A state of partState() in the words of an item. Hours without reports leave a day open until a ledger answers, whatever the node says.
 const stand=(state,why)=>state==='pending'||why==='reports'?'settling':why==='dropped'?'left':['settled','unverified'].includes(state)?state:'none'
 export const settlements=(accounts,given={})=>itemsOf(accounts,given)
 // made: the accountDay()s of the one account by their day, where the caller has worked them out already.
@@ -745,7 +886,7 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
     // reward only: it may still become an amount, while no rent and no rented extra are nothing to wait for.
     for(const p of parts)p.held=waits(p)&&(p.usd>0||p.usd===null&&p.part!=='extra')
     if(g==='idle'&&!parts.some(p=>p.held)){const p=parts.find(p=>p.part==='idle'&&p.state==='settling');if(p)p.held=true}
-    // Told of before, off the account's open list before its time, and the ledger has no line for it: it left the list, no more is known.
+    // Told of before, off the account's open list, and the ledger has no line for it: it left the list, no more is known.
     // A ledger row of an unknown kind that fits the amount is such a line. Rows older than a month are no longer read one by one.
     const past=was.has(JSON.stringify([id,f.day,g])),paid=line>0||f.other>0&&near(f.other,addUp(parts.map(p=>p.usd))??0)
     const lost=past&&a&&!paid&&!f.today&&!parts.some(p=>p.held)&&f.day>=shift(dayOf(read),-30)?parts.filter(p=>p.state==='settled'&&p.usd>0):[]
@@ -754,33 +895,35 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
     if(!open.length&&!wrong&&!past)continue
     const told=on(f.day).filter(d=>d.account==null||d.account===id),over=d=>!f.today&&read>=startOf(d)+DAY
     // A booked line ends the wait for the date, unless the account itself still lists the day. No amount is no reason to ask.
-    const due=(p,by=p.expected)=>!(line>0&&!f.listed[g])&&!still&&(p.usd!==0||!!p.blank)&&(by?over(by):hour>=hours.check)
+    const asks=p=>!(line>0&&!f.listed[g])&&!still&&!p.quiet&&(p.usd!==0||!!p.blank),due=(p,by=p.expected)=>asks(p)&&!!by&&over(by)
+    // The dashboard's own reminder, where Lium named no day: by its hours alone, and never called overdue.
+    const aged=p=>asks(p)&&!p.expected&&hour>=(p.part==='rent'?hours.check:hours.alert)
     for(const p of open){
      const about=told.filter(d=>d.part===p.part),wide=pick(about.filter(d=>d.host==null)),own=x=>x.part===p.part&&waits(x)&&(x.usd>0||x.usd===null&&x.part!=='extra')
      const inside=f.hosts.filter(h=>h.parts.some(own)),names=new Set((inside.length?inside.map(h=>h.host):about.map(d=>d.host)).filter(h=>h!=null))
      // One announcement for each single host that one names, as far as that host waits for this part.
      const named=about.length?[...names].map(h=>pick(about.filter(d=>d.host===h))).filter(Boolean):[]
-     for(const h of inside){const x=h.parts.find(own);expect(x,named.find(d=>d.host===h.host)??wide,f.day);x.held=true;x.overdue=due(x)}
+     for(const h of inside){const x=h.parts.find(own);expect(x,named.find(d=>d.host===h.host)??wide,line>0);x.held=true;x.overdue=due(x);x.aged=aged(x)}
      // Together they stand for the whole part only when they cover every host that waits for it.
      const rest=p.usd===null||(addUp(inside.map(h=>h.parts.find(own).usd))??0)+5000>=p.usd
      const all=named.length>0&&(inside.length?rest&&named.length===inside.length:named.length>=(f.nodes||Infinity))&&named.every(d=>isDay(d.expected))
-     expect(p,all?named.reduce((x,y)=>y.expected>x.expected?y:x):wide,f.day)
+     expect(p,all?named.reduce((x,y)=>y.expected>x.expected?y:x):wide,line>0)
      p.told=!!wide||named.length>0
-     p.overdue=due(p)
+     p.overdue=due(p);p.aged=aged(p)
      // Over for one host only: the part goes by that host's day, and says of whom it was said.
-     const late=p.overdue?null:named.filter(d=>isDay(d.expected)&&due(p,d.expected)).reduce((x,y)=>x===null||y.expected<x.expected?y:x,null)
-     if(late){expect(p,late,f.day);p.overdue=true}
+     const late=p.overdue||line>0?null:named.filter(d=>isDay(d.expected)&&due(p,d.expected)).reduce((x,y)=>x===null||y.expected<x.expected?y:x,null)
+     if(late){expect(p,late);p.overdue=true;p.aged=false}
     }
     const reasons=[],add=(k,yes)=>{if(yes)reasons.push(k)}
     let stage=null
     if(open.length&&f.today){stage='waiting';reasons.push('today')}
     else if(open.length&&still){stage='waiting';reasons.push('no_idle')}
     else if(open.length||wrong){
-     // One that left the list early is to be checked once its time is over, like any other.
-     const gone=!lost.length||open.some(p=>p.overdue)
-     add('dropped',gone&&open.some(p=>p.state==='left'));add('overdue',open.some(p=>p.overdue));add('differs',!!wrong)
+     // One that left the list is to be checked once its time is over, like any other. Until then it is delayed.
+     const off=open.filter(p=>p.state==='left'),gone=off.some(p=>p.overdue||p.aged)
+     add('dropped',gone);add('overdue',open.some(p=>p.overdue));add('aged',!gone&&open.some(p=>p.aged));add('differs',!!wrong)
      stage=reasons.length?'check':'waiting'
-     add('unbooked',!gone);add('announced',open.some(p=>p.told));add('later',open.length&&last>f.day);add('long',open.length&&hour>=hours.long)
+     add('unbooked',off.length&&!gone);add('announced',open.some(p=>p.told));add('later',open.length&&last>f.day);add('long',open.length&&hour>=hours.long)
      if(stage==='waiting'&&reasons.length)stage='delayed'
      add('node_settled',g==='idle'&&open.length&&f.conflict);add('node_open',g==='idle'&&open.length&&a&&!f.listed.idle&&f.node);add('part_booked',open.length&&line>0)
     }else if(past&&paid){stage='resolved';reasons.push('booked')}
@@ -789,24 +932,24 @@ function itemsOf(accounts,{now=null,rules=RULES,delays=[],hosts=[],before=[]},ma
     const first=open.filter(p=>p.expected).sort((x,y)=>x.expected<y.expected?-1:x.expected>y.expected?1:0)[0]??null,key=stage+':'+g+':'+f.day
     items.push({key,mark:(id??'')+' '+key,account:id,day:f.day,part:g,stage,reason:reasons[0]??null,reasons,
      usd:open.length?addUp(open.map(p=>p.usd)):wrong?wrong.node:line??addUp(parts.map(p=>p.usd)),noFigure:open.filter(p=>p.usd===null||p.blank).map(p=>p.part),
-     extra:parts.some(p=>p.part==='extra'&&p.usd>0&&(p.held||!open.length)),parts:parts.map(({told,blank,...p})=>p),expected:first?.expected??null,by:first?.by??null,host:first?.by==='lium'?first.delay?.host??null:null,booked:line,node:wrong?.node??null,book:wrong?.book??null,
+     extra:parts.some(p=>p.part==='extra'&&p.usd>0&&(p.held||!open.length)),parts:parts.map(({told,blank,quiet,...p})=>p),expected:first?.expected??null,by:first?.by??null,host:first?.by==='lium'?first.delay?.host??null:null,booked:line,node:wrong?.node??null,book:wrong?.book??null,
      after:open.length&&last>f.day?last:null,age:Math.floor(age),at:a?a.at:f.at,from:a?'account':'hosts',hosts:inside,hostUsd:addUp(inside.map(h=>h.usd))})
    }
   }
  }
  return items.sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0)
 }
-// The day a part should be booked by, and whose word that is.
-function expect(p,delay,day){
- const named=delay&&isDay(delay.expected)?delay.expected:null
+// The day Lium named for the booking of a part, and that it was Lium. booked: a line of the day is there, which ends the prediction.
+function expect(p,delay,booked=false){
+ const named=!booked&&delay&&isDay(delay.expected)?delay.expected:null
  p.delay=delay
- p.expected=named??(p.part==='rent'?null:bookBy(day))
- p.by=named?'lium':p.expected?'rule':null
+ p.expected=named
+ p.by=named?'lium':null
 }
 // One UTC day of one account: its parts, the account's booked lines, and its hosts. Without the account the hosts' states are taken
 // together: the day waits as long as one of them does.
 function factsOf(a,day,set,clock,rules,made){
- const fresh={held:false,expected:null,by:null,overdue:false,delay:null},age=ageOf(day,clock),today=age<0
+ const fresh={held:false,expected:null,by:null,overdue:false,aged:false,delay:null},age=ageOf(day,clock),today=age<0
  const hosts=[...(set?.values()??[])].map(r=>({host:r.host??null,at:num(r.at)?r.at:null,idle:num(r.idle)?r.idle:null,parts:['idle','extra','rent'].filter(k=>r.parts[k]!==null&&typeof r.parts[k]==='object').map(k=>{
   const p=r.parts[k],own=figure(p.usd)
   return {part:k,usd:p.local===true?null:own,state:stand(p.state,p.why),...fresh,score:num(p.score)?p.score:null,estimate:num(p.estimate)?p.estimate:p.local===true?own:null,received:num(p.received)?p.received:null}
@@ -816,7 +959,9 @@ function factsOf(a,day,set,clock,rules,made){
    const all=hosts.flatMap(h=>h.parts.filter(p=>p.part===k)),state=['settling','left','settled','unverified'].find(s=>all.some(p=>p.state===s))
    if(!state)return []
    const some=all.filter(p=>state==='settling'||state==='left'?waits(p):p.state===state)
-   return [{part:k,usd:addUp(some.map(p=>p.usd)),state,...fresh,blank:some.some(p=>p.usd===null&&k!=='extra')}]
+   // quiet: no host has a figure and no ledger marks the day as open ('unknown'): nobody says that anything is waiting.
+   const quiet=[...set.values()].every(r=>r.parts[k]==null||r.parts[k].why==='unknown'&&figure(r.parts[k].usd)===null)
+   return [{part:k,usd:addUp(some.map(p=>p.usd)),state,...fresh,blank:some.some(p=>p.usd===null&&k!=='extra'),quiet}]
   }),ats=hosts.map(h=>h.at).filter(num)
   return {day,age,today,parts,hosts,lines:{idle:null,rent:null},other:null,wrong:[],listed:{idle:false,rent:false},node:false,conflict:false,nodes:hosts.length,at:ats.length?Math.min(...ats):null}
  }
@@ -829,4 +974,1156 @@ function factsOf(a,day,set,clock,rules,made){
   return {part:k,usd,state,...fresh,blank:k==='idle'&&none}
  })
  return {day,age,today,parts,hosts,lines:{idle:num(b?.reward)?b.reward:null,rent:num(b?.rent)?b.rent:null},other:num(b?.other)?b.other:null,wrong:x.wrong,listed:{idle:r?.idleOpen===1,rent:r?.rentOpen===1},node:x.node,conflict:x.conflict,nodes:r?.nodes??0,at:a.at}
+}
+// ---- Idle pay beside its references, and idle strategies compared (owner, 2026-12-22) ----
+// From here on amounts are DOLLARS as plain numbers (a rate is USD per GPU-hour unless its name says node), not millionths:
+// a scored rate such as 0.4 * 10 / 11 has no whole millionth. Amounts keep the precision of their source; rounding belongs
+// to the display. Times are UTC Unix seconds, days are UTC dates.
+// Nothing below is an order: no value from here may reach a price, a tier, a clock or a job setting.
+// What comes in may be any value a JSON text can carry: nothing below throws on it, and no figure worked out
+// here is a number that is not finite. A time is any finite number of seconds from zero up to the year 9999, its fraction dropped (a page's clock
+// has one). A figure (a rate, a price, a draw) is a number from zero up to the bound micro() has for an amount. Anything
+// else counts as not given. Where a rule needs the time and there is none, the answer never reads better than it would
+// with a clock.
+const amt=x=>num(x)&&x>=0
+const nat=x=>Number.isSafeInteger(x)&&x>=0
+const idleObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
+const idleClock = t => num(t) && t >= 0 && t < 253402300800 ? Math.floor(t) : null
+const idleFig = x => num(x) && x >= 0 && x < 1e9
+const idleFin = x => num(x) ? x : null
+// A list of reasons as short words, sixteen at most. An entry that is no short text, or a value that is there and is no
+// list, stays a reason ('unknown'): what cannot be read never makes a strategy read better.
+const idleWords = v => Array.isArray(v) ? v.slice(0, 16).map(x => typeof x === 'string' && x.length <= 40 ? x : 'unknown') : v ? ['unknown'] : []
+// What a caller gave and a result hands on as it is (an id, a tier, a source, a day, a time): text or a finite number;
+// anything else is null. idleCopy: a whole object handed on, copied six levels deep at most (deeper is null), with every
+// number that is not finite null.
+const idleTag = v => typeof v === 'string' || num(v) ? v : null
+const idleCopy = (v, deep = 6) => typeof v === 'number' ? idleFin(v) : v === null || typeof v !== 'object' ? v : deep <= 0 ? null
+  : Array.isArray(v) ? v.map(x => idleCopy(x, deep - 1)) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, idleCopy(x, deep - 1)]))
+// ---------------------------------------------------------------------------------------------------------------
+// 1. Scoring cycles.
+// rows: [{at, kind: 'idle' | 'rented', gpus?, seconds?, target?, cap?, idle?, rate?, tier?}]
+//   at       when the validator's check was made
+//   kind     how the check was SCORED in the end (a check that began under a lease and was scored idle is 'idle')
+//   gpus     cards of this node the check scored as idle (1 when not given). An idle row whose count is given and is
+//            no whole number above zero is dropped: it is never read as one card.
+//   seconds  what the check stands for: a day at most (a longer one is not taken), never more than the time to the next
+//            check, and for the last check of the list never more than the usual step. When not given: the time to the
+//            next check, and for the last check, or before a hole, the usual step of this list.
+//   target   the full rate of the bucket at that check; cap / idle: its paid slots and its idle cards;
+//   rate     the rate the check was scored at (target * min(1, cap / idle) when not given)
+// A check belongs to the UTC day of its time. Two rows of one time: the later row replaces the earlier (a correction).
+// The usual step is the median of the times between checks, and is taken only from four such times or more, and only
+// when it is not above opt.maxGap (IDLE_GAP when not given): a few sparse checks say nothing of how long one stands
+// for. A hole is a time between two checks of more than one and a half usual steps, so that one missed check is always
+// a hole; the check before it counts for one usual step (a check whose own `seconds` reach the next check leaves no
+// hole). Without a usual step no hole can be told and no check has a length, with or without its own `seconds`
+// (unsized): the day is then not priced. A list never counts as a full day by itself.
+// Each day: checks, idle, rented, full, diluted, unpriced, unsized, Hs (scored idle card-hours), rentedHours, fullUsd,
+// scoredUsd, targetMin, targetMax (of every idle check that has a target and a rate), tiers (eight words at most),
+// seconds, holes, holeSeconds, priced, weighted, slotUsd, coverage, and step (the list's usual step) and cards (the
+// most cards one idle check of the day scored). stepWhy: 'few' or 'wide' where there is no usual step.
+export const IDLE_GAP = 3600
+export function idleCycles(rows, opt = {}) {
+  const o = idleObj(opt) ? opt : {}, maxGap = idleFig(o.maxGap) && o.maxGap > 0 ? o.maxGap : IDLE_GAP
+  const seen = new Map()
+  let dropped = 0, duplicates = 0
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const at = idleObj(r) ? idleClock(r.at) : null, idle = at !== null && r.kind === 'idle'
+    const cards = !idle || r.gpus === undefined || r.gpus === null ? 1 : nat(r.gpus) && r.gpus > 0 ? r.gpus : null
+    if (at === null || (!idle && r.kind !== 'rented') || cards === null) { dropped++; continue }
+    if (seen.has(at)) duplicates++
+    seen.set(at, {at, cards, r})
+  }
+  const list = [...seen.values()].sort((a, b) => a.at - b.at)
+  const gaps = []
+  for (let i = 1; i < list.length; i++) gaps.push(list[i].at - list[i - 1].at)
+  const usual = gaps.length >= 4 ? median(gaps) : null
+  const step = usual !== null && usual <= maxGap ? usual : null
+  const days = new Map()
+  const of = d => days.get(d) ?? days.set(d, {
+    day: d, checks: 0, idle: 0, rented: 0, full: 0, diluted: 0, unpriced: 0, unsized: 0, Hs: 0, rentedHours: 0,
+    fullUsd: 0, scoredUsd: 0, targetMin: null, targetMax: null, tiers: [], seconds: 0, holes: 0, holeSeconds: 0, cards: 0
+  }).get(d)
+  list.forEach((x, i) => {
+    const r = x.r, d = of(dayOf(x.at)), gap = i + 1 < list.length ? list[i + 1].at - x.at : null
+    const far = gap !== null && step !== null && gap > step * 1.5
+    const own = idleFig(r.seconds) && r.seconds > 0 && r.seconds <= DAY ? r.seconds : null
+    const sec = step === null ? null : own !== null ? Math.min(own, gap !== null ? gap : step) : gap !== null && !far ? gap : step
+    d.checks++
+    if (far && sec < gap) { d.holes++; d.holeSeconds += gap - sec }
+    if (typeof r.tier === 'string' && r.tier && r.tier.length <= 32 && d.tiers.length < 8 && !d.tiers.includes(r.tier)) d.tiers.push(r.tier)
+    if (r.kind === 'rented') { d.rented++; if (sec) { d.rentedHours += sec / 3600; d.seconds += sec } else d.unsized++; return }
+    d.idle++
+    if (x.cards > d.cards) d.cards = x.cards
+    const target = idleFig(r.target) ? r.target : null
+    const rate = idleFig(r.rate) ? r.rate
+      : target !== null && amt(r.cap) && amt(r.idle) && r.idle > 0 ? target * Math.min(1, r.cap / r.idle) : null
+    if (target !== null && rate !== null) {
+      d.targetMin = d.targetMin === null ? target : Math.min(d.targetMin, target)
+      d.targetMax = d.targetMax === null ? target : Math.max(d.targetMax, target)
+    }
+    if (!sec) { d.unsized++; return }
+    const gh = x.cards * sec / 3600
+    d.seconds += sec
+    d.Hs += gh
+    if (target === null || rate === null) { d.unpriced++; return }
+    d.fullUsd += target * gh
+    d.scoredUsd += rate * gh
+    if (rate < target - 1e-9) d.diluted++; else d.full++
+  })
+  const out = [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).map(d => ({
+    ...d,
+    // Money is known only when every idle check has a length and a rate.
+    priced: d.idle > 0 && d.unpriced === 0 && d.unsized === 0,
+    weighted: d.Hs > 0 && d.unpriced === 0 && d.unsized === 0 ? idleFin(d.scoredUsd / d.Hs) : null,
+    slotUsd: d.unpriced === 0 && d.unsized === 0 ? d.scoredUsd - d.fullUsd : null,
+    coverage: Math.min(1, d.seconds / 86400),
+    step
+  }))
+  return {days: out, step, duplicates, dropped, stepWhy: step !== null ? null : usual === null ? 'few' : 'wide'}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 2. One settled UTC day of one node, held against what is known of that same day.
+//   booked       the ledger's idle component of the day, as the ledger gives it (M)
+//   idleSeconds  idle card-seconds of the day by leases and monitoring (H); `measured` says the day was fully watched
+//   book         that day's entry of idleCycles(), when the checks of the day are on file. One whose scored sum is no
+//                amount (below zero, not finite) is not read as priced: it is no reference.
+//   target       the public target of that day when no checks are on file (never today's price for an old day);
+//   mixed        true when that public target changed within the day (refDay().mixed): the day then has no one target
+// Three figures that must not be mixed, each with its own base:
+//   rate      = booked / H                      settled pay per idle card-hour
+//   vsTarget  = rate / target - 1               that rate against the day's target (a rate against a rate)
+//   open      = booked - scored reference       money against money; openShare = open / scored reference
+// `slot` is what the shared slots explain. `open` is NOT an underpayment: a score is a weight, not dollars owed.
+// What is given, and when:
+//   rate       only from IDLE.see idle hours on (the rule idleRate() has: a few checks decide so short a day)
+//   vsTarget   only with a rate, a single target, and idle time that was measured
+//   scoredUsd, openUsd, openShare (basis 'cycles', fits true): only when the checks cover the ledger's idle time: no
+//              hole, a usual step, IDLE.see idle hours or more, and scored hours within one usual step for each card
+//              of the ledger's idle hours. Under IDLE.see hours there is none, as there is no rate: once the hours fit,
+//              openShare is the rate against the scored rate under another name, and one usual step is then no
+//              small part of the idle time (it can be longer than all of it).
+//              Otherwise they are null and the basis is 'cycles-partial'; weighted, fullUsd and slotUsd then describe
+//              the checks on file and not the day.
+//   why        the reasons a figure is not given: 'idle-time' (none, or not known), 'short', 'unmeasured',
+//              'mixed-target'; the money comparison is left out for 'idle-time' and 'short' as well, and for 'holes',
+//              'step' (no usual step) and 'hours' (they do not fit)
+export function idleSettle(day) {
+  const {booked, idleSeconds, measured, book: given, target, mixed} = idleObj(day) ? day : {}
+  if (!amt(booked)) return null
+  const book = idleObj(given) && amt(given.Hs) && nat(given.checks) ? given : null, n = v => num(v) ? v : null
+  const secs = amt(idleSeconds) ? idleSeconds : null, H = secs !== null && secs > 0 ? secs / 3600 : null, why = []
+  const rate = H !== null && secs >= IDLE.see * HOUR ? idleFin(booked / H) : null
+  if (rate === null) why.push(H === null ? 'idle-time' : 'short')
+  const mixedTarget = mixed === true || !!(book && num(book.targetMin) && num(book.targetMax) && book.targetMin !== book.targetMax)
+  const priced = !!(book && book.priced === true && amt(book.scoredUsd))
+  const one = priced && num(book.targetMin) && book.targetMin === book.targetMax ? book.targetMin : null
+  const T = mixedTarget ? null : one ?? (idleFig(target) && target > 0 ? target : null)
+  if (mixedTarget) why.push('mixed-target')
+  if (rate !== null && T && measured !== true) why.push('unmeasured')
+  const step = book && idleFig(book.step) && book.step > 0 ? book.step : null, cards = book && nat(book.cards) && book.cards > 0 ? book.cards : 1
+  const part = !priced ? null : book.holes !== 0 ? 'holes' : step === null ? 'step' : H === null ? 'idle-time'
+    : secs < IDLE.see * HOUR ? 'short' : Math.abs(book.Hs - H) > step / 3600 * cards + 1e-9 ? 'hours' : null
+  if (part && !why.includes(part)) why.push(part)
+  const fits = priced && part === null, scored = fits ? book.scoredUsd : null
+  return {
+    booked, hours: H, measured: measured === true, rate,
+    target: T, mixedTarget,
+    vsTarget: rate !== null && T && measured === true ? idleFin(rate / T - 1) : null,
+    checks: book ? {all: n(book.checks), idle: n(book.idle), rented: n(book.rented), full: n(book.full), diluted: n(book.diluted),
+      unpriced: n(book.unpriced), unsized: n(book.unsized), holes: n(book.holes), coverage: n(book.coverage)} : null,
+    scoredHours: book ? book.Hs : null,
+    hoursGap: book && H !== null ? book.Hs - H : null,
+    weighted: priced ? n(book.weighted) : null,
+    fullUsd: priced ? n(book.fullUsd) : null,
+    scoredUsd: scored,
+    slotUsd: priced ? n(book.slotUsd) : null,
+    openUsd: scored !== null ? idleFin(booked - scored) : null,
+    openShare: scored !== null && scored > 0 ? idleFin((booked - scored) / scored) : null,
+    basis: priced ? fits ? 'cycles' : 'cycles-partial' : T ? 'target-only' : 'ledger-only',
+    fits, why
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 3. Idle strategies, compared. Analysis only.
+// A strategy:
+//   {id, cards, idle: {rate, low?, high?, at?, ttl?, source?, samples?}, rent: {rate, bonus, util, utilSource},
+//    watts: {idle, rented}, kwh?, blocked?: [..], uncounted?: [..], fees?: [{name, share, on: 'idle'|'rent'}]}
+//   idle.rate    pay of one card for one idle hour under this strategy; low/high when only a range is known
+//   idle.ttl     seconds the rate stays current after idle.at. A rate with a ttl is current only by a clock: with no
+//                opt.now it is not ('no-clock'), and with no time of its own, a time ahead of now, or one too old, it
+//                is 'stale'. A ttl that is there and is no figure (text, below zero, a billion or more) is 'stale'
+//                too: an age limit that cannot be read does not switch the rule off.
+//   rent.rate    the PROVIDER's share for one rented card-hour; rent.bonus the rented bonus per card-hour
+//   rent.util    share of card-hours rented, 0..1, from this machine's own comparable history where there is one
+//   watts.idle   the WHOLE machine's draw while every card is idle under this strategy; watts.rented: every card rented.
+//                Between the two the draw follows the rented share, so what the machine draws at rest is counted once.
+//   kwh          measured energy of a day, used in place of watts when given (the present strategy only), and only
+//                while no what-if is asked for
+//   fees         share 0..1 of its own base (1 leaves nothing). A fee that cannot be read is the reason 'fee', and no
+//                figure is given: a net amount without a fee that applies would read too high.
+// opt: {price (USD per kWh), now, util? and watts? (a what-if for all strategies), days = 30}
+//   util    a what-if only when it is a share, 0..1; watts: only when it is an object. Anything else is not used and
+//           noted in `why` as 'what-if': the result then keeps the machine's own share, its label, its draw and its
+//           measured energy.
+// status: 'ok', 'range', or 'insufficient' (a reason in `why` that leaves no figure: 'cards', 'price', 'rate', 'watts',
+// 'stale', 'no-clock', 'fee', or what the strategy itself `needs`). 'util' and 'rent' leave the hour figure standing.
+const HOUR_NOTE = ['util', 'what-if']
+export function idleStrategy(s, opt = {}) {
+  const x = idleObj(s) ? s : {}, o = idleObj(opt) ? opt : {}
+  const why = [], cards = nat(x.cards) && x.cards > 0 ? x.cards : null
+  const price = idleFig(o.price) ? o.price : null
+  const i = idleObj(x.idle) ? x.idle : {}, r = idleObj(x.rent) ? x.rent : {}
+  const drawIf = idleObj(o.watts), w = drawIf ? o.watts : idleObj(x.watts) ? x.watts : {}
+  for (const b of idleWords(x.blocked)) why.push('blocked:' + b)
+  for (const need of idleWords(x.needs)) why.push(need)
+  if (!cards) why.push('cards')
+  if (price === null) why.push('price')
+  const now = idleClock(o.now), at = idleClock(i.at), ttl = idleFig(i.ttl) ? i.ttl : null
+  if (ttl !== null) {
+    if (now === null) why.push('no-clock')
+    else if (at === null || now < at || now - at > ttl) why.push('stale')
+  } else if (i.ttl !== undefined && i.ttl !== null) why.push('stale')
+  const exact = idleFig(i.rate), range = !exact && idleFig(i.low) && idleFig(i.high) && i.low <= i.high
+  if (!exact && !range) why.push('rate')
+  if (!idleFig(w.idle)) why.push('watts')
+  const whatIf = idleFig(o.util) && o.util <= 1
+  if ((o.util !== undefined && o.util !== null && !whatIf) || (o.watts !== undefined && o.watts !== null && !drawIf)) why.push('what-if')
+  const util = whatIf ? o.util : idleFig(r.util) && r.util <= 1 ? r.util : null
+  const feeOk = f => idleObj(f) && num(f.share) && f.share >= 0 && f.share <= 1 && (f.on === 'idle' || f.on === 'rent')
+  const fees = Array.isArray(x.fees) && x.fees.length <= 32 && x.fees.every(feeOk) ? x.fees : []
+  if (x.fees !== undefined && x.fees !== null && !(Array.isArray(x.fees) && x.fees.length === fees.length)) why.push('fee')
+  const fee = on => fees.filter(f => f.on === on).reduce((a, f) => a * (1 - f.share), 1)
+  // One card, one idle hour, the same conditions: pay after the fees that are known, less the card's part of the
+  // machine's draw while all cards idle.
+  const hour = v => cards && price !== null && idleFig(w.idle) && idleFig(v)
+    ? {gross: v, fee: v * (1 - fee('idle')), power: w.idle / 1000 * price / cards,
+       net: v * fee('idle') - w.idle / 1000 * price / cards} : null
+  // The measured day stands only while nothing is asked as a what-if: neither a rented share nor a draw.
+  const measured = idleFig(x.kwh) && !whatIf && !drawIf
+  // The whole machine over a day at a rented share u.
+  const day = v => {
+    if (!cards || price === null || !idleFig(w.idle) || !idleFig(v) || util === null) return null
+    if (util > 0 && (!idleFig(r.rate) || !idleFig(w.rented))) return null
+    const rented = util > 0 ? cards * 24 * util * ((r.rate + (idleFig(r.bonus) ? r.bonus : 0)) * fee('rent')) : 0
+    const idle = cards * 24 * (1 - util) * v * fee('idle')
+    const kwh = measured ? x.kwh : 24 * (w.idle + util * ((idleFig(w.rented) ? w.rented : w.idle) - w.idle)) / 1000
+    return {rented, idle, income: rented + idle, kwh, power: kwh * price, net: rented + idle - kwh * price, util,
+      measuredKwh: measured}
+  }
+  if (util === null) why.push('util')
+  else if (util > 0 && (!idleFig(r.rate) || !idleFig(w.rented))) why.push('rent')
+  const blocked = why.some(y => y.startsWith('blocked:'))
+  const hard = why.filter(y => !y.startsWith('blocked:') && !HOUR_NOTE.includes(y) && y !== 'rent')
+  const status = hard.length ? 'insufficient' : range ? 'range' : 'ok'
+  const days = nat(o.days) && o.days > 0 ? o.days : 30
+  const of = v => { const d = day(v); return {hour: hour(v), day: d, month: d ? {...d, rented: d.rented * days,
+    idle: d.idle * days, income: d.income * days, kwh: d.kwh * days, power: d.power * days, net: d.net * days, days} : null} }
+  return {
+    id: idleTag(x.id), cards, status, blocked, why,
+    source: idleTag(i.source), at, samples: nat(i.samples) ? i.samples : null,
+    utilSource: whatIf ? 'what-if' : idleTag(r.utilSource),
+    uncounted: idleWords(x.uncounted),
+    assumes: idleWords(x.assumes), tier: idleTag(x.tier), until: idleTag(x.until),
+    ...(status === 'ok' ? of(i.rate) : status === 'range' ? {low: of(i.low), high: of(i.high)} : {})
+  }
+}
+
+// The present strategy against the others. A difference of the hour is given between two strategies that are both
+// 'ok'. A difference of the day and of the month is given only when both also have a day figure for the SAME rented
+// share and the same kind of energy (both measured, or both worked out from the draw); the electricity price is one
+// for all. diffWhy says why there is none: 'status', 'no-day', 'share', 'energy'.
+// Nothing is called best unless every strategy that could be switched to is 'ok' and comparable in that way; a range
+// or missing data is never ranked. `ranked` is true or false, never anything else.
+// A strategy that assumes something nobody can promise (another tier keeping this one's rent and rented share) gets its
+// differences, marked, and is never ranked either; nor is anything ranked against a present strategy that itself
+// rests on an assumption. Where two are level the present one stays the best.
+// opt.reliable: how many of the machine's own days can be relied on (daysOut(): kept), where the caller says so. With fewer than a usual
+// rate needs (IDLE.days) there is no difference of any kind (diffWhy: 'data') and nothing is ranked: no saving rests on too little.
+export function idleCompare(current, others, opt = {}) {
+  const o = idleObj(opt) ? opt : {}
+  const now = idleStrategy(current, o), thin = o.reliable !== undefined && !(nat(o.reliable) && o.reliable >= IDLE.days)
+  const rows = (Array.isArray(others) ? others : []).map(s => {
+    const x = idleStrategy(s, o)
+    const both = now.status === 'ok' && x.status === 'ok' && !thin
+    const diffWhy = thin ? 'data' : !both ? 'status' : !now.day || !x.day ? 'no-day' : x.day.util !== now.day.util ? 'share'
+      : x.day.measuredKwh !== now.day.measuredKwh ? 'energy' : null
+    return {...x,
+      hourDiff: both && now.hour && x.hour ? x.hour.net - now.hour.net : null,
+      dayDiff: diffWhy === null ? x.day.net - now.day.net : null,
+      monthDiff: diffWhy === null && now.month && x.month ? x.month.net - now.month.net : null,
+      diffWhy}
+  })
+  const open = rows.filter(x => !x.blocked && !x.assumes.length)
+  const ranked = now.status === 'ok' && !!now.day && !now.assumes.length && open.length > 0 &&
+    open.every(x => x.status === 'ok' && x.diffWhy === null)
+  const best = ranked ? open.reduce((a, x) => x.day.net > a.day.net ? x : a, now) : null
+  return {current: now, others: rows, ranked, best: best ? best.id : null, analysisOnly: true}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 4. Lium's public figures: the target rate of a model and count, its paid slots and its idle cards (capacity), and
+// the Spot rate of the day (spot). A quote says what the public lists say now. It is no node's pay, no eligibility
+// and no settled amount.
+// The two lists are OBSERVED, not documented: neither their addresses nor their fields (max_cap, unrented_count,
+// hourly_rate, next_gpu_idle_rate, emission_capped, spot_usd_per_gpu_hour) are in Lium's published pages or its API
+// description as saved on 2026-12-22. What is said of them here is what the service does and what the copies saved that
+// day show: the service reads them without a key or an account (idle-ref.mjs); the capacity list names a model by its
+// family (base_model) and, for some, by a variant of it (gpu_model); the Spot list has rows under family names;
+// next_gpu_idle_rate was hourly_rate * min(1, max_cap / (unrented_count + count)) in every bucket; no bucket had
+// emission_capped true, so what that flag does to a share is not known and such a bucket gives no share here.
+// What the pages do document: the slots' share (Idle pay: a full tier is shared, cap / idle), the counts priced today
+// (1 and 8), FLEX in the calculator, and the Spot ceiling (Node tier).
+// A name is read as it is written: no model is named in this file.
+export function modelKey(x) {
+  if (typeof x !== 'string' || x.length > 128) return null
+  const name = x.trim().toUpperCase().replace(/\s+/g, ' ').replace(/^NVIDIA /, '').replace(/^GEFORCE /, '')
+  return /^[A-Z0-9][A-Z0-9 ._+/-]{0,95}$/.test(name) ? name : null
+}
+export const REF_SIZES = [1, 8]
+export const refKey = (model, size) => { const m = modelKey(model); return m && REF_SIZES.includes(size) ? m + '|' + size : null }
+// What one idle card of a bucket is scored at: the full rate while the idle cards fit the paid slots, else the slots' share.
+export const slotShare = (rate, cap, idle) => amt(rate) && nat(cap) && nat(idle) ? rate * (idle > cap && idle > 0 ? cap / idle : 1) : null
+// Lium's Spot rate is "never above 80% of what an idle Secure node with the same GPUs is paid" (Node tier page).
+export const SPOT_CAP = 0.8
+// A key of refKey()'s own form, and nothing else: such a key holds a '|' and capitals only, so it is no name an object
+// has by itself.
+const refKeyOk = k => { if (typeof k !== 'string') return false; const i = k.lastIndexOf('|'); return i > 0 && refKey(k.slice(0, i), +k.slice(i + 1)) === k }
+// Whether name a is name b, or b with more words after it.
+const refWord = (a, b) => a.startsWith(b) && (a.length === b.length || !/[A-Z0-9]/.test(a[b.length]))
+// A host's model in one whole list: the row of that very name, else the ONE row of the same count whose name is the
+// first words of the host's name, or begins with all of the host's name. Two such rows or more: none.
+// names: the list's keys, where the caller has them at hand (one list read for many models).
+const refFind = (rows, key, names) => {
+  if (Object.hasOwn(rows, key)) return key
+  const cut = key.lastIndexOf('|'), name = key.slice(0, cut), size = key.slice(cut)
+  let hit = null, n = 0
+  for (const k of names ?? Object.keys(rows)) {
+    if (!k.endsWith(size)) continue
+    const other = k.slice(0, k.length - size.length)
+    if (refWord(name, other) || refWord(other, name)) { hit = k; n++ }
+  }
+  return n === 1 ? hit : null
+}
+// The rows of the two lists for one wanted key: {capacity, spot, open}; capacity and spot are the list's own key or null.
+// A list as refFeed() returns it is whole (it has its `kind`), and names are matched on it. What a caller keeps of a
+// list has no `kind`: it is read by the very key only, because on a part of a list a name could look like the only one
+// of its kind when the whole list has several.
+// The Spot row: of the very name; else, where the capacity list has the model, of the family that list names for it,
+// and of no other name (observed on the lists saved 2026-12-22: the Spot list has rows for some cards and none for
+// their nearest names, so a row of a similar name is another card's figure); only where the capacity list does not
+// have the model, by the name rule.
+// open: there is no Spot row, and that does not say that the Spot list has no figure for the model. That is so when
+// the list holds something under the key that is no row; on a whole Spot list, when it names the model more than once;
+// on a kept part of it, unless the capacity rows are a kept part too, hold the model under the very key, name no family
+// for it and are not marked open (refCut() marks them).
+const refPick = (feeds, key, names) => {
+  const part = kind => { const f = idleObj(feeds) ? feeds[kind] : null; return idleObj(f) && idleObj(f.rows) ? f : null }
+  const cf = part('capacity'), sf = part('spot'), has = (f, k) => !!f && typeof k === 'string' && Object.hasOwn(f.rows, k) && idleObj(f.rows[k])
+  if (!refKeyOk(key)) return {capacity: null, spot: null, open: false}
+  let capacity = has(cf, key) ? key : cf && cf.kind === 'capacity' ? refFind(cf.rows, key, names && names.capacity) : null
+  if (!has(cf, capacity)) capacity = null
+  const row = capacity !== null ? cf.rows[capacity] : null, size = key.slice(key.lastIndexOf('|'))
+  let spot = has(sf, key) ? key : null, open = !!sf && spot === null && Object.hasOwn(sf.rows, key)
+  if (spot === null && sf && !open) {
+    if (sf.kind === 'spot') {
+      const family = row === null ? refFind(sf.rows, key, names && names.spot) : typeof row.base === 'string' ? row.base + size : capacity
+      spot = has(sf, family) ? family : null
+      open = spot === null && Array.isArray(sf.twice) && (sf.twice.includes(key) || sf.twice.includes(family))
+    } else open = row === null || cf.kind === 'capacity' || capacity !== key || typeof row.base === 'string' || row.open === true
+  }
+  return {capacity, spot, open}
+}
+const refCapOk = c => idleObj(c) && idleFig(c.rate) && nat(c.cap) && nat(c.idle)
+const refSpotOk = s => idleObj(s) && idleFig(s.rate)
+// rows: the list as Lium answers it, 5000 rows at most (a longer one is not read at all: a part of a list cannot say
+// that a model is named once). Returns {kind, at, rows: {'<MODEL>|<size>': {...}}}.
+// A model and count named twice is left out, also when one of the two namings has no figure that can be used or holds
+// something that is no bucket at all (text, a number, a list); the keys named more than once are listed as `twice`
+// (only when there are any). A row whose bucket for a count is null or absent does not name that count.
+// A capacity row is named by its gpu_model where that is a text, else by its base_model; where the two differ the row
+// keeps the family as `base`. A rate that is no figure leaves the row out.
+export function refFeed(kind, rows, at) {
+  const t = idleClock(at)
+  if (t === null || !Array.isArray(rows) || rows.length > 5000 || (kind !== 'spot' && kind !== 'capacity')) return null
+  const out = new Map(), named = new Map()
+  const name = k => named.set(k, (named.get(k) ?? 0) + 1)
+  for (const r of rows) {
+    if (!idleObj(r)) continue
+    if (kind === 'spot') {
+      const k = refKey(r.gpu_model, r.gpu_count)
+      if (!k) continue
+      name(k)
+      if (idleFig(r.spot_usd_per_gpu_hour)) out.set(k, {rate: r.spot_usd_per_gpu_hour})
+      continue
+    }
+    const variant = typeof r.gpu_model === 'string' && r.gpu_model.trim() !== ''
+    const model = modelKey(variant ? r.gpu_model : r.base_model), base = variant ? modelKey(r.base_model) : null
+    for (const size of REF_SIZES) {
+      const b = idleObj(r.buckets) ? r.buckets[size] : null, k = model ? model + '|' + size : null
+      if (b === undefined || b === null || !k) continue
+      name(k)
+      if (!idleObj(b) || !idleFig(b.hourly_rate) || !nat(b.max_cap) || !nat(b.unrented_count)) continue
+      out.set(k, {rate: b.hourly_rate, cap: b.max_cap, idle: b.unrented_count,
+        next: idleFig(b.next_gpu_idle_rate) ? b.next_gpu_idle_rate : null, capped: b.emission_capped === true,
+        ...(base && base !== model ? {base} : {})})
+    }
+  }
+  const twice = [...named].filter(([, n]) => n > 1).map(([k]) => k)
+  for (const k of twice) out.delete(k)
+  return out.size ? {kind, at: t, rows: Object.fromEntries(out), ...(twice.length ? {twice} : {})} : null
+}
+// What a caller keeps of the two whole lists for its own models: {capacity, spot}, each {at, rows} or null where the
+// list is not there. rows are under the WANTED keys (refKey() of the hosts' own names), each the row the name rule
+// finds on the whole list, with `as` (the list's own key) where that is another name, and a capacity row with
+// open: true where the Spot list names the model more than once. refQuote() reads such rows by the very key.
+export function refCut(feeds, keys) {
+  const want = [...new Set((Array.isArray(keys) ? keys : []).filter(refKeyOk))].slice(0, 1000)
+  const part = kind => { const f = idleObj(feeds) ? feeds[kind] : null; return idleObj(f) && idleObj(f.rows) && idleClock(f.at) !== null ? f : null }
+  const cf = part('capacity'), sf = part('spot'), names = {capacity: cf ? Object.keys(cf.rows) : null, spot: sf ? Object.keys(sf.rows) : null}
+  const out = {capacity: cf ? {at: idleClock(cf.at), rows: {}} : null, spot: sf ? {at: idleClock(sf.at), rows: {}} : null}
+  for (const k of want) {
+    const pick = refPick({capacity: cf, spot: sf}, k, names), c = pick.capacity ? cf.rows[pick.capacity] : null, s = pick.spot ? sf.rows[pick.spot] : null
+    const as = hit => hit !== k ? {as: hit} : {}
+    // A row that does not say whether its bucket is capped is kept as capped: it then gives no share.
+    if (refCapOk(c)) out.capacity.rows[k] = {rate: c.rate, cap: c.cap, idle: c.idle, next: idleFig(c.next) ? c.next : null, capped: c.capped !== false,
+      ...as(pick.capacity), ...(pick.open ? {open: true} : {})}
+    if (refSpotOk(s)) out.spot.rows[k] = {rate: s.rate, ...as(pick.spot)}
+  }
+  return out
+}
+// The public figures of one model and count as they stand: {key, secure, spot, flex}, each null where there is none.
+// old: older than `fresh` seconds (not to be shown as current); a figure from ahead of `now` is not used, and without
+// a clock there is no figure at all (why: 'no-clock').
+//   secure  {rate, cap, idle, next, share, at, old}: the full rate, the slots, and what one idle card is scored at now
+//   spot    {rate, at, old}: the list's Spot rate, and never more than SPOT_CAP of the Secure share of this moment:
+//           where the list's figure is above that, rate is the lower one, with capped: true and feed: the list's own
+//           figure (old then follows the older of the two lists). Without a Secure share the ceiling cannot be told
+//           and the list's figure stands.
+//   flex    {rate, half, at, old}: Lium's calculator page: "FLEX averages the Secure and Spot rates", from FULL rates
+//           ("An estimate assumes full rates"), and "if the Spot feed reports no qualifying sample for a size with a
+//           Secure rate, FLEX keeps half of Secure". Half is given only when the Spot list is on file, not from ahead
+//           of now, not old, and is known to have no figure for the model. With the Spot list missing, from ahead of
+//           now, old without a row, naming the model twice, holding a row that cannot be read, or kept in a part that
+//           cannot say (refPick: open), FLEX has no figure (why: 'spot-feed'): a rate that could not be loaded is not
+//           a rate of zero. No page says what FLEX is paid while a bucket's slots are shared.
+// secure.as, spot.as: the list's own key, where the row was found under another name than the one asked for.
+export function refQuote(feeds, model, size, now, fresh = 900) {
+  const k = refKey(model, size), n = idleClock(now), limit = idleFig(fresh) ? fresh : 900
+  // A list that is on file and not from ahead of now: its rows, its time, and whether it is old.
+  const list = kind => {
+    const f = idleObj(feeds) ? feeds[kind] : null, at = idleObj(f) && idleObj(f.rows) ? idleClock(f.at) : null
+    return at !== null && n !== null && n >= at ? {rows: f.rows, at, old: n - at > limit} : null
+  }
+  const cf = list('capacity'), sf = list('spot'), pick = k ? refPick(feeds, k) : {capacity: null, spot: null, open: false}
+  const c = cf && pick.capacity ? cf.rows[pick.capacity] : null, s = sf && pick.spot ? sf.rows[pick.spot] : null
+  const as = (hit, row) => hit !== k ? {as: hit} : typeof row.as === 'string' && row.as.length <= 100 ? {as: row.as} : {}
+  const secure = refCapOk(c) ? {rate: c.rate, cap: c.cap, idle: c.idle, next: idleFig(c.next) ? c.next : null,
+    share: c.capped === false ? slotShare(c.rate, c.cap, c.idle) : null, at: cf.at, old: cf.old, ...as(pick.capacity, c)} : null
+  const top = secure && secure.share !== null ? SPOT_CAP * secure.share : null
+  const over = refSpotOk(s) && top !== null && s.rate > top + 1e-9
+  const spot = refSpotOk(s) ? {rate: over ? top : s.rate, at: sf.at, old: sf.old || over && secure.old,
+    ...(over ? {capped: true, feed: s.rate} : {}), ...as(pick.spot, s)} : null
+  let flex = null
+  if (secure && secure.share !== null) {
+    if (spot) flex = {rate: (secure.rate + s.rate) / 2, half: false, at: Math.min(secure.at, spot.at), old: secure.old || sf.old}
+    else if (sf && !sf.old && !pick.spot && !pick.open) flex = {rate: secure.rate / 2, half: true, at: Math.min(secure.at, sf.at), old: secure.old}
+  }
+  const why = k && n === null ? 'no-clock' : secure && secure.share !== null && !flex ? 'spot-feed' : null
+  return {key: k, secure, spot, flex, ...(why ? {why} : {})}
+}
+const refDayOk = a => Array.isArray(a) && a.length === 11 && a.every(v => v === null || num(v) && v >= 0 && v <= 1e15)
+// The service keeps what the public lists said, by UTC day, so that a day can later be read beside the target of THAT day.
+// store: {v: 1, at, m: {'<MODEL>|<size>': {'<day>': [n, sumRate, sumShare, shared, cap, idleLo, idleHi, first, last, spotN, sumSpot]}}}
+//   sumRate is null from the moment a sample's target differs from the day's earlier ones: such a day has no one target.
+// One call adds one sample for each wanted key the lists of this very moment have a row for (by the name rule, kept
+// under the wanted key). Days older than `keep` leave. Pure: returns a new store and leaves the one given as it was.
+// The days kept under a list's own name are the days of that row. So a wanted key that the capacity list of this moment
+// has under another name (and whose Spot row is the one that name has) starts with the days kept under that name, for
+// every day it has none of its own: a host whose key was the list's name before keeps the days it had. The days stay
+// under the list's name as well.
+// Only keys of refKey()'s own form are wanted or kept, only days that are dates, only entries of eleven figures. With
+// no usable `now` nothing is added and no day leaves.
+export function refSample(store, feeds, now, keys, keep = 45) {
+  const t = idleClock(now), span = nat(keep) && keep <= 3660 ? keep : 45, cut = t === null ? '' : dayOf(Math.max(0, t - span * DAY))
+  const want = new Set((Array.isArray(keys) ? keys.slice(0, 1000) : []).filter(refKeyOk))
+  const m = {}, was = idleObj(store) && idleObj(store.m) ? store.m : {}
+  for (const k of Object.keys(was)) {
+    if (!refKeyOk(k) || !idleObj(was[k])) continue
+    const kept = {}
+    for (const d of Object.keys(was[k])) if (isDay(d) && d >= cut && refDayOk(was[k][d])) kept[d] = was[k][d]
+    if (want.has(k) || Object.keys(kept).length) m[k] = kept
+  }
+  if (t === null) return {v: 1, at: idleObj(store) ? idleClock(store.at) : null, m}
+  const day = dayOf(t), ofNow = kind => { const f = idleObj(feeds) ? feeds[kind] : null; return idleObj(f) && idleObj(f.rows) && idleClock(f.at) === t ? f : null }
+  const lists = {capacity: ofNow('capacity'), spot: ofNow('spot')}
+  const names = {capacity: lists.capacity ? Object.keys(lists.capacity.rows) : null, spot: lists.spot ? Object.keys(lists.spot.rows) : null}
+  const picks = [...want].map(k => [k, refPick(lists, k, names)])
+  for (const [k, pick] of picks) {
+    const from = pick.capacity !== null && pick.capacity !== k && Object.hasOwn(m, pick.capacity) ? pick.capacity : null
+    if (from === null || refPick(lists, from, names).spot !== pick.spot) continue
+    const mine = Object.hasOwn(m, k) ? m[k] : null
+    for (const d of Object.keys(m[from])) if (!mine || !Object.hasOwn(mine, d)) (m[k] ??= {})[d] = [...m[from][d]]
+  }
+  for (const [k, pick] of picks) {
+    const c = pick.capacity ? lists.capacity.rows[pick.capacity] : null, s = pick.spot ? lists.spot.rows[pick.spot] : null
+    if (!refCapOk(c) && !refSpotOk(s)) continue
+    const b = [...((m[k] ??= {})[day] ?? [0, 0, 0, 0, null, null, null, t, t, 0, 0])]
+    if (refCapOk(c) && c.capped === false) {
+      if (b[0] > 0 && (b[1] === null || Math.abs(b[1] / b[0] - c.rate) > 1e-9 * Math.max(1, c.rate))) b[1] = null
+      else b[1] += c.rate
+      b[0]++; b[2] += slotShare(c.rate, c.cap, c.idle); if (c.idle > c.cap) b[3]++
+      b[4] = c.cap; b[5] = b[5] === null ? c.idle : Math.min(b[5], c.idle); b[6] = b[6] === null ? c.idle : Math.max(b[6], c.idle)
+    }
+    if (refSpotOk(s)) { b[9]++; b[10] += s.rate }
+    b[8] = t
+    m[k][day] = b
+  }
+  return {v: 1, at: t, m}
+}
+// One kept day of one model and count: {n, target, share, shared, cap, idleLo, idleHi, from, to, spot, spotN} or null.
+// target and share are means of the samples; `shared` is the part of the samples in which the slots were shared.
+// A day whose samples did not all have one target has target null and mixed: true: the mean of two targets is the
+// target of no hour of that day. The key is read as it is written (no name rule here: another model's days are not this one's).
+// out: days to leave out, a Set or a list (marksOut()), for a caller that puts days together into a usual figure. A day on it
+// that is on file gives no figure (each null, n and spotN 0) and left: 1; any other day on file is as it is, with left: 0.
+// What the public lists said of such a day is not in doubt: to read the day itself, ask without `out`.
+export function refDay(store, key, day, out = null) {
+  const kept = refKept(store, key, day), skip = outSet(out)
+  if (!skip || kept === null) return kept
+  return skip.has(day) ? {...Object.fromEntries(Object.keys(kept).map(k => [k, null])), n: 0, spotN: 0, left: 1} : {...kept, left: 0}
+}
+function refKept(store, key, day) {
+  const days = idleObj(store) && idleObj(store.m) && typeof key === 'string' && Object.hasOwn(store.m, key) ? store.m[key] : null
+  const a = idleObj(days) && typeof day === 'string' && Object.hasOwn(days, day) ? days[day] : null
+  if (!refDayOk(a) || !(a[0] > 0 || a[9] > 0)) return null
+  const n = a[0] > 0 ? a[0] : 0, mixed = n > 0 && a[1] === null
+  return {n, target: n && !mixed ? idleFin(a[1] / n) : null, share: n ? idleFin(a[2] / n) : null, shared: n ? idleFin(a[3] / n) : null,
+    cap: a[4], idleLo: a[5], idleHi: a[6], from: a[7], to: a[8], spot: a[9] > 0 ? idleFin(a[10] / a[9]) : null, spotN: a[9] > 0 ? a[9] : 0,
+    ...(mixed ? {mixed: true} : {})}
+}
+
+// ---- The strategies of one machine, from the facts the service has of it ----
+// f: {cards, tier, size, ownJob, rentedNow, tierAt, pool: {rate, at}, rent: {rate, util}, watts: {idle, rented}, ref, settled}
+//   tier      the tier the machine is rated in now: 'secure' | 'flex' | 'spot'; tierAssumed: true when that is the
+//             listed tier taken in its place (idleFacts): every strategy then assumes 'tier', so nothing is ranked on it
+//   size      the count its cards are priced by: 1 or 8; 0: Lium prices no count this machine fits; null: not known
+//   ownJob    the owner's own job is assigned: Lium pays no idle pay while it is
+//   rentedNow cards under a rental now; tierAt: when the tier last changed
+//   pool      {rate, at}: the own pool's forecast for one mining card-hour, read at `at`
+//   rent      rate: what the provider gets for one rented card-hour at the present price; util: its own rented share, 0..1
+//   ref       refQuote() for the machine's model and count
+//   settled   {rate, day, share}: the newest settled day's pay per idle card-hour, and the kept mean share of that same day
+//   out       days to leave out, where the third argument names none (idleFacts() puts them here)
+// Returns {current, others, realised, wait}: strategy inputs for idleCompare(). A strategy of another tier assumes the
+// rent and the rented share of the present one; one with another job assumes the present draw. Both are marked.
+// A public figure is a rate only for the count it was quoted for: with no priced count (size 0), or a quote for another
+// count than the machine's, every Lium strategy is blocked 'no-bucket' and has no rate ("No priced tier, no idle pay").
+// Secure that is not the present strategy is quoted as if the machine's cards had joined the idle cards there:
+// slotShare(rate, cap, idle + cards), which is what the list's own figure for a next card showed on 2026-12-22
+// (observed). That is so for another tier, and for the machine's own tier while the owner's own job runs: Lium pays
+// such a machine no idle pay now, and the lists do not say whether its cards are among the idle cards counted there,
+// so the lower of the two readings is given. Secure as the present strategy reads the share as it stands. The list's
+// own figure for a next card is never taken as a rate. FLEX is the calculator's estimate and assumes what that
+// page assumes ('full-rates'), so it is explained and never ranked. Spot comes with its ceiling already applied
+// (refQuote); 'spot-ceiling' stays among what is not counted only where there was no Secure share to measure it by.
+// Lium's rules as its pages said on 2026-12-22: a tier may change once in 24 hours; a move to Spot waits for a rental to end.
+// Without a clock a wait cannot be called over: it stands (waitWhy: 'no-clock').
+// out: days to leave out, a Set or a list (marksOut()): the days Lium's own books are known to be too low on. f.settled may then
+// be a list of such samples as well: `realised` is taken from the newest one whose day is not left out (null when none is
+// left), and the plan says `left`: how many samples were left out. No price, share or rate of the plan is changed by it.
+export const TIER_WAIT = 86400
+export function idlePlan(f, now, out = null) {
+  const x = idleObj(f) ? f : {}, t = idleClock(now)
+  const cards = nat(x.cards) && x.cards > 0 ? x.cards : null
+  const tier = ['secure', 'flex', 'spot'].includes(x.tier) ? x.tier : null, assumed = x.tierAssumed === true && tier !== null
+  const ref = idleObj(x.ref) ? x.ref : {}, fr = idleObj(x.rent) ? x.rent : {}, fw = idleObj(x.watts) ? x.watts : {}
+  const util = idleFig(fr.util) && fr.util <= 1 ? fr.util : null
+  const rent = {rate: idleFig(fr.rate) ? fr.rate : null, bonus: null, util, utilSource: util === null ? null : 'own-history'}
+  const watts = {idle: idleFig(fw.idle) ? fw.idle : null, rented: idleFig(fw.rented) ? fw.rented : null}
+  const nowId = x.ownJob === true ? 'own-job' : tier ? tier + '-default' : null
+  const tierAt = idleClock(x.tierAt)
+  const wait = tierAt === null ? null : t === null ? tierAt + TIER_WAIT : t >= tierAt && t - tierAt < TIER_WAIT ? tierAt + TIER_WAIT : null
+  const sized = x.size === 0 || REF_SIZES.includes(x.size)
+  const quoted = typeof ref.key === 'string' ? REF_SIZES.find(z => ref.key.endsWith('|' + z)) ?? null : null
+  const noBucket = x.size === 0 || sized && quoted !== null && quoted !== x.size
+  const rentedNow = nat(x.rentedNow) ? x.rentedNow : 0
+  const ceiling = idleObj(ref.secure) && idleFig(ref.secure.share) && ref.secure.old === false
+  const lium = tt => {
+    const q = idleObj(ref[tt]) ? ref[tt] : null, id = tt + '-default', other = tt !== tier, blocked = []
+    if (noBucket) blocked.push('no-bucket')
+    if (other && wait) blocked.push('tier-wait')
+    if (other && tt === 'spot' && rentedNow > 0) blocked.push('rented')
+    const use = q && q.old === false && !noBucket && quoted !== null && quoted === x.size
+    const rate = !use ? null : tt !== 'secure' ? q.rate : id === nowId ? q.share
+      : idleFig(q.share) && cards !== null && nat(q.idle) ? slotShare(q.rate, q.cap, q.idle + cards) : null
+    return {id, tier: tt, cards, idle: idleFig(rate) ? {rate, at: idleClock(q.at), ttl: 900, source: 'lium-public'} : {}, rent, watts, blocked,
+      uncounted: ['payout-fee', ...(tt === 'secure' ? ['floor', 'rented-extra'] : tt === 'flex' ? ['rented-extra'] : ceiling ? [] : ['spot-ceiling'])],
+      assumes: [...(other ? ['rent', 'util'] : []), ...(id !== nowId ? ['draw'] : []), ...(tt === 'flex' ? ['full-rates'] : []), ...(assumed ? ['tier'] : [])],
+      until: other && wait ? wait : null, needs: sized ? [] : ['size']}
+  }
+  const pool = idleObj(x.pool) ? x.pool : null, per = pool && idleFig(pool.rate) ? pool.rate : null
+  const job = {id: 'own-job', tier, cards, idle: per !== null ? {rate: per, at: idleClock(pool.at), ttl: 6 * 3600, source: 'pool-forecast'} : {},
+    rent, watts, blocked: [], uncounted: ['pool-fee', 'pool-forecast'],
+    assumes: [...(nowId === 'own-job' ? [] : ['draw']), ...(assumed ? ['tier'] : [])], until: null, needs: []}
+  const all = [...['secure', 'flex', 'spot'].map(lium), job], skip = outSet(out) ?? outSet(x.out)
+  const known = (skip && Array.isArray(x.settled) ? x.settled : [x.settled]).filter(s => idleObj(s) && idleFig(s.rate) && idleFig(s.share) && s.share > 0)
+  const kept = skip ? known.filter(s => !skip.has(s.day)) : known, dated = s => isDay(s.day) ? s.day : ''
+  // The newest day; two samples of one day: the lower rate, so that the order they come in never shows.
+  const s = kept.reduce((a, b) => a === null || dated(b) > dated(a) || dated(b) === dated(a) && (b.rate < a.rate || b.rate === a.rate && b.share > a.share) ? b : a, null)
+  const ratio = s ? idleFin(s.rate / s.share) : null
+  return {
+    current: all.find(y => y.id === nowId) ?? {id: null, tier: null, cards, idle: {}, rent, watts, blocked: [], uncounted: [], assumes: [], until: null, needs: ['tier']},
+    others: all.filter(y => y.id !== nowId),
+    realised: ratio !== null ? {ratio, day: idleTag(s.day)} : null,
+    wait, ...(assumed ? {tierAssumed: true} : {}), ...(wait !== null && t === null ? {waitWhy: 'no-clock'} : {}), ...(skip ? {left: known.length - kept.length} : {})
+  }
+}
+
+// The facts of idlePlan() from a host as the page gets it: the same object in both services, so both make the same plan.
+// tier: the tier the host says it is rated in (platform.effective). A host that does not say so gives the tier it is
+// listed in (platform.tier, then tiers.own) with tierAssumed: true: Lium's Node tier page has cases in which the two
+// differ (a node scored as Spot while a Spot rental is open, a Secure node pinned to FLEX), so that tier is a stand-in.
+// size: a machine of one card or of eight is priced by its own count; any other count is priced by its smallest split,
+// which the host does not report, so it stays null until someone says it (`size` here, a what-if).
+// The pool figure follows the page's own rule: an own job, the pool online, read within 15 minutes, a share within 30, priced
+// within 3 hours, split over the cards mining now. None of those times may lie more than two minutes ahead of `now` (a
+// machine's clock may run a little fast; later than that is no reading), and the figure's time is never after `now`.
+// rent.rate: 95 % of the rental price (Lium's Payouts and calculator pages). The draw is the machine's reading now, and
+// only says something while every card is idle, or every card rented.
+// ref: the quote handed in, as a copy of its own (idleCopy): the caller's object is not the result's.
+// out: days to leave out, a Set or a list (marksOut()). No fact here is read from a day's booked amount, so none changes: the
+// days go into the facts (out, a sorted list) for idlePlan(), which leaves them out and counts them.
+export function idleFacts(h, ref, now, size = null, out = null) {
+  const x = idleObj(h) ? h : {}, t = idleClock(now)
+  const cards = Array.isArray(x.cards) ? x.cards : [], n = cards.length
+  const word = v => typeof v === 'string' && /^[a-z][a-z_]{1,19}$/.test(v) ? v : null
+  const mode = m => cards.filter(c => idleObj(c) && c.mode === m).length
+  const pf = idleObj(x.platform) ? x.platform : {}, rated = word(pf.effective), listed = word(pf.tier) || word(idleObj(x.tiers) ? x.tiers.own : null)
+  const p = idleObj(x.pool) ? x.pool : null, mining = mode('pearl'), own = x.ownPearl === true
+  const read = v => num(v) && v <= t + 120, skip = outSet(out)
+  const fresh = own && p && mining > 0 && p.online === true && t !== null && read(p.at) && t - p.at <= 900 && read(p.last) && p.last >= t - 1800 &&
+    idleFig(p.usd) && read(p.quote) && t - p.quote < 10800
+  const wall = idleObj(x.power_now) && idleFig(x.power_now.wall_w) ? x.power_now.wall_w : null
+  return {
+    cards: n, tier: rated || listed, ...(!rated && listed ? {tierAssumed: true} : {}),
+    size: size === 0 || REF_SIZES.includes(size) ? size : REF_SIZES.includes(n) ? n : null,
+    ownJob: own, rentedNow: mode('rented'), tierAt: idleClock(pf.since),
+    pool: fresh ? {rate: p.usd / 24 / mining, at: Math.min(t, Math.floor(p.at))} : null,
+    rent: {rate: idleFig(x.price) ? x.price * 0.95 : null, util: null},
+    watts: {idle: wall !== null && n > 0 && mode('rented') === 0 ? wall : null, rented: wall !== null && n > 0 && mode('rented') === n ? wall : null},
+    ref: idleObj(ref) ? idleCopy(ref) : {}, ...(skip ? {out: [...skip].filter(isDay).sort()} : {})
+  }
+}
+// ---- Marks: what someone with standing said about a day's money, kept beside the ledger (owner, 2026-12-22) ----
+// A mark is content, not code: a row written by hand from Lium's own words (its support, an announcement), with where and
+// when they were said. It never changes an amount, never settles a day and never opens one again: the ledger's states stay
+// what they are, and a mark stands beside them as a second, separate answer (what a check of the day found). The kinds:
+//   underbooked  Lium's support said its books show less than was earned (a fault in the booking). With a reference amount
+//                for that very account, host, day and part (ref) the day reads "underbooked"; without one the mark only
+//                says the account may be affected ("to check").
+//   delay        Lium said a part of a day settles late, and about when.
+//   incident     Lium said something happened in a stretch of time (from, to): information only. It states no amount and is
+//                read against a host's own idle time alone (incidentCheck).
+//   carry        a part of the booking of `day` belongs to hours of the days after it, up to `to` (owner, 2026-12-23). It names an account;
+//                usd only where Lium gave the amount. It moves nothing: both days keep their bookings, and neither has a rate (carryOf).
+//   adjust       one adjustment of one booking: an account, one day, one part, one amount (usd, below zero for one that takes back). It
+//                counts for the case of its own host and day alone, once by its id, and only while its state is 'corrected': made.
+//                'open' is announced and has not come; 'declined' was refused; 'revoked' was taken back (bookingCheck).
+//   paid         Lium's support said that a day of this account was paid. A word, not a payout record: a note beside it (payState).
+// The last three are about one account's money, so a row of them that names no account is not read: nothing is said to everyone by it.
+// Rows of one id, in one workspace and about one account and host, are statements about one mark. The row with the highest
+// rev stands, among equal revs the one told later (told: a number of seconds; a row without one counts as told before every
+// row that has one), and a revoked mark is as if never made. That holds for rows that can be read in full: id is text, rev
+// is absent (0) or a whole number, type, part and state are known words, day is a UTC day, workspace and account are each
+// absent or text that is not empty, host is absent, such text or a whole number from 0 to 63 (both kinds pass the service's
+// own check of a mark row, MARK.host in money.mjs), a host is named only beside an account, told is absent or a number,
+// expected is absent or a UTC day, an incident has from before to, a carry has a later day as to and no amount or one from zero up, and
+// an adjust has an amount other than zero and no to. A row that fails any of these is not read (marksRead
+// counts it), and it is not passed over either. A mark is IN DOUBT (doubt: true, and why) when
+//   'unread'  a row of its id and workspace could not be read and is not older than the row that stands (its rev is no
+//             whole number, or is not below the standing one). A row whose workspace itself cannot be read counts against
+//             the marks of its id in every workspace.
+//   'tie'     two different rows share the highest rev and the same told.
+//   'owner'   the row that stands is no revocation, and a row of its id and workspace that is about another account or
+//             host is not older than it (its rev is not below the standing one). A mark keeps its account and host, so
+//             such a row is a revision gone astray or an id used twice: it is never taken as this mark's revision, and it
+//             makes a mark of its own.
+// (why names the first of the three that holds.) A mark in doubt is never read as firm and never dropped: it comes out
+// whatever its state says, and a check reads it as "to be checked". The same row given twice is one statement. An id with
+// no readable row gives no mark. A row of another workspace is no statement about this workspace's mark, whatever its id.
+// Nothing of a mark is ever added to a total: a gap is a difference to a reference, not money owed, and what support said
+// of a cause is its word, not a finding of the dashboard's.
+// row: {id, rev, type, state, day, to?, part, workspace?, account?, host?, cause?, level?, pay?, source?, told?, expected?, ref?, was?, adj?, usd?, mark?, from?, note?}
+//   state          open | corrected | declined | revoked: these four and no other
+//   workspace      whose mark it is, where the marks of several workspaces can meet: never about another workspace
+//   account, host  whom it is about; both absent: everyone (an event of the whole platform); an account alone: every host
+//                  of that account. A host is named beside its account only, because two accounts can have a host of one
+//                  name: a row that names a host and no account is not read, and is told to nobody.
+//   to             underbooked, delay: the last day of a range of days. incident: the end of its stretch, in seconds.
+//   from           incident: the start of its stretch, in seconds. A stretch over midnight is written as one row for each day.
+//   ref            {usd, basis}: the reference for exactly that host, day and part, in dollars, and what it rests on
+//   was            the amount booked when the mark was made, as the ledger had it once the day had finished settling (a
+//                  day that still settles grows by itself, which is no correction). What the bill shows above it later,
+//                  by more than half a cent, is a correction in the bill.
+//   adj            an adjustment line Lium booked for it (a correction beside the bill): the same money, never added to it
+//   cause          what the difference comes from, by the word of whoever made the mark, one of MARK_CAUSES:
+//                  'missing-reports' (hours without validator reports), 'eligibility' (fewer hours or cards could be paid),
+//                  'dilution' (shared slots, or less paid by the network), 'price' (a market or token price), 'delay' (settles
+//                  late), 'accounting' (the books do not agree), 'underbooked' (Lium's books show less than was earned),
+//                  'unknown'
+//   level          whose word it is, one of MARK_LEVELS: 'official' (Lium's own statement), 'provider' (another provider's
+//                  report), 'dashboard' (this page's own numbers)
+//   pay            what was said of making it good, one of MARK_PAYS: 'undecided', 'partial', 'full', 'declined'
+// cause, level and pay are optional, and a row without them reads as it did before there were any. A value that is not on its
+// list is no word: it is dropped where a result hands the words on (bookingCheck, marksHistory, idleState), and never a reason
+// not to read the row. Two of the words say how firm a mark is:
+//   level  only Lium's own statement makes a day read "underbooked": a row without a level, 'official', or 'support', the word
+//          rows carried before this list. With 'provider', with 'dashboard', and with a level that is there and is no word of
+//          the list (whose word it is cannot be told), the day is "to be checked" at most, its numbers read beside that.
+//   cause  a mark that names a cause outside the books (missing-reports, eligibility, dilution, price, delay) is no word on a
+//          fault of the booking, and its day reads the same way.
+// A later revision replaces the cause like every other field of the row. The earlier one is in marksHistory() and nowhere else:
+// no check hands it on. A mark in doubt has no standing words either: which of its rows stands is not sure.
+// No field of a row is a factor: a share of what was booked is a result for one host and day (bookingCheck: share), and nothing
+// here takes one, keeps one, or works out another day, host or amount with one.
+export const MARKS = ['underbooked', 'delay', 'incident', 'carry', 'adjust', 'paid']
+// The kinds that are about one account's money: a row of them names it.
+export const MARK_OWN = ['carry', 'adjust', 'paid']
+const markOwn = r => !MARK_OWN.includes(r.type) || r.account != null && (r.mark == null || markName(r.mark)) && (r.type !== 'carry' || isDay(r.to) && r.to > r.day && (r.usd == null || amt(r.usd))) &&
+  (r.type !== 'adjust' || num(r.usd) && r.usd !== 0 && r.to == null)
+export const MARK_CAUSES = ['missing-reports', 'eligibility', 'dilution', 'price', 'delay', 'accounting', 'underbooked', 'unknown']
+export const MARK_LEVELS = ['official', 'provider', 'dashboard']
+export const MARK_PAYS = ['undecided', 'partial', 'full', 'declined']
+const MARK_OUTSIDE = ['missing-reports', 'eligibility', 'dilution', 'price', 'delay']
+const MARK_STATES = ['open', 'corrected', 'declined', 'revoked']
+const markName = v => v == null || typeof v === 'string' && v !== ''
+const markHost = v => markName(v) || Number.isSafeInteger(v) && v >= 0 && v < 64
+// A time in whole seconds: any finite number, its fraction dropped. Anything else is no time.
+const markTime = t => num(t) ? Math.floor(t) : null
+// A row as text with its keys in order (four levels deep), to tell two rows apart and to order them whatever order they came in.
+const markText = (v, deep = 0) => v === null || typeof v !== 'object' ? (typeof v === 'string' ? JSON.stringify(v) : String(v)) : deep > 3 ? '~' :
+  Array.isArray(v) ? '[' + v.map(x => markText(x, deep + 1)).join() + ']' : '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + markText(v[k], deep + 1)).join() + '}'
+// In doubt: marksRead said so, or the state is none of the four (a row that did not come through marksRead).
+const markDoubt = m => m.doubt === true || !MARK_STATES.includes(m.state)
+// The words of a row that are on their lists. The words that stand: none while the mark is in doubt.
+const markWords = m => ({...(MARK_CAUSES.includes(m.cause) ? {cause: m.cause} : {}), ...(MARK_LEVELS.includes(m.level) ? {level: m.level} : {}), ...(MARK_PAYS.includes(m.pay) ? {pay: m.pay} : {})})
+const markStanding = m => markDoubt(m) ? {} : markWords(m)
+// Whether a mark is Lium's own statement, and whether it is one on a fault of the booking.
+const markSaid = m => m.level == null || m.level === 'official' || m.level === 'support'
+const markFirm = m => markSaid(m) && !MARK_OUTSIDE.includes(m.cause)
+// The marks that stand, with what could not be read. dropped: rows that were not read in full (they are in no mark);
+// doubt: marks that came out in doubt.
+export function marksRead(rows) {
+  // sets: the rows of one workspace and id, each with the rows of every account and host it names (who) and the highest rev
+  // of a row that was not read (bad). lost: by id, the same for rows whose workspace could not be read.
+  const sets = new Map(), lost = new Map()
+  let dropped = 0, doubt = 0
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (r === null || typeof r !== 'object' || Array.isArray(r) || typeof r.id !== 'string' || !r.id) { dropped++; continue }
+    const rev = r.rev == null ? 0 : nat(r.rev) ? r.rev : null, from = markTime(r.from), to = markTime(r.to)
+    if (!markName(r.workspace)) { dropped++; lost.set(r.id, Math.max(lost.get(r.id) ?? -1, rev ?? Infinity)); continue }
+    const key = JSON.stringify([r.workspace ?? null, r.id]), set = sets.get(key) ?? {id: r.id, key, bad: -1, who: new Map()}
+    sets.set(key, set)
+    if (rev === null || !isDay(r.day) || !MARKS.includes(r.type) || !PARTS.includes(r.part) || !MARK_STATES.includes(r.state) ||
+      !markName(r.account) || !markHost(r.host) || r.host != null && r.account == null || r.told != null && !num(r.told) ||
+      r.expected != null && !isDay(r.expected) || r.type === 'incident' && !(from !== null && to !== null && from < to) || !markOwn(r)) {
+      dropped++; set.bad = Math.max(set.bad, rev ?? Infinity); continue
+    }
+    const name = JSON.stringify([r.account ?? null, r.host ?? null]), e = set.who.get(name) ?? {row: null, rev: -1, told: -Infinity, text: null, tie: false}
+    set.who.set(name, e)
+    const told = num(r.told) ? r.told : -Infinity
+    if (rev > e.rev || rev === e.rev && told > e.told) Object.assign(e, {row: r, rev, told, text: null, tie: false})
+    else if (rev === e.rev && told === e.told) {
+      const a = e.text ?? markText(e.row), b = markText(r)
+      if (a !== b) e.tie = true
+      if (b < a) { e.row = r; e.text = b } else e.text = a
+    }
+  }
+  const found = []
+  for (const set of sets.values()) {
+    const bad = Math.max(set.bad, lost.get(set.id) ?? -1)
+    // top, next: the two highest revs that stand among the accounts and hosts of the id. A row about another account or
+    // host is not older than the one that stands here exactly when next is not below this one's rev.
+    let top = -1, next = -1
+    for (const e of set.who.values()) if (e.rev > top) { next = top; top = e.rev } else if (e.rev > next) next = e.rev
+    for (const [name, e] of set.who) {
+      const why = bad >= e.rev ? 'unread' : e.tie ? 'tie' : next >= e.rev && e.row.state !== 'revoked' ? 'owner' : null
+      if (why === null && e.row.state === 'revoked') continue
+      const m = {...e.row, rev: e.rev}
+      if (why !== null) { m.doubt = true; m.why = why; doubt++ }
+      found.push({m, at: set.key + name})
+    }
+  }
+  // By day, then id; marks of one day and id (other workspaces, accounts or hosts) by those names, so that the order of the rows never shows.
+  found.sort((a, b) => a.m.day < b.m.day ? -1 : a.m.day > b.m.day ? 1 : a.m.id < b.m.id ? -1 : a.m.id > b.m.id ? 1 : a.at < b.at ? -1 : 1)
+  return {marks: found.map(f => f.m), dropped, doubt}
+}
+export function marksNow(rows) { return marksRead(rows).marks }
+// Every revision of one mark that can be read, oldest first (by rev, then told), each with the one it replaced: the record of what
+// was said and when, for showing. who: {account?, host?, workspace?}, a mark's own names (a mark itself will do; none: a mark said
+// for everyone). Another account's, host's or workspace's row of the same id is another mark's and is never in the list.
+// An entry: {rev, told, status, state, cause?, level?, pay?, source, mark, replaced, by, doubt?, why?}
+//   status    'standing'    the revision that stands: the only one a check may speak of
+//             'superseded'  a later revision replaced it (by.state 'revoked': the mark was withdrawn with it)
+//             'revoked'     the row is itself the revocation, replaced later or not
+//             'doubt'       the newest rows, of which none is sure to stand (why: as marksRead() says it)
+//   told      seconds, or null; source: where it was said, or null
+//   mark      the row, with its rev and without words that are not on their lists. An incident's row has no amounts.
+//   replaced  the revision before it: {rev, told, status, state, cause?, level?, pay?}, null for the first; by: the one after it,
+//             in the same form, null for the last
+// Rows that differ under one rev and told are entries side by side: neither replaced the other. The same row given twice is one.
+// A row that cannot be read is no entry; where it leaves the mark in doubt, the newest entry says so.
+export function marksHistory(rows, id, who) {
+  const w = idleObj(who) ? who : {}, about = r => ['account', 'host', 'workspace'].every(k => (r[k] ?? null) === (w[k] ?? null))
+  const mine = typeof id === 'string' && id !== '' && Array.isArray(rows) ? rows.filter(r => idleObj(r) && r.id === id) : []
+  const steps = new Map()
+  for (const r of mine) if (about(r) && marksRead([r]).dropped === 0) {
+    const rev = r.rev ?? 0, told = r.told ?? null, at = JSON.stringify([rev, told]), step = steps.get(at) ?? {rev, told, rows: new Map()}
+    step.rows.set(markText(r), r)
+    steps.set(at, step)
+  }
+  const list = [...steps.values()].sort((a, b) => a.rev - b.rev || (a.told ?? -Infinity) - (b.told ?? -Infinity))
+  const now = marksRead(mine).marks.find(about), brief = e => ({rev: e.rev, told: e.told, status: e.status, state: e.state, ...markWords(e)})
+  const made = list.map((step, i) => [...step.rows].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([, r]) => {
+    const {cause, level, pay, ...rest} = r, words = markWords(r), newest = i === list.length - 1
+    if (r.type === 'incident') for (const k of ['ref', 'was', 'adj']) delete rest[k]
+    return {rev: step.rev, told: step.told, status: newest && now?.doubt ? 'doubt' : r.state === 'revoked' ? 'revoked' : newest ? 'standing' : 'superseded', state: r.state, ...words,
+      source: typeof r.source === 'string' ? r.source : null, mark: {...rest, rev: step.rev, ...words}, replaced: null, by: null, ...(newest && now?.doubt ? {doubt: true, why: now.why} : {})}
+  }))
+  made.forEach((step, i) => step.forEach(e => { if (i > 0) e.replaced = brief(made[i - 1][0]); if (i + 1 < made.length) e.by = brief(made[i + 1][0]) }))
+  return made.flat()
+}
+// The marks about one part of one day. q: {workspace?, account, host, day, part}. A mark that names a workspace, an account
+// or a host is about that one only: a query that does not name it, or names another, matches no such mark (a host given as
+// a number is another name than the same digits as text). A mark whose name is none (see the row format above), or that
+// names a host and no account, matches nothing.
+const markNamed = (name, asked) => name == null || typeof name === 'string' && name !== '' && asked === name
+export const marksFor = (marks, q) => (Array.isArray(marks) ? marks : []).filter(m => m !== null && typeof m === 'object' && PARTS.includes(m.part) &&
+  m.part === q?.part && isDay(m.day) && isDay(q?.day) && q.day >= m.day && q.day <= (isDay(m.to) && m.to >= m.day ? m.to : m.day) &&
+  markNamed(m.workspace, q.workspace) && markNamed(m.account, q.account) && (m.host == null || m.account != null && markHost(m.host) && q.host === m.host))
+// Said for everyone, not for one account or host: a mark that names no account (marksFor hands on no mark that names a
+// host without one).
+const markWide = m => m.account == null
+// The UTC days whose booked amounts are no measure of a machine: those with a standing "underbooked" mark about this host, as a
+// Set for the `out` of idleDays(), idleThen(), idlePlan(), idleFacts() and refDay(). q: {account, host, workspace?, part?} (part:
+// idle when not given). It is every such mark marksFor() finds: about the host, its account or everyone, each day of its range,
+// whatever Lium said of paying (open, corrected and declined alike: the amount in the books is what misled). Only Lium's own
+// statement on its booking counts (markFirm), and never a mark in doubt. A range is taken for ten years of days at most.
+export function marksOut(marks, q) {
+  const out = new Set(), {account, host, workspace, part} = idleObj(q) ? q : {}
+  for (const m of Array.isArray(marks) ? marks : []) {
+    if (!idleObj(m) || m.type !== 'underbooked' || markDoubt(m) || m.state === 'revoked' || !markFirm(m)) continue
+    if (!marksFor([m], {account, host, workspace, part: part ?? 'idle', day: m.day}).length) continue
+    const last = isDay(m.to) && m.to > m.day ? m.to : m.day
+    for (let d = m.day, n = 0; n < 3660 && isDay(d) && d <= last; d = shift(d, 1), n++) out.add(d)
+  }
+  return out
+}
+// The carry-over a day is part of: {mark, role, usd, source, told}, or null. q: {account, host, day, part?, workspace?} (part: idle when not
+// given). role: 'holds' on the day whose booking has hours of later days in it, 'moved' on the days those hours are of. usd: null unless Lium
+// gave the amount. Nothing is added to one day or taken from the other by it.
+export function carryOf(marks, q) {
+  const x = idleObj(q) ? q : {}, m = marksFor(marks, {...x, part: x.part ?? 'idle'}).find(m => m.type === 'carry' && !markDoubt(m) && m.state !== 'revoked')
+  return m ? {mark: m, role: x.day === m.day ? 'holds' : 'moved', usd: amt(m.usd) ? m.usd : null, source: typeof m.source === 'string' ? m.source : null, told: num(m.told) ? m.told : null} : null
+}
+// The delays among the marks, as settlements() and findings() take them: Lium's own word on a delay that is still open, and not in doubt.
+// This is the one way an expected booking day comes to be. workspace: whose marks they are, where several workspaces' can meet.
+export const delaysOf = (marks, workspace) => (Array.isArray(marks) ? marks : []).filter(m => idleObj(m) && m.type === 'delay' && m.state === 'open' && !markDoubt(m) && markSaid(m) && isDay(m.day) &&
+  ['rent', 'idle', 'extra'].includes(m.part) && (m.expected == null || isDay(m.expected)) && markNamed(m.workspace, workspace) && (m.host == null || m.account != null))
+  .map(m => ({day: m.day, to: isDay(m.to) ? m.to : null, part: m.part, expected: m.expected ?? null, by: 'lium', account: m.account ?? null, host: m.host ?? null, said: num(m.told) ? m.told : null}))
+// The second answer of a day's part: how what is booked stands against a reference for the same hours and cards.
+// booked: dollars booked for the part, null while there is no figure. ref: {usd, fits, basis}: a reference the caller has
+// for the same day, cards and coverage (fits not true, or usd not above zero: no share is worked out from it).
+// What is booked wins over what a mark says:
+// state: above (the bill is above the reference, with or without a mark) | corrected (an increment is on file: the bill rose
+//        above the mark's `was` by more than half a cent, else an adjustment line) | match | declined (the mark says so
+//        and nothing was added) | underbooked (support's word AND a reference for this very account, host and day, and no
+//        increment) | below (numbers only) | check (the account may be affected, or a mark is in doubt: nothing to
+//        compare) | nodata
+//        Which mark is read where several fit: the first in marksNow's order that is exact (for this very account, host
+//        and single day, with a reference above zero, Lium's own word on its booking (markFirm), and not in doubt); it is
+//        the mark shown. With none exact: the first that is open or in doubt, else the first; among open ones Lium's own
+//        word on its booking before any other.
+//        A mark for this very host and day that is not Lium's word (level provider or dashboard) never reads underbooked,
+//        corrected or declined. Its reference is used where the caller has none that fits, so that the day reads below, match
+//        or above by the numbers, with check: true while the mark is open ("below, to be checked").
+// cause, level, pay: the words of the mark shown, each only where the row has it and it is on its list; none while the mark
+//        is in doubt. pay is what was said, not what the books show: see claimed, and idleState() for the answer to show.
+// share = booked / reference, gap = reference - booked, left = what of the gap is still open: all from unrounded values.
+// share and left are null where they would be no finite number; the state is told from the amounts all the same.
+// "More than half a cent" is told in whole millionths of a dollar, the unit the service stores: each amount is rounded to
+// the millionth by micro() and the whole numbers are compared, so a difference of exactly half a cent is never more than
+// half a cent, whatever the two amounts are. Amounts micro() does not take (a thousand million dollars or more) are
+// compared as the numbers they are.
+// increment: what Lium added since the mark, counted ONCE: by the revised bill where it rose by more than half a cent, else
+// by the adjustment line at its own amount (twice: both are on file; the line is the same correction and is not added
+// again). outcome: full | partial (an increment came, by the amounts) | none (declined, and nothing came) | null.
+// The adjustments on file as rows of their own ('adjust', for the same account, host, day and part, of no other case, made and not in
+// doubt) take the place of the mark's own adj: they are added up, each id once, and beside the revised bill only what the bill does not
+// show yet is counted. The bill cannot say which adjustment it holds, so of the two sums the larger one counts, never both: a day whose
+// bill rose and whose adjustment is a different one still reads as partly open, until the ledger's own total says otherwise. Where the
+// bill at the time of the mark (was) is not known, nobody can say whether an adjustment is in it: it is named and not added.
+// With such rows the answer has: line, what they add beside the bill; events, their ids. apart: {n, usd}, the adjustments of this account,
+// day and part that name no host: they are the account's, belong to no machine's gap, and close none.
+// claimed: only where the mark's word is not what the books show: 'corrected' with no increment on file (state corrected, or
+// pay partial or full), 'declined' where an increment came all the same. check: an open or doubtful mark is on the day and none is exact (a mark Lium closed
+// that is not for this very host and day leaves the day as the numbers read). doubt: true where the mark shown is in doubt.
+const HALF_CENT = 0.005, HALF_CENT_MICRO = 5000
+// Whether a is above b + c by more than half a cent.
+const markAbove = (a, b, c = 0) => {
+  const x = micro(a), y = micro(b), z = micro(c)
+  return x !== null && y !== null && z !== null ? x - y - z > HALF_CENT_MICRO : a - b - c > HALF_CENT
+}
+export function bookingCheck(booked, ref, marks, q) {
+  const all = marksFor(marks, q).filter(m => m.type === 'underbooked' && (markDoubt(m) || m.state !== 'revoked'))
+  const open = all.filter(m => markDoubt(m) || m.state === 'open')
+  const own = m => !markDoubt(m) && m.host != null && !(isDay(m.to) && m.to > m.day) && amt(m.ref?.usd) && m.ref.usd > 0
+  const exact = all.find(m => own(m) && markFirm(m)) ?? null, fits = ref?.fits === true && amt(ref.usd) && ref.usd > 0
+  // Another's word for this very host and day: the reference it names, where the caller has none.
+  const other = exact || fits ? null : open.find(own) ?? all.find(own) ?? null
+  const has = amt(booked), base = exact ? exact.ref.usd : fits ? ref.usd : other ? other.ref.usd : null
+  const shown = exact ?? open.find(m => markDoubt(m) || markFirm(m)) ?? (open.includes(other) ? other : open[0]) ?? all[0] ?? null
+  const out = {state: exact || open.length ? 'check' : 'nodata', share: null, gap: null, left: null, ref: base, booked: has ? booked : null,
+    basis: base === null ? null : (exact ?? other ?? {ref}).ref.basis ?? null,
+    mark: shown, check: !exact && open.length > 0, increment: 0, twice: false, outcome: null, ...(shown ? markStanding(shown) : {})}
+  if (shown && markDoubt(shown)) out.doubt = true
+  const rows = marksFor(marks, q).filter(m => m.type === 'adjust' && !markDoubt(m) && m.state === 'corrected' && markSaid(m)), loose = rows.filter(m => m.host == null)
+  if (loose.length) out.apart = {n: loose.length, usd: usd(loose.reduce((s, m) => s + (micro(m.usd) ?? 0), 0))}
+  if (base === null || !has) return out
+  const finite = x => Number.isFinite(x) ? x : null
+  const share = finite(booked / base), gap = base - booked, above = markAbove(booked, base)
+  if (!exact) return {...out, share, gap, left: gap, state: markAbove(base, booked) ? 'below' : above ? 'above' : 'match'}
+  const byBill = amt(exact.was) && markAbove(booked, exact.was) ? booked - exact.was : 0, made = rows.filter(m => m.host === exact.host && (m.mark == null || m.mark === exact.id))
+  const events = usd(made.reduce((s, m) => s + (micro(m.usd) ?? NaN), 0)), change = amt(exact.was) ? booked - exact.was : null
+  const byRows = !made.length || change === null || !num(events) ? 0 : events > 0 ? Math.max(0, events - Math.max(0, change)) : Math.min(0, events - Math.min(0, change))
+  const byLine = made.length ? Math.max(0, events) : amt(exact.adj) ? exact.adj : 0, line = made.length ? usd(micro(byRows)) ?? 0 : byBill ? 0 : byLine
+  const added = byBill > 0 || (made.length ? line > 0 : byLine > 0), closed = !markAbove(base, booked, line), said = exact.state
+  if (said === 'corrected' && !added || said === 'declined' && added) out.claimed = said
+  else if (added ? exact.pay === 'declined' : exact.pay === 'partial' || exact.pay === 'full') out.claimed = added ? 'declined' : 'corrected'
+  return {...out, share, gap, left: finite(base - booked - line), increment: made.length ? byBill + line : byBill || byLine, twice: byBill > 0 && byLine > 0, ...(made.length ? {line, events: made.map(m => m.id).sort()} : {}),
+    outcome: added ? closed ? 'full' : 'partial' : said === 'declined' ? 'none' : null,
+    state: above ? 'above' : added ? 'corrected' : closed ? 'match' : said === 'declined' ? 'declined' : 'underbooked'}
+}
+// What of a check still stands: {kind, left}, null where nothing does. left: dollars, null where there is nothing to compare with.
+//   'review'    Lium's own word on its booking and an amount still open ("booked, idle booking discrepancy under review")
+//   'refused'   Lium declined; the difference stays in sight
+//   'variance'  the numbers alone ("a difference, not verified")
+//   'check'     the account may be affected, or a mark is in doubt
+// Only the ledger's own total or an adjustment of this very case ends it: no payout, no settled day, no word on other days and no time.
+// It is a difference to a reference: not earned, not owed, not pending, and in no total, sum of a file or usual rate.
+export function discrepancy(check) {
+  const c = idleObj(check) ? check : {}, left = num(c.left) && c.left > 0 ? c.left : null
+  if (c.state === 'check') return {kind: 'check', left: null}
+  if (left === null || c.outcome === 'full') return null
+  const kind = c.state === 'declined' ? 'refused' : c.state === 'underbooked' || c.state === 'corrected' ? 'review' : c.state === 'below' ? 'variance' : null
+  return kind && {kind, left}
+}
+// ---- The days nothing is compared with ----
+// One set for the usual rates, the optimizer and every fallback, so that a day left out in one place is left out in all. rows: the days of
+// one machine, [{day, settled, today?, secs?, runs?, blind?, carry?, guess?, tiers?, mixed?, booked?}]: settled true, 'part' or not; blind,
+// carry and guess as the idle judge has them; tiers: the tiers it was rated in that day; booked: Lium's idle figure in dollars.
+// given: {marks, q: {account, host, workspace?}, gaps}. The reasons, in this order, each day counted under the first that holds:
+//   discrepancy  Lium's word that the day is booked too low (marksOut()). It comes back only when the ledger's own total has caught up with
+//                the reference (booked): not on an adjustment line, for the day's figure is still the low one, and not on a word
+//   coverage     idle time without validator reports, or idle time not on record in full
+//   carry        its booking and its hours are not of one day (carryOf())
+//   tier         more than one tier that day
+//   partial      settled in part. unsettled: not settled, or still running
+// Returns {out, n, why, all, kept, left, need, enough, from, to}: out, the days as a Set, for the `out` of idleDays(), idlePlan() and the
+// others; n, the count of each reason; why, every reason of a day; kept, the days that remain, from the first to the last of them; enough:
+// whether they are as many as a usual rate needs (IDLE.days). With fewer nothing is compared: "insufficient reliable data".
+export const OUT_REASONS = ['discrepancy', 'coverage', 'carry', 'tier', 'partial', 'unsettled']
+export function daysOut(rows, given) {
+  const x = idleObj(given) ? given : {}, q = {...(idleObj(x.q) ? x.q : {}), part: 'idle'}, low = marksOut(x.marks, q), out = new Set(low), why = {}, n = Object.fromEntries(OUT_REASONS.map(k => [k, 0])), kept = []
+  const days = new Map((Array.isArray(rows) ? rows : []).filter(d => idleObj(d) && isDay(d.day)).map(d => [d.day, d]))
+  for (const [day, d] of days) {
+    const right = () => { const c = bookingCheck(d.booked, null, x.marks, {...q, day}); return c.state === 'match' || c.state === 'above' || c.outcome === 'full' && !(c.line > 0) && !(c.increment > 0 && amt(c.mark?.was) && !markAbove(d.booked, c.mark.was)) }
+    const has = {discrepancy: low.has(day) && !right(), coverage: d.blind > 0 || d.guess === true || Array.isArray(x.gaps) && gapIn(day, x.gaps) > 0 && dayCoverage(day, x.gaps, {idle: d.secs, runs: d.runs}).touched !== 0,
+      carry: d.carry === true || carryOf(x.marks, {...q, day}) !== null, tier: d.mixed === true || Array.isArray(d.tiers) && new Set(d.tiers).size > 1,
+      partial: d.settled === 'part' && d.today !== true, unsettled: d.today === true || d.settled !== true && d.settled !== 'part'}
+    const list = OUT_REASONS.filter(k => has[k])
+    if (!list.length) { out.delete(day); kept.push(day); continue }
+    out.add(day); why[day] = list; n[list[0]]++
+  }
+  kept.sort()
+  return {out, n, why, all: days.size, kept: kept.length, left: days.size - kept.length, need: IDLE.days, enough: kept.length >= IDLE.days, from: kept[0] ?? null, to: kept.at(-1) ?? null}
+}
+// The optimizer's one answer for a page: idlePlan() with those days left out and idleCompare() of it, analysis only. f: idleFacts(); data:
+// daysOut() of the machine's days (without it nothing is known to be reliable). opt as idleCompare() has it, price above all.
+// enough false: "insufficient reliable data": the strategies are shown by themselves, with no difference between them, nothing ranked and
+// no saving named. It gives no order and nothing here reaches a price, a tier, a clock or a job.
+export function idleAdvice(f, now, data, opt) {
+  const set = idleObj(data) && data.out instanceof Set ? data : null, plan = idlePlan(f, now, set ? set.out : null), enough = set?.enough === true
+  return {plan, compare: idleCompare(plan.current, plan.others, {...(idleObj(opt) ? opt : {}), now, reliable: set && nat(set.kept) ? set.kept : 0}), enough,
+    kept: set ? set.kept : 0, need: IDLE.days, left: set ? set.left : 0, n: set ? set.n : null, from: set?.from ?? null, to: set?.to ?? null, analysisOnly: true}
+}
+// A part Lium said settles late: told at once, ahead of the dashboard's own rule of age. What is booked wins over what
+// was announced (settled: no delay). wide: said for everyone, not for one account or host. A wide delay is about a host's
+// day only when that day has an eligible idle part still unsettled, which the caller says with q.eligible === true: without
+// it a wide mark gives null. A mark that names the account or the host needs no such word.
+// now: the time in seconds (any finite number, the fraction is dropped). After the day announced the delay reads overdue:
+// still open, to be checked; nothing is taken as paid and no new day is made up. Without a clock overdue is null (not
+// known), never false. doubt: true where the mark is in doubt (then what it says is to be checked, its state included).
+// A day announced that cannot be read (marksRead does not read such a row; this is for a row handed over as it is) is
+// not "no day announced": expected is null, overdue is null (not known) and the answer is in doubt. With no day announced
+// at all nothing can be overdue: overdue is false.
+// Which mark is told where several fit: the first in marksNow's order that is not in doubt (Lium's own statement before a
+// provider's or the dashboard's), else the first.
+export function delayCheck(marks, q, settled, now) {
+  if (settled) return null
+  const unsure = m => markDoubt(m) || m.expected != null && !isDay(m.expected)
+  const all = marksFor(marks, q).filter(m => m.type === 'delay' && (markDoubt(m) || m.state === 'open') && (!markWide(m) || q.eligible === true))
+  const m = all.find(m => !unsure(m) && markSaid(m)) ?? all.find(m => !unsure(m)) ?? all[0]
+  if (!m) return null
+  const expected = isDay(m.expected) ? m.expected : null, clock = markTime(now)
+  const out = {mark: m, expected, overdue: expected === null ? (m.expected == null ? false : null) : clock === null ? null : clock >= startOf(expected) + DAY, wide: markWide(m)}
+  if (unsure(m)) out.doubt = true
+  return out
+}
+// An incident against a host's own idle time. runs: the host's idle stretches of that day, [[from, to], ...] in seconds
+// (stretches that overlap are counted once). Gives {mark, overlap} for an incident on q's day whose stretch holds some of
+// that idle time (overlap: those seconds), else null: a host that was rented, or not idle then, is not touched by it. Only
+// the idle part is ever asked (any other part: null). A mark that names the host or the account stands before a wide one,
+// and among marks of one kind the first in marksNow's order that holds idle time.
+// The result is information only: it has no amount (ref, was and adj of the row are not handed on), it changes no total and
+// no state, and an incident Lium closed is still told, with its state. doubt: true where the mark is in doubt.
+export function incidentCheck(marks, q, runs) {
+  if (q?.part !== 'idle') return null
+  const idle = []
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const a = Array.isArray(r) ? markTime(r[0]) : null, b = Array.isArray(r) ? markTime(r[1]) : null
+    if (a !== null && b !== null && a < b) idle.push([a, b])
+  }
+  idle.sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)
+  let best = null
+  for (const m of marksFor(marks, q)) {
+    const from = markTime(m.from), to = markTime(m.to), wide = markWide(m)
+    if (m.type !== 'incident' || !markDoubt(m) && m.state === 'revoked' || from === null || to === null || !(from < to)) continue
+    let overlap = 0, done = from
+    for (const [a, b] of idle) {
+      const lo = Math.max(a, done), hi = Math.min(b, to)
+      if (hi > lo) { overlap += hi - lo; done = hi }
+    }
+    if (overlap > 0 && Number.isFinite(overlap) && (!best || best.wide && !wide)) best = {m, overlap, wide}
+  }
+  if (!best) return null
+  const {ref, was, adj, ...mark} = best.m, out = {mark, overlap: best.overlap}
+  if (markDoubt(best.m)) out.doubt = true
+  return out
+}
+// ---- The state of one host-day's idle pay: the one answer for every place that shows it (owner, 2026-12-22) ----
+// Cards, tables, exports and notices all ask here, so no two of them call one day by two names. Three answers that stand side by
+// side and are never worked out from one another: a day can be booked, underbooked and of unverified receipt at once, and a day
+// that is booked below its reference stays booked.
+//   account   how far Lium's ledger is with it: 'booked' (settled), 'delayed', 'part', 'pending'. From settled, the delay marks,
+//             the day and the clock.
+//   check     what the amount comes to beside a reference: bookingCheck()'s state, from booked, ref and the underbooked marks
+//   received  whether the money is known to have arrived: 'confirmed' only on a receipt the caller hands in as confirmed, else
+//             'unverified'. A settled day is no receipt.
+// Given: {booked, settled, ref, marks, q, now, rules?, receipt?}
+//   booked    Lium's own idle figure of the day in dollars, null while it has none. Never an estimate.
+//   settled   true: Lium's ledger is done with it; 'part': with a part of it (some of the host's lines); anything else: not
+//             done. The word of the ledger alone: a figure on a day that still settles is Lium's preliminary one, and 'pending'.
+//   ref       the reference as bookingCheck() takes it. While a day still settles its figure grows by itself: hand the reference
+//             in with fits: false then, or the day reads below by an amount that is not final.
+//   marks     marksNow()'s answer. q: {workspace?, account, host, day, eligible?}, always about the idle part.
+//   now       seconds. rules: the owner's hours (RULES), of which `long` is used here
+//   receipt   {confirmed: true, source?, at?}: a payment record of this very pay, or the owner's word
+// delayed: Lium said so (delayCheck(), its own statement and not in doubt), ahead of the rule of age; or the day is `long` hours or
+// more past its end and not settled, as moneyOf() reads it. A day settled in part is delayed only by Lium's word. Past the day
+// Lium named it stays delayed, with delay.overdue: true: to be checked, nothing confirmed or moved.
+// pay: where making good stands, by the books first: 'full' or 'partial' only where an increment is on file, whatever was said;
+// 'declined' or 'undecided' as Lium said it and nothing came; else null (nothing said, or said by somebody else).
+// sources: what the answers rest on, each {of: 'account' | 'check' | 'received', kind}:
+//   'ledger'     the ledger's word {settled}         'age'      the rule of age {hours} (whole hours since the day ended)
+//   'mark'       {id, rev, type, state, day, to, told, source, expected, cause?, level?, pay?, doubt?}
+//   'reference'  {usd, basis}                        'receipt'  {source, at}
+// booking, delay: the two checks' own answers, for the amounts, the expected day and the mark. No total takes anything from here.
+export const IDLE_ANSWERS = {account: ['booked', 'pending', 'part', 'delayed'], check: ['underbooked', 'corrected', 'declined', 'below', 'above', 'match', 'check', 'nodata'],
+  pay: [...MARK_PAYS, null], received: ['unverified', 'confirmed']}
+export function idleState(given) {
+  const x = idleObj(given) ? given : {}, q = {...(idleObj(x.q) ? x.q : {}), part: 'idle'}, done = x.settled === true
+  const booking = bookingCheck(x.booked, x.ref, x.marks, q), delay = delayCheck(x.marks, q, done, x.now)
+  const clock = idleClock(x.now), long = idleObj(x.rules) && num(x.rules.long) ? x.rules.long : RULES.long
+  const hours = isDay(q.day) && clock !== null ? ageOf(q.day, clock) : null
+  const said = delay !== null && delay.doubt !== true && markSaid(delay.mark), part = x.settled === 'part', aged = !done && !said && !part && hours !== null && hours >= long
+  const sources = [], receipt = idleObj(x.receipt) && x.receipt.confirmed === true ? x.receipt : null
+  const mark = (of, m, doubt, expected) => sources.push({of, kind: 'mark', id: idleTag(m.id), rev: nat(m.rev) ? m.rev : 0, type: idleTag(m.type), state: idleTag(m.state), day: idleTag(m.day), to: idleTag(m.to),
+    told: idleTag(m.told), source: idleTag(m.source), expected, ...markStanding(m), ...(doubt ? {doubt: true} : {})})
+  sources.push({of: 'account', kind: 'ledger', settled: done ? true : part ? 'part' : false})
+  if (delay) mark('account', delay.mark, delay.doubt === true, delay.expected)
+  if (aged) sources.push({of: 'account', kind: 'age', hours: Math.floor(hours)})
+  if (booking.mark) mark('check', booking.mark, booking.doubt === true, isDay(booking.mark.expected) ? booking.mark.expected : null)
+  if (booking.ref !== null) sources.push({of: 'check', kind: 'reference', usd: booking.ref, basis: idleTag(booking.basis)})
+  if (receipt) sources.push({of: 'received', kind: 'receipt', source: idleTag(receipt.source), at: idleTag(receipt.at)})
+  const word = booking.mark && markSaid(booking.mark) && (booking.pay === 'declined' || booking.pay === 'undecided') ? booking.pay : null
+  return {account: done ? 'booked' : said || aged ? 'delayed' : part ? 'part' : 'pending', check: booking.state,
+    pay: booking.outcome === 'none' ? 'declined' : booking.outcome ?? word, received: receipt ? 'confirmed' : 'unverified', sources, booking, delay}
+}
+// ---- Lium's own sum for chosen days ("Selected days") beside the dashboard's live estimate ----
+// Lium's page adds the parts of a node's day as its ledger gives them, the part paid so far of a day that still settles
+// included (it is marked with an asterisk), and leaves out idle pay that has no figure yet, which reads Pending
+// (docs.lium.io, Provider Portal, Earnings, as saved 2026-12-22). selected() does the same from the node ledger as read:
+//   a figure, also one written with an asterisk or spaces after it, counts
+//   no figure yet (null, absent, empty text, the word Pending) waits: counted in waits, not zero and not estimated. The
+//   page says Pending of idle pay; here the word is read the same way in any part, and adj has no count of waits.
+//   a figure that is there and cannot be read (other text, text longer than 40 characters, another type, an amount beyond
+//   what micro() takes) is neither zero nor waiting: it is counted in unread, and the result then carries ok: false,
+//   because its sums miss that figure. unread and ok are there only in that case.
+// Whole millionths of a dollar, the unit the service stores: each figure is rounded to a millionth before it is added, so
+// a figure written with more than six decimals is not added at its full precision (up to half a millionth a figure).
+// rows: [{rent, idle, extra, adj}] in dollars (a number, or text as a statement writes it).
+const MARK_TEXT = 40
+function markFigure(v) {
+  if (v == null) return undefined
+  if (typeof v === 'string') {
+    v = v.trim()
+    if (v === '') return undefined
+    if (v.endsWith('*')) v = v.slice(0, -1).trimEnd()
+    if (v.length > MARK_TEXT) return null
+    if (v.toLowerCase() === 'pending') return undefined
+  } else if (!num(v)) return null
+  const m = micro(v)
+  return Number.isSafeInteger(m) ? m : null
+}
+export function selected(rows) {
+  const sums = {rent: 0, idle: 0, extra: 0, adj: 0}, waits = {rent: 0, idle: 0, extra: 0}, unread = {rent: 0, idle: 0, extra: 0, adj: 0}
+  let ok = true
+  for (const r of Array.isArray(rows) ? rows : []) for (const k of PARTS) {
+    const v = markFigure(r?.[k])
+    if (v === undefined) { if (k !== 'adj') waits[k]++ } else if (v === null || !Number.isSafeInteger(sums[k] + v)) { unread[k]++; ok = false } else sums[k] += v
+  }
+  const total = sums.rent + sums.idle + sums.extra + sums.adj, out = {...sums, total, waits}
+  return ok && Number.isSafeInteger(total) ? out : {...out, unread, ok: false}
+}
+// Why the live estimate differs from Lium's sum, in millionths. official: selected() of the node ledger. given: the same
+// parts as the dashboard's own lines carry them (Lium's figures, shared out over cards). live: the lines with the
+// estimates in (no own-pool mining: that is not Lium's money).
+//   rent   what the leases' rate x time say beyond the rent booked so far
+//   idle   idle pay estimated where Lium has no figure yet
+//   extra  rented extra estimated where Lium has no figure yet
+//   adj    adjustments (the same on both sides unless one is behind)
+//   rest   what none of these explains: the lines and the node ledger not being of the same moment
+// A figure is a number of millionths: one with a fraction is rounded to the nearest whole, an absent one is 0. Text or any
+// other type, a side that is no object or that itself says ok: false, or numbers too large to add exactly: no difference
+// is given (every field null) and the result carries ok: false (only then). rent + idle + extra + adj + rest is total.
+export function liveGap(official, given, live) {
+  const none = {rent: null, idle: null, extra: null, adj: null, total: null, rest: null, ok: false}
+  if (![official, given, live].every(o => o !== null && typeof o === 'object' && !Array.isArray(o) && o.ok !== false)) return none
+  let ok = true
+  const whole = x => { if (!Number.isSafeInteger(x)) ok = false; return x }
+  const v = (o, k) => o[k] == null ? 0 : num(o[k]) ? whole(Math.round(o[k]) + 0) : whole(null)
+  const out = {}, sum = {official: 0, given: 0, live: 0}
+  let parts = 0
+  for (const k of PARTS) {
+    const o = v(official, k), g = v(given, k), l = v(live, k)
+    out[k] = whole(l - g); parts = whole(parts + out[k])
+    sum.official = whole(sum.official + o); sum.given = whole(sum.given + g); sum.live = whole(sum.live + l)
+  }
+  out.total = whole(sum.live - sum.official); out.rest = whole(sum.given - sum.official)
+  return ok && whole(parts + out.rest) === out.total ? out : none
 }
