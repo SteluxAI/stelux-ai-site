@@ -1765,15 +1765,18 @@ function idleStats(h,ids,skip=null,any=false){
  }
  // One booking basis only: that of the day it is for, else that of the newest day. Days of two bases are never averaged together.
  side??=rows.reduce((a,x)=>!a||x.date>a.date?x:a,null)?.side??null
+ // Where none of its days is settled yet, the days of the other basis stand in, by themselves, and the rate says so (apart).
+ const usable=rows.filter(r=>!r.blind),apart=!!skip&&sum(usable.filter(r=>r.side===side),r=>r.h)<1
+ if(apart)side=usable.reduce((a,x)=>!a||x.date>a.date?x:a,null)?.side??null
  // Which hours of a day without all its reports were paid is not known: such a day has no rate, also where no other day is left.
- const known=rows.filter(r=>r.side===side&&!r.blind),newest=list=>{const dates=[...new Set(list.map(r=>r.date))].sort().slice(-RECENT);return list.filter(r=>dates.includes(r.date))}
+ const known=usable.filter(r=>r.side===side),newest=list=>{const dates=[...new Set(list.map(r=>r.date))].sort().slice(-RECENT);return list.filter(r=>dates.includes(r.date))}
  let use=newest(known.filter(r=>!overpaid(r.date)))
  if(sum(use,r=>r.h)<1)use=newest(known)
  const pay=sum(use,r=>r.pay),hours=sum(use,r=>r.h),guess=use.some(r=>r.guess)
  // A host that changed mode is paid by other rules from then on (Spot's idle pay is at most 80% of Secure's): its idle pay is
  // estimated from its whole days in the present mode only. Until one has settled, from its earlier days, and marked estimated.
  if(hours<1)return first?idleStats(h,ids,skip,true):null
- return {pay:pay/hours,guess:guess||any&&!!tierFrom(h),older:any&&!!tierFrom(h),got:pay,hours}
+ return {pay:pay/hours,guess:guess||any&&!!tierFrom(h),older:any&&!!tierFrom(h),...(apart&&{apart}),got:pay,hours}
 }
 // How the marks are asked about one host's idle pay of a day (recon.js: marksFor()).
 const markAsk=(i,date)=>({account:acctOf(payBook(),data.hosts[i])||undefined,host:TAGS[i],day:date,part:'idle'})
@@ -1785,6 +1788,7 @@ const idleOff=(i,date)=>memoOf('offs',i,b=>R.marksOut(b.marks,markAsk(i,''))).ha
 // By which basis Lium books the idle pay of a day's work (recon.js: IDLE_BASIS). The sample's days are all of one kind.
 const basisOf=(i,date)=>memoOf('bases',i+' '+date,b=>data.hosts[i]?.demo?{basis:'other',by:'rule',mark:null,review:false,decision:{state:'unknown'}}:R.basisOf(b.marks,markAsk(i,date),b.c?.prefs?.kind??null))
 const basisSide=(i,date)=>R.basisKey({day:date,basis:basisOf(i,date).basis})
+const apartSay=()=>T(`Rate from days before the booking change of ${dword(R.dayOf(Date.parse(R.IDLE_BASIS.from)/1000))}. Later days may be booked differently.`,`单价取自${dword(R.dayOf(Date.parse(R.IDLE_BASIS.from)/1000))}记账变化之前的日子，之后的记账可能不同。`)
 // The rate a card's idle minutes are estimated at: its own; else its host's; else the average of cards of the same model on the
 // other hosts. how: 'own', 'host' or 'model'. null: nothing settled to go by yet.
 function idleRateOf(h,id,skip=null){
@@ -1793,7 +1797,8 @@ function idleRateOf(h,id,skip=null){
  const host=idleStats(h,new Set(h.cards.map(c=>c.id).concat(id?[id]:[])),skip)
  if(host)return {...host,how:'host'}
  const like=data.hosts.filter(x=>x!==h&&sameModel(x.model,h.model)).map(x=>idleStats(x,new Set(x.cards.map(c=>c.id)),skip)).filter(Boolean)
- return like.length?{pay:sum(like,x=>x.pay)/like.length,guess:like.some(x=>x.guess),how:'model'}:null
+ const alike=like.some(x=>!x.apart)?like.filter(x=>!x.apart):like
+ return alike.length?{pay:sum(alike,x=>x.pay)/alike.length,guess:alike.some(x=>x.guess),...(alike[0].apart&&{apart:true}),how:'model'}:null
 }
 // A card's rented extra per rented hour over its settled days (the last 14). 0 without any.
 function extraRateOf(i,id,any=false){
@@ -2446,6 +2451,7 @@ function estNote(days){
   t.eidle?T(`idle pay ≈ ${usd(t.eidle/100)}${how('prelim')?', Lium\'s preliminary figure where it has one,':''} from the idle time × the card's settled pay per idle hour`,`空闲补助 ≈ ${usd(t.eidle/100)}${how('prelim')?'：有 Lium 预估数的用预估数，':'：'}其余按空闲时长 × 这张卡已结算日的每空闲小时平均`):'',
   t.eextra?T(`rented extra ≈ ${usd(t.eextra/100)}`,`出租奖励 ≈ ${usd(t.eextra/100)}`):''].filter(Boolean)
  return T('Days Lium has not settled yet are estimated: ','Lium 还没结算的日子先按估算计入：')+(by.length?by.join(T('; ','；')):T('nothing to add so far','目前没有要补的'))+T('. Once a day settles, Lium\'s own figures replace the estimate.','。结算后换成 Lium 的实际金额。')
+  +(L.some(l=>l.how.rate?.apart)?' '+apartSay():'')
   +(how('norate')?T(' A card with no settled idle pay to go by yet has its idle time left out.',' 还没有已结算补助可参照的显卡，空闲时间暂不计入。'):'')
   +(data.hosts.some(h=>tierFrom(h)&&tierFrom(h)>day(data.time-14*86400))?T(' A host that changed its rental mode has its idle pay estimated from its settled days in the new mode; until one has settled, from the days before, so the figure is only a guide.',' 切换过租赁模式的主机，空闲补助只按新模式下已结算的日子估算；新模式还没有结算日时先按切换前的日子估算，仅供参考。'):'')
 }
@@ -3521,20 +3527,20 @@ const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Work
 // now per card. Null until a day settles.
 function idlePay(h,ids){const s=idleStats(h,ids);return s?s.pay:null}
 function pearlNow(h){
- const r=idleRateOf(h,null)
+ const r=idleRateOf(h,null,day(data.time))
  if(!r)return null
  const p=h.power_now,power=N(p?.wall_w)&&N(p?.rate)&&h.cards.length?p.wall_w/1000*p.rate/h.cards.length:null
- return {pay:r.pay,power,net:N(power)?afterFee(r.pay)-power:null,how:r.how,approx:r.how!=='host'||r.guess}
+ return {pay:r.pay,power,net:N(power)?afterFee(r.pay)-power:null,how:r.how,apart:!!r.apart,approx:r.how!=='host'||r.guess||!!r.apart}
 }
 // The idle pay a card is counted at, wherever a card's rate is used (idleRateOf): its own; where it has no settled idle hour of
 // its own yet (a new card, or one rented throughout its last 14 days), its host's average; where the host has none either, the
 // same model's on the other hosts. host: not its own (shown "host average" or "model average"); approx: shown with ≈, as is
 // a rate from days whose idle time was not all on record. null: nothing settled to go by.
 function idleRate(h,c){
- const r=idleRateOf(h,c.id||null)
+ const r=idleRateOf(h,c.id||null,day(data.time))
  if(!r)return null
  const power=cardCost(h,c)
- return {pay:r.pay,net:N(power)?afterFee(r.pay)-power:null,host:r.how!=='own',how:r.how,approx:r.how!=='own'||r.guess}
+ return {pay:r.pay,net:N(power)?afterFee(r.pay)-power:null,host:r.how!=='own',how:r.how,apart:!!r.apart,approx:r.how!=='own'||r.guess||!!r.apart}
 }
 const pearlCard=(h,c)=>{const r=idleRate(h,c);return r&&!r.host?r:null}
 // What one card costs an hour in electricity now: its own measured draw plus an equal share of the rest of its host. Null without readings.
@@ -3894,12 +3900,13 @@ function rentPop(h){
 }
 // The idle pay's details: a day of it for the GPUs mining now, what is left of the rate after Lium's fee and electricity, today's
 // part, the settled days the rate comes from, and what it is.
+const ioLink=h=>h.opt?button('iopt'+data.hosts.indexOf(h),T('Idle Profit Optimizer','空闲收益优化'),T('Idle Profit Optimizer','空闲收益优化')+I('next',14),'link'):''
 function idlePop(h){
  const p=pearlNow(h),s=idleStats(h,new Set(h.cards.map(c=>c.id))),n=h.cards.filter(c=>c.mode==='pearl').length,unit=T('/ GPU·h','/ 卡·小时'),long=s=>num(s/3600,1)+' '+unit.replace(/^\/\s*/,'')
  const mine=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&!noIdle(l)),today=centOf(sum(mine,l=>l.m.idle))/100,time=sum(mine,l=>idleTime(l).s)
  const est=mine.some(l=>estOf.idle(l)||l.open),name=T('Idle pay','空闲补助')
  const help=!p&&unsaid(h)?T('Lium\'s ledger shows what it booked for each settled day. An hourly rate needs each GPU\'s idle hours, which this host does not send yet.','Lium 的账本里有每个结算日记账的金额。每小时单价要用到每张卡的空闲时长，这台主机暂时还没有上报。'):!p?T('Settling: the rate shows once Lium has settled this host\'s first idle day.','待结算：Lium 结算完这台主机的第一个空闲日后，这里会显示单价。'):
-  p.how==='model'?T('This host has no settled idle day yet, so the average of your other hosts of this model is used.','这台主机还没有已结算的空闲日，先按你同型号主机的平均值估算。'):
+  p.how==='model'?T('This host has no settled idle day yet, so the average of your other hosts of this model is used.','这台主机还没有已结算的空闲日，先按你同型号主机的平均值估算。'):p.apart?apartSay():
   T('With no renter, Lium runs its default job (Pearl) and pays for the idle hours. The rate is what Lium booked for this host on its latest settled days.','没有租客时，Lium 跑默认任务（Pearl），并按空闲小时付补助。单价按 Lium 在这台主机最近结算日的记账金额计算。')
  return `<div class="ipop"><div class="iptop"><strong>${name}</strong><small>${payName(h)} ${stamp(h.at)}</small></div>
  <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="mint">${p&&n?'≈ '+usd(p.pay*24*n):'—'}</strong><small>${n?gpuCount(n)+' × '+lasts(86400):T('Not mining now','暂未挖矿')}</small></div>
@@ -3907,7 +3914,7 @@ function idlePop(h){
  <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length&&(p||!unsaid(h))?`${p?(est?'≈ ':'')+usd(today):T('Settling','待结算')} · ${long(time)}`:'—'}</b></div>
  <div class="ipline"><span>${T('Latest settled days','最近结算日')}</span><b>${s?`${usd(s.got)} · ${s.guess?'≈ ':''}${long(s.hours*3600)}`:unsaid(h)?paidDay(h):'—'}</b></div>
  <small>${help}</small>
- <div class="ipline"><a href="${LIUM_JOBS}" target="_blank" rel="noopener noreferrer">${T('Lium\'s guide','Lium 的说明')} ↗</a>${button('earn',T('View ledger','查看明细'),T('View ledger','查看明细')+I('next',14),'link')}</div></div>`
+ ${ioLink(h)?`<div class="ipline">${ioLink(h)}</div>`:''}<div class="ipline"><a href="${LIUM_JOBS}" target="_blank" rel="noopener noreferrer">${T('Lium\'s guide','Lium 的说明')} ↗</a>${button('earn',T('View ledger','查看明细'),T('View ledger','查看明细')+I('next',14),'link')}</div></div>`
 }
 // A machine added from the Lium account, on which the dashboard's programs are not installed: what Lium says of it, and only that.
 // Every host the answer has, two at least (the power settings name one value for each).
@@ -5506,7 +5513,7 @@ function payPayouts(){
  const lab=(n,v)=>`<small class="only6 lab">${n}</small>${v}`
  const lines=list.map(p=>{
   const g=R.grossOf(p,b.rate(p)),mine=b.c.allocations.filter(l=>l.payout===p.id),ds=[...new Set(mine.map(l=>l.day))].sort(),fee=N(p.fee)?um(p.fee):N(g.usd)&&N(p.net)?'≈ '+um(g.usd-p.net):'—'
-  return Object.assign([button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+I('next',12),'link dlink'),methodName(p.method)+(accTag(p.account)?`<small class="under">${accTag(p.account)}</small>`:'')+`<small class="when">${dword(p.received||p.sent)}</small>`,lab(cols[2],N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'),lab(cols[3],fee),lab(cols[4],`<b class="bk">${um(p.net)}</b>`),(t=>t?`<code title="${e(t)}">${e(shortTx(t))}</code>`:'—')(p.tx||rcOf(p)?.logs?.find(l=>l.linked)?.tx),rcOn()?`<div class="pstat">${rcBadge(p,rcOf(p))}${trail(p,rcOf(p))}</div>`:payBadge(p)+(p.status==='sent'&&p.source==='lium'&&maybeFor(p)?`<small class="under maybe">${T('candidate, not verified','候选，未核实')}</small>`:''),
+  return Object.assign([button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+I('next',12),'link dlink'),methodName(p.method)+(accTag(p.account)?`<small class="under">${accTag(p.account)}</small>`:'')+`<small class="when">${dword(p.received||p.sent)}</small>`,lab(cols[2],N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'),lab(cols[3],fee),lab(cols[4],`<b class="bk">${um(p.net)}</b>`),(t=>t?`<code title="${e(t)}">${e(shortTx(t))}</code>`:'—')(p.tx||rcOf(p)?.logs?.find(l=>l.linked)?.tx),rcOn()?`<div class="pstat">${rcBadge(p,rcOf(p))}${trail(p,rcOf(p))}</div>`:maybeFor(p)&&p.source!=='lium'?stateBadge('unverified',T('candidate, not verified','候选，未核实')):payBadge(p)+(maybeFor(p)&&p.status!=='failed'?`<small class="under maybe">${T('candidate, not verified','候选，未核实')}</small>`:''),
    ds.length?`<div class="pstat"><span>${dspan(ds)}</span><small class="under${R.linkOf(mine)==='chosen'?'':' maybe'}">${R.linkOf(mine)==='chosen'?T('The days you chose','你选择的日子'):maybeSay()}</small></div>`:p.status==='failed'?'—':button('mxpay-'+p.id,T('Choose the days this payout is for','选择这笔付款对应的日子'),T('Choose days','选择日期'),'link')],{act:'mxpay-'+p.id,cls:'prow'})
  })
  const t=R.stages([],list,b.c.allocations,{rate:b.rate,apart:b.apart})
@@ -5560,12 +5567,12 @@ async function paySave(){
 }
 // Records of the owner that may be a payout's receipt, and those that are: by their word alone, one press each way. Where the receipt
 // service answers, the same stands in its own steps.
-const maybeFor=p=>{const b=payBook();b.maybe??=new Map(b.ok?R.candidates(b.c.payouts).map(x=>[x.payout,x]):[]);return b.maybe.get(p.id)||null}
+const maybeFor=p=>{const b=payBook();if(!b.maybe){b.maybe=new Map();if(b.ok)for(const x of R.candidates(b.c.payouts))for(const id of [x.payout,...x.records])b.maybe.set(id,x)}return b.maybe.get(p.id)||null}
 function recordRows(p){
- if(rcOn()||p.source!=='lium')return ''
- const b=payBook(),own=!readOnly(),find=id=>b.c.payouts.find(x=>x.id===id)||(b.c.linked||[]).find(x=>x.id===id),line=r=>`<b>${um(r.net??r.gross)}</b> · ${r.received||r.sent?dword(r.received||r.sent):'—'} · ${r.source==='csv'?T('CSV import','CSV 导入'):T('Entered by hand','手动添加')}`
- const x=maybeFor(p),can=x&&x.records.map(find).filter(Boolean),got=p.status==='received'?(p.credit?.by||[]).flatMap(b=>b.records).map(find).filter(Boolean):[]
- return `${can?.length?`<h4>${T('candidate, not verified','候选，未核实')}</h4><div class="rlog cand1"><small>${can.map(line).join('<br>')}${x.why?.length?'<br>'+x.why.map(whyName).filter(Boolean).join(cjk()?'、':', '):''}</small><span class="row">${own?button('mxcredit '+p.id+' '+x.records.join(','),T('Link to this payout','对应到这笔付款'),T('Link to this payout','对应到这笔付款'),'inspect'):''}</span></div>`:''}${got.map(r=>`<div class="rlog"><small>${line(r)}</small></div>`).join('')}${p.status==='received'&&own?`<div class="row">${button('mxuncredit '+p.id,T('Remove link','取消对应'),T('Remove link','取消对应'),'link quiet')}</div>`:''}`
+ if(rcOn())return ''
+ const b=payBook(),own=!readOnly(),find=id=>b.c.payouts.find(x=>x.id===id)||(b.c.linked||[]).find(x=>x.id===id),line=r=>`<b>${um(r.net??r.gross)}</b> · ${r.received||r.sent?dword(r.received||r.sent):'—'} · ${r.source==='lium'?T('Lium\'s account ledger','Lium 账户账本'):r.source==='csv'?T('CSV import','CSV 导入'):T('Entered by hand','手动添加')}`
+ const x=maybeFor(p),can=x&&(p.source==='lium'?x.records:[x.payout]).map(find).filter(Boolean),got=p.status==='received'?(p.credit?.by||[]).flatMap(b=>b.records).map(find).filter(Boolean):[]
+ return `${can?.length?`<h4>${T('candidate, not verified','候选，未核实')}</h4><div class="rlog cand1"><small>${can.map(line).join('<br>')}${x.why?.length?'<br>'+x.why.map(whyName).filter(Boolean).join(cjk()?'、':', '):''}</small><span class="row">${own?button('mxcredit '+x.payout+' '+x.records.join(','),T('Link to this payout','对应到这笔付款'),T('Link to this payout','对应到这笔付款'),'inspect'):''}</span></div>`:''}${got.map(r=>`<div class="rlog"><small>${line(r)}</small></div>`).join('')}${p.source==='lium'&&p.status==='received'&&own?`<div class="row">${button('mxuncredit '+p.id,T('Remove link','取消对应'),T('Remove link','取消对应'),'link quiet')}</div>`:''}`
 }
 function openPayout(id){
  const b=payBook(),p=b.ok&&b.c.payouts.find(x=>x.id===id)
@@ -6113,7 +6120,7 @@ function openGpuDay(k){
   l.c.erent?l.how.lease?T(`Rent: Lium shows ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))} so far, not booked yet; the leases' rate × their time on this day × 95% (Lium keeps 5% of rent) comes to ${usd(l.c.rent/100)}${l.how.asked?' (a lease whose rate is not known yet counted at the asking price)':''}.`,`租金：Lium 目前显示 ${usd(sum(l.units,u=>N(u.rent)?u.rent:0))}，尚未记账；按租约单价 × 当天时长 × 95%（Lium 收取租金的 5%）是 ${usd(l.c.rent/100)}${l.how.asked?'（有租约单价未知，按挂牌价计）':''}。`)
    :T(`Rent: Lium's figure, ${usd(l.c.rent/100)}, not settled yet.`,`租金：Lium 显示的 ${usd(l.c.rent/100)}，尚未结算。`):'',
   l.c.eidle?l.how.prelim?T(`Idle pay: Lium's preliminary figure, ${usd(l.c.idle/100)}.`,`空闲补助：Lium 的预估数 ${usd(l.c.idle/100)}。`)
-   :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`):'',
+   :T(`Idle pay: ${hrs(t.s)} idle × ${price(r?.pay??0)} per idle hour, ${whose} average on settled days${r?.guess?' (some of them without all their idle time on record)':''}.`,`空闲补助：空闲 ${hrs(t.s)} × 每空闲小时 ${price(r?.pay??0)}，即${whose}已结算日的平均${r?.guess?'（其中有的日子空闲时间记录不完整）':''}。`)+(r?.apart?gapSp()+apartSay():''):'',
   l.open&&l.how.norate?T('No settled idle pay to go by yet, so its idle time is not counted.','还没有已结算的补助可参照，空闲时间暂不计入。'):'',
   !why&&!l.units.some(x=>x.recorded)?T('This day has no hour-by-hour record of the card, so its rented and idle hours are from the lease samples.','这一天没有这张卡的逐时记录，出租和空闲时长来自租约采样。'):'',
   l.c.soft?T('Once the day settles, Lium\'s own figures replace the estimates.','结算后换成 Lium 的实际金额。'):'',
@@ -8059,7 +8066,7 @@ function idleBody(i,date,sheet){
   cell(T('Estimated difference from historical baseline','相对历史参考费率的估算差额'),N(j.less)?'≈ '+um(j.less):'—',N(j.less)?T('An estimate for reading only: it is in no total.','仅供参考的估算，不计入任何合计。'):'','wide'),
   cell(T('Possible cause','可能原因'),why.length?why.map(t=>`<span>${t}</span>`).join(''):'—','','wide idlewhy'),
   cell(T('Medians of settled days','已结算日中位数'),base?`${T('7 d','7 天')} ${med(base.m7,base.on)} · ${T('14 d','14 天')} ${med(base.m14,base.on14)} · ${T('30 d','30 天')} ${med(base.m30,base.on30)}`:'—','','wide'),
-  ...cut.left?[cell(T(`Days left out: ${cut.left}`,`未计入的天数：${cut.left}`),R.OUT_REASONS.filter(k=>cut.n[k]).map(k=>`${({basis:T('other booking basis','记账口径不同'),mixed:T('mixed booking basis','口径混合'),review:T('booking under review','记账核对中'),coverage:T('reports missing','缺少报告'),carry:T('pay booked on another day','补助记在其他日期'),tier:T('rental mode changed','出租模式有变'),partial:T('partly settled','部分结算'),unsettled:T('not settled','未结算')})[k]} ${cut.n[k]}`).join(' · '),'','wide')]:[],
+  ...cut.left?[cell(T(`Days left out: ${cut.left}`,`未计入的天数：${cut.left}`),outSay(cut),'','wide')]:[],
   cell(T('Last updated','最后更新'),read,T('when Lium\'s ledger was last read','上次读取 Lium 账本的时间'),'wide')]
  const spans=[7,14,30,'page'].map(s=>button('idlespan'+s,s==='page'?T('The days chosen at the top of the page','跟随页面上方选择的日期'):T(`Last ${s} days`,`最近 ${s} 天`),s==='page'?T('Custom','自定义'):s+T('D',' 天'),idleSpan===s?'on':'',pressed(idleSpan===s))).join('')
  const list=range?b.judged.filter(x=>x.day>=range[0]&&x.day<=range[1]).reverse():[],histWord=idleHist?T('Hide history','收起历史'):T('View history','查看历史')
@@ -8069,17 +8076,135 @@ function idleBody(i,date,sheet){
  <dl class="idlegrid">${grid.join('')}</dl>
  <div class="spread idlebar"><h4>${T('Rate by UTC day','每个账单日的费率')}</h4><div class="toggle" role="group" aria-label="${T('Days shown','显示天数')}">${spans}</div></div>
  ${range?idleChart(i,date,range[0],range[1],sheet):''}
- <div class="row acts idleacts">${button('idlehist',histWord,histWord+CARET,'link'+(idleHist?' up':''),` aria-expanded="${idleHist}"`)}<a class="link" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('View Lium earnings','查看 Lium 收益')} <span aria-hidden="true">↗</span></a>${sheet?button('idlesee'+key,T('Open on the Earnings page','在收益页查看'),T('Open on Earnings','在收益页查看')+I('next',15),'link'):''}</div>
+ <div class="row acts idleacts">${button('idlehist',histWord,histWord+CARET,'link'+(idleHist?' up':''),` aria-expanded="${idleHist}"`)}<a class="link" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('View Lium earnings','查看 Lium 收益')} <span aria-hidden="true">↗</span></a>${ioLink(h)}${sheet?button('idlesee'+key,T('Open on the Earnings page','在收益页查看'),T('Open on Earnings','在收益页查看')+I('next',15),'link'):''}</div>
  <div class="tablewrap idlehist"${idleHist?'':' hidden'}><table class="idletable"><thead><tr><th>${T('UTC day','账单日（UTC）')}</th><th>${T('Idle GPU·h','空闲卡·小时')}</th><th>${T('Reported by Lium','Lium 上报金额')}</th><th>${T('Rate','费率')}</th><th>${T('Against usual','相对平时')}</th><th>${T('Status','状态')}</th></tr></thead><tbody>${rows}</tbody></table></div>`
 }
 // The Earnings panel: one line while closed (how many days are worth a look), the whole analysis once opened.
 function idlePanel(){
  const shown=hosts().map(h=>data.hosts.indexOf(h)),n=sum(shown,k=>idleTold(k).length),open=idleOut===true,f=open?idleFocus():null,name=T('Idle reward analysis','空闲补助分析')
- const word=open?T('Hide the analysis','收起分析'):T('Show the analysis','展开分析'),short=open?T('Hide','收起'):T('Show','展开'),say=n?`<span class="orange">${n===1?T('1 day to look at','1 天需要关注'):T(`${n} days to look at`,`${n} 天需要关注`)}</span>`:T('Nothing unusual in the last 7 days','最近 7 天未发现异常')
+ const word=open?T('Hide the analysis','收起分析'):T('Show the analysis','展开分析'),short=open?T('Hide','收起'):T('Show','展开'),say=n?`<span class="orange">${n===1?T('1 day to look at','1 天需要关注'):T(`${n} days to look at`,`${n} 天需要关注`)}</span>`:T(`Nothing unusual in the last ${TOLD} days`,`最近 ${TOLD} 天未发现异常`)
  const about=T('Each UTC day\'s idle reward per idle GPU hour, beside the same host\'s own settled days (the median of its newest 7; at least 3 are needed, else the comparison is marked low confidence). Under 15% lower is normal, 15–30% is watched, 30–50% is a warning, 50% or more a significant drop. A day that still settles is not judged: only the amount Lium shows so far is listed. The difference shown is an estimate for reading and is in no total; own-pool mining days are left out.','每个 UTC 账单日「每空闲卡·小时的空闲补助」，和同一台主机自己已结算的日子比较（取最近 7 个已结算日的中位数；不足 3 天时标为可信度低）。低不到 15% 属正常，15–30% 留意，30–50% 偏低，50% 及以上为显著下降。仍在结算的日子不作判断，只列出 Lium 目前给出的金额。显示的差额仅供参考，不计入任何合计；自有矿池挖矿的日子不参与。')
  const chips=open&&shown.length>1?`<div class="row idlehosts" role="group" aria-label="${T('Host','主机')}">${shown.map(k=>button('idlehost'+k,hostText(data.hosts[k]),(idleTold(k).length?point('orange'):'')+hostName(data.hosts[k]),'pick'+(f?.i===k?' on':''),pressed(f?.i===k))).join('')}</div>`:''
  return `<section class="panel full idlean"><div class="spread"><h2>${name} <small>${say}</small>${hint(name,about)}</h2>${button('idlemore',word,short+CARET,'link'+(open?' up':''),` aria-expanded="${open}"`)}</div>
  <div class="idlebox"${open?'':' hidden'}>${f?chips+idleBody(f.i,f.day,false):''}</div></section>`
+}
+// The days left out of a comparison, by reason and number. cut: R.daysOut()'s.
+const outSay=cut=>cut.left?R.OUT_REASONS.filter(k=>cut.n[k]).map(k=>`${({basis:T('other booking basis','记账口径不同'),mixed:T('mixed booking basis','口径混合'),review:T('booking under review','记账核对中'),coverage:T('reports missing','缺少报告'),carry:T('pay booked on another day','补助记在其他日期'),tier:T('rental mode changed','出租模式有变'),partial:T('partly settled','部分结算'),unsettled:T('not settled','未结算')})[k]} ${cut.n[k]}`).join(' · '):''
+const gapStop=()=>cjk()?'。':'. '
+// ---- Idle Profit Optimizer (owner, 2026-12-22): the host's idle strategies side by side. Analysis only. ----
+// The plan is the service's (h.opt.plan, R.idlePlan there): the page never makes one, and without one it shows no figure. The
+// figures are R.idleCompare()'s on the inputs at the top of the sheet, each with where it comes from: the electricity price
+// of the page's own setting, the host's rented share, the machine's draw with every card idle and with every card rented.
+// A draw the plan lacks is taken from the page's own reading (the wall figure of the host's card, as the service works it out
+// from the owner's power settings), and only where that reading says something: every card idle, or every card rented; it
+// stands in its field, named as this page's reading. A what-if changes this sheet alone. Nothing is saved, no request is made,
+// and no control here sets a price, a tier, a clock or a job.
+let ioAt=-1,ioIn={util:'',price:'',wi:'',wr:''}
+const IO_KEYS=['util','price','wi','wr']
+const ioShow=(k,v)=>N(v)?String(+(k==='util'?v*100:v).toFixed(k==='price'?4:1)):''
+const ioNum=(k,s)=>{const v=String(s??'').trim();if(!/^\d+(\.\d+)?$/.test(v))return null;const x=+v;return k==='util'?x<=100?x/100:null:x}
+// What is on file for each input, and whose it is: 'plan' (the service's), 'page' (this page's own reading), null (not known).
+function ioBase(h,plan){
+ const cur=plan.current||{},pw=cur.watts||{},wall=N(h.power_now?.wall_w)&&h.power_now.wall_w>=0?h.power_now.wall_w:null,n=h.cards.length,out=h.cards.filter(c=>c.mode==='rented').length
+ const w=h.window,share=w?.coverage&&N(w.occupancy_lower_bound)?w.occupancy_lower_bound:null,p=priceNow(),no={v:null,src:null}
+ return {util:N(cur.rent?.util)?{v:cur.rent.util,src:'plan'}:share!==null?{v:share,src:'page'}:no,price:N(p)&&p>=0?{v:p,src:'page'}:no,
+  wi:N(pw.idle)?{v:pw.idle,src:'plan'}:wall!==null&&n>0&&out===0?{v:wall,src:'page'}:no,wr:N(pw.rented)?{v:pw.rented,src:'plan'}:wall!==null&&n>0&&out===n?{v:wall,src:'page'}:no}
+}
+// The inputs in force: what is typed where it is a figure other than the one on file ('whatif'), else the one on file.
+function ioInputs(h,plan){
+ const base=ioBase(h,plan),out={}
+ for(const k of IO_KEYS){const s=ioIn[k].trim(),v=ioNum(k,s);out[k]=v!==null&&s!==ioShow(k,base[k].v)?{v,src:'whatif'}:base[k]}
+ return out
+}
+// The settled days this page can go by, for a host's own word on what its idle time was paid: of the last days the rules look at, those with a
+// rate of the present booking basis and nothing said against them. Too few, and nothing is ranked or compared (R.idleCompare(): reliable).
+function ioSure(i){
+ const b=idleBook(i),on=day(data.time),cut=b.cut(on),l=b.judged.filter(j=>j.day<on&&j.day>=R.shift(on,-R.IDLE.far)&&j.settled&&N(j.rate)&&!Object.hasOwn(cut.why,j.day))
+ return {n:l.length,from:l[0]?.day,to:l.at(-1)?.day,cut}
+}
+function ioCompare(h,plan){
+ const x=ioInputs(h,plan),opt={now:data.time,reliable:ioSure(data.hosts.indexOf(h)).n}
+ if(x.price.v!==null)opt.price=x.price.v
+ // The rented share and the draw go in as R.idleCompare()'s what-if only where they are not the plan's own.
+ if(x.util.src&&x.util.src!=='plan')opt.util=x.util.v
+ if(x.wi.src&&x.wi.src!=='plan'||x.wr.src&&x.wr.src!=='plan')opt.watts={idle:x.wi.v,rented:x.wr.v}
+ return {x,cmp:R.idleCompare(plan.current,plan.others,opt)}
+}
+const ioName=id=>id==='own-job'?ownName():/^(secure|flex|spot)-default$/.test(id||'')?`${tierText(id.split('-')[0])} · ${modes().pearl}`:T('Strategy not known','方案未知')
+const ioSrc=(k,src)=>src==='whatif'?T('what-if, this sheet only','假设值，仅本页'):src==='plan'?k==='util'?T('your own rented share, from the service','你自己的出租率，来自服务'):T('from the service','来自服务'):
+ src==='page'?k==='util'?T('at least this over 7 days · this page\'s reading','近 7 天至少这么多 · 本页读数'):k==='price'?T('your electricity setting, this hour','你的电价设置，当前时段'):T('this page\'s reading now','本页当前读数'):T('not known: type a value to try one','未知：可以填一个值试算')
+// Words for every key R's idle rules can answer: what is missing (why), what stands in the way (blocked), what is taken for granted
+// (assumes), what is left out (uncounted) and why two strategies are not compared (diffWhy). A key this page does not know, and the
+// rules' own 'unknown', are said to be that: the key itself is never shown.
+const ioKey=(words,none)=>w=>typeof w==='string'&&Object.hasOwn(words,w)?words[w]:none
+const ioWhy=w=>ioKey({size:T('the bucket this machine is priced by is not reported','没有上报这台机器按哪个档位计价'),tier:T('the tier is not known','档位未知'),cards:T('the number of GPUs is not known','显卡数量未知'),price:T('no electricity price','没有电价'),
+ stale:T('the figure is out of date','数据已过期'),'no-clock':T('the time is not known, so the figure\'s age is not either','时间未知，无法判断数据是否过期'),rate:T('no rate on file','没有单价记录'),watts:T('the machine\'s draw is not known','整机功耗未知'),
+ 'what-if':T('a what-if value could not be used','有假设值无法使用'),fee:T('a fee is not known','有手续费未知'),util:T('the rented share is not known','出租占比未知'),rent:T('the rent or the draw while rented is not known','租金或出租时的功耗未知')},T('a reason this page does not know','本页未知的原因'))(w)
+const ioBlock=(w,x)=>ioKey({'no-bucket':T('Lium prices no count this machine fits','Lium 没有适合这台机器卡数的计价档'),'tier-wait':N(x?.until)?T(`a tier changes once in 24 hours: possible from ${clock(x.until,true)}`,`档位 24 小时内只能改一次：${clock(x.until,true)} 之后可以`):T('a tier changes once in 24 hours','档位 24 小时内只能改一次'),
+ rented:T('a move to Spot waits for the rental to end','改到 Spot 要等当前租约结束')},T('a limit this page does not know','本页未知的限制'))(w)
+const ioLeft=w=>ioKey({'payout-fee':T('Lium\'s payout fee','Lium 的付款手续费'),floor:T('Secure\'s price floor','Secure 的最低挂牌价'),'rented-extra':T('the rented extra','出租奖励'),'spot-ceiling':T('Spot\'s price ceiling','Spot 的挂牌价上限'),'pool-fee':T('the pool\'s fee','矿池手续费'),'pool-forecast':T('the pool\'s figure is a forecast','矿池数字是预估')},T('an item this page does not know','本页未知的项目'))(w)
+const ioTakes=w=>ioKey({rent:T('the present rent','当前租金'),util:T('the present rented share','当前出租占比'),draw:T('the present draw','当前功耗'),'full-rates':T('full rates, no shared slots','按满额单价，名额没有摊薄'),tier:T('the listed tier, not confirmed by Lium','按挂牌的档位，Lium 尚未确认')},T('an assumption this page does not know','本页未知的假设'))(w)
+const ioApart=w=>ioKey({data:T('Insufficient reliable data','可靠数据不足'),status:T('one of the two has no whole figure','其中一个方案的数据不完整'),'no-day':T('no figure for a whole day','缺少整天的数字'),share:T('the rented shares differ','两者的出租占比不同'),energy:T('one draw is measured, the other worked out','一个功耗是实测，另一个是推算')},T('a reason this page does not know','本页未知的原因'))(w)
+// One strategy: the net of one idle GPU-hour, the machine's day and 30 days, each against the present one where both are
+// whole; then where its rate comes from, what it takes for granted, what stands in the way and what is left out.
+function ioCard(x,now){
+ const range=(f,p)=>{const a=f(x.low),b=f(x.high);return N(a)&&N(b)?`${usd(a,p)} – ${usd(b,p)}`:'—'}
+ const fig=(f,p)=>x.status==='ok'?N(f(x))?usd(f(x),p):'—':x.status==='range'?range(f,p):'—'
+ const diff=(v,p)=>now?'':`<small class="iodiff${N(v)&&v<0?' orange':''}">${T('vs present','对比当前')} <b>${N(v)?Math.abs(v)<(p===3?.0005:.005)?usd(0,p):(v>0?'+':'')+usd(v,p):'—'}</b></small>`
+ const st=x.status==='ok'?'':x.status==='range'?badge(T('Range only','仅有区间'),'yellow'):badge(T('Not enough data','数据不足'),'gray')
+ const lack=x.why.filter(w=>!w.startsWith('blocked:')).map(ioWhy),stop=x.why.filter(w=>w.startsWith('blocked:')).map(w=>ioBlock(w.slice(8),x)),sep=cjk()?'；':'; '
+ const d=x.status==='ok'?x.day:null,h=x.status==='ok'?x.hour:null
+ const lines=[[T('Source','来源'),x.source==='lium-public'?T('Lium\'s public page','Lium 公开页面'):x.source==='pool-forecast'?T('your pool\'s forecast','你矿池的预估'):'',x.at?stamp(x.at,true):''],
+  [T('An idle hour','每空闲小时'),h?T(`pay ${usd(h.gross,3)}, power ${usd(h.power,3)}`,`补助 ${usd(h.gross,3)}，电费 ${usd(h.power,3)}`):''],
+  [T('A day','每天'),d?T(`rent ${usd(d.rented)}, idle ${usd(d.idle)}, power ${usd(d.power)} (${num(d.kwh,1)} kWh), rented ${pct(d.util)}`,`租金 ${usd(d.rented)}，空闲 ${usd(d.idle)}，电费 ${usd(d.power)}（${num(d.kwh,1)} kWh），出租 ${pct(d.util)}`):''],
+  [T('Takes for granted','假设不变'),x.assumes.map(ioTakes).join(sep)],[T('Cannot be switched to now','现在不能切换'),stop.join(sep)],[T('Not counted','未计入'),x.uncounted.map(ioLeft).join(sep)],[T('Missing','缺少'),lack.join(sep)],
+  // Whole itself and still not compared a day: why.
+  [T('Not compared','未对比'),!now&&x.status==='ok'&&x.diffWhy?ioApart(x.diffWhy):'']]
+ return `<div class="iocard${now?' now':''}" role="group" aria-label="${e(plain(ioName(x.id)))}" data-id="${e(x.id??'')}" data-status="${x.status}"><div class="iohead"><b>${ioName(x.id)}</b>${now?badge(T('In use','当前'),'green'):''}${st}</div>
+ <dl class="iofigs"><div><dt>${T('Idle GPU-hour, net','每空闲卡·小时净值')}</dt><dd data-k="hour">${fig(s=>s?.hour?.net,3)}</dd>${diff(x.hourDiff,3)}</div><div><dt>${T('Machine, a day','整机每天净值')}</dt><dd data-k="day">${fig(s=>s?.day?.net,2)}</dd>${diff(x.dayDiff,2)}</div><div><dt>${T('Machine, 30 days','整机 30 天净值')}</dt><dd data-k="month">${fig(s=>s?.month?.net,2)}</dd>${diff(x.monthDiff,2)}</div></dl>
+ <ul class="ionotes">${lines.filter(l=>l[1]).map(([a,b,c])=>`<li><span>${a}</span><b>${b}${c?' · '+c:''}</b></li>`).join('')}</ul></div>`
+}
+function ioOut(h,plan){
+ const i=data.hosts.indexOf(h),{cmp}=ioCompare(h,plan),sure=ioSure(i),thin=sure.n<R.IDLE.days,left=outSay(sure.cut)
+ const say=thin?T('Insufficient reliable data','可靠数据不足')+' · '+T(`Reliable days: ${sure.n}, at least ${R.IDLE.days} needed`,`可靠天数 ${sure.n}，至少需要 ${R.IDLE.days} 天`):cmp.ranked?cmp.best===cmp.current.id?T('By these figures the present strategy has the highest net a day among those that can be compared.','按这些数字，在可比较的方案里，当前方案每天的净值最高。'):T(`By these figures ${ioName(cmp.best)} has the highest net a day among those that can be compared.`,`按这些数字，在可比较的方案里，${ioName(cmp.best)} 每天的净值最高。`):T('Nothing is ranked: every other strategy rests on an assumption, has only a range, or lacks data.','不作排名：其他方案要么建立在假设上，要么只有区间，要么缺少数据。')
+ const base=[[T('Settled days','已结算日'),sure.n?T(`Days: ${sure.n} · ${dword(sure.from)} to ${dword(sure.to)}`,`${sure.n} 天 · ${dword(sure.from)}至${dword(sure.to)}`):'—'],...left?[[T(`Days left out: ${sure.cut.left}`,`未计入的天数：${sure.cut.left}`),left]]:[],[T('Last updated','最后更新'),stamp(N(h.bookAt)?h.bookAt:data.time,true)]]
+ // How the newest settled day compared with that day's public rate: of a day that may be gone by only.
+ const real=plan.realised&&N(plan.realised.ratio)&&plan.realised.day&&!thin&&!Object.hasOwn(sure.cut.why,plan.realised.day)?T(`On UTC ${e(plan.realised.day)} the settled rate was ${pct(plan.realised.ratio)} of that day's mean rate with shared slots.`,`UTC ${e(plan.realised.day)} 的结算单价是当天名额摊薄后平均单价的 ${pct(plan.realised.ratio)}。`):''
+ return `<div class="iocards">${ioCard(cmp.current,true)}${cmp.others.map(s=>ioCard(s,false)).join('')}</div>
+ <ul class="ionotes iobase">${base.map(([a,b])=>`<li><span>${a}</span><b>${b}</b></li>`).join('')}</ul>
+ <p class="iosay${thin?' orange':''}" data-ranked="${cmp.ranked}" data-best="${e(cmp.best??'')}">${say}${cjk()&&!thin?'':thin?gapStop():' '}${T('An estimate from the inputs above, not a promise of income.','这是按上面的输入得出的估算，不是收益承诺。')}</p>${real?`<p class="dnote ioreal">${real}</p>`:''}`
+}
+function idleOptBody(i){
+ const h=data.hosts[i],o=h.opt,plan=o?.plan&&typeof o.plan==='object'&&o.plan.current&&Array.isArray(o.plan.others)?o.plan:null
+ // Without a plan from the service the sheet says what the optimizer is, in words: it shows no figure and works nothing out.
+ const about=`<h4>${T('What it compares','比较哪些方案')}</h4><ul class="ioabout"><li>${['secure','flex','spot'].map(tierText).join(' / ')} · ${modes().pearl}</li><li>${ownName()}</li></ul>
+ <h4>${T('What it shows for each','每个方案显示什么')}</h4><ul class="ioabout"><li>${T('The net of one idle GPU-hour, and of the machine over a day and over 30 days, each against the present strategy.','每空闲卡·小时的净值，以及整机每天和 30 天的净值，并与当前方案对比。')}</li><li>${T('Where each rate comes from and when it was read, what it takes for granted, what stands in the way of a switch, and what is not counted.','每个单价的来源和读取时间、建立在哪些假设上、现在为什么不能切换，以及没有计入的部分。')}</li><li>${T('Analysis only: nothing on this sheet changes a price, a tier, a clock or a job.','仅作分析：本页不会改动价格、档位、频率或任务。')}</li></ul>`
+ if(!plan)return (o?.need==='pro'?`<div class="proask"><div><b>${I('bolt',15)}${T('A PRO feature','PRO 功能')}</b><span>${T('The Idle Profit Optimizer compares this host\'s idle strategies. It comes with PRO; the idle pay sheet stays free.','空闲收益优化用来比较这台主机的几种空闲方案，属于 PRO 功能；空闲补助明细始终免费。')}</span></div></div>${about}`
+  :`<p class="dnote ionoplan">${T('The service sent no plan for this host, so nothing is worked out here.','服务没有为这台主机发来方案数据，所以这里不作任何计算。')}</p>`)
+ const x=ioInputs(h,plan),base=ioBase(h,plan)
+ const field=(k,name,unit,step)=>`<label class="iofield" for="io-${k}"><span>${name}</span><span class="ioin"><input id="io-${k}" type="number" inputmode="decimal" min="0"${k==='util'?' max="100"':''} step="${step}" value="${e(ioIn[k]!==''?ioIn[k]:ioShow(k,base[k].v))}" placeholder="${e(ioShow(k,base[k].v)||'—')}"><i>${unit}</i></span><small data-src="${x[k].src||'none'}">${ioSrc(k,x[k].src)}</small></label>`
+ return `<p class="dnote ioonly">${T('Analysis only: nothing on this sheet changes a price, a tier, a clock or a job.','仅作分析：本页不会改动价格、档位、频率或任务。')}${h.cards.some(c=>c.mode==='rented')?' '+T('A GPU is rented now: the present rental is not affected.','现在有显卡在出租：不影响当前租约。'):''}</p>
+ <div class="ioform">${field('util',T('Rented share','出租占比'),'%','0.1')}${field('price',T('Electricity price','电价'),'$/kWh','0.0001')}${field('wi',T('Draw, all GPUs idle','整机功耗 · 全部空闲'),'W','1')}${field('wr',T('Draw, all GPUs rented','整机功耗 · 全部出租'),'W','1')}</div>
+ <p class="dnote">${T('A value you type is a what-if: it changes this sheet only and is not saved.','你填的值只是假设：只影响本页，不会保存。')} ${button('ioreset',T('Back to the figures on file','恢复为已有数据'),T('Figures on file','恢复默认'),'link')}</p>
+ <div id="io-out">${ioOut(h,plan)}</div>${plan.wait?`<p class="dnote">${plan.waitWhy?T(`A tier changes once in 24 hours: possible from ${clock(plan.wait,true)}.`,`档位 24 小时内只能改一次：${clock(plan.wait,true)} 之后可以。`):T(`The tier was changed within the last 24 hours: another change is possible from ${clock(plan.wait,true)}.`,`档位在 24 小时内改过：${clock(plan.wait,true)} 之后才能再改。`)}</p>`:''}`
+}
+function openIdleOpt(i){
+ const h=data?.hosts[i]
+ if(!h?.opt)return
+ if(ioAt!==i){ioAt=i;ioIn={util:'',price:'',wi:'',wr:''}}
+ modal(`${hostName(h)} · ${T('Idle Profit Optimizer','空闲收益优化')}`,`<div class="iosheet">${idleOptBody(i)}</div>`,true,'iopt')
+ // The sheet opens on its figures, not in its first field.
+ $('#modal [data-act=close]')?.focus({preventScroll:true})
+}
+// What is typed in a field of the optimizer: the figures under it follow, and each field says whose its value is. The fields
+// themselves are left as they are, so typing goes on.
+function ioTyped(id,value){
+ const k=id.slice(3),h=data?.hosts[ioAt],plan=h?.opt?.plan,out=$('#io-out')
+ if(!IO_KEYS.includes(k)||!plan||!out)return
+ ioIn[k]=value
+ out.innerHTML=rtl(ioOut(h,plan))
+ const x=ioInputs(h,plan)
+ for(const f of IO_KEYS){const s=$(`#modal label[for="io-${f}"] small`);if(s){s.textContent=ioSrc(f,x[f].src);s.dataset.src=x[f].src||'none'}}
 }
 function openIdle(i,date){
  if(!data.hosts[i])return
@@ -8088,6 +8213,8 @@ function openIdle(i,date){
 }
 // A press in the analysis. true: it was one of this part's. In the sheet the sheet is drawn anew, on the page the page.
 function idlePress(k){
+ if(/^iopt\d+$/.test(k)){openIdleOpt(+k.slice(4));return true}
+ if(k==='ioreset'){ioIn={util:'',price:'',wi:'',wr:''};openIdleOpt(ioAt);return true}
  const box=$('#modal'),sheet=box.open&&box.dataset.kind==='idle',again=()=>{sheet?openIdle(idleHost,idleDate):answer(false);return true},dayOf=s=>s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6)
  if(k==='idlemore'){idleOut=idleOut!==true;answer(false);return true}
  if(k==='idlehist'){idleHist=!idleHist;return again()}
@@ -12487,7 +12614,7 @@ document.addEventListener('click',event=>{
  // A GPU's card opens its sheet. A press on something inside it that is a control of its own is that control's alone.
  if(/^hact\d+$/.test(k))return openHostActivity(+k.slice(4))
  if(k.startsWith('ginfo')){const own=event.target.closest('button,a,input,select,summary,[tabindex]');if(own&&own!==hit&&hit.contains(own))return;const j=k.indexOf('.');return openGpu(+k.slice(5,j),k.slice(j+1))}
- if(k.startsWith('idle')&&idlePress(k))return
+ if(/^(idle|iopt|ioreset)/.test(k)&&idlePress(k))return
  if(/^incsrc-(all|lium|pool)$/.test(k)){incSrc=k.slice(7);closePm(true);return answer(false)}
  if(/^gpu\d+\.\d+$/.test(k)){const [a,b]=k.slice(3).split('.').map(Number);return openClocks(a,b,'more')}
  if(/^pm(days|reach|tl|cards|ledger|inc|gpus|pool|chart|gst|gmd|gso|gco|he\d+|mk\d+)$/.test(k)){event.preventDefault();const was=pmAnchor();if(pmOpen()){closePm(false);if(was===hit)return}return openPm(hit,event.detail===0)}
@@ -12700,6 +12827,7 @@ function sshShow(){const o=$('#sshout');if(o&&setupNow?.code)o.innerHTML=sshOut(
 document.addEventListener('input',e=>{
  if(/^ck-(cap|eco|off|temp|min|from)(-n)?$/.test(e.target.id))return ckInput(e.target)
  const id=e.target?.id
+ if(/^io-(util|price|wi|wr)$/.test(id||''))return ioTyped(id,e.target.value)
  if(id==='ssh-host'||id==='ssh-user'||id==='ssh-port'){
   sshAt[id.slice(4)]=e.target.value.trim()
   try{localStorage.setItem('stelux-ssh',JSON.stringify({user:sshAt.user,port:sshAt.port}))}catch{}
