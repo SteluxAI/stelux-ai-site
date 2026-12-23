@@ -274,8 +274,9 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
   if(p.source!=='lium'&&p.status!=='failed'&&tells&&!maybe.has(p.id)&&on<dayOf(a.at)&&(p.sent?p.sent>a.paidFrom:p.received>=shift(a.paidFrom,4)))
    out.push({key:'stray:'+p.id,type:'stray',payout:p.id,day:p.received||p.sent,usd:p.net??p.gross,reasons:['not_in_ledger'],sev:'warn'})
   // A payout read from Lium's ledger waits for the owner's word without a reminder, unless one before it and one after it arrived.
-  if(p.status==='sent'&&p.sent&&now-startOf(p.sent)-DAY>=rules.receipt*HOUR&&(p.source!=='lium'||got.some(d=>d<p.sent)&&got.some(d=>d>p.sent)))
-   out.push({key:'unseen:'+p.id,type:'unseen',payout:p.id,day:p.sent,usd:p.net??p.gross,age:Math.floor((now-startOf(p.sent)-DAY)/HOUR),reasons:['no_receipt'],sev:'warn'})
+  // Of one that arrived in part, the rest waits by the same rule.
+  if((p.status==='sent'||p.by&&partly(p))&&p.sent&&now-startOf(p.sent)-DAY>=rules.receipt*HOUR&&(p.source!=='lium'||got.some(d=>d<p.sent)&&got.some(d=>d>p.sent)))
+   out.push({key:'unseen:'+p.id,type:'unseen',payout:p.id,day:p.sent,usd:partly(p)?restOf(p):p.net??p.gross,age:Math.floor((now-startOf(p.sent)-DAY)/HOUR),reasons:['no_receipt'],sev:'warn'})
   if(p.status==='failed')out.push({key:'failed:'+p.id,type:'failed',payout:p.id,day:p.sent||p.received,usd:p.net??p.gross,reasons:['failed'],sev:'high'})
   // What arrived against what was expected: the payment's own gross less its fee, and the days it was matched to less the fee
   // (an estimated fee gets the wider margin). Said once for a payment, by the larger of the two. One confirmed in part is not short: the rest waits.
@@ -331,6 +332,21 @@ const holds=(p,tx)=>!!tx&&(p.tx?.toLowerCase()===tx.toLowerCase()||!!p.note?.toL
 // What a payout of Lium's ledger brought after its fee, and what of it is not confirmed yet where a part is.
 const dueOf=p=>num(p.gross)&&num(p.fee)?p.gross-p.fee:num(p.net)?p.net:p.gross??null
 const restOf=p=>p.status==='received'&&num(p.credit?.open)&&p.credit.open>0?p.credit.open:null
+// What of a payout is not known to have arrived: all of one that was sent, the rest of one that arrived in part, nothing of a failed one.
+export const leftOf=p=>p.status==='sent'?dueOf(p)??0:restOf(p)??0
+export const partly=p=>restOf(p)!==null
+// A payout of the ledger with what the receipts service says of it (credit: {state, kind, usd, at}). The two are read at different times, and
+// each proof is of the same money: the larger one counts, up to the payout itself, and nothing is added up. Up to a cent is the ledger's
+// rounding. An exchange's address credits nothing by itself: the service then says 'unverified', and the payout stays as it is.
+export function arrived(p,credit){
+ if(!p||p.status==='failed'||!['confirmed','part'].includes(credit?.state))return p
+ const due=dueOf(p),usd=num(credit.usd)?credit.usd:credit.usd==null&&credit.state==='confirmed'?due:null
+ if(!num(due)||!num(usd)||usd<=0)return p
+ const got=Math.min(due,usd),had=p.status==='received'?num(p.credit?.usd)?p.credit.usd:num(p.net)?Math.min(p.net,due):due:0
+ if(got<=had)return p
+ const day=num(credit.at)?dayOf(credit.at):null,open=due-got
+ return {...p,status:'received',received:day,by:credit.kind,credit:{usd:got,open:open>10000?open:0,by:[{kind:credit.kind,usd:got,at:credit.at??null,day,source:null,records:[],earlier:credit.kind==='earlier'}]}}
+}
 export function pairUp(rows,payouts,{skip=()=>false,account=null}={}){
  const list=payouts.filter(p=>p.source==='lium'&&!p.gone&&p.status!=='failed'),all=[],out=[],used=new Set(),taken=new Set()
  const of=rows.map((r,i)=>r.status==='failed'||skip(r)?null:{i,r,usd:num(r.net)?r.net:r.gross,net:num(r.net),day:r.received||r.sent}).filter(x=>x&&x.day&&num(x.usd)).map(x=>({...x,on:startOf(x.day)})),sent=new Map(list.map(p=>[p.id,startOf(p.sent)]))
@@ -500,10 +516,10 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
    else if(num(p.gross)&&num(p.net))t.fees+=p.gross-p.net
    else if(num(g.usd)&&num(p.net))t.feesEst+=g.usd-p.net
    t.paid+=p.source==='lium'?p.gross-p.fee:p.net??(num(g.usd)?g.usd:0)
-   const rest=p.source!=='lium'?null:p.status==='sent'?p.net??0:restOf(p)
+   const rest=p.source==='lium'&&p.status==='sent'?p.net??0:restOf(p)
    if(rest!==null){t.waits++;t.waiting+=rest}
   }
-  if(p.status==='received'&&num(p.net)&&(!from||seen>=from)&&(!to||seen<=to))t.received+=p.source==='lium'&&num(p.credit?.usd)?p.credit.usd:p.net
+  if(p.status==='received'&&num(p.net)&&(!from||seen>=from)&&(!to||seen<=to))t.received+=num(p.credit?.usd)?p.credit.usd:p.net
  }
  return t
 }

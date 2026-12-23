@@ -4594,9 +4594,10 @@ async function cashSend(body){
 }
 // ---- What the ledgers say ----
 let payKept=null
-// A payout whose arrival is known (its transfer to the owner's own wallet, a linked line of a statement, the owner's word) counts as
-// received everywhere on the page, once and with its own net, however many proofs it has. An exchange deposit seen on chain alone does not.
-const rcTold=c=>!c?.payouts||!rcOn()?c:{...c,payouts:c.payouts.map(p=>{const k=p.status==='sent'?rcOf(p)?.credit:null;return k?.state==='confirmed'?{...p,status:'received',received:N(k.at)?R.dayOf(k.at):null,by:k.kind}:p})}
+// What is known to have arrived of a payout (a transfer to the owner's own wallet, a linked line of a statement, the owner's word) counts as
+// received everywhere on the page: once, however many proofs it has, and with its own amount. Of one that arrived in part the rest still waits
+// (R.arrived(), R.leftOf()). An exchange deposit seen on chain alone does not count.
+const rcTold=c=>!c?.payouts||!rcOn()?c:{...c,payouts:c.payouts.map(p=>R.arrived(p,rcOf(p)?.credit))}
 function payBook(){
  const c0=cashNow()
  if(payKept&&payKept.c0===c0&&payKept.r===rc&&payKept.d===data)return payKept
@@ -4971,7 +4972,7 @@ function paySums(list){
 }
 const figTile=(name,value,note,cls='',tip='')=>`<div class="fig${cls?' '+cls:''}"><span>${name}${tip?hint(name,tip):''}</span><b>${value}</b>${note?`<small>${note}</small>`:''}</div>`
 // Payouts Lium's ledger names wait for the owner's word that they arrived.
-const waitWord=(n,v)=>{const w=T(`${um(v)} sent, not confirmed yet`,`已发出 ${um(v)}，尚未确认`);return payBook().c?.payouts.some(p=>p.status==='sent'&&p.source==='lium')&&!payLocked()?button('mxgotall',T('Confirm for the whole account','为整个账户确认到账'),w,'link'):w}
+const waitWord=(n,v)=>{const w=T(`${um(v)} sent, not confirmed yet`,`已发出 ${um(v)}，尚未确认`);return payBook().c?.payouts.some(p=>p.source==='lium'&&(rcOn()?R.leftOf(p)>0:p.status==='sent'))&&!payLocked()?button('mxgotall',T('Confirm for the whole account','为整个账户确认到账'),w,'link'):w}
 const noProof=()=>`<span class="unv">${T('Unverified','未核实')}</span>`
 // The part of the account that no host's own ledger holds: the hosts here that only watch, by name, else in general words.
 function restName(){
@@ -5096,7 +5097,7 @@ function payDaily(days,list,why=''){
 function payoutFile(){
   const c=payBook().c,v=x=>N(x)?(x/1e6).toFixed(6):'',on=rcOn()
   // After the figures: whose payments they are, how each is known, and that days found by the amount alone are candidates.
-  return download('stelux-payouts-'+day(data.time)+'.csv',[['received','sent','method','status','gross_usd','fee_usd','net_usd','transaction_id','matched_days','matched_usd','note','scope','match_state','sent_source','received_source',...on?['chain_state','chain_usdt','chain_attribution','credit_state','credit_source','lium_status']:[]],...(c?.payouts||[]).map(p=>{const x=rcOf(p),l=c.allocations.filter(l=>l.payout===p.id);return [p.received,p.sent,p.method,p.status,v(p.gross),v(p.fee),v(p.net),p.tx||(x?.logs||[]).filter(l=>l.linked).map(l=>l.tx).join(' ')||'',[...new Set(l.map(q=>q.day))].sort().join(' '),v(sum(l,q=>q.usd)),p.note,'whole_account',{none:'none',candidate:'candidate_unverified',chosen:'chosen_by_owner'}[R.linkOf(l)],p.source==='lium'?'lium_account_ledger':p.source==='csv'?'imported_statement':'entered_by_hand',p.status==='received'?gotBy(p):'',...on?[x?.chain?.state||'none',v(x?.chain?.units),x?.whose?.state||'none',x?.credit?.state||'none',x?.credit?.kind||'',(x?.feed||[]).map(i=>i.status).join(' ')]:[]]})])
+  return download('stelux-payouts-'+day(data.time)+'.csv',[['received','sent','method','status','gross_usd','fee_usd','net_usd','transaction_id','matched_days','matched_usd','note','scope','match_state','sent_source','received_source','received_usd','outstanding_usd',...on?['chain_state','chain_usdt','chain_attribution','credit_state','credit_source','lium_status']:[]],...(c?.payouts||[]).map(p=>{const x=rcOf(p),l=c.allocations.filter(l=>l.payout===p.id);return [p.received,p.sent,p.method,p.status,v(p.gross),v(p.fee),v(p.net),p.tx||(x?.logs||[]).filter(l=>l.linked).map(l=>l.tx).join(' ')||'',[...new Set(l.map(q=>q.day))].sort().join(' '),v(sum(l,q=>q.usd)),p.note,'whole_account',{none:'none',candidate:'candidate_unverified',chosen:'chosen_by_owner'}[R.linkOf(l)],p.source==='lium'?'lium_account_ledger':p.source==='csv'?'imported_statement':'entered_by_hand',p.status==='received'?gotBy(p):'',p.status==='received'?v(p.credit?.usd??p.net):'',p.source==='lium'||R.partly(p)?v(R.leftOf(p)):'',...on?[x?.chain?.state||'none',v(x?.chain?.units),x?.whose?.state||'none',x?.credit?.state||'none',x?.credit?.kind||'',(x?.feed||[]).map(i=>i.status).join(' ')]:[]]})])
 }
 function ledgerFile(days){
  const rows=[['utc_day','host','rental_fees_usd','rental_state','idle_rewards_usd','idle_state','rented_extra_usd','extra_state','adjustments_usd','total_usd','has_estimate','booked_by_lium_usd','pending_usd','settlement_status','account_day_status',
@@ -5180,7 +5181,7 @@ function openBillDay(date,account=null){
  // The payments that may be for this day (found by the amount) and those the owner put to it, apart. Neither settles the day.
  const paid=b.ok?b.c.allocations.filter(l=>l.day===date):[],byPay=[...new Set(paid.map(l=>l.payout))].map(id=>({p:b.c.payouts.find(p=>p.id===id),how:R.linkOf(paid.filter(l=>l.payout===id))})).filter(y=>y.p)
  // The payment by its own amount and its own state: neither is a word on this day's money.
- const payRow=({p})=>`<div class="kv"><span>${button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+' · '+methodName(p.method),'link')}</span><b><small class="muted">${T('Net','净额')}</small> ${um(p.net)} ${p.status==='received'?stateBadge('settled',T('Payout received','付款已到账')):payBadge(p)}</b></div>`,cand=byPay.filter(y=>y.how==='candidate'),own=byPay.filter(y=>y.how==='chosen')
+ const payRow=({p})=>`<div class="kv"><span>${button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+' · '+methodName(p.method),'link')}</span><b><small class="muted">${T('Net','净额')}</small> ${um(p.net)} ${p.status==='received'&&!R.partly(p)?stateBadge('settled',T('Payout received','付款已到账')):payBadge(p)}</b></div>`,cand=byPay.filter(y=>y.how==='candidate'),own=byPay.filter(y=>y.how==='chosen')
  const pays=x.booked||byPay.length?`${own.length?`<h4>${T('Payouts you matched to this day','你对应到这天的付款')}</h4>${own.map(payRow).join('')}`:''}${cand.length?`<h4>${T('Payouts that may be for this day · unverified','可能对应这天的付款 · 待核实')}</h4>${cand.map(payRow).join('')}`:''}${byPay.length?`<p class="dnote">${cand.length?amountSay()+gapSp():''}${T('A payout that arrived does not mean that every reward of this day is settled.','付款已到账，也不代表这天的所有奖励都已结清。')}${gapSp()}${wholeSay()}${cjk()?'。':'.'}</p>`:`<h4>${T('Payouts for this day','对应的付款')}</h4><p class="dnote">${T('No payout matched yet. That Lium booked the day does not prove a payment.','还没有对上付款。Lium 已记账不代表已经付款。')}</p>`}`:''
  const t=tot(x.ls||[]),rest=sum(d.set.filter(s=>!s.h),s=>s.total),mine=b.checks.filter(f=>f.day===date)
  modal(dword(date)+' · '+T('UTC day','UTC 日'),`<div class="dstate2">${stateBadge(x.status==='delayed'?lateWord(x):x.status)}${d.whole?`<small>${T('whole account','整个账户')}</small>`:''}${dayNotes(x).map(n=>`<small>${n}</small>`).join('')}</div>
@@ -5299,7 +5300,7 @@ function openChecks(){
 }
 // ---- Payout history ----
 const methodName=m=>({usdt_eth:T('USDT (Ethereum)','USDT（以太坊）'),alpha:T('Alpha (Bittensor)','Alpha（Bittensor）'),bank:T('Bank transfer','银行转账'),other:T('Other','其他')})[m]||e(m)
-const payBadge=p=>p.status==='received'?stateBadge('settled',T('Received','已到账')):p.status==='failed'?stateBadge('discrepancy',T('Failed','失败')):stateBadge('pending',T('Sent, not confirmed','已发出，未确认'))
+const payBadge=p=>R.partly(p)?stateBadge('partial',T('Partly received','部分到账')):p.status==='received'?stateBadge('settled',T('Received','已到账')):p.status==='failed'?stateBadge('discrepancy',T('Failed','失败')):stateBadge('pending',T('Sent, not confirmed','已发出，未确认'))
 // What ties a payment to days, and what it proves: found by the amount alone (a candidate), or chosen by the owner.
 const maybeSay=()=>T('Possible billing days · not verified','可能对应的账单日 · 未核实')
 const amountSay=()=>T('An equal amount does not prove that all rent and rewards of a day were paid.','金额匹配不能证明当天全部租金和奖励已支付。')
@@ -5307,7 +5308,7 @@ const amountSay=()=>T('An equal amount does not prove that all rent and rewards 
 const gotKind=p=>p.by||p.credit?.by?.[0]?.kind||(p.source==='csv'?'statement':'owner')
 const gotBy=p=>({chain:'transaction',statement:'imported_statement',owner:'owner_confirmed',provider:'exchange_record',earlier:'amount_and_day_earlier'})[p.credit?.by?.[0]?.earlier?'earlier':gotKind(p)]||'owner_confirmed'
 const gotSay=p=>({chain:T('Received on chain','链上已收到'),statement:T('a completed line of your statement','账单里已完成的一行'),owner:T('your own word','你自己的确认'),provider:T('the exchange\'s own credit record','交易所自己的入账记录'),earlier:T('confirmed earlier, by amount and day','以前按金额和日期确认')})[p.credit?.by?.[0]?.earlier?'earlier':gotKind(p)]||T('your own word','你自己的确认')
-const proofOf=p=>p.status==='received'?T('Received','已到账')+' · '+gotSay(p)+(p.tx&&p.source!=='csv'&&gotKind(p)!=='chain'?' · '+T('transaction ID typed in, not verified','交易号由你填写，未核实'):''):p.status==='failed'?T('Failed, by your record','失败：按你的记录'):p.source==='lium'?T('Sent: named in Lium\'s payout record. That it arrived is not confirmed.','已发出：Lium 付款历史有这一笔，是否到账未确认'):T('Sent, by your record. That it arrived is not confirmed.','已发出：按你的记录，是否到账未确认')
+const proofOf=p=>p.status==='received'?(R.partly(p)?T('Partly received','部分到账')+' · '+partSay(p):T('Received','已到账'))+' · '+gotSay(p)+(p.tx&&p.source!=='csv'&&gotKind(p)!=='chain'?' · '+T('transaction ID typed in, not verified','交易号由你填写，未核实'):''):p.status==='failed'?T('Failed, by your record','失败：按你的记录'):p.source==='lium'?T('Sent: named in Lium\'s payout record. That it arrived is not confirmed.','已发出：Lium 付款历史有这一笔，是否到账未确认'):T('Sent, by your record. That it arrived is not confirmed.','已发出：按你的记录，是否到账未确认')
 // What Lium's ledger says left for the account: the amount a confirmation is about, also where a payout has grown since.
 const netOf=p=>N(p.gross)&&N(p.fee)?p.gross-p.fee:p.net
 const shortTx=t=>t.length>14?t.slice(0,6)+'…'+t.slice(-4):t
@@ -5361,7 +5362,7 @@ async function rcSend(body){
 const rcUsed=()=>rc.feeds.some(f=>N(f.last))||rc.watches.length>0||rc.payouts.some(p=>p.logs.length||p.feed.length)
 const rcOn=()=>!!rc&&!rc.none&&(rc.payoutsMode!=='off'||rc.chainMode!=='off'||rcUsed())
 // Sent by Lium and answered by nothing yet; what is in conflict is left out: a word for all of them must not cover it.
-const rcWaits=list=>list.filter(p=>{const x=rcOf(p);return p.status==='sent'&&p.source==='lium'&&x?.credit?.state!=='confirmed'&&!x?.conflict})
+const rcWaits=list=>list.filter(p=>p.source==='lium'&&R.leftOf(p)>0&&!rcOf(p)?.conflict)
 const rcOf=p=>rcOn()?rc.payouts.find(x=>x.id===p.id)??null:null
 // Whole units of the token (six decimals), exact: never rounded to cents, and never called dollars.
 const usdt=u=>{if(!N(u))return '—';const s=(Math.abs(u)/1e6).toFixed(6).replace(/(\.\d\d\d*?)0+$/,'$1');return (u<0?'-':'')+s+' USDT'}
@@ -5373,6 +5374,8 @@ const chainTone=s=>({finalized:'mint',confirming:'yellow',detected:'yellow',reve
 const creditBy=k=>({chain:T('Received on chain','链上已收到'),statement:T('a completed line of your statement','账单里已完成的一行'),owner:T('your own word','你自己的确认'),provider:T('the exchange\'s own credit record','交易所自己的入账记录'),earlier:T('confirmed earlier, by amount and day','以前按金额和日期确认')})[k]||''
 const whyName=k=>({amount:T('same amount','金额相同'),near:T('almost the same amount','金额接近'),day:T('near day','日期接近'),sum:T('several add up to it','多笔合计相符'),reference:T('Lium names this transaction','Lium 列出了这笔交易'),submitted:T('same transaction ID','交易号相同'),transaction:T('same transaction ID','交易号相同'),part:T('a part of it','其中一部分'),gross:T('equals the amount before the fee','等于扣费前金额'),competing:T('another one fits as well','另有一笔也相符'),several_logs:T('several transfers to this address in it','其中有多笔转到这个地址'),window:T('near the day the address changed','临近地址更换的日子'),waiting:T('address not confirmed by you yet','地址还没有经你确认'),shared:T('the same transaction ID stands at another payout too','另一笔付款也有同一个交易号'),withdrawn:T('No longer in Lium\'s list, kept here','已不在 Lium 的列表里，这里保留'),other_amount:T('another amount on chain','链上金额不同'),pending:T('deposit still pending at the exchange','交易所的充值仍在处理')})[k]||''
 const EXCHANGE=()=>T('On-chain confirmed · Exchange credit unverified','链上已确认 · 交易所入账未核实')
+// How much of a payout arrived, and what of it did not yet.
+const partSay=p=>T(`${um(p.credit.usd)} of ${um(netOf(p))}`,`已到 ${um(p.credit.usd)}，共 ${um(netOf(p))}`),openSay=p=>T('Not confirmed yet','尚未确认')+' '+um(R.leftOf(p))
 // The four steps of a payout: name, tone, what is known of it in a few words.
 function rcSteps(p,x){
  const chain=x?.chain||{state:'none'},whose=x?.whose?.state,credit=x?.credit||{state:p.status==='received'?'confirmed':'none',kind:p.status==='received'?'owner':null},off=!rcOn()||rc.chainMode==='off'
@@ -5381,12 +5384,13 @@ function rcSteps(p,x){
   {k:'booked',name:T('Booked by Lium','Lium 已记账'),tone:p.source==='lium'?'mint':'',say:p.source==='lium'?um(p.gross):x?.kept?T('No longer in Lium\'s list, kept here','已不在 Lium 的列表里，这里保留'):T('no record yet','还没有记录')},
   {k:'sent',name:T('Sent by Lium','Lium 已发出'),tone:p.source==='lium'&&p.status!=='failed'?'mint':p.status==='failed'?'red':'',say:p.sent?dword(p.sent)+' · '+um(p.net):T('no record yet','还没有记录')},
   {k:'chain',name:T('On chain','链上'),tone:seen||chain.state!=='finalized'?chainTone(chain.state):'yellow',say:off&&['none','unavailable'].includes(chain.state)?T('Not set up on this service','这里尚未配置'):whose==='candidate'?T('candidate, not verified','候选，未核实'):chain.units?usdt(chain.units):chainName(chain.state)},
-  {k:'credit',name:T('Credited','已入账'),tone:credit.state==='confirmed'?'mint':credit.state==='unverified'?'yellow':'',say:credit.state==='confirmed'?creditBy(credit.kind):credit.state==='unverified'?T('Unverified','待核实'):T('Not confirmed yet','尚未确认')}]
+  {k:'credit',name:T('Credited','已入账'),tone:R.partly(p)?'yellow':credit.state==='confirmed'?'mint':credit.state==='unverified'?'yellow':'',say:R.partly(p)?partSay(p):credit.state==='confirmed'?creditBy(credit.kind):credit.state==='unverified'?T('Unverified','待核实'):T('Not confirmed yet','尚未确认')}]
 }
 const trail=(p,x)=>{const s=rcSteps(p,x);return `<span class="trail" data-name="${e(T('Status','状态'))}" data-hint="${e(s.map(q=>q.name+(cjk()?'：':': ')+q.say).join('\n'))}">${s.map(q=>`<i class="${q.tone}"></i>`).join('')}</span>`}
 function rcBadge(p,x){
  if(!x||p.status==='failed')return payBadge(p)
  if(x.conflict||x.chain?.state==='reversed')return stateBadge('discrepancy',x.conflict==='amount'?T('another amount on chain','链上金额不同'):T('No longer on chain','链上已撤销'))
+ if(R.partly(p))return payBadge(p)
  if(x.credit?.state==='confirmed')return stateBadge('settled',x.credit.kind==='chain'?T('Received on chain','链上已收到'):T('Received','已到账'))
  if(x.credit?.state==='unverified')return `<span class="badge blue"><i class="dot blue"></i>${EXCHANGE()}</span>`
  if(['detected','confirming'].includes(x.chain?.state)&&x.whose?.state!=='candidate')return stateBadge('pending',chainName(x.chain.state))
@@ -5421,10 +5425,10 @@ function rcTimeline(p,x){
  const logs=(x?.logs||[]).filter(l=>l.linked||l.state==='reversed'||l.state==='orphaned').map(l=>`<div class="rlog"><small><b>${usdt(l.units)}</b> · ${chainName(l.state)} · ${utcTime(l.at)}${l.hint?` · <span class="mono">${e(l.hint)}</span>`:''}${l.linked?' · '+(x.whose?.state==='owner'?T('linked by you','由你对应'):T('attributed by Lium\'s reference','按 Lium 的编号对应')):''}</small><span class="row">${txLink(l)}${own&&l.linked?button('rcunlink '+p.id+' '+l.key,T('Remove link','取消对应'),T('Remove link','取消对应'),'link quiet'):''}</span></div>`).join('')
  const cands=(x?.candidates||[]).map(c=>`<div class="rlog cand1"><small><b>${usdt(c.units)}</b> · ${utcTime(c.at)}${c.why?.length?' · '+c.why.map(whyName).filter(Boolean).join(cjk()?'、':', '):''}</small><span class="row">${own?button('rclink '+p.id+' '+c.key,T('Link to this payout','对应到这笔付款'),T('Link to this payout','对应到这笔付款'),'inspect'):''}</span></div>`).join('')
  const recs=(x?.records||[]).map(r=>`<div class="rlog"><small><b>${um(r.usd)}</b> · ${r.at?dword(r.at):'—'} · ${r.source==='csv'?T('CSV import','CSV 导入'):T('Entered by hand','手动添加')}${r.linked?'':' · '+T('candidate, not verified','候选，未核实')}</small><span class="row">${own?r.linked?button('rcuncredit '+p.id+' '+r.id,T('Remove link','取消对应'),T('Remove link','取消对应'),'link quiet'):button('rccredit '+p.id+' '+r.id,T('Link to this payout','对应到这笔付款'),T('Link to this payout','对应到这笔付款'),'inspect'):''}</span></div>`).join('')
- const c=x?.credit||{},confirmed=c.state==='confirmed'||!x&&p.status==='received'
+ const c=x?.credit||{},part=R.partly(p),confirmed=!part&&(c.state==='confirmed'||!x&&p.status==='received')
  return `<ol class="rline">${row(steps[0],small(T('Gross','毛额')+' '+um(p.gross)+(N(p.fee)?' · '+T('Fees','手续费')+' '+um(p.fee):'')))}${row(steps[1],items||small(T('Lium\'s account ledger','Lium 账户账本')))}
  ${row(steps[2],logs+(cands?`<small class="rq">${T('The only one found is still no proof.','即使只找到这一笔，也不能证明。')}</small>`+cands:''))}
- ${row(steps[3],recs+(confirmed?recs?'':small([c.at?dword(R.dayOf(c.at)):'',N(c.usd)?um(c.usd):''].filter(Boolean).join(' · ')):own&&p.source==='lium'&&p.status==='sent'?button('mxgot '+p.id+' '+p.net,T('Confirm by your own word','由你自己确认到账'),T('Confirm by your own word','由你自己确认到账'),recs?'link':'inspect'):''))}</ol>`
+ ${row(steps[3],(part?small([openSay(p),creditBy(p.by)].filter(Boolean).join(' · ')):'')+recs+(confirmed?recs?'':small([c.at?dword(R.dayOf(c.at)):'',N(c.usd)?um(c.usd):''].filter(Boolean).join(' · ')):own&&p.source==='lium'&&R.leftOf(p)>0?button('mxgot '+p.id+' '+netOf(p),T('Confirm by your own word','由你自己确认到账'),T('Confirm by your own word','由你自己确认到账'),recs?'link':'inspect'):''))}</ol>`
 }
 const RCWHY=k=>({missing:T('not found','没有找到'),reverted:T('the transaction failed','交易失败'),contract:T('another token','是别的代币'),recipient:T('went to another address','转到了别的地址'),time:T('outside the time given for this address','不在这个地址的使用时间内')})[k]||''
 const rcGo=(id,name,cls='inspect')=>button(id,name,name,cls)
@@ -5534,12 +5538,12 @@ function payPayouts(){
  const lab=(n,v)=>`<small class="only6 lab">${n}</small>${v}`
  const lines=list.map(p=>{
   const g=R.grossOf(p,b.rate(p)),mine=b.c.allocations.filter(l=>l.payout===p.id),ds=[...new Set(mine.map(l=>l.day))].sort(),fee=N(p.fee)?um(p.fee):N(g.usd)&&N(p.net)?'≈ '+um(g.usd-p.net):'—'
-  return Object.assign([button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+I('next',12),'link dlink'),methodName(p.method)+(accTag(p.account)?`<small class="under">${accTag(p.account)}</small>`:'')+`<small class="when">${dword(p.received||p.sent)}</small>`,lab(cols[2],N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'),lab(cols[3],fee),lab(cols[4],`<b class="bk">${um(p.net)}</b>`),(t=>t?`<code title="${e(t)}">${e(shortTx(t))}</code>`:'—')(p.tx||rcOf(p)?.logs?.find(l=>l.linked)?.tx),rcOn()?`<div class="pstat">${rcBadge(p,rcOf(p))}${trail(p,rcOf(p))}</div>`:maybeFor(p)&&p.source!=='lium'?stateBadge('unverified',T('candidate, not verified','候选，未核实')):payBadge(p)+(maybeFor(p)&&p.status!=='failed'?`<small class="under maybe">${T('candidate, not verified','候选，未核实')}</small>`:''),
+  return Object.assign([button('mxpay-'+p.id,T('Open this payout','查看这笔付款'),dword(p.received||p.sent)+I('next',12),'link dlink'),methodName(p.method)+(accTag(p.account)?`<small class="under">${accTag(p.account)}</small>`:'')+`<small class="when">${dword(p.received||p.sent)}</small>`,lab(cols[2],N(g.usd)?(g.est?'≈ ':'')+um(g.usd):'—'),lab(cols[3],fee),lab(cols[4],`<b class="bk">${um(p.net)}</b>`),(t=>t?`<code title="${e(t)}">${e(shortTx(t))}</code>`:'—')(p.tx||rcOf(p)?.logs?.find(l=>l.linked)?.tx),rcOn()?`<div class="pstat">${rcBadge(p,rcOf(p))}${trail(p,rcOf(p))}${R.partly(p)?`<small class="under">${openSay(p)}</small>`:''}</div>`:maybeFor(p)&&p.source!=='lium'?stateBadge('unverified',T('candidate, not verified','候选，未核实')):payBadge(p)+(maybeFor(p)&&p.status!=='failed'?`<small class="under maybe">${T('candidate, not verified','候选，未核实')}</small>`:''),
    ds.length?`<div class="pstat"><span>${dspan(ds)}</span><small class="under${R.linkOf(mine)==='chosen'?'':' maybe'}">${R.linkOf(mine)==='chosen'?T('The days you chose','你选择的日子'):maybeSay()}</small></div>`:p.status==='failed'?'—':button('mxpay-'+p.id,T('Choose the days this payout is for','选择这笔付款对应的日子'),T('Choose days','选择日期'),'link')],{act:'mxpay-'+p.id,cls:'prow'})
  })
  const t=R.stages([],list,b.c.allocations,{rate:b.rate,apart:b.apart})
- const open=rcOn()?rcWaits(list):null,waits=open?open.length:t.waits,waiting=open?sum(open,p=>p.net||0):t.waiting
- const ask=waits&&own&&list.some(p=>p.status==='sent'&&p.source==='lium')?`<div class="payask"><span>${T(`Sent by Lium to the whole account, not confirmed yet: ${um(waiting)} (UTC days: ${waits})`,`Lium 已向整个账户发出、尚未确认：${um(waiting)}（${waits} 个 UTC 日）`)}</span>${button('mxgotall',T('Confirm for the whole account','为整个账户确认到账'),T('Confirm for the whole account','为整个账户确认到账'),'inspect primary')}</div>`:''
+ const open=rcOn()?rcWaits(list):null,waits=open?open.length:t.waits,waiting=open?sum(open,R.leftOf):t.waiting
+ const ask=waits&&own&&list.some(p=>p.source==='lium'&&R.leftOf(p)>0)?`<div class="payask"><span>${T(`Sent by Lium to the whole account, not confirmed yet: ${um(waiting)} (UTC days: ${waits})`,`Lium 已向整个账户发出、尚未确认：${um(waiting)}（${waits} 个 UTC 日）`)}</span>${button('mxgotall',T('Confirm for the whole account','为整个账户确认到账'),T('Confirm for the whole account','为整个账户确认到账'),'inspect primary')}</div>`:''
  // Nothing proven is said in words: a zero would read as money that failed to arrive.
  const got=t.received,sure=got?T('confirmed received:','已确认到账')+` <b>${um(got)}</b>`:T('No receipts verified yet','还没有核实过到账')
  const guessed=list.some(p=>R.linkOf(b.c.allocations.filter(l=>l.payout===p.id))==='candidate')
@@ -5625,10 +5629,10 @@ function openPayout(id){
 // The owner's word that payouts of Lium's ledger arrived: all that wait, each with its tick and the amount it shows. was: what the
 // sheet showed ticked before (id, amount), where it is drawn again because the ledger has moved on: only those keep their tick.
 function payGot(was=null){
- const b=payBook(),list=b.ok?(rcOn()?rcWaits(b.c.payouts):b.c.payouts.filter(p=>p.status==='sent'&&p.source==='lium')).slice(0,500):[],left=rcOn()&&b.ok?b.c.payouts.filter(p=>p.status==='sent'&&rcOf(p)?.conflict).length:0
+ const b=payBook(),list=b.ok?(rcOn()?rcWaits(b.c.payouts):b.c.payouts.filter(p=>p.status==='sent'&&p.source==='lium')).slice(0,500):[],left=rcOn()&&b.ok?b.c.payouts.filter(p=>p.source==='lium'&&R.leftOf(p)>0&&rcOf(p)?.conflict).length:0
  if(!list.length||payLocked())return $('#gotform')&&$('#modal').close()
  modal(T('Confirm by your own word','由你自己确认到账'),`<p class="scopeline"><b>${wholeSay()}</b></p><p>${T('Look in your wallet or at your exchange first, and untick what is not there. The day of arrival stays open unless you enter it.','请先看一眼你的钱包或交易所，没收到的取消勾选。到账日期不填就留空。')}</p><p class="dnote">${T('You state that these payouts reached you. It verifies no transfer and settles no billing day and no reward.','你确认这些付款已经收到。这不会核实任何链上转账，也不会把任何账单日或奖励标为已结算。')}</p>
- <form id="gotform"><div class="gots">${list.map(p=>`<label class="mrow got"><input type="checkbox" name="mx-g" value="${e(p.id)}" data-net="${netOf(p)}"${!was||was.get(p.id)===netOf(p)?' checked':''}><span>${dword(p.sent)}${accTag(p.account)?` <small class="muted">${accTag(p.account)}</small>`:''}</span><b>${um(p.net)}</b></label>`).join('')}</div>${left?`<p class="dnote orange">${T(`Left out, in conflict: ${left}`,`有冲突，未列入：${left} 笔`)}</p>`:''}
+ <form id="gotform"><div class="gots">${list.map(p=>`<label class="mrow got"><input type="checkbox" name="mx-g" value="${e(p.id)}" data-net="${netOf(p)}"${(was?was.get(p.id)===netOf(p):!R.partly(p))?' checked':''}><span>${dword(p.sent)}${accTag(p.account)?` <small class="muted">${accTag(p.account)}</small>`:''}${R.partly(p)?` <small class="muted">${partSay(p)}</small>`:''}</span><b>${um(R.leftOf(p))}</b></label>`).join('')}</div>${left?`<p class="dnote orange">${T(`Left out, in conflict: ${left}`,`有冲突，未列入：${left} 笔`)}</p>`:''}
  <p id="mx-error" class="orange" hidden></p><div class="row acts"><button type="submit" class="inspect primary">${T('Yes, they arrived','确认已到账')}</button></div></form>`,false,'payout')
 }
 async function gotSend(){
