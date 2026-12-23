@@ -657,6 +657,91 @@ function demo(){
  demoPower(d,demoSettings??=demoTariff())
  return d
 }
+// ---- Which machine is which ----
+// A host's place in the list, its letter and its name are no names for the machine: a host that comes in between, leaves, or takes the slot
+// of one that left moves them. What the page keeps from one answer to the next therefore goes by what the answer says of the machine: id
+// (the service's own mark of it, another one in each workspace), node (the digest of its machine at Lium), lacct (of the account there) and
+// the ids of its GPUs. seats: these marks of the last list, place by place. Every place, letter and name kept anywhere on this page is one of
+// that list, and when the list changes each part brings its own along (follow()) or lets go of it. docs/IDENTITY.md lists them all.
+const hash8=s=>{let n=2166136261;for(const c of s)n=Math.imul(n^c.codePointAt(0),16777619);return (n>>>0).toString(16).padStart(8,'0')}
+const namesOf=list=>list.map(h=>{const same=list.filter(x=>x.model===h.model);return h.model+(same.length>1?' #'+(same.indexOf(h)+1):'')})
+const seatOf=(h,i,tags)=>{const v=x=>typeof x==='string'?x.slice(0,64):'';return {id:v(h.id),node:v(h.node),acct:v(h.lacct),tag:tags[i]||'',cards:[...new Set(h.cards.map(c=>v(c.id)).filter(Boolean))].sort().join('.')}}
+// true, false, or null: nobody can tell. Null counts as another one.
+function sameHost(a,b){
+ if(a.acct&&b.acct&&a.acct!==b.acct||a.node&&b.node&&a.node!==b.node)return false
+ if(a.node&&b.node)return true
+ if(a.id&&b.id)return a.id===b.id
+ return a.cards&&a.cards===b.cards&&a.tag===b.tag?true:null
+}
+// For each place of the one list the place of the same machine in the other, -1 for none. Two that would do are none.
+function placesTo(was,now){
+ const to=was.map(a=>{const l=now.flatMap((b,j)=>sameHost(a,b)?[j]:[]);return l.length===1?l[0]:-1})
+ return to.map((j,i)=>j<0||to.some((v,k)=>k!==i&&v===j)?-1:j)
+}
+// What this browser keeps by place (closed notices, their history, what became of a price) stands beside the list it was written by, in short
+// marks that name nothing: on the next visit, and in another tab, the list can be another one. placeStores: each such list by its key, with
+// what brings it to other places.
+const PLACES='stelux-places',SEAT=['id','node','acct','tag','cards','name'],placeStores=[]
+const seatShort=(s,name='')=>Object.fromEntries(SEAT.map(k=>{const v=k==='name'?name:s[k];return [k,v?hash8(v):'']}))
+function storedSeats(){
+ try{const v=JSON.parse(localStorage.getItem(PLACES)||'null');return Array.isArray(v)&&v.length<=200&&v.every(x=>Array.isArray(x)&&x.length===SEAT.length&&x.every(y=>typeof y==='string'))?v.map(x=>Object.fromEntries(SEAT.map((k,j)=>[k,x[j]]))):null}catch{return null}
+}
+let seats=null,seatNames=[],hostMark=''
+const seats0=privateView?storedSeats():null
+// Before this browser's lists are read or written: they are brought to the places of this page's list.
+function placeStore(){
+ if(!privateView||!seats)return
+ const mine=seats.map((s,i)=>seatShort(s,seatNames[i])),text=JSON.stringify(mine.map(s=>SEAT.map(k=>s[k])))
+ try{
+  if(localStorage.getItem(PLACES)===text)return
+  const was=storedSeats(),to=was&&placesTo(was,mine)
+  if(to)for(const [key,turn] of placeStores){
+   const s=localStorage.getItem(key);if(!s)continue
+   let v=null;try{v=turn(JSON.parse(s),i=>i>=900?i:to[i]??-1)}catch{}
+   v&&Object.keys(v).length?localStorage.setItem(key,JSON.stringify(v)):localStorage.removeItem(key)
+  }
+  localStorage.setItem(PLACES,text)
+ }catch{}
+}
+// follow(f): f is told of a list that is not the one before: to(i) is where the host of place i stands now (-1: gone, or nobody can tell),
+// tag() and name() its letter and name (null likewise; one the old list did not have stays). first: the list before is the one of the last
+// visit. held: places kept across a wait (an order on its way), {i} or {tag}, brought along in the same way.
+const followers=[],holding=new Set(),moved=[]
+const follow=f=>void followers.push(f)
+const hold=o=>(holding.add(o),o)
+const rekey=(m,f)=>{const l=[...m];m.clear();for(const [k,v] of l){const n=f(k);if(n!==null)m.set(n,v)}}
+// What an answer's list is to the one before. from: for each of its hosts the place it had, -1 where it is not certain to be the same machine:
+// nothing is carried over to it then. A host with no mark at all (it waits for its first report) keeps its place as long as nothing is known.
+function seatPlan(next){
+ const tags=tagsOf(next),names=namesOf(next.hosts),now=next.hosts.map((h,i)=>seatOf(h,i,tags)),first=!seats,was=seats||seats0,none=s=>!(s.id||s.node||s.cards)
+ if(!was)return {now,names,first,to:null,from:now.map(()=>-1),turned:false,renamed:false}
+ const here=first?now.map(s=>seatShort(s)):now,sure=placesTo(was,here),from=here.map((_,j)=>sure.indexOf(j))
+ const to=sure.map((j,i)=>j<0&&here[i]&&from[i]<0&&none(was[i])&&none(here[i])&&was[i].tag===here[i].tag?i:j),old=first?was.map(s=>s.name):seatNames
+ return {now,names,first,to,from,old,tags:was.map(s=>s.tag),turned:was.length!==here.length||to.some((j,i)=>j!==i)||here.some((s,i)=>s.tag!==was[i].tag),renamed:names.some((n,i)=>(first?hash8(n):n)!==old[i])}
+}
+function reseat(p){
+ seats=p.now;seatNames=p.names
+ if(p.to&&(p.turned||p.renamed)){
+  const via=(list,out)=>x=>{const i=list.indexOf(p.first?hash8(x):x);return i<0?x:p.to[i]<0?null:out[p.to[i]]}
+  const turn={first:p.first,turned:p.turned,to:i=>i>=900?i:p.to[i]??-1,was:i=>p.old[i],now:i=>p.names[i],tag:via(p.tags,p.now.map(s=>s.tag)),name:via(p.old,p.names)}
+  for(const o of holding){if(o.i!==undefined)o.i=turn.to(o.i);if(o.tag!==undefined)o.tag=turn.tag(o.tag)??''}
+  for(const f of followers)f(turn)
+ }
+ placeStore()
+ hostFound()
+}
+// The host of an address: its place, and a mark of the machine beside it (hid), so that an address kept from another list still leads to the
+// same host, or to none. An address without one is taken by the place, as ever.
+const seatMark=i=>{const s=seats?.[i],v=s&&(s.id||s.node||s.cards);return v?hash8(v):''}
+function hostFound(){
+ if(!seats||!hostMark)return
+ if(host>-1)host=seats.findIndex(s=>[s.id,s.node,s.cards].some(v=>v&&hash8(v)===hostMark))
+ hostMark=''
+ if(host<0&&screen==='manage')screen='overview'
+}
+// The machines an order is meant for, by the service's own marks: it refuses one whose place is another host's by then (409, why: moved).
+const seatHead=(...l)=>{const v=l.map(i=>data?.hosts[i]?.id);return v.length&&v.every(x=>/^[0-9a-f]{16}$/.test(x||''))?{'X-Host':v.join(',')}:{}}
+const movedSay=()=>T('Nothing was sent: the list of hosts has changed.','没有提交：主机列表刚有变动。')
 // Notices the reader closed, by key: p:<host>:<problem>, n:<kind>. A key says which notice, nothing else:
 // no reading and no host name. The private view keeps the list in this browser. The demo keeps it for the visit.
 // A problem about one UTC billing day carries that day (late20261215, low20261215: P4), so closing it closes that day only.
@@ -676,9 +761,17 @@ const closed=new Set(privateView?storedNotes():[])
 // does not ask), so this tab keeps such a key until an answer it asked for after that time says the notice's matter is over.
 const leaving=new Set(),dropped=new Set(),learned=new Map()
 const letGo=k=>{learned.delete(k);if(closed.delete(k))dropped.add(k)}
+// The same notice at its host's new place, null when the host is gone.
+const noteTurn=(k,to)=>{const m=/^([pq]):(\d{1,3}):(.*)$/.exec(k),i=m?to(+m[2]):0;return !m?k:i<0?null:`${m[1]}:${i}:${m[3]}`}
+follow(({to})=>{
+ for(const s of [closed,leaving,dropped]){const l=[...s];s.clear();for(const k of l){const n=noteTurn(k,to);if(n!==null)s.add(n)}}
+ rekey(learned,k=>noteTurn(k,to))
+})
+placeStores.push(['stelux-closed',(v,to)=>v.flatMap(k=>typeof k==='string'?noteTurn(k,to)??[]:[])])
 // Another tab of this page may have closed a notice since this one read the list. What is stored stays, less what this page let go of.
 function keep(){
  if(!privateView)return
+ placeStore()
  for(const k of storedNotes())if(!closed.has(k)&&!dropped.has(k)){closed.add(k);learned.set(k,Date.now())}
  dropped.clear()
  try{closed.size?localStorage.setItem('stelux-closed',JSON.stringify([...closed])):localStorage.removeItem('stelux-closed')}catch{}
@@ -746,6 +839,7 @@ const sample=new URLSearchParams(location.search).has('demo')
 // samples), so a range is picked inside them, from 29 days before today to today; one read from an address is held to 30 days.
 const KEPT=30
 let dayRange=null,reachRange=null,tlRange=null,rangeDraft=null
+follow(({to})=>{const m=/^(he|mk)(\d+)$/.exec(rangeDraft?.kind),i=m?to(+m[2]):0;if(m)rangeDraft=i<0?null:{...rangeDraft,kind:m[1]+i}})
 // The time chosen on the Overview, as a host's activity card takes it (heOf()): {r} a range of days, {h} the last hours, {n} the last
 // days. heAt: the hosts whose card was given a time of its own, by the host's name; the next change of the Overview's time ends them for
 // this visit. heFollow: whether the Overview's time was changed since the page was opened (begun).
@@ -812,6 +906,7 @@ function readAddress(){
  const q=new URLSearchParams(location.search),was=timeKey(pageTime())
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
+ hostMark=host>-1&&/^[0-9a-f]{8}$/.test(q.get('hid')||'')?q.get('hid'):''
  const [span,first,last]=moneyNames()
  dayRange=q.get(span)==='range'?rangeOf(q.get(first),q.get(last)):null
  // 2026-12-19 (owner): 24 hours took the place of 「今天」 in every filter; an old days=1 address opens as 24 hours.
@@ -833,6 +928,7 @@ function readAddress(){
  pick.model=new Set((q.get('model')||'').split('|').filter(Boolean).slice(0,40))
  pick.host=new Set((q.get('gpuhost')||'').split('|').filter(Boolean).slice(0,200))
  pick.warn=q.get('warn')==='1'
+ hostFound()
 }
 function address(){
  const q=new URLSearchParams(),[span,first,last]=moneyNames()
@@ -840,7 +936,7 @@ function address(){
  q.set('lang',lang())
  if(local)q.set('local','1')
  if(screen!=='overview')q.set('tab',tabs[screen])
- if(host>-1)q.set('host',host)
+ if(host>-1){q.set('host',host);const m=hostMark||privateView&&seatMark(host);if(m)q.set('hid',m)}
  if(dayRange){q.set(span,'range');q.set(first,dayRange.a);q.set(last,dayRange.b)}
  else if(dayHrs)q.set(span,dayHrs+'h')
  else if(period!==7)q.set(span,period)
@@ -855,6 +951,19 @@ function address(){
 }
 readAddress()
 begun=true
+follow(({first,to,tag,name})=>{
+ if(!first&&host>-1&&!hostMark&&(host=to(host))<0&&screen==='manage')screen='overview'
+ for(const m of [heAt,mkAt])rekey(m,name)
+ pick.host=new Set([...pick.host].flatMap(n=>name(n)??[]))
+ // The views of each host. A signed-in person's come from the account: what the last visit left here is not worked over then.
+ if(first&&me?.kind==='user')return
+ const was=hostViews,next={}
+ for(const [k,v] of Object.entries(was)){const n=(cloud?tag:name)(k);if(n)next[n]=v}
+ const turned=[...new Set([...Object.keys(was),...Object.keys(next)])].filter(k=>JSON.stringify(was[k])!==JSON.stringify(next[k]))
+ if(!turned.length)return
+ storeViews(next)
+ if(!first)owePref({hosts:Object.fromEntries(turned.map(k=>[k,{span:next[k]?.span??null,at:next[k]?.at??null,gpu:next[k]?.gpu??null}]))})
+})
 const hosts=()=>data.hosts.filter((_,i)=>host===-1||i===host)
 // Hosts and cards that are gone. A host that has not reported for longer than the setting, and a card no host reports any more
 // whose last per-GPU day is older than that, are left off the overview, the GPU monitor, the pricing page and the per-GPU cards.
@@ -961,6 +1070,9 @@ async function loadMe(){
   if(!r.ok)throw Error()
   const v=await r.json()
   if(v?.v!==1||!Array.isArray(v.caps))throw Error()
+  // Another person or workspace than the page was opened with (signed in anew in another tab, or switched there): nothing of the one before
+  // stays.
+  if(me&&(me.user?.id!==v.user?.id||me.workspace?.id!==v.workspace?.id)){signedOutHere(T('Opening the workspace…','正在打开工作区…'),false);location.reload();return}
   me=v;meState='ok';meAt=Date.now()
   await usePrefs()
  }catch{if(meState!=='ok')meState='error'}
@@ -1237,6 +1349,7 @@ async function pickWs(id){
   const r=await fetch('/api/me/workspace',{method:'POST',headers:{'X-Stelux':'1','Content-Type':'application/json'},body:JSON.stringify({ws:id}),signal:within(12000)})
   if(r.status===401)return signedOutHere(null)
   if(!r.ok)throw Error()
+  try{channel?.postMessage('ws')}catch{}
   signedOutHere(T('Opening the workspace…','正在打开工作区…'),false);location.reload()
  }catch{toast(T('Could not switch. Try again.','没有切换成功，请重试。'),'orange')}
 }
@@ -1271,7 +1384,7 @@ function signOut(all){
   .catch(()=>{document.body.textContent=T('Sign out failed. Reload and try again.','退出失败，请刷新后重试。')})
 }
 if(cloud){
- channel?.addEventListener('message',m=>{if(m.data==='out'&&!signedOut)signedOutHere(T('Signed out in another tab','已在其他标签页退出'))})
+ channel?.addEventListener('message',m=>{if(m.data==='ws'&&!signedOut)loadMe();if(m.data==='out'&&!signedOut)signedOutHere(T('Signed out in another tab','已在其他标签页退出'))})
  addEventListener('storage',event=>{if(event.key==='stelux-out'&&!signedOut)signedOutHere(T('Signed out in another tab','已在其他标签页退出'))})
  // A page brought back by Back after signing out (the browser's page cache) asks who it is before it shows anything again.
  addEventListener('pageshow',event=>{if(event.persisted&&!signedOut)loadMe()})
@@ -2948,6 +3061,7 @@ function openHour(k){
   `<div class="dsum"><strong>${H.est?'≈ ':''}${usd(H.value)}</strong><span>${T('rent ','租金 ')+ap('rent')+usd(H.rent)} · ${T('Idle pay ','空闲补助 ')+ap('idle')+usd(H.idle)}${H.extra?' · '+heads()[2]+' '+ap('extra')+usd(H.extra):''}</span></div>
   ${rows.length?plainTable([T('GPU','显卡'),T('Rented','出租'),T('Idle','空闲'),T('Rent','租金'),T('Idle pay','补助')],rows,['lt','lt','lt','','']):`<p>${T('No readings in this hour.','这一小时没有读数。')}</p>`}
   <p class="dnote">${T('Lium records money by whole UTC days. An hour here takes each card\'s share of its day by what the card did: the day\'s rent over its rented minutes, its idle pay over its idle minutes. What Lium has not settled yet is estimated (≈): rent at the lease\'s rate × the time, idle pay at Lium\'s preliminary figure or the idle minutes × the card\'s average per idle hour on settled days. The settled ledger is what counts.','Lium 的账单按整个 UTC 日记录。这里每小时的数字取每张卡当天金额里属于这一小时的部分：租金按出租分钟分摊，空闲补助按空闲分钟分摊。Lium 尚未结算的部分为估算（≈）：租金按租约单价 × 时长，空闲补助用 Lium 的预估数，或空闲分钟 × 这张卡已结算日的每空闲小时平均。以结算后的账单为准。')}${spread?T(' Part of this day has no minute-by-minute record, so its money is spread evenly over those hours.',' 这一天有一段没有逐分钟记录，那部分金额按小时平均分摊。'):''}${H.cards.some(x=>x.how.rate?.how==='host')?T(' "Host avg.": this card has no settled idle hour of its own yet, so its host\'s average per idle hour is used.','「主机平均」：这张卡还没有自己已结算的空闲小时，按这台主机每空闲小时的平均补助计。'):''}${H.cards.some(x=>x.how.rate?.how==='model')?T(' "Model avg.": its host has no settled idle pay yet, so the average of the same model on your other hosts is used.','「同型号平均」：这台主机还没有已结算的补助，按你其他主机上同型号显卡的平均计。'):''}${unrated?T(' Where there is no settled idle pay to go by yet, the idle time is not counted.','还没有已结算补助可参照时，空闲时间暂不计入。'):''}</p>`,true)
+ onHost('all')
 }
 // A plain table for a sheet: no sorting or filtering there, the sheet is already one answer.
 const plainTable=(cols,rows,cls=[])=>{const k=i=>cls[i]?` class="${cls[i]}"`:'';return `<div class="scroll"><table class="dtable"><thead><tr>${cols.map((c,i)=>`<th${k(i)}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td${k(i)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
@@ -3001,6 +3115,7 @@ function openEarnings(key=''){
  <div class="ecols"><section><h3>${T('Lium settlement','Lium 结算')}</h3>${lium}</section><section><h3>${T('Costs and net','成本与净收益')}</h3>${cost}</section></div>
  <p class="eread">${payless()?'':readLine()}</p>`,true,'earnings')
  if(key)$('#modal details[open]')?.scrollIntoView({block:'nearest'})
+ onHost('all')
 }
 // The same for one GPU's tile: by day, or by month in the monthly view, with its rented or idle hours beside each amount.
 function openCardSource(i,id,k){
@@ -3013,8 +3128,9 @@ function openCardSource(i,id,k){
   const t=tally(head,true),v=t[k],pc=shares([t.rent,t.idle,t.extra])[['rent','idle','extra'].indexOf(k)]
   const m=rows[0].name||data.hosts[i]?.model,b=brand(rows[0],m)
   const list=rows.slice().sort((a,b)=>b.month.localeCompare(a.month)).map(r=>({label:e(r.month),v:r[k],more:k==='rent'?(r.rented?T('rented ','出租 ')+hrs(r.rented):''):k==='idle'&&r.free?T('idle ','空闲 ')+hrs(r.free):''}))
-  return modal(e(m)+(b?' · '+e(b):'')+' · '+name,`<div class="dsum"><strong class="tone-${k}">${usd(v)}</strong><span>${e(month)}${v>0?' · '+T(pc+'% of this GPU\'s income','占这张卡收入 '+pc+'%'):''}</span></div>
+  modal(e(m)+(b?' · '+e(b):'')+' · '+name,`<div class="dsum"><strong class="tone-${k}">${usd(v)}</strong><span>${e(month)}${v>0?' · '+T(pc+'% of this GPU\'s income','占这张卡收入 '+pc+'%'):''}</span></div>
  <p class="dnote">${k==='rent'?rentNote():k==='idle'?notes().pearlday[1]:notes().extra[1]}</p>${rowsBars(list,'src-'+k)}`)
+  return onHost('all')
  }
  // By day: the card's lines of the chosen local days, the tile's own figures.
  const days=series(),mine=days.map(d=>({d,l:d.lines.find(l=>l.i===i&&l.id===id)})).filter(x=>x.l)
@@ -3025,6 +3141,7 @@ function openCardSource(i,id,k){
   more:k==='rent'?(l.rs>=60?T('rented ','出租 ')+hrs(l.rs):''):k==='idle'&&l.is>=60?T('idle ','空闲 ')+hrs(l.is)+(l.is>=3600&&!est(l)?' · '+price(l.idle/(l.is/3600))+T('/h','/小时'):''):''}))
  modal(e(m)+(b?' · '+e(b):'')+' · '+name,`<div class="dsum"><strong class="tone-${k}">${t['e'+k]?'≈ ':''}${usd(v)}</strong><span>${scopeName(days)}${v>0?' · '+T(pc+'% of this GPU\'s income','占这张卡收入 '+pc+'%'):''}</span></div>
  <p class="dnote">${k==='rent'?rentNote():k==='idle'?notes().pearlday[1]:notes().extra[1]}</p>${rowsBars(list,'src-'+k)}`)
+ onHost('all')
 }
 // Each host's income less its electricity over the days shown, under the chart in every period (batch 2, the owner: the card keeps
 // one outline whatever the days, so neither it nor the GPU status card beside it grows or shrinks with them). Every figure is the
@@ -3726,6 +3843,7 @@ function openActivity(i,id,at=''){
   const before=card.first>win.from+600?Math.round((card.first-win.from)/60):0,gap=Math.max(0,m.none-before)
   return before||gap>30?`<p class="dnote">${before?T('Kept since ','从 ')+clockText(card.first)+T('; each day is kept for 30 days. ',' 开始保存，每天保留 30 天。'):''}${gap>30?T('No readings for ','没有读数：')+minutes(gap):''}</p>`:''
  })()}`,true)
+ onHost(i)
 }
 // The axis: marks at whole hours (every hour over 8 hours, every 3 over a day, every 6 over 48 hours) or at midnight (every day
 // over 7 days, every fifth day over 30); a date at midnight. Near the ends a mark would run into the edge or "now": how near is too
@@ -3995,6 +4113,12 @@ function poolPop(b){
 // host did (host24()): arrows, or a swipe; the row itself scrolls, so nothing is redrawn. The place a row was left at is kept by
 // the host's name while the page is open, and so is what its head says (hostPaged()): a refresh draws both as they stand.
 const hostOpen=new Set(),hostAt=new Map(),hostHead=new Map()
+// (hostAt's names on a phone begin with '1 ': rowName().)
+follow(({name})=>{
+ const one=k=>k.startsWith('1 ')?(n=>n===null?null:'1 '+n)(name(k.slice(2))):name(k),open=[...hostOpen]
+ rekey(hostAt,one);rekey(hostHead,name);hostOpen.clear();for(const n of open.map(name))if(n!==null)hostOpen.add(n)
+ clearTimeout(handTimer);handRow=null
+})
 // On a phone a host's activity card stands under its GPUs, in sight on every host (owner, 2026-12-23: 「我喜欢这种2层的，上面显示单张
 // 显卡，下面显示%」); only its GPUs slide, one at a time. The width is the one of the style sheet's phone rules; crossing it draws anew.
 const hostTwo=matchMedia('(max-width:560px)')
@@ -4243,6 +4367,7 @@ function openHostActivity(i){
  ${hostLanes(h,i,list,win)}
  <h3>${T('Every change','全部变化')}</h3>${ch.length?`<ul class="tl-list">${ch.slice(0,200).map(c=>`<li>${point(c.tone)}<time>${clockText(c.at)}</time> ${n>1?`<b>${gpuNames(list,c.k)}</b> `:''}${c.text}${c.more?` <small>${c.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${t.any?T('No change in this time.','这段时间内没有变化。'):hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')}</p>`}
  ${t.kept.length?`<p class="dnote">${hostKept(t,list)}</p>`:''}`,true,'hostact')
+ onHost(i)
 }
 const evenHosts=()=>!hostOpen.size
 // Where a row of items stands (the GPUs' tiles, then the host's activity card): the GPUs in view, said in its head ("3–4 / 6"),
@@ -4363,6 +4488,11 @@ function reconcile(){
 // Its number in tableKeys only grows, so a heading on the page always names the right table.
 // whole: the long tables the reader asked to see in full (see table()), for this visit.
 const arranged=new Map(),tableKeys=[],tableVals=new Map(),whole=new Set()
+follow(({to})=>{
+ const turn=k=>{const m=/^manage(\d+)(\|[^]*)$/.exec(k),i=m?to(+m[1]):0;return !m?k:i<0?null:'manage'+i+m[2]},all=[...whole]
+ rekey(arranged,turn);rekey(tableVals,turn);whole.clear();for(const k of all.map(turn))if(k!==null)whole.add(k)
+ if(filtering)filtering.key=turn(filtering.key)??''
+})
 const tableKey=name=>screen+(screen==='manage'?host:'')+'|'+name
 // A cell's text as the reader sees it, without the folded copies of other columns a phone adds under the name.
 const plain=html=>String(html??'').replace(/<small class="more">[\s\S]*$/,'').replace(/<small class="[^"]*\b(?:when|only6|under|mark)\b[^"]*">[\s\S]*?<\/small>/g,' ').replace(/<button[^>]*class="hint"[^>]*>[\s\S]*?<\/button>/g,'')
@@ -5188,6 +5318,7 @@ function openBillDay(date,account=null){
   ${N(t.net)?kv(T('Net after fee and power','扣手续费和电费后净收益'),'≈ '+usd((t.net-(t.pool||0))/100)+(Math.abs(rest)>=5000?` <small class="muted">${T(`without ${um(rest)} from other machines of the account`,`不含账户其他机器的 ${um(rest)}`)}</small>`:'')):''}${t.pool>0?kv(T('Own pool estimate','矿池预估'),'≈ '+usd(t.pool/100)):''}
   ${perHost}${gap}${casesOf(d.set,date).map(c=>caseBox(c,d.set.length>1?hostName(data.hosts[c.i]):'')).join('')}${said.map(t=>`<p class="dnote">${t}</p>`).join('')}<h4>${T('What this rests on','结算依据')}</h4>${ev.map(([a,c])=>`<div class="kv"><span>${a}</span><b>${c}</b></div>`).join('')}${pays}
   <div class="row acts">${mine.length?button('mxchecks',T('What needs a check','需要核对的项目'),T('What needs a check','需要核对的项目'),'inspect'):''}<a class="inspect" href="${LIUM_LEDGER}" target="_blank" rel="noopener noreferrer">${T('Open Lium\'s ledger','打开 Lium 账本')} <span aria-hidden="true">↗</span></a></div>`,true,'billday')
+ onHost('all')
 }
 // Why a day's rent can wait while Lium's own page already shows its amount.
 const rentWait=()=>T('Lium\'s node ledger shows a day\'s rent as soon as it is worked out, but its account ledger books it later: by Lium\'s published schedule at 17:00 UTC two days after the day. Until then the account ledger lists the day as pending, and so does this page. The "Still settling" mark on Lium\'s page is about idle rewards only. This list is the whole account\'s, not one host\'s or one GPU\'s. The date is a guide, not proof that it was booked.','Lium 的节点账本在算出当天租金后就会显示金额，但账户账本要晚一些才记账：按 Lium 公布的时间表，是账单日两天后的 17:00 UTC。在那之前，账户账本把这一天列为待结算，本页也照此显示。Lium 页面上的 Still settling 标记只针对空闲奖励。这份清单是整个账户的，不分主机或显卡。这个日期只是提示，不能当作已经记账的证明。')
@@ -5835,6 +5966,7 @@ function openDay(n){
   +kv('',usd(t.rec/100),'recorded')+(N(t.net)?kv(T('Net after fee and power','扣手续费和电费后净收益'),money(t.net,d.approx||d.lines.some(l=>!l.costWhole||l.costOwn))):'')
   +`<p class="dnote">${T(`From Lium's UTC billing days ${d.utc.join(', ')}: each day's money is placed in the hours it belongs to (rent by rented minutes, idle pay by idle minutes, adjustments evenly).`,`取自 Lium 的 UTC 账单日 ${d.utc.join('、')}：每天的金额按它所属的时段计入（租金按出租分钟，空闲补助按空闲分钟，调整项平均）。`)}${t.est?' '+estNote([d]):''}</p>`
   :`<p>${T('No ledger entry on this date','当天无账单记录')}</p>`)
+ onHost('all')
 }
 // The per-GPU rows of the chosen days (every month in the monthly view) for the chosen host. A card no host reports any more
 // (a swapped card) once its last day is older than the hide setting, and the cards of a hidden host, are left out: of the cards,
@@ -6155,6 +6287,7 @@ function openGpuDay(k){
  const net=lineFit.get(l)?.net??l.c.net
  modal(cardTitle(l)+' · '+date+T(' (UTC)','（UTC）'),`<div class="dsum"><strong>${N(net)&&!l.noCost?money(net,estOf.net(l)):'—'}</strong><span>${T('Net after fee and power','扣手续费和电费后净收益')}${l.id?' · #'+e(l.id):''}</span></div>
  ${dayBar(l,w)}${rows.join('')}${said.length?`<p class="dnote">${said.join(' ')}</p>`:''}`)
+ onHost('all')
 }
 // The window's width the per-GPU table is drawn for (gpuLedger). Crossing 960 px, the earnings page is drawn again in the other
 // layout (where a motion is under way, after it: answer()).
@@ -6806,6 +6939,7 @@ function openGpu(i,key){
  const rent=c.lease&&timed(c.lease.start)?`<h3>${T('Rental','出租')}</h3><div class="kvs">${kv('',stamp(c.lease.start,true),'created')+kv('',num(c.lease.release,3,T(' s',' 秒')),'release')+kv('',num(c.lease.container,3,T(' s',' 秒')),'pod')}</div>`:''
  const lock=`<h3>${T('Auto clock lock','自动调频')}</h3><div class="lockhead">${badge(e(st.text),st.tone||'gray')}${Number.isInteger(c.index)?button('gpu'+i+'.'+c.index,T('Lock details','锁频详情'),T('Lock details','锁频详情'),'inspect'):''}</div>`
  modal(`${hostName(h)} · GPU ${num(c.index)}`,`<div class="gsheet" data-tone="${x.tone}">${head}${now}${week}${facts}${rent}${lock}</div>`,true,'gpu')
+ onHost(i)
 }
 // The lock of one card, and how it saves power and heat (owner, 2026-12-21: 「点击以后会有弹窗显示更多细节和解释如何节能的」, 「如何节能降温」).
 // Only what was read is given as a figure: no saving in watts or money, since nothing measured this card on the same job unlocked.
@@ -6828,6 +6962,7 @@ function openLock(i,idx){
  ${why('therm',T('Less heat','温度更低'),T('Nearly all the power a card uses turns into heat. With less of it the card runs cooler, and its fans can turn slower and quieter.','显卡用的电几乎全部变成热量。用电少了，温度就低，风扇也能转得更慢、更安静。'))}
  ${why('bolt',T('Full speed for renters','出租时全速'),T('The lock is lifted as soon as this card is rented and comes back by itself after the rental.','这张卡一被租用就自动解锁，租约结束后再自动锁上，不影响租客。'))}</ul>
  <div class="lockfoot">${button(`clog${i}.${idx}`,T('Lock record','锁频记录'),T('Lock record','锁频记录')+I('next',14),'link')}</div>`,true,'lock')
+ onHost(i)
 }
 // ---- Lium settings of a host in one sheet (owner, 2026-12-23: 「能直接点击label，在dashboard里切换不同的模式然后推送到lium 中」, 「所有这个
 // dashboard 里的功能我都想使用API直接在dashboard里设置然后推送到LIUM，这样就不用用户去LIUM里设置了」) ----
@@ -6936,7 +7071,7 @@ function liumWhy(code,a,until){
   changed:T('Just changed at Lium. Look again, then confirm','Lium 上刚有变化，请看清后再确认'),pending:T('Another change is under way. Try again in a few minutes','有改动正在进行，请几分钟后再试'),
   limit:T('Daily limit reached','24 小时内次数已满'),busy:T('The daily price decision is under way. Try again in a few minutes','每日调价进行中，请几分钟后再试'),paused:T('Not while new rentals are paused','暂停接单时不能复检'),silent:T('The host has just gone silent. Try again in a few minutes','主机刚刚失联，请几分钟后再试'),
   wait:at?T(`Lium asks to wait until ${at}`,`Lium 要求 ${at} 后再试`):T('Lium asks to wait','Lium 要求稍后再试'),key:T('Lium refused the saved key','Lium 不接受看板保存的密钥'),down:T('Lium did not answer. Nothing was changed','Lium 没有响应，没有改动'),
-  identity:T('Not matched to its machine at Lium','没有对上 Lium 里的机器'),refused:T('Lium did not accept it. Nothing was changed','Lium 没有接受，没有改动'),
+  moved:T('The list of hosts has changed','主机列表刚有变动'),identity:T('Not matched to its machine at Lium','没有对上 Lium 里的机器'),refused:T('Lium did not accept it. Nothing was changed','Lium 没有接受，没有改动'),
   below_min:T('Below Lium\'s lowest price','低于 Lium 最低价'),above_max:T('Above Lium\'s highest price','高于 Lium 最高价'),raise:T('Lium allows no raise now','Lium 暂不允许涨价')})[code]||''
 }
 // One open question ({tag, act, at, free}), the presses under way, and what became of the last one where no order in the list tells it, both
@@ -6944,6 +7079,14 @@ function liumWhy(code,a,until){
 const LS_NEED={tosecure:'tier',tospot:'tier',pause:'pause',resume:'pause',recheck:'recheck'},LS_ROW={tosecure:'mode',tospot:'mode',pause:'new',resume:'new',recheck:'check'}
 let lsAsk=null,lsKey=false,lsQuiet=0
 const lsRun=new Map(),lsSaid=new Map(),lsLaid=[]
+follow(({first,tag})=>{
+ if(first)return
+ const key=k=>{const [t,row]=k.split(':'),n=tag(t);return n===null?null:n+':'+row},t=lsAsk&&tag(lsAsk.tag)
+ rekey(lsRun,key);rekey(lsSaid,key)
+ if(lsAsk){if(t===null)lsAsk=null;else lsAsk.tag=t}
+ for(let k=lsLaid.length;k--;){const n=tag(lsLaid[k].tag);if(n===null)lsLaid.splice(k,1);else lsLaid[k].tag=n}
+ for(const el of document.querySelectorAll('#modal .ls')){const n=tag(el.dataset.ls);if(n!==null)el.dataset.ls=n}
+})
 // What the service did at Lium a moment ago is laid over readings asked for before that: the label, the switch, the price and the log show
 // it at once, and a poll that was on its way does not take it back. sent: when these readings were asked for.
 function lsLay(next,sent=0){
@@ -7132,6 +7275,7 @@ function openTier(i){
  if(!h)return
  if(!lsAsk||!lsRun.has(lsAsk.tag+':'+LS_ROW[lsAsk.act]))lsAsk=null
  modal(`${hostName(h)} · ${T('Lium settings','Lium 设置')}`,lsBox(h,i),true,'lium')
+ onHost(i)
  $('#modal').addEventListener('close',()=>{const key=lsAsk&&lsAsk.tag+':'+LS_ROW[lsAsk.act];if(key&&!lsRun.has(key)){lsAsk=null;lsDraw()}},{once:true})
  // A question that stood in the same rows on the host's own page is over: it goes from there too.
  lsDraw()
@@ -7160,7 +7304,8 @@ function lsKeep(item){
 // The rows of a host that the reader sees now: in the open sheet, or on its page with no sheet over it (a closed sheet keeps its last rows).
 const lsAt=tag=>[...document.querySelectorAll('.ls')].find(el=>el.dataset.ls===tag&&$('#modal').open===$('#modal').contains(el))
 async function lsSend(i,action){
- const h=data.hosts[i],tag=TAGS[i],row=LS_ROW[action],key=tag+':'+row,direct=sets(h,LS_NEED[action])
+ const h=data.hosts[i],row=LS_ROW[action],direct=sets(h,LS_NEED[action])
+ let tag=TAGS[i],key=tag+':'+row
  if(lsRun.has(key))return
  lsSaid.delete(key)
  const after=Math.max(0,...ordersNow().map(o=>o.id)),say=(text,tone,more={})=>lsSaid.set(key,{act:action,text,tone,at:data.time,after,...more})
@@ -7169,7 +7314,10 @@ async function lsSend(i,action){
  // The label on the card moves too, behind the sheet.
  render()
  lsDraw()
- const {r,body}=await postOrder(i,action,direct?30000:12000)
+ // The list can change while the order is on its way: what is said of it stays with its machine, or is not said.
+ const at0=hold({tag}),{r,body}=await postOrder(i,action,direct?30000:12000)
+ holding.delete(at0)
+ if(at0.tag!==tag){lsRun.delete(at0.tag+':'+row);if(!at0.tag){if(data)refresh(true);return}tag=at0.tag;key=tag+':'+row}
  lsRun.delete(key)
  if(lsAsk&&lsAsk.tag===tag&&LS_ROW[lsAsk.act]===row)lsAsk=null
  // The rows close up under the pointer: what a second press of a double click would meet is not what the reader aimed at.
@@ -7271,6 +7419,7 @@ const mkPos=new Map()
 // The prices of a slot (its note) are written when it is pointed at, touched or walked to: 56 slots a host, written out beforehand, made
 // the pricing page three times as long and every choice on it slow. Each chart keeps how its notes are made; the slot of the keys has its own.
 const mkTips=new Map()
+follow(({turned})=>{if(turned){mkPos.clear();mkTips.clear();chosen=null}})
 // ---- The market chart as ranges (owner, 2026-12-19: 「这些bar应该显示的是市场采样的其他矿机的价格，然后显示目前我设定的价格在哪里…
 // 每次采样观看目前市场的价格波动然后给出价格推荐和目前的价格位置」) ----
 // A reading: when, how many hours it covers (0: an older reading, its median alone), the lowest and highest ask of the comparable
@@ -7676,6 +7825,7 @@ function openSample(i,j){
   kv(T('Among the readings shown','在这些采样中'),where)]
  modal(T('Market reading','挂牌采样')+' · '+hostName(h),`<div class="dsum"><strong>${N(m.price)?price(m.price):N(sm)?'Secure '+price(sm):'—'}</strong><span>${N(m.price)?T('median ask of comparable listings','可比挂牌的中位价'):T('Secure median','Secure 中位')} · ${stamp(m.at,true)}</span></div>
  <div class="kvs">${rows.join('')}</div><p class="dnote">${notes().market[1]}</p>`)
+ onHost(i)
 }
 // One bar's readings in full, where a bar stands for a span of hours or days.
 function openMarketSpan(i,from,end){
@@ -7690,8 +7840,9 @@ function openMarketSpan(i,from,end){
    was?kv(T('Tier of this reading','采样档位'),T('Before the tier change','切换前')):kv(T('Your ask now','你现在的挂牌'),N(ask)?price(ask)+' · '+mkWhere(ask,r):'—')]
   const each=rd.map(x=>{const t=e(clockText(x.at))+hrs(x),v=wide(x)?price(x.lo)+'–'+price(x.hi)+' · '+T('median ','中位 ')+price(x.mid):price(x.mid)
    return x.m?`<button type="button" class="kv dayrow" data-act="sample${i}.${h.market.indexOf(x.m)}"><span>${t}</span><b>${v}</b></button>`:`<div class="kv"><span>${t}</span><b>${v}</b></div>`}).join('')
-  return modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${wide(r)?price(r.lo)+' – '+price(r.hi):price(r.mid)}</strong><span>${T('asks of comparable listings','可比挂牌价')} · ${name}</span></div>
+  modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${wide(r)?price(r.lo)+' – '+price(r.hi):price(r.mid)}</strong><span>${T('asks of comparable listings','可比挂牌价')} · ${name}</span></div>
  <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
+  return onHost(i)
  }
  const list=h.market.map((m,j)=>({m,j})).filter(({m})=>m.at>=d.from&&m.at<d.end)
  const mine=list.filter(({m})=>N(m.price)&&(!own||sampleTier(h,m)===own)),sec=list.map(({m})=>secureMid(m)).filter(N)
@@ -7703,6 +7854,7 @@ function openMarketSpan(i,from,end){
  const each=list.map(({m,j})=>`<button type="button" class="kv dayrow" data-act="sample${i}.${j}"><span>${e(clockText(m.at))}</span><b>${N(m.price)?price(m.price):N(secureMid(m))?'Secure '+price(secureMid(m)):'—'}</b></button>`).join('')
  modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${r?price(r.mid):s?'Secure '+price(s.mid):'—'}</strong><span>${r?T('median of these readings','这段时间采样的中位价'):T('Secure median','Secure 中位')} · ${name}</span></div>
  <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
+ onHost(i)
 }
 // Whether pricing runs by itself on this host.
 // Nothing while pricing runs by itself (UX-04: a label only when the state is not normal). A fault is named in the words of its
@@ -7820,6 +7972,7 @@ function openPricing(i,into=modal){
  ${kv('',num(r.yesterday_samples)+'/6 · '+price(r.yesterday_median),'yesterday')}
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}
  ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></div></section>`}`,false,'pricing')
+ if(into===modal)onHost(i)
 }
 // What the reader has open in the sheet and how far down it is, and the same put back.
 const sheetSeen=()=>({top:$('#modal').scrollTop,open:new Set([...document.querySelectorAll('.pricesheet details[open]>summary')].map(s=>s.textContent))})
@@ -7851,11 +8004,13 @@ function priceAgain(){
 function backToPrice(hit){
  const m=$('#modal'),s=hit?.closest?.('#modal[data-kind="pricing"]')?.querySelector('.pricesheet')
  if(!s)return
- const i=+s.dataset.host,seen=sheetSeen(),act=hit.dataset.act.replace(/^(mk\d+)range$/,'pm$1')
+ const at=hold({i:+s.dataset.host}),seen=sheetSeen(),act=hit.dataset.act
  m.addEventListener('close',()=>{
+  const {i}=at
+  holding.delete(at)
   if(m.open||m.dataset.kind==='pricing'||!data?.hosts[i])return
   openPricing(i);sheetBack(seen)
-  const el=controls(act).find(x=>m.contains(x));(el?.localName==='button'?el:m.querySelector('.cols[role=slider]'))?.focus({preventScroll:true})
+  const el=controls(act.replace(/^mk\d+range$/,`pmmk${i}`)).find(x=>m.contains(x));(el?.localName==='button'?el:m.querySelector('.cols[role=slider]'))?.focus({preventScroll:true})
  },{once:true})
 }
 // ---- The model's facts on the GPU monitor ----
@@ -8121,6 +8276,12 @@ const gapStop=()=>cjk()?'。':'. '
 // stands in its field, named as this page's reading. A what-if changes this sheet alone. Nothing is saved, no request is made,
 // and no control here sets a price, a tier, a clock or a job.
 let ioAt=-1,ioIn={util:'',price:'',wi:'',wr:''}
+follow(({first,turned,to})=>{
+ if(first||!turned)return
+ idleHost=idleHost<0?-1:to(idleHost);if(idleHost<0)idleDate=null
+ ioAt=ioAt<0?-1:to(ioAt);if(ioAt<0)ioIn={util:'',price:'',wi:'',wr:''}
+ moved.push(()=>{const m=$('#modal'),k=m.open&&m.dataset.kind;if(k==='idle')openIdle(idleHost,idleDate);else if(k==='iopt')data.hosts[ioAt]?.opt?openIdleOpt(ioAt):m.close()})
+})
 const IO_KEYS=['util','price','wi','wr']
 const ioShow=(k,v)=>N(v)?String(+(k==='util'?v*100:v).toFixed(k==='price'?4:1)):''
 const ioNum=(k,s)=>{const v=String(s??'').trim();if(!/^\d+(\.\d+)?$/.test(v))return null;const x=+v;return k==='util'?x<=100?x/100:null:x}
@@ -8216,6 +8377,7 @@ function openIdleOpt(i){
  modal(`${hostName(h)} · ${T('Idle Profit Optimizer','空闲收益优化')}`,`<div class="iosheet">${idleOptBody(i)}</div>`,true,'iopt')
  // The sheet opens on its figures, not in its first field.
  $('#modal [data-act=close]')?.focus({preventScroll:true})
+ onHost(i)
 }
 // What is typed in a field of the optimizer: the figures under it follow, and each field says whose its value is. The fields
 // themselves are left as they are, so typing goes on.
@@ -8231,6 +8393,7 @@ function openIdle(i,date){
  if(!data.hosts[i])return
  idleHost=i;idleDate=date
  modal(T('Idle reward analysis','空闲补助分析'),`<div class="idlebox">${idleBody(i,date,true)}</div>`,true,'idle')
+ onHost(i)
 }
 // A press in the analysis. true: it was one of this part's. In the sheet the sheet is drawn anew, on the page the page.
 function idlePress(k){
@@ -8509,6 +8672,12 @@ function progress(o){
  return `<div class="steps ${tone}">${names.map((n,k)=>`<span${k<=step?' class="on"':''}>${n}</span>`).join('<i></i>')}<small>${stamp(step===2&&o.done?o.done:o.created)}</small></div>`
 }
 let pending=null,posting=''
+follow(({first,to})=>{
+ if(first)return
+ if(pending&&(pending.host=to(pending.host))<0)pending=null
+ const m=/^(\d+)(-.*)$/.exec(posting),i=m?to(+m[1]):-1
+ if(m)posting=i<0?'':i+m[2]
+})
 // The button that orders one repair on one host. short: the action's name is already beside it.
 function fixButton(i,action,short=false){
  if(!canFix()||shut(i))return ''
@@ -8556,6 +8725,14 @@ function storedLog(){
 }
 const noteLog=new Map((privateView?storedLog():[]).map(x=>[x.k,{k:x.k,t:x.t.slice(0,200),n:typeof x.n==='string'?x.n.slice(0,80):'',a:x.a,b:x.b}]))
 let logged=null,logLng='',logWritten=''
+// A notice of a host that is gone stays in the history without a host: at a place no list has (from 900 up).
+function logTurn(list,to){
+ let away=900
+ const used=new Set(list.map(x=>x.k))
+ return list.map(x=>{let k=noteTurn(x.k,to);if(k===null)do k=x.k.replace(/^p:\d+/,'p:'+away++);while(used.has(k)&&away<999);return {...x,k}})
+}
+follow(({to})=>{const l=logTurn([...noteLog.values()],to);noteLog.clear();for(const x of l)noteLog.set(x.k,x);logged=null})
+placeStores.push(['stelux-notes-log',(v,to)=>logTurn(v.filter(x=>typeof x?.k==='string'&&noteKey.test(x.k)),to)])
 // When a notice began, as the service keeps it (a notice that waits out a grace period), else null.
 const began=(h,p)=>p.wait&&N(h.since?.[p.wait])?h.since[p.wait]:null
 // Brings the history up to date with an answer: once per answer and language.
@@ -8574,6 +8751,7 @@ function logNotes(){
  if(!privateView)return
  // What another tab of this page stored meanwhile stays: each notice keeps its first and last time seen of both. No host name is
  // written: the list names a host by its place, as the page has it.
+ placeStore()
  for(const y of storedLog()){const x=noteLog.get(y.k);if(x){x.a=Math.min(x.a,y.a);x.b=Math.max(x.b,y.b)}else if(now-y.b<=LOGDAYS*86400)noteLog.set(y.k,{k:y.k,t:y.t.slice(0,200),n:'',a:y.a,b:y.b})}
  const out=JSON.stringify([...noteLog.values()].sort((a,b)=>b.b-a.b).slice(0,LOGMAX).map(({k,t,a,b})=>({k,t,a,b})))
  if(out!==logWritten){logWritten=out;try{localStorage.setItem('stelux-notes-log',out)}catch{}}
@@ -8879,12 +9057,13 @@ function ask(i,action){
  if(isAsk(action)){
   const h=data.hosts[i],to=price(ASK_ORDER.exec(action)[1]/100)
   pending={host:i,action}
-  return modal(T('Set the suggested price','设为建议价'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(h)}</b>${T(':',' 上运行一次：')}</p>
+  modal(T('Set the suggested price','设为建议价'),`<p>${T('This runs once on ','将在 ')}<b>${hostName(h)}</b>${T(':',' 上运行一次：')}</p>
   <div class="reason"><strong>${actName(action,i)}</strong>${T(`Now ${price(h.price)}. ${to} is what this host's own pricing review suggests.`,`现在是 ${price(h.price)}。${to} 是这台主机自己的定价评估给出的建议价。`)}</div>
   <p>${T('The host picks the order up with its next report, usually within a minute. It sets the price only if its review still suggests exactly this price, inside your floor and ceiling; it tries it with Lium\'s dry run first and reads the new price back.','主机在下一次上报时领取指令（通常一分钟内）。只有当它的评估仍然给出同一个建议价、并且在你的底价和上限之内时才会改价；先用 Lium 的试运行检查，改完再读回确认。')} ${ownTier(h)==='secure'?T('A Secure host is changed only while nothing is rented.','Secure 主机只在没有出租时改价。'):T('A rental that is running keeps its own rate.','正在进行的租约保持原来的价格。')}</p>
   <p>${T('Auto pricing takes it as a price you set: it keeps it, and waits a day before its next step.','自动调价会把它当作你手动设置的价格：保持不动，等一天后再继续调整。')}</p>
   ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
-  <div class="row">${button('run',T('Set the price','设置价格'),T('Set ','设为 ')+to,'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
+  <div class="row">${button('run',T('Set the price','设置价格'),T('Set ','设为 ')+to,'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`,false,'ask')
+  return onHost(i)
  }
  const [name,what]=repairs()[action]
  pending={host:i,action}
@@ -8892,7 +9071,8 @@ function ask(i,action){
  <div class="reason"><strong>${name}</strong>${what}</div>
  <p>${T('Running rentals and prices are not touched. The host picks the order up with its next report, usually within a minute, and carries it out itself.','不会影响正在运行的租约，也不会改价格。主机在下一次上报时领取指令并自己执行，通常在一分钟内。')}</p>
  ${cloud?'':`<p class="orange">${T('This is sample data: confirming runs nothing.','这里是示例数据：确认后不会执行任何操作。')}</p>`}
- <div class="row">${button('run',T('Confirm and run','确认运行'),T('Confirm and run','确认运行'),'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`)
+ <div class="row">${button('run',T('Confirm and run','确认运行'),T('Confirm and run','确认运行'),'inspect primary')}${button('close',T('Cancel','取消'),T('Cancel','取消'),'link')}</div>`,false,'ask')
+ onHost(i)
 }
 // ---- Electricity settings ----
 // The time-of-use tariff, its zone, and each host's rest and power supply belong to the service: the signed-in page saves them
@@ -8900,6 +9080,12 @@ function ask(i,action){
 // looker: this sign-in was refused an order or a change as look-only. draft: the settings being edited. offer: the price this
 // browser once kept, offered once as the default price.
 let looker=false,draft=null,offer=null,saving=false,mode='tou'
+follow(({first,turned,to})=>{
+ if(first||!turned||!$('#modal').open||!$('#tariff'))return
+ const v=readTariff(true),base=[]
+ v.base.forEach((w,i)=>{const j=to(i);if(j>=0)base[j]=w})
+ moved.push(()=>{if($('#tariff')){draft={...v,base:hostSlots().map(i=>base[i]??data.power?.settings?.base?.[i]??60)};showTariff()}})
+})
 const readOnly=()=>cloud?!can('settings'):privateView
 const ZONES=['America/New_York','America/Detroit','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu','Europe/London','Europe/Berlin','Asia/Shanghai','Asia/Tokyo','UTC']
 const quarters=Array.from({length:96},(_,q)=>pad(q>>2)+':'+pad(q%4*15))
@@ -9021,7 +9207,7 @@ async function saveTariff(v){
  draft=$('#tariff')?readTariff(true):v
  showTariff()
  let r=null
- try{r=await fetch('/api/settings',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(v),signal:within(12000)})}catch{}
+ try{r=await fetch('/api/settings',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1',...seatHead(...data.hosts.keys())},body:JSON.stringify(v),signal:within(12000)})}catch{}
  saving=false
  if(signedOut)return
  // The form still open: the one this answer is for. The reader may have closed it meanwhile, or opened another sheet.
@@ -9035,8 +9221,9 @@ async function saveTariff(v){
   return
  }
  if(r?.status===403)refusedNow()
+ if(r?.status===409)refresh(true)
  const say=r?.status===403?T('This sign-in can view only. Nothing was changed.','此登录只能查看，设置没有修改。'):r?.status===422?T('The service did not accept these settings. Check them and try again.','服务没有接受这些设置，请检查后再试。'):
-  r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。')
+  r?.status===409?movedSay():r?.status===429?T('Too many changes. Try again in a minute.','操作太频繁，请一分钟后再试。'):r?.status===503?T('Settings cannot be saved right now. Nothing was changed.','设置暂时无法保存，没有做任何修改。'):T('Could not save. Nothing was changed.','没有保存成功，设置没有修改。')
  // A toast would sit under the open sheet, behind its backdrop. The form says it on its own message line, beside Save, and Save
  // takes the focus back for another try (Close, when this sign-in turned out to be look-only). With the form closed, a toast says it,
  // once no other sheet covers the page.
@@ -9067,7 +9254,11 @@ function openRange(kind){
  rangeDraft={kind,a:a<first?first:a,b,month:b.slice(0,7),next:'a'}
  modal(T('Custom date range','自定义日期范围'),rangeBody(),false,'range')
  // The time of one card or chart: closed, the dialog gives the keyboard back to that button. (Its menu, where it was chosen, is gone.)
- if(own||mk)$('#modal').addEventListener('close',()=>{if(document.activeElement===document.body)controls('pm'+kind)[0]?.focus({preventScroll:true})},{once:true})
+ if(own||mk){
+  const at=hold({i:+kind.slice(2)})
+  onHost(at.i)
+  $('#modal').addEventListener('close',()=>{holding.delete(at);if(document.activeElement===document.body)controls('pm'+kind.slice(0,2)+at.i)[0]?.focus({preventScroll:true})},{once:true})
+ }
 }
 function rangeBody(){
  const d=rangeDraft,today=localDate(data.time),first=keptFrom()
@@ -9281,6 +9472,12 @@ function ckShut(i){
 // did not (a page that slept, a host that went quiet) is not sent any more: nothing is set long after the press.
 const CLK_GAP=60,CLK_SAME=300,CLK_LATE=300
 let ckQueue=[],ckMine=[],ckGoing=false,ckStale=null
+follow(({first,to,tag})=>{
+ if(first)return
+ const mine=l=>l.filter(j=>{const t=holding.has(j)?j.tag||null:tag(j.tag);j.tag=t??'';return t!==null})
+ ckQueue=mine(ckQueue);ckMine=mine(ckMine)
+ if(ck){ck.i=to(ck.i);ck.tag=ck.i<0?'':tag(ck.tag)??''}
+})
 const ckLine=()=>T('In line, about 2 min per GPU. Keep this page open.','排队发送，每张卡约 2 分钟，请保持页面打开')
 const ckWho=l=>'GPU '+l.map(j=>num(j.id)).join(', ')+' · '+T('Clocks','频率')+T(': ','：')
 const ckWaiting=tag=>ckQueue.filter(j=>j.tag===tag&&!j.flight)
@@ -9416,6 +9613,7 @@ function openClocks(i,idx=null,part='',k=-1){
  <div class="ck-foot" id="ck-foot"><div class="ck-say" id="ck-say" role="status" tabindex="-1"></div><div class="ck-acts" id="ck-acts">${button('ckreset',T('Back to model defaults','恢复默认'),T('Back to model defaults','恢复默认'),'link')}<div><button type="button" class="ck-no" id="ck-no" data-act="ckno"></button><button type="button" class="ck-yes" id="ck-save" data-act="cksave" disabled>${T('Save','保存')}</button></div></div></div>
  <details class="ck-log" id="ck-log"><summary>${T('Lock record','锁频记录')}</summary><p class="dnote">${T('Each GPU has its own lock: a rental lifts only that one, and it comes back once the GPU is idle.','每张卡单独锁频：出租只解锁这一张，空闲后自动恢复。')}</p><div id="ck-rec"></div></details></div>`,true,'clocks')
  const el=$('#modal'),mine=ck
+ onHost(i)
  el.scrollTop=0
  const gone=()=>{
   if(el.open)return
@@ -9619,24 +9817,26 @@ async function ckSend(j){
  const i=TAGS.indexOf(j.tag),after=Math.max(0,...ordersNow().map(o=>o.id))
  j.flight=true
  ckDraw()
- const {r,id}=await postOrder(i,j.action),status=r?.status
+ const {r,id,body}=await postOrder(i,j.action),status=r?.status
  j.flight=false
+ // Its host left the list meanwhile: nothing more is said or kept of it here.
+ if(!j.tag){ckQueue=ckQueue.filter(x=>x!==j);if(status!==401)return {tag:'',name:j.name,text:status===201?'':movedSay()}}
  if(status===401){data=null;ckQueue=[];location.replace(signin());return null}
  if(status===201&&id!=null){
   ckQueue=ckQueue.filter(x=>x!==j)
-  ckMine.push({id,tag:j.tag,host:i,action:j.action,state:'new',created:Math.floor(ckTime()),done:null,note:null,at:Date.now()/1000})
+  ckMine.push({id,tag:j.tag,host:TAGS.indexOf(j.tag),action:j.action,state:'new',created:Math.floor(ckTime()),done:null,note:null,at:Date.now()/1000})
   if(j.d)j.d.sent=id
   else if(ck?.tag===j.tag)ck.sent=id
   ckKnown()
   ckDraw()
   return {tag:j.tag,name:j.name,text:''}
  }
- const said=status===409?(await r.json().catch(()=>null))?.why:''
+ const said=status===409?body?.why:''
  if(status===403)refusedNow()
  // No answer: it may have been taken after all, so nothing else goes out before the next readings tell.
  if(!r||status===201)ckStale=data
  return ckNot(j,status===403?T('Not sent: this sign-in can view only','没有提交：此登录只能查看'):status===429?T('Not sent: too many requests, try again in a minute','没有提交：操作太频繁，请一分钟后再试'):
-  status===409?said==='fan'?T('Not sent: this host cannot take fan settings','没有提交：这台主机还不能接收风扇设置'):T('Not sent: the host takes none now, try again later','没有提交：主机暂时不接收，请稍后再试'):
+  status===409?said==='moved'?movedSay():said==='fan'?T('Not sent: this host cannot take fan settings','没有提交：这台主机还不能接收风扇设置'):T('Not sent: the host takes none now, try again later','没有提交：主机暂时不接收，请稍后再试'):
   status===422?T('Not sent: the service refused these values','没有提交：服务没有接受这些数值'):status===503?T('Not sent: not available right now','没有提交：暂时不可用'):T('No answer: look here again in a minute','没有收到回执，请一分钟后再看'),status===403||status===429,after)
 }
 // A part that is not sent: out of the line, its values stay as they were typed, and the sheet says why.
@@ -9683,7 +9883,7 @@ async function ckSave(){
  const clks=ckCards(h).filter(k=>!k.gone&&hasClk(k.c)).map(k=>ckClk(i,k.c)),fan=ckFan(i,h),job=(key,action,more={})=>({key,tag:at.tag,action,name:actName(action,i),...more})
  if(clks.some(x=>x.wrong)||fan?.wrong)return ckDraw()
  const jobs=clks.filter(x=>x.changed).map(x=>job('clk.'+x.x.n,clkAction(x.x.n,x.d.reset?'reset':x.v),{n:x.x.n,id:x.c.index,card:x.c.id,d:x.d,at:ckTime()}))
- const fans=fan?.changed&&fan.can?job('fan',fanAction(fan.v)):null
+ const fans=fan?.changed&&fan.can?hold(job('fan',fanAction(fan.v))):null
  if(!jobs.length&&!fans)return
  if(!cloud){at.note=T('Sample data: nothing was run.','示例数据，没有执行任何操作。');return ckDraw()}
  at.busy=true;at.note='';at.no.clear()
@@ -9691,9 +9891,10 @@ async function ckSave(){
  ckQueue.push(...jobs)
  ckDraw()
  const told=await ckPump(),stop=told?.find(x=>x.stop)
- if(!told)return
+ if(!told){holding.delete(fans);return}
  if(fans){
   const r=stop?ckNot(fans,stop.text):await ckSend(fans)
+  holding.delete(fans)
   if(!r)return
   told.push(r)
  }
@@ -9736,9 +9937,11 @@ const askedAt=[]
 const askedNow=()=>{while(askedAt.length&&performance.now()-askedAt[0]>=61000)askedAt.shift();return askedAt.length}
 async function postOrder(i,action,ms=12000){
  let r=null,id=null,body=null
+ // No such place any more: nothing is sent.
+ if(!data?.hosts[i])return {r:{status:409,headers:new Headers()},id,body:{why:'moved'}}
  askedAt.push(performance.now())
  try{
-  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1','X-Direct':'1'},body:JSON.stringify({host:i,action}),signal:within(ms)})
+  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1','X-Direct':'1',...seatHead(i)},body:JSON.stringify({host:i,action}),signal:within(ms)})
   body=await r.json().catch(()=>null)
   if(r.status===201)id=body?.id??null
  }catch{}
@@ -9749,12 +9952,14 @@ async function send({host:i,action}){
  if(!cloud)return toast(T('Sample data: nothing was run.','这是示例数据，没有执行任何操作。'),'gray')
  posting=i+'-'+action
  render()
- const {r,id}=await postOrder(i,action)
+ const at=hold({i}),{r,id,body}=await postOrder(i,action)
+ holding.delete(at)
  posting=''
  if(r?.status===401){data=null;location.replace(signin());return}
+ if(r?.status===409&&body?.why==='moved'){toast(movedSay(),'orange');if(data)render();refresh(true);return}
  if(r?.status===201){
   // The order shows at once as submitted. The refresh that follows brings the service's own list.
-  if(canFix()&&id!=null&&!data.orders.some(o=>o.id===id))data.orders.unshift({id,host:i,action,state:'new',created:Math.floor(Date.now()/1000),done:null,note:null})
+  if(canFix()&&id!=null&&at.i>=0&&!data.orders.some(o=>o.id===id))data.orders.unshift({id,host:at.i,action,state:'new',created:Math.floor(Date.now()/1000),done:null,note:null})
   toast(name+T(': order accepted. The host picks it up with its next report.','：已提交，主机下次上报时领取。'))
   if(data)render()
   refresh(true)
@@ -11764,6 +11969,7 @@ function openColumn(id,i){
  <div class="tf-list">${items.map(([v,n],j)=>`<label data-q="${e(v.toLowerCase())}"><input type="checkbox" value="${j}"${!keep||keep.has(v)?' checked':''}><span>${e(v)}</span><small>${n}</small></label>`).join('')}</div>
  <div class="row end">${button('tf-reset',T('Clear this column','清除这一列'),T('Clear','清除'),'link')}${button('tf-ok',T('Apply','确定'),T('Apply','确定'),'inspect')}</div></div>`)
  $('#tf-search')?.focus()
+ onHost('all')
 }
 // A choice keeps the language it was made in, so a filter on translated words can be let go when the language changes.
 function setArranged(key,st){
@@ -12006,6 +12212,11 @@ function demoAdded(n,now){
 // key on its own screen: the key never reaches this page or the service. The code lives in this page's memory only, as the
 // install code does. The machine's steps come with each answer (pro); while the sheet is open the page asks every 5 s.
 let proNow=null,proAsk=null,proCopied=0,proTick=0,demoPro=null
+follow(({first,to})=>{
+ if(first)return
+ if(proNow&&(proNow.i=to(proNow.i))<0)proNow=null
+ if(demoPro&&(demoPro.i=to(demoPro.i))<0)demoPro=null
+})
 const proOpen=()=>{const m=$('#modal');return !!m?.open&&m.dataset.kind==='pro'}
 const proFor=i=>Number.isInteger(i)&&data?.pro?.host===i?data.pro:null
 function proWatch(){return proOpen()&&!!proNow?.code&&!proFor(proNow.i)?.done}
@@ -12120,6 +12331,7 @@ function openPro(i){
  if(!h)return
  if(proNow?.i!==i||!proNow.code||proNow.exp<=Date.now()/1000+60){const [f,c]=proRange(h);proNow={i,code:null,exp:null,err:null,lock:true,price:true,floor:f,ceiling:c}}
  modal(`${hostName(h)} · ${T('Turn on PRO','开启 PRO')}`,proSheet(),true,'pro')
+ onHost(i)
  $(proNow.code?'#modal [data-act="procopy"]':'#modal #pro-floor')?.focus({preventScroll:true})
  clearTimeout(proTick)
  const tick=()=>{if(!proOpen())return;proRedraw();if(!cloud)demoProStep();proTick=setTimeout(tick,cloud?30000:1000)}
@@ -12140,13 +12352,16 @@ async function makeProCode(){
   proRedraw()
   return $('#modal [data-act="procopy"]')?.focus({preventScroll:true})
  }
+ const mine=proNow
  proAsk=(async()=>{
   proNow.dirty=true;proRedraw()
   let r=null
-  try{r=await fetch('/api/pro',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify(body),signal:within(12000)})}catch{}
+  try{r=await fetch('/api/pro',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1',...seatHead(i)},body:JSON.stringify(body),signal:within(12000)})}catch{}
   if(r?.status===401){data=null;location.replace(signin());return}
   let v=null
   try{v=await r?.json()}catch{}
+  // Its host left the list meanwhile, or another one's form was opened: this command is not shown there.
+  if(proNow!==mine)return
   if(r?.status===201&&v&&/^[a-z2-9]{12}$/.test(v.code)&&N(v.exp)){proNow={...proNow,code:v.code,exp:v.exp,err:null};refresh(true);if(cloud&&!busy)arm(5000)}
   else{
    if(r?.status===403)refusedNow()
@@ -12274,6 +12489,24 @@ async function addById(){
  if(!cloud&&!n)return openAddHost(true,T('Sample data: no machine with this ID.','示例数据里没有这个 ID 的机器。'),'gray')
  return placeNode(h,'added')
 }
+// onHost(i), after modal(): the sheet is about the host at that place ('all': it names several). When the list changes, a sheet that follows its
+// host's readings goes with it (its name is put right); any other one about a host closes, and so does one with a control of a host in it:
+// no press in it may meet another host.
+const onHost=i=>void($('#modal').dataset.seat=i)
+const SEATED=new Set(['lium','pricing','rq','clocks','iopt','idle','pro','ask','range']),PLACED=/^(manage|fix|setask|tier|ls(to|new|no|go|price|check|follow)|clocks|pricing|lockinfo|hact|ginfo|idle(host|day|see)?|iopt|gpu|clk|clog|fans|sample|cs|tl|pro|mkspan|(pm)?(he|mk))\d|^wname \d|^rq-[a-z]+-\d/
+follow(({first,turned,to,was,now})=>{
+ const m=$('#modal')
+ if(first)return
+ if(turned){hideNote();if(pmOpen())closePm(false)}
+ if(!m.open)return
+ const at=m.dataset.seat,i=at===undefined||at==='all'?-1:to(+at)
+ if(at==='all'){if(turned)m.close();return}
+ if(at===undefined){if(turned&&!['bell','records'].includes(m.dataset.kind)&&[...m.querySelectorAll('[data-act]')].some(b=>PLACED.test(b.dataset.act)))m.close();return}
+ if(i<0||turned&&!SEATED.has(m.dataset.kind))return m.close()
+ m.dataset.seat=i
+ for(const el of m.querySelectorAll('.pricesheet[data-host]'))el.dataset.host=i
+ for(const el of m.querySelectorAll('#modal-title,p>b')){const n=el.firstChild;if(n?.nodeType===3&&n.data.startsWith(was(+at)))n.data=now(i)+n.data.slice(was(+at).length)}
+})
 function modal(title,content,wide=false,kind=''){
  const el=$('#modal')
  // A note still showing would stay under the sheet. Hidden now, the next one is drawn above it. A menu open in the sheet goes with it.
@@ -12297,6 +12530,7 @@ function modal(title,content,wide=false,kind=''){
  // Another sheet begins at its top; the same one drawn again stays where it was read.
  const same=el.open&&el.dataset.kind===kind&&el.querySelector('#modal-title')?.textContent
  el.dataset.kind=kind
+ delete el.dataset.seat
  el.className=wide?'wide':''
  el.innerHTML=rtl(`<div class="spread"><h2 id="modal-title">${title}</h2>${button('close',T('Close','关闭'),I('close'),'square')}</div>${content}`)
  el.setAttribute('aria-labelledby','modal-title')
@@ -12370,6 +12604,26 @@ function noFleet(){
  fill($('#app'),`<section class="panel nofleet"><h1>${e(wsName(w))}</h1><p>${r?T('This workspace has no hosts on this dashboard yet.','这个工作区在此看板里还没有主机。'):T('You are no longer a member of this workspace.','你已不再是这个工作区的成员。')}</p>
  <p class="muted">${me.workspaces.length>1?T('Open another workspace from your account menu.','可以从账户菜单切换到其他工作区。'):T('Ask the owner of the workspace to add you again.','请联系工作区所有者重新添加你。')}</p></section>`)
 }
+// One reading of the fleet: what the service says now, looked over; null when the sign-in is over. odd(), even(): from where on a failure is the
+// answer's own.
+let half=false
+async function askFleet(live,odd,even){
+ const r=await fetch(cloud?'/api/fleet'+(live?'?live=1':''):'/fleet',{cache:'no-store',credentials:cloud?'same-origin':'omit',redirect:'error',
+   headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
+ if(cloud&&r.status===401){data=null;location.replace(signin());return null}
+ // This sign-in may not see these hosts any more: what the page has of them goes at once, and it asks who is signed in.
+ if(cloud&&r.status===403){data=null;kept=null;cash=null;rc=null;$('#modal').close();loadMe()}
+ if(!r.ok){if(r.status===429||r.status===503)notBefore=Date.now()+waitAsked(r)*1000;throw Error()}
+ // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
+ // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
+ const next=await r.json().catch(error=>{if(error?.name==='SyntaxError')odd();throw error})
+ odd()
+ // No host at all is an answer too, where the account's own machines are read from Lium (one pasted API key, nothing installed).
+ if(next.version!==1||!Array.isArray(next.hosts)||!N(next.time)||!next.hosts.length&&!(thing(next.account)&&things(next.account.nodes).length))throw Error()
+ if(!sound(next))throw Error()
+ even()
+ return next
+}
 // more: ask once again as soon as the running request ends, for a repair order placed meanwhile.
 async function refresh(more=false){
  if(!privateView||signedOut)return
@@ -12386,46 +12640,57 @@ async function refresh(more=false){
  else render()
  // unreadable: this answer came but cannot be read. odd takes it once the outcome is known, so a redraw while the answer is on its
  // way still says what the last one was.
- let unreadable=false
+ let unreadable=false,turned=false
  try{
   if(!cloud&&!viewer)throw Error()
   // The per-card history changes slowly and is the larger part of the answer, so it is asked for only when the page's copy is
   // over 4.5 minutes old. While the service cannot be reached the page keeps asking for the light answer: the cards are known
   // (kept), and the full one waits for the first poll after the service is back.
-  const known=data||kept
-  const live=cloud&&!!known?.gpus&&(Date.now()-cardsAt<270000||failed),sent=Date.now()
-  const r=await fetch(cloud?'/api/fleet'+(live?'?live=1':''):'/fleet',{cache:'no-store',credentials:cloud?'same-origin':'omit',redirect:'error',
-    headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
-  if(cloud&&r.status===401){data=null;location.replace(signin());return}
-  if(!r.ok){if(r.status===429||r.status===503)notBefore=Date.now()+waitAsked(r)*1000;throw Error()}
-  // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
-  // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
-  const next=await r.json().catch(error=>{unreadable=error?.name==='SyntaxError';throw error})
-  unreadable=true
-  // No host at all is an answer too, where the account's own machines are read from Lium (one pasted API key, nothing installed).
-  if(next.version!==1||!Array.isArray(next.hosts)||!N(next.time)||!next.hosts.length&&!(thing(next.account)&&things(next.account.nodes).length))throw Error()
-  if(!sound(next))throw Error()
+  // A host with cards that the answer gives no mark at all cannot be told from another one: the full answer is asked for every time then.
+  // half: the full answer failed the last time and the quick one came, so the per-card history is missing; the quick one first, again.
+  const known=data||kept,dim=!!known&&known.hosts.some((h,i)=>h.cards.length&&!(seats?.[i]?.id||seats?.[i]?.node||seats?.[i]?.cards))
+  let live=cloud&&!!known&&!dim&&(known.gpus?Date.now()-cardsAt<270000||failed:half),sent=Date.now()
+  let next=await askFleet(live,()=>unreadable=true,()=>unreadable=false)
+  if(!next)return
+  let plan=seatPlan(next)
+  // The quick answer is enough only for the machines the page knows. Where the list is another one, a machine or a GPU is new, or nobody can
+  // tell, the full answer is asked for at once, so each has its own record. Without it what is certain stays, the rest is empty.
+  if(live&&(half||plan.turned||next.hosts.some((h,j)=>{
+   const old=known.hosts[plan.from[j]]
+   return h.cards.length>0&&(!old||h.cards.some(c=>c.id&&!old.cards.some(x=>x.id===c.id)&&!old.timeline?.cards?.some(x=>x?.id===c.id)))
+  }))){
+   const at=Date.now()
+   try{const whole=await askFleet(false,()=>{},()=>{});if(!whole)return;next=whole;sent=at;live=false;half=false;plan=seatPlan(next)}
+   catch{half=true}
+  }else if(!live)half=false
+  // known: the last answer; from: where each host stood in it. same: everybody is where he was.
+  const from=plan.from,same=!!known&&!plan.turned&&!half&&next.hosts.every((h,j)=>from[j]===j||!h.cards.length&&!known.hosts[j]?.cards.length)
   if(next.gpus)cardsAt=Date.now()
   else{
-   if(!live)cardsAt=0
-   if(known?.gpus)next.gpus=known.gpus
+   if(!live||!same)cardsAt=0
+   if(known?.gpus&&same)next.gpus=known.gpus
   }
   swapDays(next.gpus,next.hosts)
   // The energy part comes with the full answer only. A live answer in between keeps the last one.
   // Not after an outage that took the readings off the screen (C-3): the remembered figures can be hours old then. The energy
   // waits for the full answer, which the next poll asks for. (fetched and failed are still the last good answer's time and the
   // outage's state here.)
-  if(live&&!next.power&&known?.power){if(failed&&Date.now()-fetched>tooOld())cardsAt=0;else next.power=known.power}
+  if(live&&!next.power&&known?.power&&same){if(failed&&Date.now()-fetched>tooOld())cardsAt=0;else next.power=known.power}
   // So do the 48-hour timelines and the standby record beside each, which only the full answer carries. A host that has stopped
   // reporting comes without both even there and keeps its last ones: its hours on standby do not become idle job. (A timeline that
   // comes without a standby record has none: nothing is carried into it.)
-  if(known)next.hosts.forEach((h,i)=>{const k=known.hosts[i];if(h.timeline||!k?.timeline)return;h.timeline=k.timeline;if(k.tl_days)h.tl_days=k.tl_days;if(h.sb==null&&k.sb)h.sb=k.sb})
+  if(known)next.hosts.forEach((h,i)=>{const k=known.hosts[from[i]];if(h.timeline||!k?.timeline)return;h.timeline=k.timeline;if(k.tl_days)h.tl_days=k.tl_days;if(h.sb==null&&k.sb)h.sb=k.sb})
   if(sent-asked>3e5)lsFirst=sent
+  // Everything kept by a place, a letter or a name goes along with its machine, or ends.
+  const was=address()
+  reseat(plan)
+  turned=!!data&&plan.turned
   lsLay(next,sent)
   data=next
  heed()
   TAGS=tagsOf(next)
   kept=next
+  if(begun&&address()!==was)history.replaceState(null,'',address())
   odd=false
   fetched=Date.now()
   asked=sent
@@ -12439,9 +12704,19 @@ async function refresh(more=false){
   if(data&&Date.now()-fetched>tooOld()){data=null;$('#modal').close()}
  }finally{
   busy=false
+  // Another list: the page is drawn anew at once, whatever is moving or selected, and no part of it turns into another host's. A control in use
+  // gives up the focus, so it does not go to the one that now stands in its place.
+  if(turned&&data&&!failed){
+   if($('#app').contains(document.activeElement))document.activeElement.blur()
+   drawn=painted=styled='';late=false
+   clearTimeout(resting);resting=0
+   render()
+   for(const f of moved.splice(0))f()
+  }
   // Redrawing drops a text selection. Let the reader finish, for one refresh at most.
   const picked=getSelection()
-  if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
+  if(turned&&data&&!failed){}
+  else if(data&&!failed&&!late&&$('.title')&&picked&&!picked.isCollapsed&&$('#app').contains(picked.anchorNode)){late=true;showStatus()}
   // New readings that come while the page is moving wait for it to come to rest (afterMotion()): a choice's motion (fix-chart's
   // astir(): its parts' flight, the chart's sweep, rolling figures) and any other motion with an end (perf-b1's inMotion()).
   else if(data&&!failed&&$('.title')&&inMotion()){showStatus();afterMotion()}
@@ -12463,7 +12738,7 @@ async function refresh(more=false){
   if(signedOut||document.hidden){}
   else if(failed)retry=setTimeout(refresh,Math.max(jitter(BACKOFF[Math.min(tries,BACKOFF.length)-1]),notBefore-Date.now()))
   else if(owing)setTimeout(refresh,0)
-  else arm(jitter(pace()))
+  else arm(Math.max(jitter(pace()),notBefore-Date.now()))
   owing=false
  }
 }
@@ -12531,6 +12806,7 @@ document.addEventListener('selectionchange',()=>{
 // tab, whose answer may be older, does not let go of it at its next drawing (see forget()).
 if(privateView)addEventListener('storage',event=>{
  if(event.key!==null&&event.key!=='stelux-closed')return
+ placeStore()
  const now=storedNotes()
  if(now.length===closed.size&&now.every(k=>closed.has(k)))return
  const at=Date.now()
