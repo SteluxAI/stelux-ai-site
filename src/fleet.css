@@ -3024,6 +3024,8 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .pmbtn.mkt{position:relative;flex:0 1 auto;min-width:0;height:26px;padding:0 7px 0 8px;gap:5px;border-radius:4px;background:none;color:var(--muted);font-size:12.5px;font-weight:500}
 .pmbtn.mkt:hover,.pmbtn.mkt[aria-expanded="true"]{background:#ffffff0b;color:var(--text)}
 @media(pointer:coarse){.pmbtn.mkt::after{content:"";position:absolute;inset:-9px -6px}}
+/* Its arrow turns at once: while one turns slowly, the browser draws the letters of the cards after it another way, and they flicker. */
+.pmbtn.mkt .caret{transition:none}
 /* Behind the button, unseen, the names of all its choices: the line breaks for each of them or for none. */
 .mkpick{display:grid;justify-items:start;min-width:0}
 .mkpick>*{grid-area:1/1}
@@ -3066,6 +3068,8 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 @container (max-width:760px){:root:is(:lang(es),:lang(fr),:lang(tr)) .tunecard .rq-armed .rq-x{display:none}}
 /* What went wrong takes the place of the name and the price where the language is a long one: the button beside it names the price. */
 :root:not(:lang(zh),:lang(en)) .tunecard .rq-noted:not(.rq-one) :is(.rq-name,b,i){display:none}
+/* So it is while the switch before it says how long it has been waiting. */
+:root:not(:lang(zh),:lang(en)) .tc-act:has(.rq-late) .rq-row:has(.rq-actions):not(.rq-armed,.rq-one) :is(.rq-name,b,i){display:none}
 .tunecard .rq-switch span{text-align:start}
 .tc-told .rq-row{justify-content:flex-start;min-height:0}
 .tc-told .rq-text{justify-content:flex-start}
@@ -3088,10 +3092,14 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tunecard .rq-noted:not(.rq-one) :is(.rq-name,b,i){display:none}
 .tunecard :is(.rq-ask,.rq-noted:not(.rq-one)) small{order:0;flex:0 1 auto;padding:0;line-height:18px;white-space:normal}
 }
-/* A phone: no picture, the name and the price side by side. */
+/* Two narrow columns, or a phone: no picture. The longest name keeps its mode beside it, so heads side by side are of one height. */
+@container (max-width:480px){
+.tunecard .host-title{padding-inline-start:0}
+.tunecard .host-title>:is(svg,.chip-pic):first-child{display:none}
+}
+/* A phone: the name and the price side by side. */
 @container (max-width:400px){
 .tunecard .host-title{gap:0 8px;min-height:0;padding:0}
-.tunecard .host-title>:is(svg,.chip-pic):first-child{display:none}
 .tc-price b{font-size:23px;line-height:26px}
 .tc-price .tc-range{font-size:12px}
 .tierhead .mkkeys small{gap:2px 10px;font-size:11.5px}
@@ -3099,7 +3107,15 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tunecard :is(.rq-ask,.rq-noted,.rq-noted:not(.rq-one)) small{font-size:12px;line-height:16px}
 }
 /* The narrowest phones: a long word for the mode ("Spot · non aggiornato") breaks in its frame instead of running under the range. */
-@container (max-width:300px){.tunecard .host-title h2 .tierchip{max-width:100%;padding-block:2px;line-height:16px;white-space:normal}}
+@container (max-width:300px){
+.tunecard .host-title h2 .tierchip{max-width:100%;padding-block:2px;line-height:16px;white-space:normal}
+.tierhead .mkhead{gap:4px}.tierhead .mkhead :is(.pmbtn,.pmroom){font-size:11.5px}
+/* And the longest words of the suggestion stay beside its buttons, in the sheet on two lines. */
+:root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] .rq-actions button{padding-inline:7px}
+:root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] .rq-name{font-size:12px}
+:root:is(:lang(de),:lang(ru)) .tunecard .rq-row[data-rq] small{white-space:normal}
+.pricesheet .rq-row small{white-space:normal;text-align:end}
+}
 @container (max-width:330px){
 .tunecard .rq-say{gap:0 4px}
 .tunecard .rq-say b{font-size:14px}

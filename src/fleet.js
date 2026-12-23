@@ -779,13 +779,17 @@ const CSORTS=['','income','net','rent','idle','time','cost','name']
 let csort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-csort')||'').split(':');return CSORTS.includes(k)&&k?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
 let gview=(()=>{try{const v=localStorage.getItem('stelux-gview');return GVIEWS.includes(v)?v:''}catch{return ''}})()
 let gsort=(()=>{try{const [k,d]=(localStorage.getItem('stelux-gsort')||'').split(':');return GSORTS.includes(k)?{k,d:d==='1'?1:-1}:{k:'',d:-1}}catch{return {k:'',d:-1}}})()
+// The time of the money, which Overview and Earnings share, in the address. The pricing page keeps it under names of its own: there days=
+// was the time of its charts until 2026-12-23 (each has its own now), and an address of then must not change what the income shows.
+const moneyNames=()=>screen==='tune'?['over','ofrom','oto']:['days','from','to']
 function readAddress(){
  const q=new URLSearchParams(location.search),was=timeKey(pageTime())
  screen=Object.keys(tabs).find(k=>tabs[k]===q.get('tab'))||'overview'
  host=/^\d{1,3}$/.test(q.get('host')||'')?+q.get('host'):-1
- dayRange=q.get('days')==='range'?rangeOf(q.get('from'),q.get('to')):null
+ const [span,first,last]=moneyNames()
+ dayRange=q.get(span)==='range'?rangeOf(q.get(first),q.get(last)):null
  // 2026-12-19 (owner): 24 hours took the place of 「今天」 in every filter; an old days=1 address opens as 24 hours.
- const dq=q.get('days')==='1'?'24h':q.get('days')
+ const dq=q.get(span)==='1'?'24h':q.get(span)
  dayHrs=dayRange?0:Object.hasOwn(HOURS,dq)?HOURS[dq]:0
  period=dayRange?dayCount(dayRange):dayHrs?1:[7,14,30].includes(+dq)?+dq:7
  if(timeKey(pageTime())!==was)heAt.clear()
@@ -805,15 +809,15 @@ function readAddress(){
  pick.warn=q.get('warn')==='1'
 }
 function address(){
- const q=new URLSearchParams()
+ const q=new URLSearchParams(),[span,first,last]=moneyNames()
  if(sample)q.set('demo','1')
  q.set('lang',lang())
  if(local)q.set('local','1')
  if(screen!=='overview')q.set('tab',tabs[screen])
  if(host>-1)q.set('host',host)
- if(dayRange){q.set('days','range');q.set('from',dayRange.a);q.set('to',dayRange.b)}
- else if(dayHrs)q.set('days',dayHrs+'h')
- else if(period!==7)q.set('days',period)
+ if(dayRange){q.set(span,'range');q.set(first,dayRange.a);q.set(last,dayRange.b)}
+ else if(dayHrs)q.set(span,dayHrs+'h')
+ else if(period!==7)q.set(span,period)
  if(style!=='area')q.set('chart',style)
  if(by!=='day')q.set('by',by)
  if(tlRange){q.set('tl','range');q.set('tfrom',tlRange.a);q.set('tto',tlRange.b)}
@@ -1741,11 +1745,13 @@ function cardDays(){
   // the idle time) count from the first minute after UTC midnight.
   // With Lium's line there and no card's row that carries money yet, the day is the cards' all the same where that shares nothing out: on a
   // host of one card, or while the line has no money on it. (Before, the host's total had today's estimate and its GPUs had not.) Each
-  // card's own row of today, its hours, is used where there is one; a line with money on a host of several cards stays the host's.
+  // card's own row of today, its hours, is used where there is one; a line with money on a host of several cards stays the host's. So
+  // does one of a host with a card that cannot be told (no id, or no hours and no reading since midnight): it would count as idle all day.
   if(led&&!silent(h)&&h.cards.length){
-   if(!led.has(today))led.set(today,{date:today,rent:null,idle:null,extra:null,adj:null,pending:true})
-   const L=led.get(today),ids=h.cards.filter(c=>c.id)
-   if(!mine.has(today)&&ids.length&&(h.cards.length===1||!fields.some(k=>N(L[k])&&L[k]!==0)))
+   const had=led.has(today),t0=Date.parse(today+'T00:00:00Z')/1000
+   if(!had)led.set(today,{date:today,rent:null,idle:null,extra:null,adj:null,pending:true})
+   const L=led.get(today),ids=h.cards.filter(c=>c.id),told=c=>(g?.days||[]).some(r=>r.host===i&&r.date===today&&r.id===c.id&&N(r.free))||cardRuns(h,c.id).some(z=>z[1]>t0)
+   if(!mine.has(today)&&ids.length&&(!had||ids.length===h.cards.length&&ids.every(told))&&(h.cards.length===1||!fields.some(k=>N(L[k])&&L[k]!==0)))
     mine.set(today,ids.map(c=>({host:i,id:c.id,date:today,name:c.name||h.model,label:c.label||null,...(g?.days||[]).find(r=>r.host===i&&r.date===today&&r.id===c.id),pending:true})))
   }
   for(const date of led?led.keys():mine.keys()){
@@ -6752,7 +6758,7 @@ function mkSet(hm,s,i){
  const until=o&&!underway(o)?(o.done??o.created)+315:0,rest=!why&&data.time<until?T('A price order was sent less than 5 minutes ago. It can be sent again after that.','5 分钟内刚下发过改价指令，过后可以再次下发。'):''
  const name=actName('ask.'+to,i),[state,tone]=recent?askState(o):[]
  return {why:why||rest,steps:recent?progress(o):'',tone:recent?tone:'',
-  brief:recent?state:shut(i)?T('Host not reporting','主机没有上报'):held?T('Once the lease ends','Secure 退租后可改'):rest?T(`Again after ${clock(Math.ceil(until/60)*60)}`,`${clock(Math.ceil(until/60)*60)} 后可再改`):'',
+  brief:recent?state:shut(i)?silent(h)?T('Host not reporting','主机没有上报'):T('Takes no orders yet','暂不接收指令'):held?T('Once the lease ends','Secure 退租后可改'):rest?T(`Again after ${clock(Math.ceil(until/60)*60)}`,`${clock(Math.ceil(until/60)*60)} 后可再改`):'',
   act:button('setask'+i+'-'+to,why||rest||name,T('Set ','设为 ')+price(to/100),'inspect',why||rest||underway(o)||posting.startsWith(i+'-ask.')?' disabled':'')}
 }
 // How a price order stands, in a few words and its colour (orderState() has the whole of it).
@@ -6866,7 +6872,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // On a narrow chart a name gives way where it would touch the first or the last one: --need is the least width with room for both, in em
  // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another.
  const toEnd=at5.length>1&&(at5.at(-1)===n-1||at5.at(-1)/n>.93),ems=k=>inkWide(word(k),400,12)/12
- const need=(k,q)=>Math.max(q===1&&!at5[0]?(ems(0)+ems(k)/2+.5)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.5)*n/(n-k):0)
+ const need=(k,q)=>Math.max(q===1&&!at5[0]?(ems(0)+ems(k)/2+.9)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.9)*n/(n-k):0)
  const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%;--need:${need(k,q).toFixed(1)}em"`:''}>${word(k)}</span>`}).join('')
  const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
  for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
@@ -7081,7 +7087,7 @@ const kv=(a,b,k)=>`<div class="kv"><span>${k?notes()[k][0]+tipFor(k):a}</span><b
 // buttons; the market's chart; one line at the foot. Everything else stands in the price sheet (openPricing()), one press away.
 function pricing(h){
  // A host that sends its price and nothing of its reviews has no market to work out, unless its listings are read all the same.
- if(unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window)return priceCard(h,h.mh?.length?marketPart(h):{k:{},brief:T('No market readings yet','还没有市场报价')})
+ if(unsaid(h)&&!h.market.length&&!h.history.length&&!h.last&&!h.window)return priceCard(h,h.mh?.length?marketPart(h):{k:{},brief:h.auto?ownReview():T('No market readings yet','还没有市场报价')})
  return priceCard(h,marketPart(h))
 }
 function priceCard(h,p){
@@ -7134,10 +7140,14 @@ function openPricing(i,into=modal){
  if(!h)return
  const w=h.window||{},r=h.reference||{},d=h.last,next=N(h.loop?.next)?h.loop.next:nextReview(),step=nextStep(h),bare=unsaid(h)&&!h.market.length&&!h.mh?.length&&!h.history.length&&!h.last&&!h.window
  const p=bare?{k:{}}:marketPart(h),sug=p.k['k-sug'],fault=priceFault(h),chart=p.ever&&screen!=='tune',time=mkOf(h),span=marketWindow(h)
+ // The suggestion's reason stands under its row. While the row speaks of another price (one on its way, or how the last one went) the
+ // reason names the suggestion itself; a row without a suggestion has its own word for why.
+ const row=askRow(h,p.k,true),name=T('Suggested','建议价')
+ const note=sug?.tip&&!row.includes('rq-none')?`<p class="ps-note">${row.includes(`>${name}<`)&&row.includes(sug.value)?'':`${name} <b>${sug.value}</b> · `}${sug.cap}${sug.tip}</p>`:''
  const told=bare?(h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。'))
   :`<strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${h.pricePlan?'':step}`
- into(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<section class="pricesheet" data-host="${i}" data-turn="${timeKey(time)} ${mview}">${proFirst(h)}<div class="spread ps-top"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${automation(h)}</div>
- <div class="ps-rows" data-tone="${askSide(h).tone}">${fault&&!h.fixed&&automation(h)!==fault?`<div class="ps-fault">${fault}</div>`:''}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}${askRow(h,p.k,true)}${sug?.tip?`<p class="ps-note">${sug.cap}${sug.tip}</p>`:''}</div>
+ into(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<section class="pricesheet" data-host="${i}" data-turn="${timeKey(time)} ${mview}">${proFirst(h)}<div class="spread ps-top"><div class="value">${price(h.price)}<small> ${T('/ GPU·h','/ 卡·小时')}</small></div>${watchOnly(h)?autoSay(h):automation(h)}</div>
+ <div class="ps-rows" data-tone="${askSide(h).tone}">${fault&&!h.fixed&&automation(h)!==fault?`<div class="ps-fault">${fault}</div>`:''}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}${row}${note}</div>
  <div class="ps-last">${bare?'':`<h4>${T('Latest decision','最近决定')}</h4>`}<div class="reason">${told}</div></div>
  <div class="ps-mk"${chart?'':' hidden'}>${chart?p.head+p.body:''}</div>
  ${bare?'</section>':`<div class="ps-folds">${p.more?`<details class="ps-why"><summary>${T('Market details','市场依据')}</summary>${p.more}</details>`:''}
