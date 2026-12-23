@@ -8846,10 +8846,11 @@ document.addEventListener('keydown',ev=>{
 })
 // Places an order: the answer, the order's number, and what the answer says (body). ms: how long to wait for it; what the service does at
 // Lium itself can take it half a minute. Only the signed-in private page sends anything: the sample page says so and stops.
+// X-Direct: this page knows those answers (200 and how it ended). Without it the service leaves a change to the host's program.
 async function postOrder(i,action,ms=12000){
  let r=null,id=null,body=null
  try{
-  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1'},body:JSON.stringify({host:i,action}),signal:within(ms)})
+  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1','X-Direct':'1'},body:JSON.stringify({host:i,action}),signal:within(ms)})
   body=await r.json().catch(()=>null)
   if(r.status===201)id=body?.id??null
  }catch{}
