@@ -6123,7 +6123,7 @@ function lockSum(h){
 // that, and up / down says which way the ask would move.
 const FAR_OFF=.15
 function askSide(h){
- const ask=h.price,s=h.loop?.target,out=N(ask)&&(N(h.floor)&&ask<h.floor-.0005?-1:N(h.ceiling)&&ask>h.ceiling+.0005?1:0)
+ const ask=h.price,s=suggestOf(h)?.s,out=N(ask)&&(N(h.floor)&&ask<h.floor-.0005?-1:N(h.ceiling)&&ask>h.ceiling+.0005?1:0)
  const d=N(ask)&&N(s)&&s>0?Math.round((ask-s)*100):0,by=price(Math.abs(d)/100),of=N(s)?price(s):''
  if(!d&&!out)return {tone:'green',say:N(ask)&&N(s)?T('at the suggested price','与建议价一致'):''}
  return {tone:out||Math.abs(d)>=3&&Math.abs(ask-s)/s>=FAR_OFF?'red':'yellow',way:(d||out)>0?'down':'up',
@@ -6134,7 +6134,7 @@ function askSide(h){
 function priceSum(h){
  const plain=x=>String(x??'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
  if(watchOnly(h))return {tone:'gray',text:plain(price(h.price))+T(' · set on Lium',' · 在 Lium 上设置')}
- if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))+(N(h.loop?.target)?' · '+plain(askSide(h).say):'')}
+ if(h.fixed)return {tone:'gray',text:T('Fixed price ','固定价格 ')+plain(price(h.price))+(suggestOf(h)?' · '+plain(askSide(h).say):'')}
  if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
  // (automation() may hold the private build's switch: a fault is what priceFault() says.)
  const d=h.last,r=d?.ok?plain(reason(d)):'',fault=priceFault(h),side=askSide(h),more=fault?plain(fault):plain(side.say)
@@ -6501,6 +6501,23 @@ const mkUnitR=u=>u<=1?T('Each column: an hour\'s lowest to highest ask','每列�
 // your ask (its place among the comparable listings, yours counted), the cheapest free comparable listing (the price to beat) and
 // the suggestion (against your ask, and what set it); then the spread of the listings in one line. The long reasons are in the tips.
 // The listings are the newest review's (h.mnow; the host's own left out), the cheapest free the review's own (h.loop), else theirs.
+// The suggested price: the review's own. A host whose program is from before the median rule names none while few comparable listings are
+// free (the 3090s, until both are free and their program is changed; owner, 2026-12-23: 「建议价等信息都应该显示了」). Then the page works
+// it out by that rule from the review's own listings: the lower of their median now and over the days kept, at most a cent over the
+// 30-day paid median (or what the host's waiting plan allows over it), inside the owner's floor and ceiling. why: what it stands on,
+// own: worked out here, over: what it may be over the paid median.
+function suggestOf(h){
+ const L=h.loop,a=Array.isArray(h.mnow?.a)?h.mnow.a:[]
+ if(N(L?.target))return {s:L.target}
+ // A review that works by the rule itself and names none has its reason: too few listings to go by.
+ if(!L||L.spread===0||!N(L.paid)||!N(h.floor)||!N(h.ceiling)||sum(a,x=>x[1])<5)return null
+ const c=x=>Math.floor(x*100+1e-6),now=middle(a.flatMap(x=>Array(Math.min(x[1],1000)).fill(x[0]))).mid,since=N(h.platform?.since)?h.platform.since:0,days=new Map()
+ for(const r of Array.isArray(h.mh)?h.mh:[])if(N(r[4])&&r[0]>=since&&r[0]>=data.time-7*86400){const d=localDate(r[0]);days.set(d,[...(days.get(d)||[]),r[4]])}
+ const past=days.size>1?middle([...days.values()].map(v=>middle(v).mid)).mid:null,ref=N(past)?Math.min(past,now):now
+ const over=N(h.pricePlan?.guard)?h.pricePlan.guard/100:.01,t=Math.min(c(ref),c(L.paid+over),c(h.ceiling)),fl=Math.round(h.floor*100)
+ return {s:Math.max(fl,t)/100,own:true,over,why:t<fl?T('Held at your floor','按你的底价'):t===c(now)?T('Comparable listings\' median','可比挂牌中位价'):t===c(ref)?T('Median of the last days','近几天的中位价'):
+  t===c(L.paid+over)?over===.01?T('A cent over the 30-day paid median','30 天成交中位高 1 分'):T(`${mkCents(over)} over the 30-day paid median`,`30 天成交中位高 ${mkCents(over)}`):T('Your ceiling','你的上限')}
+}
 function mkKpis(h,lastC,at){
  const m=h.mnow,L=h.loop,ask=N(h.price)?h.price:null,a=m&&Array.isArray(m.a)&&m.a.length?m.a:null
  const n=a?sum(a,x=>x[1]):0,free=a?sum(a,x=>x[2]):0,frees=a?a.filter(x=>x[2]>0).map(x=>x[0]):[]
@@ -6539,6 +6556,9 @@ function mkKpis(h,lastC,at){
   const d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
   const tip=hint(T('Suggested price','建议价'),why+'\n\n'+T('Worked out by the pricing review every three minutes: a cent under the cheapest free comparable listing, at most a cent over the 30-day median of prices paid, never under your floor or over your ceiling. Auto pricing follows it up, a cent a day at the 13:00 (New York) review, and steps a raise back the next day if that day earned less; it lowers only on a day the cards were rented under half the time with a cheaper listing free.','定价评估每 3 分钟算一次：比最便宜的空闲可比挂牌低 1 分，最多比 30 天成交中位高 1 分，不低于你的底价、不高于上限。自动调价按它提价：每天纽约时间 13:00 评估，每次最多提一分；提价后第二天如果收益下降会自动退回；只有当天出租率低于 50% 且有更便宜的空闲同款时才降价。'))
   cells.push(cell('k-sug',T('Suggested price','建议价')+tip,price(s)+chip,short))
+ }else if(suggestOf(h)){
+  const {s,why,over}=suggestOf(h),d=N(ask)?s-ask:null,chip=d===null?'':Math.abs(d)<.0005?`<em>${T('The same','持平')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'+':'−'}${price(Math.abs(d))}</em>`
+  cells.push(cell('k-sug',T('Suggested price','建议价')+hint(T('Suggested price','建议价'),T(`By the median ask of the comparable listings, now or over the last days, whichever is lower; at most ${mkCents(over)} over the 30-day median of prices paid; inside your floor and ceiling. This host's pricing program is older and names a price only while enough listings are free, so the page works this one out.`,`按可比挂牌的中位价（现在或近几天，取低的），最多比 30 天成交中位高 ${mkCents(over)}，不超出你的底价和上限。这台主机的调价程序是旧版，空闲挂牌够多时才给建议价，所以这个数由页面算出。`)),price(s)+chip,why))
  }else if(L&&N(L.comparable))cells.push(cell('k-sug',T('Suggested price','建议价'),'—',T('Too few free listings','空闲挂牌太少')))
  if(!cells.length)return ''
  let line=''
@@ -6701,7 +6721,7 @@ function mkLineChart(h,at,win,note){
  })
  const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(top-low>.0005?T('; ','；')+T('Highest','最高')+' '+price(top)+T('; ','；')+T('Lowest','最低')+' '+price(low):'')+(avg?T('; ','；')+mkAvgName(avg)+' '+price(avg.v):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
- return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg,T(`${tierText(ownTier(host))} since ${md(host.platform?.since)}`,`${md(host.platform?.since)} 切到 ${tierText(ownTier(host))}`))}
+ return `<div class="market">${mkPlot(at,'line',cols,S,win,ask,say,avg,N(host.platform?.since)?T(`${tierText(ownTier(host))} since ${md(host.platform.since)}`,`${md(host.platform.since)} 切到 ${tierText(ownTier(host))}`):'')}
  ${mkKpis(h,lastC,at)}${ownTier(h)==='spot'?mkSpotSay(h):''}</div>${note}`
 }
 function marketChart(h,values,at=data.hosts.indexOf(h),win=marketWindow()){
