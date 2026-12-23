@@ -3424,14 +3424,17 @@ function gpuKind(name){
   :maker==='other'?'unknown':'gaming'
  return {maker,kind}
 }
+// Each fan is a picture of its own over the card's: turning, it is moved by the graphics card alone. A part of one picture that turns makes the
+// browser work out the styles and lay out anew for every frame, on every page with a working GPU (up to two thirds of a phone's processor).
 const gpuDrawn=new Map()
 function gpuDraw(maker,kind){
  const key=maker+kind
  if(gpuDrawn.has(key))return gpuDrawn.get(key)
  const c=MAKER[maker],br='<path fill="#b9cad4" d="M2 3h6v36H5V6H2z"/>',vents='<path fill="#5d6a73" d="M5.4 9h1.6v5H5.4zM5.4 16.5h1.6v5H5.4zM5.4 24h1.6v5H5.4z"/>'
  const gold='<path fill="#d3a559" d="M18 33h36v4H18z"/>',top=(a,b,y=3)=>`<path d="M${a} ${y}H${b}" stroke="${c}" stroke-width="2"/>`
- const fan=(x,y,r)=>`<g transform="translate(${x} ${y})"><g class="fan"><circle r="${r}" fill="#0c1116" stroke="#556168"/><g transform="scale(${+(r/12).toFixed(3)})">${Array.from({length:9},(_,i)=>`<path transform="rotate(${i*40})" d="M-1-3 Q-5-8 1-11 L5-9 Q-1-7 2-3Z" fill="#87949d"/>`).join('')}</g><circle r="${+(r*.225).toFixed(2)}" fill="#48565e"/></g></g>`
- const blower=(x,y,r)=>`<g transform="translate(${x} ${y})"><g class="fan blower"><circle r="${r}" fill="#0c1116" stroke="#556168"/><path d="${Array.from({length:18},(_,i)=>{const a=i*Math.PI/9,p=k=>`${+(Math.sin(a)*r*k).toFixed(2)} ${+(-Math.cos(a)*r*k).toFixed(2)}`;return `M${p(.42)}L${p(.9)}`}).join('')}" stroke="#87949d" stroke-width="1.1"/><circle r="${+(r*.36).toFixed(1)}" fill="#48565e"/></g></g>`
+ const fans=[],over=(cls,x,y,r,what)=>{const R=r+.5,pc=(v,of)=>+(v/of*100).toFixed(3)+'%';fans.push(`<svg class="${cls}" viewBox="${-R} ${-R} ${2*R} ${2*R}" style="left:${pc(x-R,74)};top:${pc(y-R,42)};width:${pc(2*R,74)}">${what}</svg>`);return ''}
+ const fan=(x,y,r)=>over('fan',x,y,r,`<circle r="${r}" fill="#0c1116" stroke="#556168"/><g transform="scale(${+(r/12).toFixed(3)})">${Array.from({length:9},(_,i)=>`<path transform="rotate(${i*40})" d="M-1-3 Q-5-8 1-11 L5-9 Q-1-7 2-3Z" fill="#87949d"/>`).join('')}</g><circle r="${+(r*.225).toFixed(2)}" fill="#48565e"/>`)
+ const blower=(x,y,r)=>over('fan blower',x,y,r,`<circle r="${r}" fill="#0c1116" stroke="#556168"/><path d="${Array.from({length:18},(_,i)=>{const a=i*Math.PI/9,p=k=>`${+(Math.sin(a)*r*k).toFixed(2)} ${+(-Math.cos(a)*r*k).toFixed(2)}`;return `M${p(.42)}L${p(.9)}`}).join('')}" stroke="#87949d" stroke-width="1.1"/><circle r="${+(r*.36).toFixed(1)}" fill="#48565e"/>`)
  const fins=(x,n,a,b)=>`<path d="${Array.from({length:n},(_,i)=>`M${+(x+i*2.6).toFixed(1)} ${a}V${b}`).join('')}" stroke="#5c6870" stroke-width=".9"/>`
  const body=kind==='gaming'?maker==='amd'?br+gold+'<rect x="9" y="6" width="60" height="28" rx="5" fill="#2f363c" stroke="#6b757c"/>'+top(16,62)+`<path d="M30 12v16M48 12v16" stroke="${c}" stroke-width="1.2"/>`+fan(21,20,8)+fan(39,20,8)+fan(57,20,8)
    :maker==='intel'?br+gold+'<rect x="9" y="6" width="60" height="28" rx="3" fill="#252c32" stroke="#5f6a72"/>'+top(19,58)+`<path d="M13 9h52" stroke="${c}" stroke-width="1.1" opacity=".85"/>`+fan(26,21.5,10.5)+fan(52,21.5,10.5)
@@ -3442,8 +3445,9 @@ function gpuDraw(maker,kind){
   :kind==='module'?'<rect x="13" y="3" width="48" height="36" rx="2.5" fill="#1d2a26" stroke="#4f6a60"/>'+[16.5,57.5].flatMap(x=>[6.5,35.5].map(y=>`<circle cx="${x}" cy="${y}" r="1.3" fill="#0c1116"/>`)).join('')
    +[20.5,48.5].flatMap(x=>[11,18.4,25.8].map(y=>`<rect x="${x}" y="${y}" width="5" height="5.2" rx=".6" fill="#6c7a83"/>`)).join('')+'<rect x="27" y="11" width="20" height="20" rx="2" fill="#b9c3ca" stroke="#e1e7eb" stroke-width=".6"/><path fill="#d3a559" d="M19 35.3h13v2.4H19zM42 35.3h13v2.4H42z"/>'+top(24,50,1.3)
   :br+gold+'<rect x="9" y="6" width="60" height="28" rx="3" fill="#2a3238" stroke="#59646c"/><circle cx="39" cy="20" r="10" fill="#0c1116" stroke="#59646c"/><circle cx="39" cy="20" r="3" fill="#48565e"/>'+top(19,58)
- gpuDrawn.set(key,body)
- return body
+ const all=`<svg class="card" viewBox="0 0 74 42">${body}</svg>${fans.join('')}`
+ gpuDrawn.set(key,all)
+ return all
 }
 // The fans turn while a card of the host is working for its owner: rented, or mining for the owner's own pool (the owner,
 // 2026-12-18 and 2026-12-20), and stand still while it is idle (Lium's default job included) or offline.
@@ -3452,7 +3456,7 @@ function gpuDraw(maker,kind){
 function chip(h,one=null){
  const {maker,kind}=gpuKind(one?.name||h?.model),run=!!h&&h.online!==false&&(one?[one]:h.cards).some(c=>c.mode==='rented'||c.mode==='pearl'&&ownJob(h))
  const t=performance.now()/1000,phase=run?` style="--fan:-${(t%1.6).toFixed(2)}s;--blow:-${(t%.8).toFixed(2)}s"`:''
- return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
+ return `<span class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</span>`
 }
 // On a host with every card rented no idle pay is the normal state, told without colour.
 const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲补助'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
@@ -11008,7 +11012,7 @@ function morph(old,next,moved=null){
  // itself stays. Put in whole, it would leave the pointer on nothing for a frame, and the prices would blink.)
  if(old.nodeType===1&&old.matches('.mk')&&old.childElementCount>next.childElementCount)old.querySelectorAll(':scope>:is(.mktip,.mkat)').forEach(n=>n.remove())
  // The fans of a GPU that goes on working turn on from where they are: another start (--fan) in the same picture would make them jump.
- if(old.nodeType===1&&old.matches('svg.gpu.turning')&&next.matches?.('svg.gpu.turning'))next.setAttribute('style',old.getAttribute('style'))
+ if(old.nodeType===1&&old.matches('span.gpu.turning')&&next.matches?.('span.gpu.turning'))next.setAttribute('style',old.getAttribute('style'))
  if(old.isEqualNode(next))return
  const plot=old.nodeType===1&&old.classList.contains('plot')
  // A chart in the middle of its sweep (after a choice) is the page's own motion. A refresh that leaves the chart as it is

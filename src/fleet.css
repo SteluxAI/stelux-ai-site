@@ -230,11 +230,13 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 /* Words for screen readers alone: the line that says the problems came or went (P11). */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .host{align-self:stretch}
-svg.gpu{width:65px;overflow:visible;filter:drop-shadow(0 3px 5px #0005)}
+span.gpu{position:relative;display:inline-block;flex:none;width:65px;aspect-ratio:74/42}
+span.gpu .card{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 5px #0005)}
+span.gpu .fan{position:absolute;aspect-ratio:1;height:auto}
 @keyframes gpuspin{to{transform:rotate(360deg)}}
-svg.gpu.turning .fan{transform-box:fill-box;transform-origin:center;animation:gpuspin 1.6s linear var(--fan,0s) infinite}
-svg.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
-@media(prefers-reduced-motion:reduce){svg.gpu.turning .fan{animation:none}}
+span.gpu.turning .fan{animation:gpuspin 1.6s linear var(--fan,0s) infinite}
+span.gpu.turning .blower{animation-duration:.8s;animation-delay:var(--blow,0s)}
+@media(prefers-reduced-motion:reduce){span.gpu.turning .fan{animation:none}}
 .host-title{gap:14px;margin-bottom:15px}
 .host-title h2{font-size:18px;margin-bottom:2px}
 .badge,.host-title .badge{display:inline-flex;gap:6px;padding:4px 9px;border-radius:20px;font-size:13px;white-space:nowrap;background:#78ffd210;color:var(--mint)}
@@ -293,7 +295,7 @@ dl{margin:0}dt{margin-top:12px;font-size:14px;font-weight:600}dd{margin:2px 0 0;
    sheet's opening and whenever something behind it moves. What turns for ever on the page (fans, a clock's hand) stands still
    meanwhile. */
 dialog::backdrop{background:#04070bd9}
-body:has(dialog[open]) #app :is(svg.gpu.turning .fan,.lhand .hand),body:has(dialog[open]) #app .skeleton::after{animation-play-state:paused}
+body:has(dialog[open]) #app :is(span.gpu.turning .fan,.lhand .hand),body:has(dialog[open]) #app .skeleton::after{animation-play-state:paused}
 input{display:block;width:100%;margin-top:6px}form{margin-top:15px}
 .loader{margin:8vh auto;max-width:550px}
 /* Without readings the loader is the whole page, so its title is the page's heading (h1). It keeps the panel title's size. */
@@ -327,7 +329,7 @@ h1[tabindex]:focus{outline:none;animation:none}
  .fleet{display:flex}.modes div{padding:6px 0}.power{flex-direction:row;border-top:1px solid var(--line);padding:12px 0}
  .power>div,.power>div+div{text-align:left}.power span{justify-content:flex-start}.power strong{font-size:20px}
  .device{font-size:12px;gap:3px;grid-template-columns:1fr 1.35fr 1fr .7fr .7fr}.device small{display:block;font-size:11px}.mode{gap:4px}
- .device .mark{display:none}svg.gpu{width:52px;flex:none}.host-title h2,h2{font-size:15px}.host-title{gap:9px;flex-wrap:wrap;row-gap:6px}
+ .device .mark{display:none}span.gpu{width:52px}.host-title h2,h2{font-size:15px}.host-title{gap:9px;flex-wrap:wrap;row-gap:6px}
  .host-foot b,.link{font-size:13px}.host-foot small,.host-foot span,.footnote,footer{font-size:12px}.inspect{padding:0 10px;font-size:13px}
  .host-title .badge{font-size:12px}.footnote,.link{gap:4px}
 }
@@ -841,7 +843,7 @@ tr[data-act]{outline:0}
  .hostline>.spread{flex-direction:column;align-items:flex-start;gap:8px}
  /* Nothing that scrolls is blurred or widely shadowed. */
  .panel{box-shadow:none}
- svg.gpu{filter:none}
+ span.gpu .card{filter:none}
  /* The sheet: a grip at its top edge, and room for the phone's gesture area under its last line. */
  dialog>.spread:first-child{padding-top:20px}
  dialog>.spread:first-child::before{content:"";position:absolute;left:50%;top:8px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#ffffff26}
@@ -1117,8 +1119,8 @@ tr[data-act]{outline:0}
 .gputile .earn>small{flex-basis:100%}
 /* The picture stands beside the price on every tile: lines under the price (when a rental ends) do not move it (owner, 2026-12-22). */
 .gputile .earn .pic{position:absolute;right:-6px;top:2px;width:92px;height:62px;display:grid;place-items:center;pointer-events:none;background:radial-gradient(closest-side,var(--halo),transparent)}
-.gputile .pic svg.gpu{width:80px;filter:none}
-.gputile.gray .pic svg.gpu{opacity:.62}
+.gputile .pic span.gpu{width:80px}.gputile .pic span.gpu .card{filter:none}
+.gputile.gray .pic span.gpu{opacity:.62}
 .gputile .stats .gauge{display:block;height:3px;border-radius:2px;margin-top:9px;background:#ffffff14;overflow:hidden;max-width:64px}
 .gputile .stats .gauge i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#8fa3b0,#cfdbe3)}
 .gputile.violet .gauge i{background:linear-gradient(90deg,#8d7ff0,#c9c1ff)}.gputile.green .gauge i{background:linear-gradient(90deg,#3fbf98,#8ff7d8)}
