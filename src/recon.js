@@ -23,6 +23,45 @@ export const LOOKBACK=7
 // What Lium's support said of a reward record the chain never used: it counts as zero after two days, before that after seven.
 // Support's word, not on Lium's published pages; it is about one record, sets no deadline for a day and says nothing of a payout.
 export const UNUSED={version:2,days:2,was:{version:1,days:7},scope:'reward-record',source:'support',told:'2026-12-23',published:false}
+// ---- Which basis idle work was booked on (owner, 2026-12-24) ----
+// Lium's support said on 23 December 2026: idle work from 24 December, 00:00 UTC, on is booked as the chain pays it, on accounts that were
+// opened with e-mail or Google. Before that Lium had a basis of its own. told: the hour of that word is not on record.
+// Which basis a record has goes by when its work was done, in UTC, and by nothing else: not by the day it was booked, sent, received or
+// shown. Nothing here is a factor. What two days paid is no measure for a third one, and no amount of one basis is turned into the other.
+export const IDLE_BASIS={version:1,from:'2026-12-24T00:00:00Z',before:'legacy',after:'chain',scope:{part:'idle',account:'email'},source:'support',told:null,received:'2026-12-23'}
+const workOf=q=>num(q.from)&&num(q.to)?q.from<q.to?[q.from,q.to]:null:q.from==null&&q.to==null&&isDay(q.day)?[startOf(q.day),startOf(q.day)+DAY]:null
+const sideOf=(work,policy)=>{const at=Date.parse(policy?.from)/1000;return !work||!num(at)?'unknown':work[1]<=at?policy.before:work[0]>=at?policy.after:'mixed'}
+// q: {day} (a UTC billing day is the day of the work) or {from, to} in seconds (half-open), with part and account, the kind of the account:
+// 'email' (e-mail or Google) or 'hotkey', as its owner set it, never guessed. Returns 'legacy', 'chain', 'mixed' (work on both sides),
+// 'other' (another kind of income, or a hotkey account: this change is not about it) or 'unknown' (no work time, or no kind set).
+export function idleBasis(q,policy=IDLE_BASIS){
+ const x=q&&typeof q==='object'?q:{}
+ if(x.part==null)return 'unknown'
+ if(x.part!==policy.scope.part||x.account==='hotkey')return 'other'
+ return x.account===policy.scope.account?sideOf(workOf(x),policy):'unknown'
+}
+// A record as its parts: [{from, to, usd, basis}]. One over the change is taken apart only by the parts its source gave with it (parts:
+// [{from, to, usd}]), and only where they lie side by side over the whole of it, none of them over the change itself, and come to its
+// amount. Else it is one entry, 'mixed'.
+export function basisParts(q,policy=IDLE_BASIS){
+ const x=q&&typeof q==='object'?q:{},work=workOf(x),all=[{from:work?.[0]??null,to:work?.[1]??null,usd:num(x.usd)?x.usd:null,basis:idleBasis(x,policy)}]
+ if(all[0].basis!=='mixed'||!Array.isArray(x.parts)||x.parts.length<2)return all
+ const list=x.parts.map(p=>({from:p?.from,to:p?.to,usd:num(p?.usd)?p.usd:null})).sort((a,b)=>a.from-b.from)
+ const sound=list.every((p,i)=>num(p.from)&&num(p.to)&&p.from<p.to&&p.from===(i?list[i-1].to:work[0]))&&list.at(-1).to===work[1]&&(!num(x.usd)||list.every(p=>p.usd!==null)&&list.reduce((s,p)=>s+p.usd,0)===x.usd)
+ const out=sound?list.map(p=>({...p,basis:idleBasis({part:x.part,account:x.account,from:p.from,to:p.to},policy)})):[]
+ return out.length&&out.every(p=>p.basis!=='mixed')?out:all
+}
+// What two days must have in common to be compared, for a day as the rules below take it ({day, basis?}): its basis where it is known. Where
+// nobody set the kind of the account it is the side of the change the day is on: whatever the kind, the days of one side are alike.
+export const basisKey=(d,policy=IDLE_BASIS)=>['legacy','chain','mixed','other'].includes(d?.basis)?d.basis:sideOf(isDay(d?.day)?[startOf(d.day),startOf(d.day)+DAY]:null,policy)
+// What support expected of the first day of the new basis: seen from the 25th on, complete by the 26th. A dated note on that one day while it
+// is not settled. It is no booking day of the rules (settlements(): expected), changes no state, says nothing of another day, and only the
+// ledger's answer ends it. sure: the account is known to be of the kind it was said of.
+export const BASIS_NOTE={day:'2026-12-24',part:'idle',account:'email',shows:'2026-12-25',full:'2026-12-26',source:'support',received:'2026-12-23'}
+export function basisNote(q,note=BASIS_NOTE){
+ const x=q&&typeof q==='object'?q:{}
+ return x.day!==note.day||x.part!==note.part||x.settled===true||x.account==='hotkey'?null:{...note,sure:x.account===note.account}
+}
 const DAY=86400,HOUR=3600
 const num=x=>typeof x==='number'&&Number.isFinite(x)
 // Dollars (a number, or text as a statement writes it) as whole millionths. Text is read digit by digit, never through a float.
@@ -227,19 +266,20 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
  const at=new Map(live.map(p=>[p.id,p.received||p.sent||''])),lastOf=new Map(),miss=new Map()
  for(const l of allocations||[]){const k=l.day+' '+l.part,was=lastOf.get(k);if(at.has(l.payout)&&(!was||at.get(l.payout)>=at.get(was)))lastOf.set(k,l.payout)}
  for(const [k,id] of lastOf){const [d,part]=k.split(' '),v=dayOn.get(d)?.parts[part],gap=v?.state==='settled'&&part!=='adj'?v.usd-by.get(k):0;if(gap>Math.max(20000,Math.round(v?.usd*.01||0)))miss.set(id,(miss.get(id)||0)+gap)}
- const got=live.filter(p=>p.source==='lium'&&p.status==='received').map(p=>p.sent),tells=!!a?.paidFrom&&live.some(p=>p.source==='lium')
+ const got=live.filter(p=>p.source==='lium'&&p.status==='received').map(p=>p.sent),tells=!!a?.paidFrom&&live.some(p=>p.source==='lium'),maybe=new Set(tells?more?.maybe??candidates(live).flatMap(c=>c.records):[])
  for(const p of live){
   // Lium's ledger, where it names payouts at all, names every one since paidFrom. A record of the owner's that it does not name may be one it does, counted twice.
+  // One that may be about a payout of the ledger is a question of its own (candidates(); more.maybe: their ids, where the caller has every account's).
   const on=p.sent||p.received
-  if(p.source!=='lium'&&p.status!=='failed'&&tells&&on<dayOf(a.at)&&(p.sent?p.sent>a.paidFrom:p.received>=shift(a.paidFrom,4)))
+  if(p.source!=='lium'&&p.status!=='failed'&&tells&&!maybe.has(p.id)&&on<dayOf(a.at)&&(p.sent?p.sent>a.paidFrom:p.received>=shift(a.paidFrom,4)))
    out.push({key:'stray:'+p.id,type:'stray',payout:p.id,day:p.received||p.sent,usd:p.net??p.gross,reasons:['not_in_ledger'],sev:'warn'})
   // A payout read from Lium's ledger waits for the owner's word without a reminder, unless one before it and one after it arrived.
   if(p.status==='sent'&&p.sent&&now-startOf(p.sent)-DAY>=rules.receipt*HOUR&&(p.source!=='lium'||got.some(d=>d<p.sent)&&got.some(d=>d>p.sent)))
    out.push({key:'unseen:'+p.id,type:'unseen',payout:p.id,day:p.sent,usd:p.net??p.gross,age:Math.floor((now-startOf(p.sent)-DAY)/HOUR),reasons:['no_receipt'],sev:'warn'})
   if(p.status==='failed')out.push({key:'failed:'+p.id,type:'failed',payout:p.id,day:p.sent||p.received,usd:p.net??p.gross,reasons:['failed'],sev:'high'})
   // What arrived against what was expected: the payment's own gross less its fee, and the days it was matched to less the fee
-  // (an estimated fee gets the wider margin). Said once for a payment, by the larger of the two.
-  if(p.status==='received'&&num(p.net)){
+  // (an estimated fee gets the wider margin). Said once for a payment, by the larger of the two. One confirmed in part is not short: the rest waits.
+  if(p.status==='received'&&num(p.net)&&restOf(p)===null){
    const put=paid.get(p.id),gap=now-startOf(p.received||p.sent)-DAY>=rules.receipt*HOUR?miss.get(p.id)||0:0,fee=num(p.fee)?p.fee:num(p.gross)?p.gross-p.net:null,est=fee===null
    // A payout of Lium's own ledger has its amounts from there: its days are not asked for them.
    const own=num(p.gross)&&num(p.fee)?p.gross-p.fee:null,all=(put||0)+gap,due=!put||p.source==='lium'?null:!est?all-fee:num(rateOf(p))?Math.round(all*(1-rateOf(p))):p.net<all*.9?all:null
@@ -279,38 +319,57 @@ const same=(p,q)=>{
  const d=p.received||p.sent,f=q.received||q.sent
  return !!d&&!!f&&Math.abs(startOf(d)-startOf(f))<=DAY
 }
-// The payouts of Lium's ledger that records of the owner's (typed in, or from a wallet's file) are about: [{p, rows, fits}], rows by their
-// index, each payout and each record used once. One record is one payout by its transaction, or by its amount (a wallet may price USDT up to
-// a hundredth off a dollar) if it arrived from the day before to four days after Lium sent it (the owner's date is a local one), or to a
-// week after where the amount is the same to the cent. Else up to four records together are one: Lium's ledger adds up a day's payouts.
-// fits: whether the amounts are the payout's. skip: records not to be looked at. account: the one the owner named, tried first.
+// The payouts of Lium's ledger that records of the owner's (typed in, or from a wallet's file) may be about: [{p, rows, fits, why}], rows by
+// their index, each payout and each record used once. One record goes to a payout by its transaction, or by its amount (a wallet may price
+// USDT up to a hundredth off a dollar) if it arrived from the day before to four days after Lium sent it (the owner's date is a local one),
+// or to a week after where the amount is the same to the cent. Else up to four records together: Lium's ledger adds up a day's payouts.
+// These are CANDIDATES (owner, 2026-12-24): an amount and a day prove nothing, not even where only one payout fits, and nothing is confirmed
+// by them. fits is true only where every record carries the payout's own transaction and the amounts are the payout's. why: 'reference',
+// 'other-amount' (its transaction with another amount), 'amount' (to the cent), 'near-amount', 'sum' (several together), 'day', 'account' (the
+// record is kept under another account). skip: records not to be looked at. account: the one the owner named, tried first.
 const holds=(p,tx)=>!!tx&&(p.tx?.toLowerCase()===tx.toLowerCase()||!!p.note?.toLowerCase().includes(tx.toLowerCase()))
+// What a payout of Lium's ledger brought after its fee, and what of it is not confirmed yet where a part is.
+const dueOf=p=>num(p.gross)&&num(p.fee)?p.gross-p.fee:num(p.net)?p.net:p.gross??null
+const restOf=p=>p.status==='received'&&num(p.credit?.open)&&p.credit.open>0?p.credit.open:null
 export function pairUp(rows,payouts,{skip=()=>false,account=null}={}){
  const list=payouts.filter(p=>p.source==='lium'&&!p.gone&&p.status!=='failed'),all=[],out=[],used=new Set(),taken=new Set()
- const of=rows.map((r,i)=>r.status==='failed'||skip(r)?null:{i,r,usd:num(r.net)?r.net:r.gross,net:num(r.net),day:r.received||r.sent}).filter(x=>x&&x.day&&num(x.usd))
- const want=(x,p)=>x.net?p.gross-p.fee:p.gross,far=(x,p)=>(startOf(x.day)-startOf(p.sent))/DAY,put=(p,xs,fits)=>{taken.add(p.id);xs.forEach(x=>used.add(x.i));out.push({p,rows:xs.map(x=>x.i),fits})}
+ const of=rows.map((r,i)=>r.status==='failed'||skip(r)?null:{i,r,usd:num(r.net)?r.net:r.gross,net:num(r.net),day:r.received||r.sent}).filter(x=>x&&x.day&&num(x.usd)).map(x=>({...x,on:startOf(x.day)})),sent=new Map(list.map(p=>[p.id,startOf(p.sent)]))
+ const want=(x,p)=>restOf(p)??(x.net?p.gross-p.fee:p.gross),far=(x,p)=>(x.on-sent.get(p.id))/DAY,other=(x,p)=>{const a=x.r.account||account;return !!a&&p.account!==a}
+ const put=(p,xs,by)=>{const sure=xs.every(x=>holds(p,x.r.tx));taken.add(p.id);xs.forEach(x=>used.add(x.i));out.push({p,rows:xs.map(x=>x.i),fits:sure,why:sure?['reference']:[by,'day',...xs.some(x=>other(x,p))?['account']:[]]})}
  for(const x of of)for(const p of list){
   const known=holds(p,x.r.tx),off=Math.abs(x.usd-want(x,p)),f=far(x,p),same=off<=10000
   if(p.tx&&x.r.tx&&!known||off>Math.max(10000,want(x,p)*.01)||!known&&(f<-1||f>(same?7:4)))continue
-  all.push({x,p,by:(known?0:1e4)+(same?0:1e3)+(account&&p.account!==account?100:0)+Math.abs(f)*2+(f<0?1:0),off})
+  all.push({x,p,by:(known?0:1e4)+(same?0:1e3)+(other(x,p)?100:0)+Math.abs(f)*2+(f<0?1:0),off})
  }
  all.sort((a,b)=>a.by-b.by||a.off-b.off)
  // What is the same to the cent goes first, one record or several, then what is near it.
  for(const near of [false,true]){
-  for(const {x,p,off} of all)if((near||off<=10000)&&!used.has(x.i)&&!taken.has(p.id))put(p,[x],true)
+  for(const {x,p,off} of all)if((near||off<=10000)&&!used.has(x.i)&&!taken.has(p.id))put(p,[x],off<=10000?'amount':'near-amount')
   for(const p of list)if(!taken.has(p.id)){
-   const some=of.filter(x=>!used.has(x.i)&&x.net&&(holds(p,x.r.tx)||far(x,p)>=-1&&far(x,p)<=4)).slice(0,10),due=p.gross-p.fee
-   let best=null
-   for(let m=1;m<1<<some.length;m++){
-    const xs=some.filter((_,i)=>m>>i&1);if(xs.length<2||xs.length>4)continue
-    const off=Math.abs(xs.reduce((t,x)=>t+x.usd,0)-due);if(off<=(near?Math.max(10000,due*.003):10000)&&(!best||off<best.off))best={xs,off}
-   }
-   if(best)put(p,best.xs,true)
+   const best=sumsTo(of.filter(x=>!used.has(x.i)&&x.net&&(holds(p,x.r.tx)||far(x,p)>=-1&&far(x,p)<=4)),restOf(p)??p.gross-p.fee,near?.003:0)
+   if(best)put(p,best,'sum')
   }
  }
  // A transaction the payout already has, with another amount (the day's payout has grown since): it is on record.
- for(const x of of)if(!used.has(x.i)){const p=list.find(p=>holds(p,x.r.tx));if(p){used.add(x.i);out.push({p,rows:[x.i],fits:false})}}
+ for(const x of of)if(!used.has(x.i)){const p=list.find(p=>holds(p,x.r.tx));if(p){used.add(x.i);out.push({p,rows:[x.i],fits:false,why:['reference','other-amount']})}}
  return out
+}
+// Two to four of the first ten that come to an amount, the nearest: to the cent, or to a share of it.
+function sumsTo(list,due,share=0){
+ const some=list.slice(0,10),within=Math.max(10000,due*share);let best=null
+ const add=(xs,sum,from)=>{
+  const off=Math.abs(sum-due);if(xs.length>1&&off<=within&&(!best||off<best.off))best={xs,off}
+  if(xs.length<4)for(let i=from;i<some.length;i++)if(sum+some[i].usd<=due+within)add([...xs,some[i]],sum+some[i].usd,i+1)
+ }
+ add([],0,0)
+ return best&&best.xs
+}
+// The owner's records of a list of payments that may be about a payout of Lium's ledger in it and are linked to none: [{payout, records, why}],
+// by their ids. A payout that a record was linked to in full, or confirmed by one before, is asked for no more. Such a record is not counted
+// beside the payout (stages(): review), and is no payment of its own until the owner says so.
+export function candidates(payouts){
+ const live=(payouts||[]).filter(p=>!p.gone),mine=live.filter(p=>p.source!=='lium'&&p.status!=='failed')
+ return mine.length?pairUp(mine,live.filter(p=>p.source==='lium'&&(restOf(p)!==null||!p.credit?.by?.some(b=>b.earlier||b.records?.length)))).map(x=>({payout:x.p.id,records:x.rows.map(i=>mine[i].id),why:x.why})):[]
 }
 // The open days of one kind told as one thing: "2 idle reward settlements, $1.20, Mar 3 to 4, although Mar 5 has settled".
 // by: the first and the last of the days Lium named for their booking, only where it named one for each of them; else null.
@@ -408,10 +467,12 @@ export function cover(p,parts,rate){
 // ---- The stages, added up ----
 // days: accountDay()s to count (each account's own; an account seen by several hosts is one account and is counted once).
 // Payments are counted by their own dates in [from, to]. matched and open follow the days: what is settled on them and under no
-// payment yet. apart: records Lium's ledger does not name: they count as received, not as sent. evidence: whether any payout is on record at all; without one, sent and received are unknown, not zero.
+// payment yet. apart: records Lium's ledger does not name: they count as received, not as sent. A record that may be about a payout of the
+// list counts in none of the sums but review ({n, usd}): the payout is there already, and whether the two are one is the owner's to say.
+// Of a payout confirmed in part the rest still waits. evidence: whether any payout is on record at all; without one, sent and received are unknown, not zero.
 export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apart=null}={}){
- const t={rent:0,idle:0,extra:0,adj:0,booked:0,unverified:0,pending:0,pend:{rent:0,idle:0,extra:0},sent:0,received:0,paid:0,waiting:0,waits:0,fees:0,feesEst:0,matched:0,open:0,n:0,settledDays:0,evidence:false,sentEst:false}
- const by=allocated(allocations),rateOf=typeof rate==='function'?rate:()=>rate
+ const t={rent:0,idle:0,extra:0,adj:0,booked:0,unverified:0,pending:0,pend:{rent:0,idle:0,extra:0},sent:0,received:0,paid:0,waiting:0,waits:0,fees:0,feesEst:0,matched:0,open:0,n:0,settledDays:0,evidence:false,sentEst:false,review:{n:0,usd:0}}
+ const by=allocated(allocations),maybe=new Set(candidates(payouts).flatMap(c=>c.records)),rateOf=typeof rate==='function'?rate:()=>rate
  for(const x of days){
   t.n++
   if(x.status==='settled')t.settledDays++
@@ -431,6 +492,7 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
   if(p.gone||p.status==='failed')continue
   t.evidence=true
   const when=p.sent||p.received,seen=p.received||p.sent
+  if(maybe.has(p.id)){if((!from||seen>=from)&&(!to||seen<=to)){t.review.n++;t.review.usd+=p.net??p.gross??0}continue}
   const g=grossOf(p,rateOf(p))
   if(!apart?.has(p.id)&&(!from||when>=from)&&(!to||when<=to)){
    if(num(g.usd)){t.sent+=g.usd;t.sentEst||=g.est}else if(num(p.net)){t.sent+=p.net;t.sentEst=true}
@@ -438,9 +500,10 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
    else if(num(p.gross)&&num(p.net))t.fees+=p.gross-p.net
    else if(num(g.usd)&&num(p.net))t.feesEst+=g.usd-p.net
    t.paid+=p.source==='lium'?p.gross-p.fee:p.net??(num(g.usd)?g.usd:0)
-   if(p.status==='sent'&&p.source==='lium'){t.waits++;t.waiting+=p.net??0}
+   const rest=p.source!=='lium'?null:p.status==='sent'?p.net??0:restOf(p)
+   if(rest!==null){t.waits++;t.waiting+=rest}
   }
-  if(p.status==='received'&&num(p.net)&&(!from||seen>=from)&&(!to||seen<=to))t.received+=p.net
+  if(p.status==='received'&&num(p.net)&&(!from||seen>=from)&&(!to||seen<=to))t.received+=p.source==='lium'&&num(p.credit?.usd)?p.credit.usd:p.net
  }
  return t
 }
@@ -457,7 +520,9 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
 //   sent      {state, usd, left, why, source, at, days, link, payouts, undone, note}: 'sent', 'part', 'reversed', 'failed', 'unverified'
 //   received  {state, usd, left, why, source, at, link, payouts}: 'received', 'part', 'unverified'
 //   source    of a payout: 'lium_payout' (Lium's ledger names it), 'owner' (typed in), 'deposit' (from a wallet's or exchange's file)
-//             of a receipt: 'owner' or 'deposit'. at: the newest payment's UTC day. days: whole days from the line's day to that one
+//             of a receipt: 'owner' or 'deposit' (a file's line stands behind it: the payment's own, or one linked to it, creditOf()).
+//             at: the newest payment's UTC day, null for a receipt whose day nobody named. days: whole days from the line's day to that one.
+//             A payout confirmed in part leaves the receipt 'part', without an amount: which of its days the part paid nobody knows
 //   link      linkOf(): what is tied by its amount alone ('candidate') proves nothing, so the state stays 'unverified'
 //   undone    payments of the line that came back or failed. They pay nothing: the line is open to the next payment.
 //   why       'account' where one host was asked for: a payout is the account's, and no share of it is given to a machine
@@ -486,22 +551,176 @@ export function payState(line,given){
  }
  const of=id=>[...one.values()].filter(x=>same.get(x.id)===id),undone=l=>back.has(l.payout)||of(l.payout).some(x=>REVERSED.includes(x.status)),failed=l=>of(l.payout).every(x=>x.status==='failed')
  const all=[...ties.values()],dead=all.filter(l=>undone(l)||failed(l)),live=all.filter(l=>!dead.includes(l)),sum=list=>list.reduce((s,l)=>s+l.usd,0),wide=u=>Math.max(20000,Math.round(Math.abs(u)*.01))
- const put=(o,list,full,dayOn,from)=>{
+ const put=(o,list,full,dayOn,from,fits=()=>true)=>{
   o.link=linkOf(list);o.payouts=list.map(l=>l.payout)
   const sure=list.filter(l=>l.made==='owner')
   if(!sure.length){if(o.link==='candidate')o.why='candidate';o.left=usd;return}
   o.usd=sum(sure);o.left=usd===null?null:usd-o.usd;o.state=o.left!==null&&o.left>wide(usd)?'part':full
   if(o.left!==null&&Math.abs(o.left)<=wide(usd)&&o.state===full)o.left=Math.abs(o.left)<=2?0:o.left
-  const last=sure.flatMap(l=>of(l.payout).map(x=>({x,day:dayOn(x)}))).filter(e=>isDay(e.day)).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0).at(-1)
-  if(last){o.at=last.day;o.source=from(last.x)}
+  const last=sure.flatMap(l=>of(l.payout).filter(fits).map(x=>({x,day:isDay(dayOn(x))?dayOn(x):''}))).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0).at(-1)
+  if(last){o.at=last.day||null;o.source=from(last.x)}
  }
  put(sent,live,'sent',x=>x.sent||x.received,x=>x.source==='lium'?'lium_payout':x.source==='manual'?'owner':'deposit')
- put(received,live.filter(l=>of(l.payout).some(x=>x.status==='received')),'received',x=>x.status==='received'?x.received||x.sent:null,x=>x.source==='manual'||x.source==='lium'?'owner':'deposit')
+ put(received,live.filter(l=>of(l.payout).some(x=>x.status==='received')),'received',x=>x.received,x=>x.credit?.by?.some(b=>b.kind==='statement')||!['manual','lium'].includes(x.source)?'deposit':'owner',x=>x.status==='received')
+ if(received.state==='received'&&received.payouts.some(id=>of(id).some(x=>restOf(x)!==null)))Object.assign(received,{state:'part',usd:null,left:null})
  sent.undone=dead.map(l=>l.payout)
  if(sent.at&&isDay(q.day))sent.days=Math.round((startOf(sent.at)-startOf(q.day))/DAY)
  if(!live.length&&dead.length)sent.state=dead.some(undone)?'reversed':'failed'
  return {booked,sent,received}
 }
+// ---- Who confirmed a payout of Lium's ledger, and how much of it ----
+// From the record's own events, oldest first ({kind, payout, usd, at, data}): payout_got (confirmed; rest: beside what was confirmed already),
+// payout_ungot (taken back), payout_grew (the ledger's row changed since), payout_changed (put in by hand). Returns null for a payout that is
+// not confirmed, else {usd, open, by}:
+//   usd   what is confirmed, at most what the ledger says was sent. open: the rest, where a part is confirmed: the row grew after the word,
+//         or the records linked to it come to less. A lower amount the owner typed in is no rest: it is what arrived (findings(): short).
+//   by    [{kind, usd, at, day, source, records, earlier}]. kind: 'statement' (a line of a file) or 'owner' (the owner's word); these two are
+//         never one. day: when it arrived, null where nobody said. records: the ids of the records linked to it.
+//   earlier  confirmed before 24 December 2026 by joining a record of the same amount and day: "confirmed earlier, by amount and day". It stays
+//         what it is, can be taken back, and is no proof of a transfer.
+export function creditOf(p,events){
+ if(p?.source!=='lium'||p.status!=='received')return null
+ // least: from what on a rest is open. The owner's word is about the whole payout; records are about their own amounts, to a hundredth.
+ const due=dueOf(p),near=Math.max(10000,due*.01);let by=[],least=Infinity
+ for(const e of events||[]){
+  if(e?.payout!==p.id)continue
+  const d=e.data||{},entry={kind:d.kind||(d.source==='csv'||d.source==='wallet'?'statement':'owner'),usd:e.usd??null,at:e.at??null,day:d.day??null,source:d.source??null,records:Array.isArray(d.records)?d.records:[],earlier:false}
+  if(e.kind==='payout_ungot'||e.kind==='payout_changed'&&d.status!=='received'){by=[];least=Infinity}
+  else if(e.kind==='payout_grew')least=10000
+  else if(e.kind==='payout_changed')by=by.length?by.map(b=>b.kind==='owner'?{...b,earlier:false}:b):[{...entry,kind:'owner',source:'manual'}]
+  else if(e.kind==='payout_got'){
+   // The owner's own press was kept with the day of sending and no transaction; a record that was joined brought its own.
+   if(!d.kind)entry.earlier=entry.kind==='statement'||!(p.received===p.sent&&!p.tx)
+   by=d.rest?[...by,entry]:[entry]
+   least=!entry.records.length||d.rest&&least===Infinity?Infinity:near
+  }
+ }
+ if(!by.length)by=[{kind:'owner',usd:p.net??null,at:null,day:null,source:null,records:[],earlier:false}]
+ const usd=Math.min(num(p.net)?p.net:due,due),rest=due-usd
+ return {usd,open:rest>least?rest:0,by}
+}
+// ---- Four questions about a payout, four answers (owner, 2026-12-24) ----
+// Did Lium report it (booked)? Did the token reach the watched address (chain)? Is that transfer this payout's (whose)? Did the account that
+// received it credit it (credit)? None is worked out from another. Everything is handed in as plain rows; nothing is read or kept here.
+// payout: a record of Lium's ledger, with credit (creditOf()) and feed. given: {workspace, logs, links, records, provider, feed, entries}:
+//   feed      the entries of Lium's payout history that go with it: [{id, date, usd, status, rail, tx, match, quarantine, left}] (quarantine: null, or
+//             why the entry is in doubt). They are no income and no second payout: what was sent, its fee and its net are the ledger's. status
+//             is Lium's own word, handed on as it is: no list of its values is known, so none has a meaning here and none closes anything
+//   entries   all entries of that history, where the caller has them: a hash that stands on another one as well is no payout's reference
+//   logs      verified transfers of USDT to a watched address, one row for a log: [{key, tx, index, units, at, state, kind, confirmed, ambiguous,
+//             account, hint, source}]. state: 'detected', 'confirming', 'finalized' or 'orphaned'. kind: 'self' (an own wallet) or
+//             'exchange'. confirmed: true where the owner confirmed the address for that account; ambiguous: the address changed around that
+//             time. units: millionths of a USDT. No list at all (null): nothing can be read
+//   links     [{id, log, payout, units, basis, undone, ambiguous}]: what of a transfer is a payout's by the owner's word. An undone link, and one
+//             inside the time in which the address changed (ambiguous), counts nothing; one kept with the basis 'reference' is no word of the
+//             owner's, and whether it is a reference is judged here anew each time
+//   records   the owner's typed and imported records. provider: credit records an exchange gave with the owner's leave: [{payout, usd, at, state}]
+// A row that names another workspace is nobody's here. The same row twice is one.
+// Returns {booked, chain, whose, credit, feed, records, candidates, submitted, conflict}:
+//   booked    {day, gross, fee, net, runs: 'unknown', reference}. One day of the ledger may hold several runs. reference: the hash Lium's history gives
+//   chain     {state, units, usd, waiting, at, logs}: 'unavailable', 'none', 'detected', 'confirming', 'finalized', 'reversed'. Only what is this
+//             payout's counts: units are the final ones, waiting the others. logs: each transfer that is or may be its, by itself
+//   whose     {state, why}: 'reference' only where all of it holds: the hash comes from the one entry of Lium's history that is this payout's (match
+//             'one', not in quarantine, rail usdt_eth), exactly one log of it went to a confirmed address of this account, and its amount is
+//             the ledger's net to the cent, or a token amount given with its source (payout.token: {units, source}). 'owner': the owner's
+//             link. 'candidate': anything less, also where only one transfer fits: why has the reasons and what is missing. 'none'
+//   credit    {state, kind, kinds, usd, open, at, day, earlier, why}: 'confirmed', 'unverified' or 'none'. An own wallet is credited by a final transfer that
+//             is the payout's ('chain'). An exchange is not: it needs a line of its statement ('statement'), its own record ('provider') or the
+//             owner's word ('owner'). The kinds stay apart; the payout counts once, at most with its net. A pending deposit is not completed
+//   submitted a hash the owner typed in: not verified, no proof. conflict: 'reversed', 'account', 'amount' or null
+const HASH=/^0x[0-9a-f]{64}$/i,CENT=10000,FINAL=['detected','confirming','finalized'],low=v=>String(v??'').toLowerCase()
+export function evidence(payout,given){
+ const p=payout&&typeof payout==='object'?payout:{},g=given&&typeof given==='object'?given:{},ws=g.workspace??null
+ const rows=(v,key,fits=()=>true)=>{const out=new Map();for(const x of Array.isArray(v)?v:[])if(x&&typeof x==='object'&&(ws===null||x.workspace==null||x.workspace===ws)&&fits(x)&&!out.has(key(x)))out.set(key(x),x);return [...out.values()]}
+ const lium=p.source==='lium',due=dueOf(p)??0,whole=v=>Number.isSafeInteger(v)&&v>0,foreign=l=>l.account!=null&&p.account!=null&&l.account!==p.account
+ const logs=rows(g.logs,l=>l.key,l=>typeof l.key==='string'&&whole(l.units)),at=new Map(logs.map(l=>[l.key,l])),links=rows(g.links,l=>l.id??JSON.stringify([l.log,l.payout]),l=>!l.undone&&!l.ambiguous&&!(l.basis==='reference'&&l.payout===p.id)&&whole(l.units)&&at.has(l.log))
+ const feed=rows(g.feed??p.feed,e=>e.id),named=feed.filter(e=>e.match==='one'),ref=lium&&named.length===1&&!named[0].quarantine&&named[0].rail==='usdt_eth'&&HASH.test(named[0].tx??'')?low(named[0].tx):null
+ // The links of a transfer never hold more than it: the first ones are served first.
+ const put=new Map(),mine=[],why=[],conflicts=new Set()
+ for(const l of links){
+  const log=at.get(l.log),had=put.get(l.log)||0,units=Math.min(l.units,Math.max(0,log.units-had))
+  put.set(l.log,had+units)
+  if(l.payout!==p.id)continue
+  if(units<l.units)conflicts.add('amount')
+  mine.push({log,units,usd:units,by:'owner'})
+ }
+ const hit=ref?logs.filter(l=>low(l.tx)===ref&&l.state!=='orphaned'&&!foreign(l)):[]
+ if(hit.length>1)why.push('several-logs')
+ else if(hit.length){
+  const l=hit[0],token=p.token&&Number.isSafeInteger(p.token.units)&&typeof p.token.source==='string'&&p.token.source!==''?p.token.units:null,fits=Math.abs(l.units-due)<=CENT||l.units===token
+  if(!fits){why.push(Math.abs(l.units-p.gross)<=CENT?'gross':'other-amount');conflicts.add('amount')}
+  if(l.confirmed!==true||l.ambiguous)why.push('address')
+  if(rows(g.entries,e=>e.id).some(e=>e.id!==named[0].id&&low(e.tx)===ref))why.push('shared-hash')
+  if(put.has(l.key)&&!mine.some(m=>m.log===l))why.push('linked-elsewhere')
+  if(!why.length&&!mine.length){mine.push({log:l,units:l.units,usd:due,by:'reference'});put.set(l.key,l.units)}
+ }
+ if(mine.some(m=>m.log.state==='orphaned'))conflicts.add('reversed')
+ if(mine.some(m=>foreign(m.log)))conflicts.add('account')
+ const live=mine.filter(m=>FINAL.includes(m.log.state)&&!foreign(m.log)&&m.units>0),done=live.filter(m=>m.log.state==='finalized'),sum=(l,k)=>l.reduce((s,m)=>s+m[k],0)
+ if(sum(live,'usd')>due+CENT)conflicts.add('amount')
+ // What is left of it: the transfers that may be this, with their reasons.
+ const rest=due-sum(live,'usd'),near=l=>num(l.at)&&isDay(p.sent)?(startOf(dayOf(l.at))-startOf(p.sent))/DAY:null,free=lium&&rest>CENT?logs.filter(l=>FINAL.includes(l.state)&&!foreign(l)&&!mine.some(m=>m.log===l)&&l.units>(put.get(l.key)||0)):[]
+ const close=free.filter(l=>near(l)!==null&&near(l)>=-1&&near(l)<=7),sums=sumsTo(close.filter(l=>l.units<rest-CENT).map(l=>({l,usd:l.units})),rest)?.map(x=>x.l)??[]
+ const maybe=free.map(l=>{
+  const off=Math.abs(l.units-rest),r=[...(HASH.test(p.tx??'')&&low(l.tx)===low(p.tx)?['submitted']:[]),...(feed.some(e=>e.tx&&low(e.tx)===low(l.tx))?['lium-hash']:[])],size=off<=CENT?'amount':off<=rest*.01?'near-amount':sums.includes(l)?'sum':null
+  return {l,why:[...r,...(size?[size]:[]),...(close.includes(l)&&(size||r.length)?['day']:[])],fits:r.length>0||size!==null&&close.includes(l)}
+ }).filter(x=>x.fits)
+ const show=(l,linked,units)=>({key:l.key,tx:l.tx??null,index:l.index??null,at:l.at??null,units:l.units,state:l.state,kind:l.kind??null,hint:l.hint??null,source:l.source??null,linked,counted:units,link:txLink(l)})
+ const state=!Array.isArray(g.logs)?'unavailable':live.length?FINAL[Math.min(...live.map(m=>FINAL.indexOf(m.log.state)))]:mine.some(m=>m.log.state==='orphaned')?'reversed':'none'
+ const chain={state,units:state==='unavailable'?null:sum(done,'units'),usd:Math.min(due,sum(done,'usd')),waiting:sum(live,'units')-sum(done,'units'),at:live.map(m=>m.log.at).filter(num).sort((a,b)=>a-b).at(-1)??null,logs:[...mine.map(m=>show(m.log,true,live.includes(m)?m.units:0)),...maybe.map(x=>show(x.l,false,0))]}
+ const whose=live.length||mine.length?{state:mine.every(m=>m.by==='reference')?'reference':'owner',why:mine.every(m=>m.by==='reference')?['hash','address','amount']:['link']}:maybe.length||hit.length?{state:'candidate',why:[...new Set([...why,...maybe.flatMap(x=>x.why)])]}:{state:'none',why:[]}
+ // The owner's records: those linked to it, and those that may be about it.
+ const own=new Set((p.credit?.by||[]).flatMap(b=>b.records||[])),list=rows(g.records,r=>r.id,r=>r.id!==p.id&&r.source!=='lium'&&r.gone!==1),loose=list.filter(r=>!own.has(r.id)),asks=lium&&(restOf(p)!==null||!(p.credit?.by||[]).some(b=>b.earlier||b.records?.length)),pay=ref&&!p.tx?{...p,tx:ref}:p
+ const about=new Map(asks?[...pairUp(loose,[pay]).filter(x=>x.rows.length>1).flatMap(x=>x.rows.map(i=>[loose[i].id,x.why])),...loose.flatMap(r=>pairUp([r],[pay]).map(x=>[r.id,x.why]))]:[])
+ const records=list.filter(r=>own.has(r.id)||about.has(r.id)).map(r=>({id:r.id,source:r.source,at:r.received||r.sent||null,usd:r.net??r.gross??null,done:r.status==='received',linked:own.has(r.id),why:own.has(r.id)?['link']:about.get(r.id)}))
+ // Who says it was credited, each kind by itself.
+ const paid=rows(g.provider,x=>x.id??JSON.stringify([x.payout,x.usd,x.at]),x=>x.payout===p.id&&whole(x.usd)),kinds=[],held=done.filter(m=>m.log.kind==='self')
+ if(p.status!=='failed'){
+  if(held.length)kinds.push({kind:'chain',usd:Math.min(due,sum(held,'usd')),at:chain.at,day:null,source:'chain',earlier:false})
+  const full=paid.filter(x=>x.state==='completed')
+  if(full.length)kinds.push({kind:'provider',usd:Math.min(due,sum(full,'usd')),at:full.map(x=>x.at).filter(num).at(-1)??null,day:null,source:'provider',earlier:false})
+  if(p.status==='received')for(const b of p.credit?.by||[{kind:p.source==='csv'||p.source==='wallet'?'statement':'owner',usd:p.net,at:null,day:p.received??null,source:p.source,earlier:false}])kinds.push({kind:b.kind,usd:b.usd,at:b.at??null,day:b.day??null,source:b.source??null,earlier:b.earlier===true})
+ }
+ const word=p.status==='received'?Math.min(due,p.credit?.usd??p.net??due):0,by=k=>kinds.find(x=>x.kind===k),best=by('chain')??by('provider')??by('statement')??by('owner')??null,usd=Math.min(due,Math.max(0,word,by('chain')?.usd??0,by('provider')?.usd??0)),open=due-usd
+ const credit={state:usd>0?'confirmed':p.status!=='failed'&&(live.length||paid.length)?'unverified':'none',kind:usd>0?best?.kind??null:null,kinds,usd,open:open<=CENT||usd>0&&usd===word&&p.status==='received'&&restOf(p)===null?0:open,at:best?.at??null,day:best?.day??null,earlier:kinds.length>0&&kinds.every(k=>k.earlier),
+  why:[...(live.some(m=>m.log.kind!=='self')&&!kinds.length?['exchange']:[]),...(live.length>done.length?['not-final']:[]),...(paid.some(x=>x.state!=='completed')?['pending']:[])]}
+ return {booked:{day:p.sent??null,gross:p.gross??null,fee:p.fee??null,net:lium?due:p.net??null,runs:'unknown',reference:ref},chain,whose,credit,feed:feed.map(({workspace,...e})=>e),records,
+  candidates:maybe.map(x=>({key:x.l.key,units:x.l.units,at:x.l.at??null,why:x.why})),submitted:HASH.test(p.tx??'')?p.tx:null,conflict:['reversed','account','amount'].find(c=>conflicts.has(c))??null}
+}
+// The stages of a list of payouts, [{payout, evidence}]: {sent, fees, chain, credited, review, left, n}. Each is a stage of the same money, so they are
+// never added to one another. Only payouts of Lium's ledger count, each once: sent is their net, chain what is final and theirs, credited
+// what is confirmed, by whatever proof and at most the net, left the rest of sent, review the rest of those with something to look at
+// (a candidate, a record not linked, a transfer to an exchange, a conflict). n: how many payouts each of them is of. One transfer that is the
+// reference of two payouts is counted for the first of them alone.
+export function receiptTotals(list){
+ const t={sent:0,fees:0,chain:0,credited:0,review:0,left:0,n:{payouts:0,chain:0,credited:0,review:0}},seen=new Set(),used=new Set()
+ for(const {payout:p,evidence:e} of Array.isArray(list)?list:[]){
+  if(p?.source!=='lium'||p.gone||p.status==='failed'||!e||seen.has(p.id))continue
+  seen.add(p.id)
+  const key=e.whose.state==='reference'?e.chain.logs.find(l=>l.linked)?.key:null,twice=!!key&&used.has(key),onChain=twice?0:e.chain.usd
+  if(key)used.add(key)
+  const due=dueOf(p)??0,got=Math.min(due,twice?Math.max(0,...e.credit.kinds.filter(k=>k.kind!=='chain').map(k=>k.usd)):e.credit.usd),open=twice||e.credit.open>0?due-got:0
+  t.n.payouts++;t.sent+=due;t.fees+=p.fee??0;t.chain+=onChain;t.credited+=got;t.left+=due-got
+  if(onChain>0)t.n.chain++
+  if(got>0)t.n.credited++
+  if(open>0&&(twice||e.candidates.length||e.records.some(r=>!r.linked)||e.credit.state==='unverified'||e.conflict)){t.n.review++;t.review+=open}
+ }
+ return t
+}
+// Which payouts the owner may confirm in one go, and which are left out of it: {ok: [id], out: [{id, why}]}. why: 'failed', 'confirmed' (already, in
+// full), or what speaks against it: 'reversed', 'account', 'amount' (on the chain it is another amount).
+export function confirmable(list){
+ const ok=[],out=[]
+ for(const {payout:p,evidence:e} of Array.isArray(list)?list:[]){
+  if(p?.source!=='lium'||p.gone)continue
+  const why=p.status==='failed'?'failed':e?.credit.state==='confirmed'&&e.credit.open===0?'confirmed':e?.conflict??(e?.chain.usd>0&&Math.abs(e.chain.usd-dueOf(p))>CENT?'amount':null)
+  if(why)out.push({id:p.id,why});else ok.push(p.id)
+ }
+ return {ok,out}
+}
+// The address of a verified transfer at the one explorer that is linked to, or null: for its 32-byte hash alone. The id of a statement or of
+// an exchange is no hash and never becomes a link.
+export const txLink=log=>log&&FINAL.includes(log.state)&&typeof log.tx==='string'&&HASH.test(log.tx)?'https://etherscan.io/tx/'+log.tx:null
 // ---- A payment statement as a file ----
 // Reads the CSV an exchange or a wallet gives, or Lium's own statement: comma, semicolon or tab, quoted cells, any order of
 // columns. A row needs a date and an amount above zero; the rest is optional. Nothing is guessed about a row that lacks them: it
@@ -647,6 +866,16 @@ export function shortfall(idleUsd,idleHours,rate){
  const usual=Math.round(idleHours*rate),less=usual-idleUsd
  return less>=100000&&less>=usual*.1?{usual,less}:null
 }
+// A difference to a reference, taken apart: {reference, booked, gap, named, rest, approx: true}, whole millionths of a dollar. given: {reference,
+// booked, named: [{cause, usd, approx?, source?, told?}]}: named, the parts of the difference somebody with standing gave a cause for, for this
+// very day and machine. rest is what is left by arithmetic: not explained, or a matter of the booking. It is nobody's claim and enters no
+// total, no wait, no fee and no forecast. What is not known is null: without a reference gap and rest, without a named part named and rest.
+export function gapParts(given){
+ const x=given&&typeof given==='object'?given:{},of=v=>Number.isSafeInteger(v)&&v>=0?v:null,reference=of(x.reference),booked=of(x.booked),gap=reference===null||booked===null?null:reference-booked
+ const list=(Array.isArray(x.named)?x.named:[]).filter(n=>n&&of(n.usd)!==null).map(n=>({cause:typeof n.cause==='string'?n.cause:'unknown',usd:n.usd,approx:n.approx!==false,source:typeof n.source==='string'?n.source:null,told:num(n.told)?n.told:null}))
+ const named=list.length&&list.length===x.named.length?list:null
+ return {reference,booked,gap,named,rest:gap===null||named===null?null:Math.max(0,gap-named.reduce((s,n)=>s+n.usd,0)),approx:true}
+}
 // ---- Idle pay per idle hour against the same machine's own settled days (owner, 2026-12-22) ----
 // A day's idle pay is judged by its rate: Lium's own figure over the idle hours, beside the same machine's settled
 // days. What this says is an observation ("lower than its own earlier days"), never that Lium owes anything, and the difference
@@ -685,9 +914,14 @@ const uncovered=d=>d.blind>0||d.carry===true
 // not covered. Arithmetic only: it does not ask whether the day is settled, so for a day that is not, nobody should ask it.
 export function idleRate(d,rule=IDLE){
  const secs=d?idleSecs(d):null
- return d&&!d.mining&&!uncovered(d)&&num(d.pay)&&d.pay>=0&&secs!==null&&secs>=rule.see*HOUR?d.pay*HOUR/secs:null
+ return d&&!d.mining&&!uncovered(d)&&d.basis!=='mixed'&&num(d.pay)&&d.pay>=0&&secs!==null&&secs>=rule.see*HOUR?d.pay*HOUR/secs:null
 }
 const sameTier=(a,b)=>(a.tier??null)===(b.tier??null)
+// Days that may be compared at all: of one tier, and booked on one basis (basisKey()). A rate from before the change of 24 December 2026 is
+// no measure for a day after it, nor the other way round. A hotkey account's days ('other') are all of one kind.
+const alike=(a,b)=>sameTier(a,b)&&basisKey(a)===basisKey(b)
+// What a comparison rests on: how many days, the first and the last of them, the lowest and the highest of their rates.
+const restsOn=(list,rule)=>{const r=list.map(x=>idleRate(x,rule));return {n:list.length,from:list[0]?.day??null,to:list.at(-1)?.day??null,low:r.length?Math.min(...r):null,high:r.length?Math.max(...r):null}}
 // A day the usual rate may be worked out from: settled and over, nothing known to be wrong with it.
 const idleFit=(d,rule)=>d.settled===true&&!d.today&&!d.mining&&!d.odd&&idleRate(d,rule)!==null
 // The usual rate for days[k], from the days before it: {rate, how, n, m7, m14, m30, last, prev, moved}.
@@ -697,18 +931,22 @@ const idleFit=(d,rule)=>d.settled===true&&!d.today&&!d.mining&&!d.odd&&idleRate(
 //  m7 is that median whatever n is; m14 and m30 are the medians of the fitting days of the last 14 and 30 days.
 //  prev: the newest earlier settled day with a rate: what "against the day before" is measured by.
 //  moved: there are earlier days in another tier, so the usual rate started over.
+//  on:    what the usual rate rests on: {n, from, to, low, high}, its days, the first and the last of them, the lowest and highest rate.
+//         on14 and on30: the same of m14 and m30.
+//  other: the earlier days that have a rate and were booked on another basis (there only where there are any): the rate started over there.
 //  left:  with `out` only: the days of the last `far` that had a rate to compare with and were left out.
 //  uncovered: the settled days of the last `far` in its tier that have no rate because of missing reports or a carry-over; there only
 //         where there are any.
 export function idleBase(days,k,rule=IDLE,out=null){
  const d=days[k],skip=outSet(out),from=n=>shift(d.day,-n),old=days.filter(x=>x.day<d.day&&x.day>=from(rule.far)).sort((a,b)=>a.day<b.day?-1:1)
- const rated=x=>sameTier(x,d)&&x.settled===true&&!x.today&&!x.odd&&idleRate(x,rule)!==null,kept=skip?old.filter(x=>!skip.has(x.day)):old
- const fit=kept.filter(x=>sameTier(x,d)&&idleFit(x,rule)),rates=list=>list.map(x=>idleRate(x,rule)),newest=fit.slice(-rule.base)
+ const rated=x=>alike(x,d)&&x.settled===true&&!x.today&&!x.odd&&idleRate(x,rule)!==null,kept=skip?old.filter(x=>!skip.has(x.day)):old
+ const fit=kept.filter(x=>alike(x,d)&&idleFit(x,rule)),rates=list=>list.map(x=>idleRate(x,rule)),newest=fit.slice(-rule.base)
  const face=x=>x?{day:x.day,rate:idleRate(x,rule),secs:idleSecs(x),pay:x.pay,settled:true}:null
  const prev=face(kept.filter(rated).at(-1)),last=face(fit.at(-1))
  const m7=median(rates(newest)),m14=median(rates(fit.filter(x=>x.day>=from(14)))),m30=median(rates(fit))
- const how=newest.length>=rule.days&&m7>0?'median':last&&last.rate>0?'last':null,gone=old.filter(x=>sameTier(x,d)&&x.settled===true&&!x.today&&!x.mining&&uncovered(x)).length
+ const how=newest.length>=rule.days&&m7>0?'median':last&&last.rate>0?'last':null,gone=old.filter(x=>alike(x,d)&&x.settled===true&&!x.today&&!x.mining&&uncovered(x)).length,since=n=>fit.filter(x=>x.day>=from(n)),other=old.filter(x=>sameTier(x,d)&&!alike(x,d)&&x.settled===true&&!x.today&&!x.odd&&idleRate(x,rule)!==null).length
  return {rate:how==='median'?m7:how==='last'?last.rate:null,how,n:newest.length,m7,m14,m30,last,prev,moved:old.some(x=>!sameTier(x,d)),
+  on:restsOn(how==='last'?fit.slice(-1):newest,rule),on14:restsOn(since(14),rule),on30:restsOn(fit,rule),...(other&&{other}),
   ...(gone&&{uncovered:gone}),
   ...(skip&&{left:old.filter(x=>skip.has(x.day)&&rated(x)).length})}
 }
@@ -719,7 +957,7 @@ const under=l=>l==='watch'||l==='warning'||l==='major'
 //  kind   'open' (the day is not over, or only just), 'mining', 'unpaid' (Lium has no figure yet; settled tells whether one can still
 //         come), 'settling' (not settled in every source: pay is the part Lium shows now, which may be a provisional zero),
 //         'coverage' (settled, but part of its idle time has no validator reports, or its booking and its hours are not of one day:
-//         the amount stands, nothing is worked out from it), 'unknown' (the idle time is not known), 'short' (too little idle time),
+//         the amount stands, nothing is worked out from it), 'mixed' (its work was booked on two bases), 'unknown' (the idle time is not known), 'short' (too little idle time),
 //         'new' (nothing to compare with), 'zero' (settled with no idle reward), 'low', 'high', 'ok'
 //  level  'normal', 'watch', 'warning', 'major', 'high'; null where nothing can be said
 //  state  'none' (nothing to say), 'normal', 'monitoring' (a little under, or under with too little to go by: watched),
@@ -730,14 +968,14 @@ const under=l=>l==='watch'||l==='warning'||l==='major'
 //  low    confidence is low: a usual rate from one day, idle time not on record in full, a short day
 //  notice the day is worth telling the owner unasked: confirmed, 30% under or more, and not known to be booked wrongly
 //  why    [{k, sure}], what is known about it: 'settling', 'coverage' (hours without validator reports, or a carry-over: the day has
-//         no rate), 'tier' (the tier changed, so there is little to compare with), 'shifted' (the day after carries the rest),
+//         no rate), 'tier' (the tier changed, so there is little to compare with), 'basis' (Lium's basis changed, the same), 'shifted' (the day after carries the rest),
 //         'level' (the day before was as low and is settled: the rate itself may have changed), 'unknown'. sure: a fact on
 //         record; else no more than a possible reason.
 // Lium pays idle time by verification cycle, so idle that ends near the end of a UTC day is partly paid on the next day: a
 // settled day is called low only with the next day added (the rate of the two together), and waits while that day still settles.
 // leave: the days left out (`out`, above). left: the usual rate's own count, 0 where the day has none. A low day whose next day is left out
 // cannot be told with it: it is watched ('monitoring'), never confirmed. The same where that day has no figure, no full idle time of its
-// own, or is not covered.
+// own, or is not covered. A day whose next day is booked on another basis is told without it, and so is never confirmed either.
 export function idleJudge(days,k,rule=IDLE,leave=null){
  const skip=outSet(leave),d=days[k],secs=idleSecs(d),hours=secs===null?null:secs/HOUR,settled=d.settled===true&&!d.today,rate=settled?idleRate(d,rule):null,wrong=x=>!!x.odd||!!skip?.has(x.day)
  const out={day:d.day,pay:num(d.pay)&&d.pay>=0?d.pay:null,secs,hours,rate,settled,base:null,change:null,vs:null,level:null,kind:'ok',state:'none',expected:null,less:null,low:false,notice:false,why:[],...(skip&&{left:0})}
@@ -746,6 +984,7 @@ export function idleJudge(days,k,rule=IDLE,leave=null){
  if(out.pay===null)return {...out,kind:'unpaid',why:settled?[]:[{k:'settling',sure:true}]}
  if(!settled)return {...out,kind:'settling',why:[{k:'settling',sure:true},...(uncovered(d)?[{k:'coverage',sure:true}]:[])]}
  if(uncovered(d))return {...out,kind:'coverage',why:[{k:'coverage',sure:true}]}
+ if(d.basis==='mixed')return {...out,kind:'mixed',why:[{k:'mixed',sure:true}]}
  if(secs===null)return {...out,kind:'unknown'}
  if(rate===null)return {...out,kind:'short'}
  const base=idleBase(days,k,rule,skip),why=[]
@@ -753,6 +992,7 @@ export function idleJudge(days,k,rule=IDLE,leave=null){
  if(skip)out.left=base.left
  if(base.prev&&base.prev.rate>0)out.vs=(rate-base.prev.rate)/base.prev.rate
  if(base.moved&&base.how!=='median')why.push({k:'tier',sure:true})
+ if(base.other&&base.how!=='median')why.push({k:'basis',sure:true})
  const zero=d.pay===0
  if(!base.how)return zero?{...out,kind:'zero',state:'monitoring',low:true,why:[...why,{k:'unknown',sure:false}]}:{...out,kind:'new',why}
  const change=(rate-base.rate)/base.rate,low=base.how!=='median'||!!d.guess||hours<rule.raise
@@ -760,14 +1000,15 @@ export function idleJudge(days,k,rule=IDLE,leave=null){
  if(under(level)){
   // The day after decides with it: while that one is open nothing is final; once it has settled the two are judged together.
   const next=days.find(x=>x.day===shift(d.day,1)),ns=next&&!next.mining?idleSecs(next):null
-  if(!next||next.today||next.settled!==true){if(state==='confirmed')state='awaiting'}
+  if(next?basisKey(next)!==basisKey(d):basisKey({day:shift(d.day,1),basis:d.basis==='other'?'other':null})!==basisKey(d)){if(state==='confirmed')state='monitoring'}
+  else if(!next||next.today||next.settled!==true){if(state==='confirmed')state='awaiting'}
   else if(wrong(next)||next.guess||uncovered(next)||!(num(next.pay)&&next.pay>=0)||ns===null){if(state==='confirmed')state='monitoring'}
   else if(!under(idleLevel(((d.pay+next.pay)*HOUR/(secs+ns)-base.rate)/base.rate,rule))){level='normal';state='normal';why.push({k:'shifted',sure:true})}
  }
  if(under(level)){
   const p=base.how==='median'&&base.prev?idleLevel((base.prev.rate-base.rate)/base.rate,rule):null
   if(p==='warning'||p==='major')why.push({k:'level',sure:false})
-  if(!why.some(w=>w.k==='tier'||w.k==='level'))why.push({k:'unknown',sure:false})
+  if(!why.some(w=>w.k==='tier'||w.k==='basis'||w.k==='level'))why.push({k:'unknown',sure:false})
  }
  const told=under(level)||level==='high',expected=told?Math.round(base.rate*hours):null
  return {...out,change,level,kind:under(level)?zero?'zero':'low':level==='high'?'high':'ok',state,expected,less:expected===null?null:expected-d.pay,low,
@@ -1631,10 +1872,15 @@ export function idleFacts(h, ref, now, size = null, out = null) {
 //   carry        a part of the booking of `day` belongs to hours of the days after it, up to `to` (owner, 2026-12-23). It names an account;
 //                usd only where Lium gave the amount. It moves nothing: both days keep their bookings, and neither has a rate (carryOf).
 //   adjust       one adjustment of one booking: an account, one day, one part, one amount (usd, below zero for one that takes back). It
-//                counts for the case of its own host and day alone, once by its id, and only while its state is 'corrected': made.
-//                'open' is announced and has not come; 'declined' was refused; 'revoked' was taken back (bookingCheck).
+//                counts for the case of its own host and day alone, once by its id, only while its state is 'corrected': made, and only
+//                where Lium's ledger shows it: line, the id of the ledger's own line for it, or into: 'day', where the day's own line was
+//                corrected by it. With neither it is what somebody said of an amount, and adds nothing (bookingCheck: said).
+//                'open' is announced and has not come; 'declined' was refused; 'revoked' was taken back.
 //   paid         Lium's support said that a day of this account was paid. A word, not a payout record: a note beside it (payState).
-// The last three are about one account's money, so a row of them that names no account is not read: nothing is said to everyone by it.
+//   basis        the basis the idle work of these days was booked on (basisOf). With an account: days of it whose lower booking Lium's support
+//                spoke of, shown as "Legacy booking basis · Adjustment undecided" while nothing is decided. Without one: a word on the basis
+//                of a day alone, never on anybody's money, so it has no pay. In neither case does it hold an amount: a row with one is not read.
+// carry, adjust and paid are about one account's money, so a row of them that names no account is not read: nothing is said to everyone by it.
 // Rows of one id, in one workspace and about one account and host, are statements about one mark. The row with the highest
 // rev stands, among equal revs the one told later (told: a number of seconds; a row without one counts as told before every
 // row that has one), and a revoked mark is as if never made. That holds for rows that can be read in full: id is text, rev
@@ -1657,7 +1903,7 @@ export function idleFacts(h, ref, now, size = null, out = null) {
 // no readable row gives no mark. A row of another workspace is no statement about this workspace's mark, whatever its id.
 // Nothing of a mark is ever added to a total: a gap is a difference to a reference, not money owed, and what support said
 // of a cause is its word, not a finding of the dashboard's.
-// row: {id, rev, type, state, day, to?, part, workspace?, account?, host?, cause?, level?, pay?, source?, told?, expected?, ref?, was?, adj?, usd?, mark?, from?, note?}
+// row: {id, rev, type, state, day, to?, part, workspace?, account?, host?, cause?, level?, pay?, source?, told?, expected?, ref?, was?, adj?, usd?, mark?, named?, line?, into?, basis?, from?, note?}
 //   state          open | corrected | declined | revoked: these four and no other
 //   workspace      whose mark it is, where the marks of several workspaces can meet: never about another workspace
 //   account, host  whom it is about; both absent: everyone (an event of the whole platform); an account alone: every host
@@ -1670,6 +1916,10 @@ export function idleFacts(h, ref, now, size = null, out = null) {
 //                  day that still settles grows by itself, which is no correction). What the bill shows above it later,
 //                  by more than half a cent, is a correction in the bill.
 //   adj            an adjustment line Lium booked for it (a correction beside the bill): the same money, never added to it
+//   named          underbooked: the parts of the difference Lium gave a cause for, [{cause, usd, approx?, source?, told?}], in dollars, for
+//                  this very day and host. A correction up to them leaves nothing open; they are given to no other day and no GPU.
+//   basis          basis: 'legacy' (also where it is absent) or 'chain'
+//   line, into     adjust: where Lium's ledger shows it, above
 //   cause          what the difference comes from, by the word of whoever made the mark, one of MARK_CAUSES:
 //                  'missing-reports' (hours without validator reports), 'eligibility' (fewer hours or cards could be paid),
 //                  'dilution' (shared slots, or less paid by the network), 'price' (a market or token price), 'delay' (settles
@@ -1690,10 +1940,11 @@ export function idleFacts(h, ref, now, size = null, out = null) {
 // no check hands it on. A mark in doubt has no standing words either: which of its rows stands is not sure.
 // No field of a row is a factor: a share of what was booked is a result for one host and day (bookingCheck: share), and nothing
 // here takes one, keeps one, or works out another day, host or amount with one.
-export const MARKS = ['underbooked', 'delay', 'incident', 'carry', 'adjust', 'paid']
+export const MARKS = ['underbooked', 'delay', 'incident', 'carry', 'adjust', 'paid', 'basis']
 // The kinds that are about one account's money: a row of them names it.
 export const MARK_OWN = ['carry', 'adjust', 'paid']
-const markOwn = r => !MARK_OWN.includes(r.type) || r.account != null && (r.mark == null || markName(r.mark)) && (r.type !== 'carry' || isDay(r.to) && r.to > r.day && (r.usd == null || amt(r.usd))) &&
+const markOwn = r => r.type === 'basis' ? r.part === 'idle' && (r.basis == null || r.basis === 'legacy' || r.basis === 'chain') && ['ref', 'was', 'adj', 'usd', 'named'].every(k => r[k] == null) && (r.account != null || r.pay == null) :
+  !MARK_OWN.includes(r.type) || r.account != null && (r.mark == null || markName(r.mark)) && (r.type !== 'carry' || isDay(r.to) && r.to > r.day && (r.usd == null || amt(r.usd))) &&
   (r.type !== 'adjust' || num(r.usd) && r.usd !== 0 && r.to == null)
 export const MARK_CAUSES = ['missing-reports', 'eligibility', 'dilution', 'price', 'delay', 'accounting', 'underbooked', 'unknown']
 export const MARK_LEVELS = ['official', 'provider', 'dashboard']
@@ -1808,15 +2059,15 @@ export const marksFor = (marks, q) => (Array.isArray(marks) ? marks : []).filter
 // Said for everyone, not for one account or host: a mark that names no account (marksFor hands on no mark that names a
 // host without one).
 const markWide = m => m.account == null
-// The UTC days whose booked amounts are no measure of a machine: those with a standing "underbooked" mark about this host, as a
-// Set for the `out` of idleDays(), idleThen(), idlePlan(), idleFacts() and refDay(). q: {account, host, workspace?, part?} (part:
+// The UTC days whose booked amounts are no measure of a machine: those with a standing "underbooked" mark about this host, or with a "basis"
+// mark that names its account and says the old basis (one said for everyone says nothing of an amount), as a Set for the `out` of idleDays(), idleThen(), idlePlan(), idleFacts() and refDay(). q: {account, host, workspace?, part?} (part:
 // idle when not given). It is every such mark marksFor() finds: about the host, its account or everyone, each day of its range,
 // whatever Lium said of paying (open, corrected and declined alike: the amount in the books is what misled). Only Lium's own
 // statement on its booking counts (markFirm), and never a mark in doubt. A range is taken for ten years of days at most.
 export function marksOut(marks, q) {
   const out = new Set(), {account, host, workspace, part} = idleObj(q) ? q : {}
   for (const m of Array.isArray(marks) ? marks : []) {
-    if (!idleObj(m) || m.type !== 'underbooked' || markDoubt(m) || m.state === 'revoked' || !markFirm(m)) continue
+    if (!idleObj(m) || !(m.type === 'underbooked' ? markFirm(m) : m.type === 'basis' && !markWide(m) && m.basis !== 'chain' && markSaid(m)) || markDoubt(m) || m.state === 'revoked') continue
     if (!marksFor([m], {account, host, workspace, part: part ?? 'idle', day: m.day}).length) continue
     const last = isDay(m.to) && m.to > m.day ? m.to : m.day
     for (let d = m.day, n = 0; n < 3660 && isDay(d) && d <= last; d = shift(d, 1), n++) out.add(d)
@@ -1867,6 +2118,11 @@ export const delaysOf = (marks, workspace) => (Array.isArray(marks) ? marks : []
 // show yet is counted. The bill cannot say which adjustment it holds, so of the two sums the larger one counts, never both: a day whose
 // bill rose and whose adjustment is a different one still reads as partly open, until the ledger's own total says otherwise. Where the
 // bill at the time of the mark (was) is not known, nobody can say whether an adjustment is in it: it is named and not added.
+// Only what the ledger shows is counted (line, into: above), one ledger line once whatever ids it was told under. A row with into: 'day' is in
+// the bill by its own word: where the bill rose by it, a line beside the bill is another event and counts in full. said: {n, usd}, the rows
+// somebody spoke of and the ledger does not show: not counted.
+// named: the parts of the gap Lium gave a cause for (the mark's own). An increment that leaves no more than they come to closes the case
+// (outcome 'full'), and left then still tells the difference to the reference.
 // With such rows the answer has: line, what they add beside the bill; events, their ids. apart: {n, usd}, the adjustments of this account,
 // day and part that name no host: they are the account's, belong to no machine's gap, and close none.
 // claimed: only where the mark's word is not what the books show: 'corrected' with no increment on file (state corrected, or
@@ -1878,6 +2134,9 @@ const markAbove = (a, b, c = 0) => {
   const x = micro(a), y = micro(b), z = micro(c)
   return x !== null && y !== null && z !== null ? x - y - z > HALF_CENT_MICRO : a - b - c > HALF_CENT
 }
+// The named parts of a mark, in dollars, or null where it has none that can be read in full.
+const namedOf = m => Array.isArray(m?.named) && m.named.length > 0 && m.named.length <= 8 && m.named.every(n => idleObj(n) && amt(n.usd)) ? m.named : null
+const inLedger = m => m.into === 'day' || typeof m.line === 'string' && m.line !== ''
 export function bookingCheck(booked, ref, marks, q) {
   const all = marksFor(marks, q).filter(m => m.type === 'underbooked' && (markDoubt(m) || m.state !== 'revoked'))
   const open = all.filter(m => markDoubt(m) || m.state === 'open')
@@ -1891,17 +2150,20 @@ export function bookingCheck(booked, ref, marks, q) {
     basis: base === null ? null : (exact ?? other ?? {ref}).ref.basis ?? null,
     mark: shown, check: !exact && open.length > 0, increment: 0, twice: false, outcome: null, ...(shown ? markStanding(shown) : {})}
   if (shown && markDoubt(shown)) out.doubt = true
-  const rows = marksFor(marks, q).filter(m => m.type === 'adjust' && !markDoubt(m) && m.state === 'corrected' && markSaid(m)), loose = rows.filter(m => m.host == null)
+  const told = marksFor(marks, q).filter(m => m.type === 'adjust' && !markDoubt(m) && m.state === 'corrected' && markSaid(m)), word = told.filter(m => !inLedger(m) && (m.mark == null || m.mark === exact?.id))
+  const rows = told.filter(m => inLedger(m) && (m.into === 'day' || told.find(o => o.line === m.line && o.into !== 'day') === m)), loose = rows.filter(m => m.host == null)
+  if (word.length) out.said = {n: word.length, usd: usd(word.reduce((s, m) => s + (micro(m.usd) ?? 0), 0))}
   if (loose.length) out.apart = {n: loose.length, usd: usd(loose.reduce((s, m) => s + (micro(m.usd) ?? 0), 0))}
   if (base === null || !has) return out
   const finite = x => Number.isFinite(x) ? x : null
   const share = finite(booked / base), gap = base - booked, above = markAbove(booked, base)
   if (!exact) return {...out, share, gap, left: gap, state: markAbove(base, booked) ? 'below' : above ? 'above' : 'match'}
   const byBill = amt(exact.was) && markAbove(booked, exact.was) ? booked - exact.was : 0, made = rows.filter(m => m.host === exact.host && (m.mark == null || m.mark === exact.id))
-  const events = usd(made.reduce((s, m) => s + (micro(m.usd) ?? NaN), 0)), change = amt(exact.was) ? booked - exact.was : null
-  const byRows = !made.length || change === null || !num(events) ? 0 : events > 0 ? Math.max(0, events - Math.max(0, change)) : Math.min(0, events - Math.min(0, change))
+  // The rows the bill holds by their own word explain that much of its change; what is beside the bill is counted against the rest of it.
+  const total = list => usd(list.reduce((s, m) => s + (micro(m.usd) ?? NaN), 0)), events = total(made.filter(m => m.into !== 'day')), inBill = total(made.filter(m => m.into === 'day')), change = amt(exact.was) && num(inBill) ? booked - exact.was - inBill : null
+  const byRows = !made.length || change === null || !num(events) ? 0 : events > 0 ? Math.max(0, events - Math.max(0, change)) : Math.min(0, events - Math.min(0, change)), parts = namedOf(exact)
   const byLine = made.length ? Math.max(0, events) : amt(exact.adj) ? exact.adj : 0, line = made.length ? usd(micro(byRows)) ?? 0 : byBill ? 0 : byLine
-  const added = byBill > 0 || (made.length ? line > 0 : byLine > 0), closed = !markAbove(base, booked, line), said = exact.state
+  const added = byBill > 0 || (made.length ? line > 0 : byLine > 0), closed = !markAbove(base, booked, line + (parts ? parts.reduce((s, n) => s + n.usd, 0) : 0)), said = exact.state
   if (said === 'corrected' && !added || said === 'declined' && added) out.claimed = said
   else if (added ? exact.pay === 'declined' : exact.pay === 'partial' || exact.pay === 'full') out.claimed = added ? 'declined' : 'corrected'
   return {...out, share, gap, left: finite(base - booked - line), increment: made.length ? byBill + line : byBill || byLine, twice: byBill > 0 && byLine > 0, ...(made.length ? {line, events: made.map(m => m.id).sort()} : {}),
@@ -1922,27 +2184,84 @@ export function discrepancy(check) {
   const kind = c.state === 'declined' ? 'refused' : c.state === 'underbooked' || c.state === 'corrected' ? 'review' : c.state === 'below' ? 'variance' : null
   return kind && {kind, left}
 }
+// The same difference in its parts, from a check: gapParts() of its reference, its amount and what the mark names. An adjustment line of
+// the ledger beside the bill is booked money of that day, so it is counted as booked here.
+export function caseParts(check) {
+  const c = idleObj(check) ? check : {}, named = c.mark && !c.doubt ? namedOf(c.mark) : null
+  return gapParts({reference: micro(c.ref ?? null), booked: num(c.booked) ? micro(c.booked + (num(c.line) ? c.line : 0)) : null, named: named?.map(n => ({...n, usd: micro(n.usd)}))})
+}
+// ---- What was decided about a past day (owner, 2026-12-24) ----
+// Three things that are not one another: a decision (what Lium said it will do), an adjustment (a line of its ledger, bookingCheck()) and a
+// receipt (money that arrived, evidence()). A decision changes no figure and makes no entry, and none is made by time that went by.
+// Returns {state, source, told, id, rev}: 'undecided', 'approved' (Lium said it makes good, in part or in full), 'declined' or 'unknown'
+// (nobody with standing said anything). q: {account, host?, workspace?, day, part?}. Of several marks the one told last speaks.
+export function decisionOf(marks, q) {
+  const x = {...(idleObj(q) ? q : {})}
+  x.part ??= 'idle'
+  const word = m => m.state === 'declined' || m.pay === 'declined' ? 'declined' : m.state === 'corrected' || m.pay === 'full' || m.pay === 'partial' ? 'approved' : m.pay === 'undecided' || m.type === 'basis' ? 'undecided' : null
+  const m = marksFor(marks, x).filter(m => (m.type === 'underbooked' || m.type === 'basis') && !markWide(m) && !markDoubt(m) && m.state !== 'revoked' && markSaid(m) && word(m)).reduce((a, b) => a === null || (b.told ?? -Infinity) > (a.told ?? -Infinity) ? b : a, null)
+  return m ? {state: word(m), source: typeof m.source === 'string' ? m.source : null, told: num(m.told) ? m.told : null, id: m.id, rev: m.rev ?? 0} : {state: 'unknown', source: null, told: null, id: null, rev: null}
+}
+// The basis of one day's idle pay with what was said of it: {basis, by, mark, review, decision}. kind: the kind of the account as its owner
+// set it. by: 'mark' where a mark says it, else 'rule' (idleBasis()). A mark said for everyone speaks for accounts of the kind the
+// change is about, and only of the basis. review: a mark about this very account is open: "Legacy booking basis · Adjustment undecided".
+export function basisOf(marks, q, kind = null, policy = IDLE_BASIS) {
+  const x = {...(idleObj(q) ? q : {}), part: 'idle'}, list = marksFor(marks, x).filter(m => m.type === 'basis' && !markDoubt(m) && m.state !== 'revoked' && markSaid(m))
+  const mark = list.find(m => !markWide(m)) ?? (kind === policy.scope.account ? list[0] : null) ?? null, own = mark !== null && !markWide(mark)
+  return {basis: mark ? mark.basis ?? 'legacy' : idleBasis({day: x.day, part: 'idle', account: kind}, policy), by: mark ? 'mark' : 'rule', mark, review: own && mark.state === 'open' && mark.basis !== 'chain', decision: decisionOf(marks, x)}
+}
+// Every day of an account that is under such a word, oldest first, however long ago: no date filter and no age takes one off the list.
+// given: {account, workspace?, booked?}: booked, a function of {account, host, day, part} that gives the day's booked dollars, or null.
+// An entry: {day, part, account, host, marks, basis, decision, check, open, parts}: basis as basisOf() (null: no word on the basis), check as
+// bookingCheck() (null: no word on an amount), open as discrepancy(), parts as caseParts(). A word about the whole account stands with
+// each of its machines the other marks name that day, and else by itself with host null.
+export function reviewCases(marks, given) {
+  const x = idleObj(given) ? given : {}, at = new Map(), list = (Array.isArray(marks) ? marks : []).filter(m => idleObj(m) && (m.type === 'underbooked' || m.type === 'basis') && m.account != null && m.account === x.account && markNamed(m.workspace, x.workspace) && m.state !== 'revoked')
+  for (const m of [...list].sort((a, b) => (a.host == null) - (b.host == null))) {
+    const last = isDay(m.to) && m.to > m.day ? m.to : m.day
+    for (let d = m.day, n = 0; n < 3660 && isDay(d) && d <= last; d = shift(d, 1), n++) {
+      const with_ = m.host == null ? [...at.values()].filter(e => e.day === d && e.part === m.part) : []
+      if (with_.length) { for (const e of with_) e.marks.push(m); continue }
+      const key = JSON.stringify([d, m.part, m.host ?? null]), e = at.get(key) ?? {day: d, part: m.part, account: m.account, host: m.host ?? null, marks: []}
+      e.marks.push(m); at.set(key, e)
+    }
+  }
+  return [...at.values()].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.host) < String(b.host) ? -1 : 1).map(e => {
+    const q = {account: e.account, workspace: x.workspace, host: e.host ?? undefined, day: e.day, part: e.part}, usd = typeof x.booked === 'function' ? x.booked(q) : null
+    const check = e.marks.some(m => m.type === 'underbooked') ? bookingCheck(amt(usd) ? usd : null, null, marks, q) : null, basis = e.marks.some(m => m.type === 'basis') ? basisOf(marks, q, x.kind ?? null) : null
+    return {...e, basis, decision: decisionOf(marks, q), check, open: check && discrepancy(check), parts: check && caseParts(check)}
+  })
+}
 // ---- The days nothing is compared with ----
 // One set for the usual rates, the optimizer and every fallback, so that a day left out in one place is left out in all. rows: the days of
 // one machine, [{day, settled, today?, secs?, runs?, blind?, carry?, guess?, tiers?, mixed?, booked?}]: settled true, 'part' or not; blind,
 // carry and guess as the idle judge has them; tiers: the tiers it was rated in that day; booked: Lium's idle figure in dollars.
-// given: {marks, q: {account, host, workspace?}, gaps}. The reasons, in this order, each day counted under the first that holds:
-//   discrepancy  Lium's word that the day is booked too low (marksOut()). It comes back only when the ledger's own total has caught up with
-//                the reference (booked): not on an adjustment line, for the day's figure is still the low one, and not on a word
+// given: {marks, q: {account, host, workspace?}, gaps, kind, day}. kind: of the account, 'email', 'hotkey' or null (not set). day: the UTC
+// day the comparison is for, the newest of the rows where it is not said: only days booked on the basis of that day are kept, for what
+// one basis paid is no measure for the other. A row may say its own basis (idleBasis()). The reasons, in this order, each day counted
+// under the first that holds:
+//   basis        booked on the other basis
+//   mixed        its work was booked on both
+//   review       Lium's word that the day was booked too low, or on the old basis with nothing decided (marksOut()). It comes back only when
+//                the ledger's own total has caught up with the reference, less what Lium gave a cause for (booked): not on an adjustment
+//                line, for the day's figure is still the low one, not on a decision and not on a word
 //   coverage     idle time without validator reports, or idle time not on record in full
 //   carry        its booking and its hours are not of one day (carryOf())
 //   tier         more than one tier that day
 //   partial      settled in part. unsettled: not settled, or still running
-// Returns {out, n, why, all, kept, left, need, enough, from, to}: out, the days as a Set, for the `out` of idleDays(), idlePlan() and the
-// others; n, the count of each reason; why, every reason of a day; kept, the days that remain, from the first to the last of them; enough:
-// whether they are as many as a usual rate needs (IDLE.days). With fewer nothing is compared: "insufficient reliable data".
-export const OUT_REASONS = ['discrepancy', 'coverage', 'carry', 'tier', 'partial', 'unsettled']
+// Returns {out, n, why, all, kept, left, need, enough, from, to, basis, on}: out, the days as a Set, for the `out` of idleDays(), idlePlan()
+// and the others; n, the count of each reason; why, every reason of a day; kept, the days that remain, from the first to the last of them;
+// enough: whether they are as many as a usual rate needs (IDLE.days). With fewer nothing is compared: "insufficient reliable data".
+// basis: the one of the days that remain, 'unknown' where nobody set the kind of the account. on: what a figure from them rests on, {n, from,
+// to, low, median, high}: dollars for an idle hour of the machine, null where no kept day has its amount and its idle time.
+export const OUT_REASONS = ['basis', 'mixed', 'review', 'coverage', 'carry', 'tier', 'partial', 'unsettled']
 export function daysOut(rows, given) {
   const x = idleObj(given) ? given : {}, q = {...(idleObj(x.q) ? x.q : {}), part: 'idle'}, low = marksOut(x.marks, q), out = new Set(low), why = {}, n = Object.fromEntries(OUT_REASONS.map(k => [k, 0])), kept = []
-  const days = new Map((Array.isArray(rows) ? rows : []).filter(d => idleObj(d) && isDay(d.day)).map(d => [d.day, d]))
+  const days = new Map((Array.isArray(rows) ? rows : []).filter(d => idleObj(d) && isDay(d.day)).map(d => [d.day, d])), kind = x.kind === 'email' || x.kind === 'hotkey' ? x.kind : null
+  const basis = d => basisKey({day: d.day, basis: d.basis ?? basisOf(x.marks, {...q, day: d.day}, kind).basis}), first = isDay(x.day) ? x.day : [...days.values()].filter(d => basis(d) !== 'mixed').map(d => d.day).sort().at(-1), side = first ? basis(days.get(first) ?? {day: first}) : null
   for (const [day, d] of days) {
     const right = () => { const c = bookingCheck(d.booked, null, x.marks, {...q, day}); return c.state === 'match' || c.state === 'above' || c.outcome === 'full' && !(c.line > 0) && !(c.increment > 0 && amt(c.mark?.was) && !markAbove(d.booked, c.mark.was)) }
-    const has = {discrepancy: low.has(day) && !right(), coverage: d.blind > 0 || d.guess === true || Array.isArray(x.gaps) && gapIn(day, x.gaps) > 0 && dayCoverage(day, x.gaps, {idle: d.secs, runs: d.runs}).touched !== 0,
+    const own = basis(d), has = {basis: own !== side && own !== 'mixed', mixed: own === 'mixed', review: low.has(day) && !right(), coverage: d.blind > 0 || d.guess === true || Array.isArray(x.gaps) && gapIn(day, x.gaps) > 0 && dayCoverage(day, x.gaps, {idle: d.secs, runs: d.runs}).touched !== 0,
       carry: d.carry === true || carryOf(x.marks, {...q, day}) !== null, tier: d.mixed === true || Array.isArray(d.tiers) && new Set(d.tiers).size > 1,
       partial: d.settled === 'part' && d.today !== true, unsettled: d.today === true || d.settled !== true && d.settled !== 'part'}
     const list = OUT_REASONS.filter(k => has[k])
@@ -1950,7 +2269,10 @@ export function daysOut(rows, given) {
     out.add(day); why[day] = list; n[list[0]]++
   }
   kept.sort()
-  return {out, n, why, all: days.size, kept: kept.length, left: days.size - kept.length, need: IDLE.days, enough: kept.length >= IDLE.days, from: kept[0] ?? null, to: kept.at(-1) ?? null}
+  const paid = kept.map(d => ({day: d, rate: usd(idleRate({day: d, pay: micro(days.get(d).booked ?? null), secs: days.get(d).secs}))})).filter(d => d.rate !== null), rates = paid.map(d => d.rate)
+  return {out, n, why, all: days.size, kept: kept.length, left: days.size - kept.length, need: IDLE.days, enough: kept.length >= IDLE.days, from: kept[0] ?? null, to: kept.at(-1) ?? null,
+    basis: kind === null && (side === 'legacy' || side === 'chain') && !kept.some(d => basisOf(x.marks, {...q, day: d}, kind).by === 'mark' || days.get(d).basis) ? 'unknown' : side,
+    on: rates.length ? {n: rates.length, from: paid[0].day, to: paid.at(-1).day, low: Math.min(...rates), median: median(rates), high: Math.max(...rates)} : null}
 }
 // The optimizer's one answer for a page: idlePlan() with those days left out and idleCompare() of it, analysis only. f: idleFacts(); data:
 // daysOut() of the machine's days (without it nothing is known to be reliable). opt as idleCompare() has it, price above all.
@@ -1959,7 +2281,7 @@ export function daysOut(rows, given) {
 export function idleAdvice(f, now, data, opt) {
   const set = idleObj(data) && data.out instanceof Set ? data : null, plan = idlePlan(f, now, set ? set.out : null), enough = set?.enough === true
   return {plan, compare: idleCompare(plan.current, plan.others, {...(idleObj(opt) ? opt : {}), now, reliable: set && nat(set.kept) ? set.kept : 0}), enough,
-    kept: set ? set.kept : 0, need: IDLE.days, left: set ? set.left : 0, n: set ? set.n : null, from: set?.from ?? null, to: set?.to ?? null, analysisOnly: true}
+    kept: set ? set.kept : 0, need: IDLE.days, left: set ? set.left : 0, n: set ? set.n : null, from: set?.from ?? null, to: set?.to ?? null, basis: set?.basis ?? null, on: set?.on ?? null, analysisOnly: true}
 }
 // A part Lium said settles late: told at once, ahead of the dashboard's own rule of age. What is booked wins over what
 // was announced (settled: no delay). wide: said for everyone, not for one account or host. A wide delay is about a host's
@@ -2043,6 +2365,8 @@ export function incidentCheck(marks, q, runs) {
 //   'mark'       {id, rev, type, state, day, to, told, source, expected, cause?, level?, pay?, doubt?}
 //   'reference'  {usd, basis}                        'receipt'  {source, at}
 // booking, delay: the two checks' own answers, for the amounts, the expected day and the mark. No total takes anything from here.
+// basis: basisOf() of the day, there where the caller says the kind of the account (kind) or a mark speaks of the basis. It changes none of
+// the answers: a day of the old basis is booked, and what is undecided about it stands beside that.
 export const IDLE_ANSWERS = {account: ['booked', 'pending', 'part', 'delayed'], check: ['underbooked', 'corrected', 'declined', 'below', 'above', 'match', 'check', 'nodata'],
   pay: [...MARK_PAYS, null], received: ['unverified', 'confirmed']}
 export function idleState(given) {
@@ -2060,9 +2384,10 @@ export function idleState(given) {
   if (booking.mark) mark('check', booking.mark, booking.doubt === true, isDay(booking.mark.expected) ? booking.mark.expected : null)
   if (booking.ref !== null) sources.push({of: 'check', kind: 'reference', usd: booking.ref, basis: idleTag(booking.basis)})
   if (receipt) sources.push({of: 'received', kind: 'receipt', source: idleTag(receipt.source), at: idleTag(receipt.at)})
+  const basis = basisOf(x.marks, q, x.kind ?? null)
   const word = booking.mark && markSaid(booking.mark) && (booking.pay === 'declined' || booking.pay === 'undecided') ? booking.pay : null
   return {account: done ? 'booked' : said || aged ? 'delayed' : part ? 'part' : 'pending', check: booking.state,
-    pay: booking.outcome === 'none' ? 'declined' : booking.outcome ?? word, received: receipt ? 'confirmed' : 'unverified', sources, booking, delay}
+    pay: booking.outcome === 'none' ? 'declined' : booking.outcome ?? word, received: receipt ? 'confirmed' : 'unverified', sources, booking, delay, ...(x.kind !== undefined || basis.by === 'mark' ? {basis} : {})}
 }
 // ---- Lium's own sum for chosen days ("Selected days") beside the dashboard's live estimate ----
 // Lium's page adds the parts of a node's day as its ledger gives them, the part paid so far of a day that still settles
