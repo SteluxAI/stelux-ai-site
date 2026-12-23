@@ -738,6 +738,8 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 /* The earnings page's line on the offline GPUs left out: its link stays on the line. */
 .hidden-note.gone{margin:10px 0 0}.hidden-note.gone .link{display:inline-flex;min-height:0;vertical-align:baseline}
 footer .foot-links{gap:18px;margin-left:auto}
+/* Its mark and all its words, the version with them, are one text that runs on over its lines. */
+.foot-say{min-width:0}.foot-say>svg{vertical-align:-3px;margin-inline-end:4px}
 /* The overview's first line: net per hour now, today, the last 7 days, GPUs rented. Four across, two by two on a phone. */
 .hostrow{width:100%;min-height:58px;justify-content:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);border-radius:0;text-align:left}
 .hostrow>span{display:block;min-width:0;margin-right:auto}
