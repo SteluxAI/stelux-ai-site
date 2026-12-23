@@ -1995,8 +1995,8 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mktip b{display:block;font-size:14px;line-height:16px;color:var(--text)}
 .mktip .cheap{--c:var(--cheap)}.mktip .ask{--c:var(--violet)}.mktip path.cheap{stroke:var(--cheap)}.mktip path.ask{stroke:var(--violet)}
 /* With the band five prices stand at one time: a line each, the name before the price. */
-.mktip.row>span{display:flex;align-items:baseline;gap:8px;padding:2px 8px 3px;border-radius:6px}
-.mktip.row small{font-size:12px;line-height:18px}.mktip.row b{font-size:13px;line-height:18px}
+.mktip.mklines>span{display:flex;align-items:baseline;gap:8px;padding:2px 8px 3px;border-radius:6px}
+.mktip.mklines small{font-size:12px;line-height:18px}.mktip.mklines b{font-size:13px;line-height:18px}
 .mktip :is(.hi,.lo){--c:color-mix(in srgb,var(--mid) 55%,#8a96a0)}.mktip path:is(.hi,.lo){stroke:color-mix(in srgb,var(--mid) 55%,#8a96a0)}
 .mkat{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:0 8px;border-radius:6px;font-size:12px;line-height:20px;white-space:nowrap;color:#0e1317;background:#dfe6ea}
 .mkat.s{left:0;transform:none}

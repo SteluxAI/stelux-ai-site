@@ -6850,7 +6850,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // A slot under the pointer: its prices as tags beside the hair line, on the side with room, each tied to its point.
  const tip=(c,i)=>{
   const r=i<n/2,l=mkSpread([['hi',T('Highest','最高'),band&&(!c.was||c.hi>c.lo)?c.hi:null],['mid',c.was?T('Median before the change','切换前中位价'):medName,c.mid],['cheap',T('Cheapest free','最便宜空闲'),c.was?null:c.cheap],['lo',T('Lowest','最低'),band&&(!c.was||c.hi>c.lo)?c.lo:null],['ask',T('Your ask now','你现在的挂牌'),c.was?null:ask]].filter(t=>N(t[2])).map(([k,name,v])=>({k,name,v,y:px(band?cut(v):v),at:px(band?cut(v):v)})),band?25:44,band?13:19,MKH-(band?13:19))
-  return `<span class="mktip ${r?'r':'l'}${band?' row':''}"><svg width="18" height="${MKH}">${l.map(t=>`<path class="${t.k}" d="M${r?0:18} ${t.y.toFixed(1)}L${r?18:0} ${t.at.toFixed(1)}"/>`).join('')}</svg>${l.map(t=>`<span class="${t.k}" style="top:${t.at.toFixed(1)}px"><small>${t.name}</small><b>${price(t.v)}</b></span>`).join('')}</span><span class="mkat${i/n<.26?' s':''}">${c.name} ›</span>`}
+  return `<span class="mktip ${r?'r':'l'}${band?' mklines':''}"><svg width="18" height="${MKH}">${l.map(t=>`<path class="${t.k}" d="M${r?0:18} ${t.y.toFixed(1)}L${r?18:0} ${t.at.toFixed(1)}"/>`).join('')}</svg>${l.map(t=>`<span class="${t.k}" style="top:${t.at.toFixed(1)}px"><small>${t.name}</small><b>${price(t.v)}</b></span>`).join('')}</span><span class="mkat${i/n<.26?' s':''}">${c.name} ›</span>`}
  // One slider over the slots: Tab reaches it once, the arrow keys walk them (the latest first), Enter opens the one shown.
  // Where the keys left it stays over a refresh (mkPos).
  const mkey=at+'|'+kind+'|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??got.length-1,got.length-1)
