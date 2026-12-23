@@ -2022,6 +2022,9 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
    pointer's, else that of the keys. */
 .mkplot .cols:has(.mk.on) .mk:not(.on),.mkplot .cols:has(.mk:hover) .mk.kb:not(:hover,.on){--seen:0;z-index:auto}
 .mkplot .cols:has(.mk.on) .mk:not(.on)>:is(.mktip,.mkat),.mkplot .cols:has(.mk:hover) .mk.kb:not(:hover,.on)>:is(.mktip,.mkat){display:none}
+/* With fingers alone the tap itself marks the time that is told (.on, mkShow()). Its hover comes before anything could be judged, and
+   prices that stand out beyond the page would widen it for a moment. (any-hover: a tablet with a trackpad shows them on hover.) */
+@media(any-hover:none){.mk:hover:not(.on,.kb,.sizing)>:is(.mktip,.mkat){display:none!important}}
 .mktip{position:absolute;top:0;height:100%;width:0;left:50%}
 .mktip svg{position:absolute;top:0;overflow:visible}.mktip.r svg{left:0}.mktip.l svg{right:0}
 .mktip path{fill:none;stroke:var(--mid);stroke-width:1.25;opacity:.85}
