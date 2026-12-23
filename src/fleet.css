@@ -4,18 +4,18 @@
    Chinese, Japanese or Korean, and the usual fonts of Windows for those know only regular and bold: a half-bold word is medium, and
    where the medium is missing regular, never bold. The faces below are fonts the device has; Inter comes inside the script.
    (Such a face is loaded anew for every size it is used in, 10 ms each on a fast computer: so only the half-bold Chinese, Japanese and
-   Korean are taken that way. For regular words the face holds no letter (U+F8FF is none), and the family itself, next in line, draws them.) */
+   Korean are taken that way. The regular one is a font no device has, "-": the family itself, next in line, draws those words.) */
 @font-face{font-family:"Stelux Num";font-weight:400;src:local("Segoe UI");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
 @font-face{font-family:"Stelux Num";font-weight:600;src:local("Segoe UI Semibold");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
 @font-face{font-family:"Stelux Text";font-weight:400;src:local("Segoe UI Variable Text"),local("Segoe UI")}
 @font-face{font-family:"Stelux Text";font-weight:600;src:local("Segoe UI Variable Text Semibold"),local("Segoe UI Semibold")}
-@font-face{font-family:"Stelux SC";font-weight:400;src:local("Noto Sans SC"),local("Microsoft YaHei UI"),local("Microsoft YaHei");unicode-range:U+F8FF}
+@font-face{font-family:"Stelux SC";font-weight:400;src:local("-")}
 @font-face{font-family:"Stelux SC";font-weight:600;src:local("Noto Sans SC Medium"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
-@font-face{font-family:"Stelux TC";font-weight:400;src:local("Noto Sans TC"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei");unicode-range:U+F8FF}
+@font-face{font-family:"Stelux TC";font-weight:400;src:local("-")}
 @font-face{font-family:"Stelux TC";font-weight:600;src:local("Noto Sans TC Medium"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
-@font-face{font-family:"Stelux JP";font-weight:400;src:local("Noto Sans JP"),local("Yu Gothic UI");unicode-range:U+F8FF}
+@font-face{font-family:"Stelux JP";font-weight:400;src:local("-")}
 @font-face{font-family:"Stelux JP";font-weight:600;src:local("Noto Sans JP Medium"),local("Yu Gothic UI Semibold"),local("Yu Gothic UI")}
-@font-face{font-family:"Stelux KR";font-weight:400;src:local("Noto Sans KR"),local("Malgun Gothic");unicode-range:U+F8FF}
+@font-face{font-family:"Stelux KR";font-weight:400;src:local("-")}
 @font-face{font-family:"Stelux KR";font-weight:600;src:local("Noto Sans KR Medium"),local("Malgun Gothic")}
 :root:lang(tr),:root:lang(vi),:root:lang(ru){--latin:"Stelux Num","Stelux Text"}/* letters this Inter does not carry: one font a word */
 :root:lang(zh-TW){--han:"PingFang TC","Stelux TC","Noto Sans TC","Microsoft JhengHei UI"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP","Noto Sans JP","Yu Gothic UI"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR","Noto Sans KR","Malgun Gothic"}

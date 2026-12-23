@@ -4825,10 +4825,15 @@ function overtake(r){if(!r.stop)return false;r.turn++;r.stop.abort();r.stop=null
 function fresh(r){overtake(r);r.turn++;r.got=Date.now();r.fails=0;r.due=r.hold=0;r.none=0;waitPut(r.name,null);read(r)}
 // A view still going in takes new readings in before its next piece (onward()): true where it does.
 const goesOn=()=>!!pieces&&!document.hidden&&(pieces.stale=true)
+// What a drawing works out first and then has at hand: done in a task of its own, so neither it nor the drawing holds the page for long.
+function think(){try{rate=priceNow();forget();if(['overview','earn'].includes(screen))series()}catch{}}
+// The first page: true from its readings until it is drawn (render()).
+let outset=false
+function opens(){outset=true;think();later(()=>{if(outset)render()})}
 // New figures of a reading on the page: at once, or once a motion or a selection of text is over.
 function redraw(){
  if(!data||signedOut)return
- if(goesOn())return
+ if(outset||goesOn())return
  const s=getSelection()
  if(s&&!s.isCollapsed&&$('#app').contains(s.anchorNode))late=true
  else if(inMotion())afterMotion()
@@ -10663,10 +10668,11 @@ function cut(n,into,units,w=weight(n)){
 // After a choice on the same page (mix) with that control on screen, everything up to it goes in at once, so the page is never
 // shown scrolled anywhere else. Another page starts at its top, where the first piece is.
 // The page keeps the old one's height (draw sets it) until the last piece is in, so the scroll is never cut short meanwhile.
-function lay(make,anchor,used,k,mix){
- const job=pieces={units:make.map(m=>({make:m})),i:0,at:anchor,then:[],k,t0:performance.now(),screen,dress:null,made:[],html:[],stale:false,turn:0,tops:[]}
+// bones: the placeholder that stands below the title until the first part takes its place, one frame later.
+function lay(make,anchor,used,k,mix,bones){
+ const job=pieces={units:make.map(m=>({make:m})),i:0,at:anchor,then:[],k,t0:performance.now(),screen,dress:null,made:[],html:[],stale:false,turn:0,tops:[],bones}
  if(mix&&k?.top!=null&&k.act)while(job.i<job.units.length&&!back(k))put(job,0,true,1)
- put(job,used)
+ if(bones)onward(job);else put(job,used)
  return job
 }
 const back=k=>!k?.act||document.querySelectorAll(`[data-act="${CSS.escape(k.act)}"]`).length>Math.max(0,k.nth)
@@ -10683,6 +10689,8 @@ function unfold(job,make){
 }
 function put(job,used=0,all=false,most=Infinity){
  const placed=[],from=performance.now()
+ job.bones?.remove()
+ job.bones=null
  let put=0
  while(job.i<job.units.length&&most>0){
   const u=job.units[job.i]
@@ -10728,8 +10736,9 @@ function onward(job,learn){
  later(ms=>{
   learn?.(ms)
   if(pieces!==job||job.turn!==turn||queued)return
-  if(job.stale)render()
-  else put(job)
+  if(!job.stale)put(job)
+  else if(job.stale==='known')render()
+  else{job.stale='known';think();onward(job)}
  })
 }
 function finish(){if(pieces)put(pieces,0,true)}
@@ -10788,7 +10797,7 @@ function renew(job,make){
  }
  job.units=[...units,...make.slice(was.length).map(m=>({make:m}))]
  job.i=0
- job.at=app.lastChild
+ job.at=job.bones?job.bones.previousSibling:app.lastChild
  job.stale=false
  onward(job)
  // What was put in whole in a part still easing in goes on from where the part is, not from the start.
@@ -10801,12 +10810,13 @@ const laid=f=>pieces?.then?pieces.then.push(f):f()
 function later(f){requestAnimationFrame(()=>{const c=new MessageChannel(),at=performance.now();c.port1.onmessage=()=>f(performance.now()-at);c.port2.postMessage(0)})}
 // A page change starts at the top. Where the reader was is kept, so the page being left fades out from there.
 function toTop(){const y=scrollY;window.scrollTo(0,0);rise=y-scrollY}
-// The first load is drawn as the page's own outline. Its shimmer runs only until the readings arrive.
-function skeleton(){
+// The first load is drawn as the page's own outline. Its shimmer runs only until the readings arrive. below: its panels alone, under the
+// title that is there already.
+function skeleton(below=false){
  const bone=(w,h=13)=>`<i class="bone" style="width:${w};height:${h}px"></i>`
  const panel=(n,cls='')=>`<section class="panel ${cls}">${bone('34%',17)}${Array.from({length:n},(_,i)=>bone([92,71,84,58][i%4]+'%')).join('')}</section>`
- return `<div class="skeleton" role="status"><div class="title"><div>${bone('118px',11)}${bone('190px',36)}</div><small>${T('Reading your hosts…','正在读取主机数据…')}</small></div>
- ${screen==='overview'?`<div class="duo">${panel(7)}${panel(6)}</div><div class="pair">${panel(5)}${panel(5)}</div>`:screen==='earn'?panel(8,'full')+panel(9,'full'):`<div class="pair">${panel(9)}${panel(9)}</div>`}</div>`
+ return `<div class="skeleton" ${below?'aria-hidden="true"':'role="status"'}>${below?'':`<div class="title"><div>${bone('118px',11)}${bone('190px',36)}</div><small>${T('Reading your hosts…','正在读取主机数据…')}</small></div>
+ `}${screen==='overview'?`<div class="duo">${panel(7)}${panel(6)}</div><div class="pair">${panel(5)}${panel(5)}</div>`:screen==='earn'?panel(8,'full')+panel(9,'full'):`<div class="pair">${panel(9)}${panel(9)}</div>`}</div>`
 }
 // One floating note for every term. It is positioned in the viewport, so tables and panels cannot clip it.
 // It lives in the page's header, a landmark that is never redrawn, so screen readers find it in the page's outline.
@@ -12261,6 +12271,7 @@ function answer(lift,after){
 function render(){
  if(signedOut)return
  if(resting){clearTimeout(resting);resting=0}
+ outset=false
  const q=queued
  queued=null
  if(q?.lift)toTop()
@@ -12435,8 +12446,8 @@ function draw(){
   if(job){drop();job=null}
   was=null
   app.style.minHeight=''
-  app.innerHTML=top()
-  if(piecewise)laying=lay(make,$('#notices'),0,before,false)
+  app.innerHTML=top()+(piecewise?skeleton(true):'')
+  if(piecewise)laying=lay(make,$('#notices'),0,before,false,app.lastChild)
   else{const all=parts(whole());if(kind)fresh=all;$('#notices').after(...all)}
  }
  rise=0
@@ -13270,6 +13281,8 @@ async function refresh(more=false){
   // New readings that come while the page is moving wait for it to come to rest (afterMotion()): a choice's motion (fix-chart's
   // astir(): its parts' flight, the chart's sweep, rolling figures) and any other motion with an end (perf-b1's inMotion()).
   else if(data&&!failed&&$('.title')&&inMotion()){showStatus();afterMotion()}
+  // The first page of a visit is worked out while its placeholder still stands, and drawn in the next frame, with the money if that is here.
+  else if(data&&!failed&&!drawn&&!document.hidden)opens()
   else render()
   // The open Lium settings follow the new readings.
   if(data&&!failed)lsDraw()
