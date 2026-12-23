@@ -2,8 +2,12 @@ import * as R from './recon.js'
 import {INTER} from './inter.js'
 // One look on Windows and Mac (owner, 2026-12-22: the fonts of his Velocity app): Apple devices have San Francisco, every other gets
 // Inter, handed over as bytes before anything is drawn: regular and half bold, as tall as the figures beside it (fleet.css). Where
-// that fails the style sheet's next font stands in.
-if(!/Mac|iPhone|iPad/.test(navigator.platform))try{{const b=Uint8Array.from(atob(INTER),c=>c.charCodeAt(0));for(const weight of ['400','600'])document.fonts.add(new FontFace('Inter',b,{weight,sizeAdjust:'96%'}))}}catch{}
+// that fails the style sheet's next font stands in. On Windows it leaves the figures and their signs to the next one as well, Segoe UI.
+if(!/Mac|iPhone|iPad/.test(navigator.platform))try{
+ document.documentElement.dataset.sys=''
+ const b=Uint8Array.from(atob(INTER),c=>c.charCodeAt(0)),own=/Win/.test(navigator.platform)?{unicodeRange:'U+0-23,U+26-2A,U+3B-AF,U+B1-D6,U+D8-2211,U+2213-2247,U+2249-2263,U+2266-10FFFF'}:{}
+ for(const weight of ['400','600'])document.fonts.add(new FontFace('Inter',b,{weight,sizeAdjust:'96%',...own}))
+}catch{}
 // Keep live requests on the same origin. Public demo sessions cannot request live data.
 const cloud=location.origin==='https://gpu.stelux.ai'
 const local=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('local')

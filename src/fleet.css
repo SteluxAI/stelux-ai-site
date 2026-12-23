@@ -1,22 +1,26 @@
-:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;--latin:"Stelux Num",Inter,"Stelux Text";--han:"PingFang SC","Stelux SC";font:14px/1.45 -apple-system,BlinkMacSystemFont,var(--latin),var(--han),"Segoe UI",Arial,"Microsoft YaHei",sans-serif;letter-spacing:-.006em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color:var(--text);font-variant-numeric:tabular-nums}
+:root{color-scheme:dark;--mint:#80f4d0;--green:var(--mint);--violet:#b7acff;--orange:#f2b976;--gray:#85919d;--dim:#56616c;--muted:#a1acb6;--bg:#090c0f;--panel:#11161b;--line:#ffffff17;--text:#f4f7f9;--latin:Inter,"Segoe UI";--han:"PingFang SC","Stelux SC","Noto Sans SC","Microsoft YaHei UI";--mid:500;--more:650;--most:700;font:14px/1.45 -apple-system,BlinkMacSystemFont,var(--latin),var(--han),"Segoe UI",Arial,"Microsoft YaHei",sans-serif;letter-spacing:-.006em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color:var(--text);font-variant-numeric:tabular-nums}
 /* Apple devices use their own fonts (SF, PingFang). Everywhere else words are in Inter (fleet.js), as in the owner's Velocity app, and
    figures in the Segoe UI of Windows they always had (owner, 2026-12-22); Inter is drawn at 96%, so both are as tall. Inter has no
    Chinese, Japanese or Korean, and the usual fonts of Windows for those know only regular and bold: a half-bold word is medium, and
-   where the medium is missing regular, never bold. The faces below are fonts the device has; Inter comes inside the script. */
+   where the medium is missing regular, never bold. The faces below are fonts the device has; Inter comes inside the script.
+   (Such a face is loaded anew for every size it is used in, 10 ms each on a fast computer: so only the half-bold Chinese, Japanese and
+   Korean are taken that way. For regular words the face holds no letter (U+F8FF is none), and the family itself, next in line, draws them.) */
 @font-face{font-family:"Stelux Num";font-weight:400;src:local("Segoe UI");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
 @font-face{font-family:"Stelux Num";font-weight:600;src:local("Segoe UI Semibold");unicode-range:U+24-25,U+2B-3A,U+B0,U+D7,U+2212,U+2248,U+2264-2265}
 @font-face{font-family:"Stelux Text";font-weight:400;src:local("Segoe UI Variable Text"),local("Segoe UI")}
 @font-face{font-family:"Stelux Text";font-weight:600;src:local("Segoe UI Variable Text Semibold"),local("Segoe UI Semibold")}
-@font-face{font-family:"Stelux SC";font-weight:400;src:local("Noto Sans SC"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
+@font-face{font-family:"Stelux SC";font-weight:400;src:local("Noto Sans SC"),local("Microsoft YaHei UI"),local("Microsoft YaHei");unicode-range:U+F8FF}
 @font-face{font-family:"Stelux SC";font-weight:600;src:local("Noto Sans SC Medium"),local("Microsoft YaHei UI"),local("Microsoft YaHei")}
-@font-face{font-family:"Stelux TC";font-weight:400;src:local("Noto Sans TC"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
+@font-face{font-family:"Stelux TC";font-weight:400;src:local("Noto Sans TC"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei");unicode-range:U+F8FF}
 @font-face{font-family:"Stelux TC";font-weight:600;src:local("Noto Sans TC Medium"),local("Microsoft JhengHei UI"),local("Microsoft JhengHei")}
-@font-face{font-family:"Stelux JP";font-weight:400;src:local("Noto Sans JP"),local("Yu Gothic UI")}
+@font-face{font-family:"Stelux JP";font-weight:400;src:local("Noto Sans JP"),local("Yu Gothic UI");unicode-range:U+F8FF}
 @font-face{font-family:"Stelux JP";font-weight:600;src:local("Noto Sans JP Medium"),local("Yu Gothic UI Semibold"),local("Yu Gothic UI")}
-@font-face{font-family:"Stelux KR";font-weight:400;src:local("Noto Sans KR"),local("Malgun Gothic")}
+@font-face{font-family:"Stelux KR";font-weight:400;src:local("Noto Sans KR"),local("Malgun Gothic");unicode-range:U+F8FF}
 @font-face{font-family:"Stelux KR";font-weight:600;src:local("Noto Sans KR Medium"),local("Malgun Gothic")}
 :root:lang(tr),:root:lang(vi),:root:lang(ru){--latin:"Stelux Num","Stelux Text"}/* letters this Inter does not carry: one font a word */
-:root:lang(zh-TW){--han:"PingFang TC","Stelux TC"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR"}
+:root:lang(zh-TW){--han:"PingFang TC","Stelux TC","Noto Sans TC","Microsoft JhengHei UI"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP","Noto Sans JP","Yu Gothic UI"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR","Noto Sans KR","Malgun Gothic"}
+:root[data-sys]{--mid:400;--more:600;--most:600}/* no Apple device: the fonts there are regular and half bold, nothing between or above (fleet.js) */
+:is(h3,h4,h5,h6,th){font-weight:var(--most)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at 19% -22%,#16453648,transparent 48%),var(--bg);min-height:100vh}
@@ -42,13 +46,13 @@ header .wrap{justify-content:space-between;min-height:72px}
 .brand span{width:32px;height:32px;background:url('/logo-mark.svg') center/contain no-repeat}
 /* The product's name after the wordmark: part of the brand, after a thin divider, smaller and muted (Stelux AI · GPU 看板).
    fitBrand() shows it only where all of it fits in the bar's row; else (.tight) it is kept for screen readers only. */
-.brand small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;letter-spacing:0;color:var(--muted);white-space:nowrap}
+.brand small{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:var(--mid);letter-spacing:0;color:var(--muted);white-space:nowrap}
 .brand small::before{content:"";flex:none;width:1px;height:18px;background:#ffffff2b}
 .brand small.tight{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 /* Shown or not, it never makes the bar wider than the window: fitBrand() measures it at each resize, but a window narrowed
    since then (before the resize is told) still has it; there it gives way first, cut at its side, and the mark never shrinks. */
 .brand{min-width:0}.brand span{flex:none}.brand small{min-width:0;overflow-x:clip}
-nav,.tools,.controls{color:var(--muted);font-weight:500;font-size:14px}
+nav,.tools,.controls{color:var(--muted);font-weight:var(--mid);font-size:14px}
 nav button{padding:10px 16px;border-radius:9px}
 .chosen,.inspect{background:#74face11;color:var(--mint)}
 .chosen{box-shadow:inset 0 0 0 1px #74face15}
@@ -119,9 +123,9 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 @media(max-width:600px){.duo>.income>.spread>.row{flex:1 1 100%;justify-content:space-between;margin-left:0}}
 .value{font-size:40px;margin:10px 0 9px}
 .legend{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px}
-.legend b{font-weight:500;color:var(--text);margin-left:3px}
+.legend b{font-weight:var(--mid);color:var(--text);margin-left:3px}
 .net{display:flex;gap:6px 21px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:11px}
-.net b{font-size:14px;font-weight:500;color:var(--text);margin-left:3px}
+.net b{font-size:14px;font-weight:var(--mid);color:var(--text);margin-left:3px}
 .cap{display:block}
 .value+.cap{margin-top:-4px}
 .net .green{color:var(--mint)}.net .orange{color:var(--orange)}
@@ -137,7 +141,7 @@ h2 small{margin-left:6px;color:var(--muted);font-size:12px;letter-spacing:.055em
 #tip.fine{padding:8px 10px;font-size:11.5px;line-height:1.4}
 #tip.tiny{padding:5px 8px;font-size:10.5px;line-height:1.3}
 .heading{flex-wrap:wrap;gap:8px 14px}
-.chip{height:30px;padding:0 11px;gap:6px;border-radius:20px;border:1px solid #80f4d04d;background:#80f4d012;color:var(--mint);font-size:13px;font-weight:500}
+.chip{height:30px;padding:0 11px;gap:6px;border-radius:20px;border:1px solid #80f4d04d;background:#80f4d012;color:var(--mint);font-size:13px;font-weight:var(--mid)}
 .chip:hover{background:#80f4d024}
 select.on{border-color:#80f4d066;color:var(--mint)}
 .plot{position:relative;height:178px;margin:14px 0 35px 46px;isolation:isolate;--wl:52px;--wr:10px}
@@ -202,7 +206,7 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .footnote,footer{font-size:13px;color:var(--muted);min-height:24px}
 .footnote button,footer button,.host-title .badge,.modes b{margin-left:auto}
 .footnote button,footer button{flex:none;white-space:nowrap}
-.link{gap:6px;font-weight:500;font-size:14px;min-height:32px}
+.link{gap:6px;font-weight:var(--mid);font-size:14px;min-height:32px}
 .link:hover{color:#cbffed}
 .fleet,.host{display:flex;flex-direction:column}
 .distribution{gap:24px;flex:1;padding:20px 0}
@@ -216,7 +220,7 @@ select.on{border-color:#80f4d066;color:var(--mint)}
 .modes .nw{white-space:nowrap}
 .modes .now{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line);font-size:12.5px;line-height:1.5}
 .modes .now:not([hidden])+.now{margin-top:2px;padding-top:0;border-top:0}
-.fleet h2 small.span{margin-left:8px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.fleet h2 small.span{margin-left:8px;font-size:13px;font-weight:var(--mid);color:var(--muted);letter-spacing:0}
 .power{border-top:1px solid var(--line);padding:16px 0 15px}
 .power>div{width:50%}.power>div+div{border-left:1px solid var(--line);padding-left:20px}
 .power span{font-size:13px;color:var(--muted);gap:4px}
@@ -995,7 +999,7 @@ tr[data-act]{outline:0}
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:-4px}
 .power .key span{gap:6px}
 .key i{display:block;width:8px;height:8px;border-radius:2px}
-.key b{color:var(--text);font-weight:500}
+.key b{color:var(--text);font-weight:var(--mid)}
 /* Power has its own colours, apart from the card states (violet rented, mint Pearl, gray standby, orange unlocked) also as
    screenshots brighten them: GPU blue, CPU berry, the rest of the machine a warm gray, the power supply's loss olive. */
 :is(i,.seg).gpu{background:#2866cf}:is(i,.seg).cpu{background:#b13683}:is(i,.seg).rest{background:#6b6458}:is(i,.seg).loss{background:#9e9c2e}
@@ -1004,7 +1008,7 @@ tr[data-act]{outline:0}
 .sbar .seg:is(.gpu,.cpu,.rest,.loss) .in small{opacity:1}
 .hostpower{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:auto;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .hostpower span{display:inline-flex;align-items:center;gap:6px}
-.hostpower b{color:var(--text);font-weight:500;font-size:14px}
+.hostpower b{color:var(--text);font-weight:var(--mid);font-size:14px}
 .hostpower svg{color:var(--orange)}
 :is(.hostpower,.hostpower+.kp)+.host-foot{margin-top:13px}
 .energy,.rentals{margin-top:18px}
@@ -1098,7 +1102,7 @@ tr[data-act]{outline:0}
 .gputile .earn{margin:14px 0 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
 .gputile .earn>span{flex-basis:100%;color:var(--muted);font-size:12px}
 .gputile .earn strong{font-size:24px;line-height:1.25}
-.gputile .earn strong small{font-size:13px;color:var(--muted);font-weight:500;margin-left:2px}
+.gputile .earn strong small{font-size:13px;color:var(--muted);font-weight:var(--mid);margin-left:2px}
 .gputile .earn>small{font-size:13px;color:var(--muted)}
 .gputile .stats{display:grid;grid-template-columns:1.7fr 1fr .8fr;gap:8px;border-top:1px solid var(--line);padding-top:11px}
 .gputile .stats span{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
@@ -1160,7 +1164,7 @@ details.readings>summary small{margin-left:10px;color:var(--muted);font-weight:4
 }
 @media(max-width:920px){.todayhosts.more3 tbody tr:nth-child(n+4){display:none}}
 dialog[data-kind=hostsall]{width:min(760px,94vw)}
-dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;font-weight:var(--mid);color:var(--muted);letter-spacing:0}
 .hostsall tr.total td{border-top:1px solid #ffffff30;color:var(--text)}
 .gputile .stats b i{font-style:normal}.gputile .stats b i.orange{color:var(--orange)}
 /* Earnings head: the income's sources as one bar, each in its colour, with shares. */
@@ -1180,7 +1184,7 @@ dialog[data-kind=hostsall] h2 small.span{margin-inline-start:8px;font-size:13px;
 :is(.gcard,.gputile)>.spread b{display:block;overflow-wrap:anywhere}
 /* GPU activity: one 48-hour strip per card. Rented violet, locked mint, unlocked without a renter orange. */
 .tl>.spread{align-items:center;gap:8px 18px;flex-wrap:wrap}
-.tl h2 small{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.tl h2 small{font-size:13px;color:var(--muted);font-weight:var(--mid);margin-left:6px}
 .tl .key{margin:0;font-size:12px;color:var(--muted)}
 .tl .key>span{display:inline-flex;align-items:center;gap:6px}
 .tl .key b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
@@ -1440,7 +1444,7 @@ th[data-act]>i{font-style:normal;margin-left:4px;color:var(--mint);display:inlin
 /* Only a screen reader reads it: the word for a dash. */
 .dash{color:var(--gray)}
 .ap{margin-right:1px;color:var(--muted);font-weight:400}
-.esttag{display:inline-block;margin:0 7px 0 0;padding:1px 8px;border-radius:20px;font-size:12px;line-height:16px;font-weight:500;color:var(--orange);background:#ffc97812;letter-spacing:0;vertical-align:1px;white-space:nowrap}.esttag::before{content:"";display:inline-block;width:5px;height:5px;margin:0 5px 0 0;border-radius:50%;background:currentColor;vertical-align:2px}.esttag.est{padding:0 5px;border:1px dashed #ffffff40;border-radius:5px;background:none;color:var(--muted)}.esttag.est::before{display:none}
+.esttag{display:inline-block;margin:0 7px 0 0;padding:1px 8px;border-radius:20px;font-size:12px;line-height:16px;font-weight:var(--mid);color:var(--orange);background:#ffc97812;letter-spacing:0;vertical-align:1px;white-space:nowrap}.esttag::before{content:"";display:inline-block;width:5px;height:5px;margin:0 5px 0 0;border-radius:50%;background:currentColor;vertical-align:2px}.esttag.est{padding:0 5px;border:1px dashed #ffffff40;border-radius:5px;background:none;color:var(--muted)}.esttag.est::before{display:none}
 .gcaption{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 20px;margin:18px 0 10px}
 .gcaption small{font-size:13px;color:var(--muted)}
 .gkey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted)}
@@ -1467,7 +1471,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .percard .gdesk .gtable :is(td,th):first-child{padding-left:var(--px);text-align:left}
 .percard .gdesk .gtable :is(td,th):last-child{padding-left:0;padding-right:var(--px)}
 .percard .gdesk .gtable th{color:var(--muted);font-weight:400;font-size:13px;cursor:default}
-.percard .gdesk .gtable tr.grp th{padding-top:4px;padding-bottom:3px;color:var(--text);font-weight:500;font-size:13.5px}
+.percard .gdesk .gtable tr.grp th{padding-top:4px;padding-bottom:3px;color:var(--text);font-weight:var(--mid);font-size:13.5px}
 .percard .gdesk .gtable tr.grp th:first-child{color:var(--muted);font-weight:400;font-size:13px}
 .gtable tr.grp :is(.rent,.idle){font-weight:600}
 .gtable .sw{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:2.5px}
@@ -1490,7 +1494,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .gtable tr.card td{transition:background-color var(--t-fast)}
 @media(hover:hover){.gtable tr.card:hover td{background:#ffffff05}.gtable tr.card:hover .chev{color:var(--mint)}}
 .gtable .nm{display:flex;align-items:baseline;gap:8px;min-width:0;line-height:20px}
-.gtable .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.gtable .nm b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:var(--mid)}
 .gtable .nm small{flex:none;margin:0;font-size:12px;color:var(--gray)}
 .percard .gdesk .gtable td.go{vertical-align:middle}
 .gtable .chev{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin:-6px -6px -6px auto;border-radius:8px;color:var(--gray)}
@@ -1527,7 +1531,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
  .gday{display:block;width:100%;min-height:44px;padding:12px 13px 13px;border-top:1px solid var(--line);text-align:left}
  .gday:active{background:#ffffff06}
  .gday .nm{display:flex;align-items:baseline;gap:8px;font-size:14px}
- .gday .nm b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+ .gday .nm b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--mid)}
  .gday .nm small{flex:none;font-size:12px;color:var(--gray)}
  .gday .nm .go{display:flex;margin-left:auto;align-self:center;color:var(--gray)}
  .gday .dbar{width:100%;margin-top:8px}
@@ -1557,7 +1561,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .gtable .hlevel,.gday .hlevel{color:var(--muted)}
 .gtable .nm:has(.hlevel){flex-wrap:wrap}.gday .nm:has(.hlevel) b{flex:none}.gday .nm .hlevel{flex:0 1 auto;min-width:0}
 .hlevelsum{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.hlevelsum b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.hlevelsum b{color:var(--text);font-weight:var(--more);font-variant-numeric:tabular-nums}
 .gtable td.inc small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 /* A host's rental mode, auto pricing and clock lock, each on a line of its own; the mode panel; each card's lock (owner, 2026-12-18). */
 .tierchip{display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border:1px solid #ffffff40;border-radius:6px;background:#0c1116;color:var(--muted);font:inherit;font-size:12px;font-weight:600;line-height:20px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;vertical-align:baseline;transition:box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
@@ -1587,7 +1591,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .hsys-cell b{color:var(--text);font-weight:600}.hsys-cell b.orange{color:var(--orange)}
 .hsys-cell i{font-style:normal}.hsys-cell i.up{color:var(--mint,#80f4d0)}
 .auto-item span{font-size:13px;color:var(--muted)}
-.auto-item b{min-width:0;font-size:13.5px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.auto-item b{min-width:0;font-size:13.5px;font-weight:var(--mid);line-height:1.45;overflow-wrap:anywhere}
 .auto-item b.orange{color:var(--orange)}.auto-item b.gray{color:var(--muted)}
 .gpuopen{all:unset;cursor:pointer;border-radius:6px}
 .gpuopen:hover strong{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
@@ -1605,7 +1609,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
    squeezed into a column of single letters beside it. */
 .clockcard .kv.wide{grid-column:1/-1;display:block;text-align:start}
 .clockcard .kv.wide span{display:block;margin-bottom:3px}
-.clockcard .kv.wide b{display:block;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
+.clockcard .kv.wide b{display:block;font-weight:var(--mid);line-height:1.5;overflow-wrap:anywhere}
 @media(pointer:coarse){.auto-item{min-height:44px}.tierchip{min-height:32px}}
 /* On touch the mode label and a GPU's name take a finger-sized tap (44 px) through an invisible margin; what is drawn stays the same. */
 @media(pointer:coarse){:is(.tierchip,.gpuopen){position:relative}:is(.tierchip,.gpuopen)::after{content:"";position:absolute;inset:-6px -4px;min-height:44px;top:50%;bottom:auto;transform:translateY(-50%)}}
@@ -1637,7 +1641,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
    chosen one ticked. Below 700 px the button gives way to the settings sheet, which holds the same list. ---- */
 /* The menu hangs from the header, where the bar shows the button (700 px up); on a phone the header stays as it was. */
 @media(min-width:700px){header{position:relative;z-index:30}}
-.tools .langbtn{height:36px;padding:0 10px;gap:6px;border-radius:999px;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}
+.tools .langbtn{height:36px;padding:0 10px;gap:6px;border-radius:999px;color:var(--muted);font-size:13.5px;font-weight:var(--mid);white-space:nowrap}
 .tools .langbtn:hover,.tools .langbtn[aria-expanded="true"]{background:#ffffff0b;color:var(--text)}
 .langbtn .caret{opacity:.6;transition:transform .2s}
 .langbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
@@ -1648,7 +1652,7 @@ dialog .dbar{width:100%;margin:6px 0 10px}
 .langgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
 .langgrid button{position:relative;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:50px;min-width:0;
  padding-block:8px;padding-inline:12px 34px;border-radius:12px;text-align:start;font-size:15px;font-weight:600;color:#ffffffe6}
-.langgrid button small{font-size:12px;font-weight:500;color:#ffffff73}
+.langgrid button small{font-size:12px;font-weight:var(--mid);color:#ffffff73}
 .langgrid button:hover,.langgrid button:focus-visible{background:#80f4d01a;color:#bff9e7;outline:none}
 .langgrid button[aria-checked="true"]{background:#80f4d029;color:var(--mint)}
 .langgrid button[aria-checked="true"]::after{content:"";position:absolute;inset-inline-end:13px;top:50%;width:12px;height:6px;margin-top:-5px;
@@ -1733,7 +1737,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-tabs button:focus-visible{outline-offset:-2px}
 .ck-tabs button>i{width:6px;height:6px;margin-inline-end:-14px;border-radius:50%;background:var(--mint)}
 .ck-now{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;min-height:32px;font-size:13.5px;color:var(--muted)}
-.ck-now b{font-weight:500;color:var(--text)}.ck-now b.orange{color:var(--orange)}
+.ck-now b{font-weight:var(--mid);color:var(--text)}.ck-now b.orange{color:var(--orange)}
 .ck-now>*{white-space:nowrap}
 .ck-why{margin:8px 0 0;font-size:13px;color:var(--orange)}
 .ck-head{display:flex;align-items:center;gap:6px 14px;min-height:44px;margin-top:10px;border-bottom:1px solid var(--line)}
@@ -1792,7 +1796,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .ck-foot[hidden],.ck-acts[hidden]{display:none}
 .ck-say{display:grid;grid-template-columns:max-content minmax(0,max-content) 1fr;gap:4px 14px;font-size:13.5px;line-height:1.5;outline:none}.ck-say:not(:empty){padding-bottom:12px}
 .ck-said{display:contents}
-.ck-said b{font-weight:500;color:var(--text)}.ck-said i{font-style:normal;color:var(--muted);white-space:nowrap}
+.ck-said b{font-weight:var(--mid);color:var(--text)}.ck-said i{font-style:normal;color:var(--muted);white-space:nowrap}
 .ck-said span:last-child{grid-column:2/-1}.ck-said span:only-child{grid-column:1/-1}
 .ck-said.violet span{color:var(--violet)}.ck-said.green span{color:var(--mint)}.ck-said.orange span{color:var(--orange)}
 #modal .ck-acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
@@ -1897,7 +1901,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .facts>div:first-child{border-inline-start:0}
 .facts>div>span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts b{display:block;margin-top:2px;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.facts b small{margin-inline-start:3px;font-size:12px;font-weight:500;color:var(--muted)}
+.facts b small{margin-inline-start:3px;font-size:12px;font-weight:var(--mid);color:var(--muted)}
 .facts>div>small .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts>div>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;min-height:calc(2*1.35em);font-size:12px;line-height:1.35;color:var(--gray)}
 @media(max-width:760px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts>div:nth-child(3){border-inline-start:0}.facts>div:nth-child(n+3){border-top:1px solid var(--line)}}
@@ -1916,7 +1920,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .bells .bl .sign{color:var(--orange);padding-top:1px}
 .bells .bl.off .sign,.bells .bl.past .sign{color:var(--gray)}
 .bells .bl b{display:block;font-weight:600;line-height:1.4}
-.bells .bl.past b{font-weight:500;color:var(--text)}
+.bells .bl.past b{font-weight:var(--mid);color:var(--text)}
 .bells .bl small{display:block;margin-top:3px;color:var(--muted);line-height:1.45}
 .bells .bl small.when{color:var(--gray);font-size:12px}
 .bells .bl .acts{display:flex;gap:12px;align-items:center;white-space:nowrap;padding-top:1px}
@@ -1924,7 +1928,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 @media(max-width:600px){.bells .bl{grid-template-columns:auto minmax(0,1fr)}.bells .bl .acts{grid-column:2;justify-content:flex-start}}
 /* The GPU monitor's filter (owner, 2026-12-19): in the place of the host menu, as tall as it, naming what is shown; its menu
    takes several choices at once (what a card does now, its model), each with how many cards it has. */
-.controls .pmbtn.pick{height:var(--ctl-h,44px);min-width:12rem;max-width:18rem;padding-inline:14px 12px;font-size:15px;font-weight:500;justify-content:space-between;border-radius:12px}
+.controls .pmbtn.pick{height:var(--ctl-h,44px);min-width:12rem;max-width:18rem;padding-inline:14px 12px;font-size:15px;font-weight:var(--mid);justify-content:space-between;border-radius:12px}
 .pmlist .pmhead{display:block;padding:6px 12px 2px;font-size:12px;color:var(--muted)}
 .pmlist [role=group]{display:flex;flex-direction:column;gap:1px}
 .pmlist.pick button .dot{width:8px;height:8px;margin-inline-end:8px;vertical-align:1px}
@@ -2163,7 +2167,7 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 .mjob em{font-style:normal;font-size:11.5px;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(128,244,208,.14);color:var(--green)}
 .mjob>b{display:block;margin-top:6px;font-size:18px;font-variant-numeric:tabular-nums}
 .mjob>b small{font-size:12px;font-weight:400;color:var(--muted)}
-.mjob>b.gray{font-size:14px;font-weight:500;color:var(--muted)}
+.mjob>b.gray{font-size:14px;font-weight:var(--mid);color:var(--muted)}
 .mining .after{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
 @media(max-width:560px){.mjobs{grid-template-columns:minmax(0,1fr)}}
 .mining .after.orange{color:var(--orange)}
@@ -2228,7 +2232,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .livecards>.spread .gat{white-space:nowrap}
 /* The panel's own filters beside the view switch (2026-12-21): status, model, order. */
 .gfs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:0}.gfs:empty{display:none}
-.pmbtn.gf{font-weight:500;color:#ffffffd6}.pmbtn.gf.ranged{color:var(--mint)}
+.pmbtn.gf{font-weight:var(--mid);color:#ffffffd6}.pmbtn.gf.ranged{color:var(--mint)}
 .pmbtn.gf .n{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#80f4d02e;color:var(--mint);font-size:11.5px;font-style:normal;font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 .pmbtn.gf .dir{flex:none;font-style:normal;color:var(--mint)}
 .pmlist.pick>.pmhead:last-child{padding:7px 12px 4px;border-top:1px solid #ffffff14;margin-top:5px}
@@ -2241,7 +2245,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .gmini .gm-mode .dot.green{color:var(--mint)}.gmini .gm-mode .dot.violet{color:var(--violet)}.gmini .gm-mode .dot.orange{color:var(--orange)}.gmini .gm-mode .dot.gray{color:var(--gray)}
 .gmini .gm-earn{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-top:6px}
 .gmini .gm-earn strong{font-size:19px;line-height:1.25;letter-spacing:-.02em}
-.gmini .gm-earn strong small{font-size:12px;color:var(--muted);font-weight:500;margin-left:2px}
+.gmini .gm-earn strong small{font-size:12px;color:var(--muted);font-weight:var(--mid);margin-left:2px}
 .gmini .gm-earn>small{font-size:12px;color:var(--muted)}
 .gmini .gm-stats{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:6px;padding-top:7px;border-top:1px solid var(--line);font-size:12.5px;color:var(--text)}
 .gmini .gm-stats .green{color:var(--mint);display:inline-flex}
@@ -2273,7 +2277,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .tl.slim .tl-now{margin:0;padding:1px 8px}
 /* The top of the page: the time and the GPU filter side by side, as tall as each other; on a phone on a line of their own. */
 .controls .pmslot{gap:10px}
-.controls .pmslot.wide .pmbtn:not(.pick){height:var(--ctl-h,44px);padding-inline:13px 12px;font-size:15px;font-weight:500;border-radius:12px;gap:9px}
+.controls .pmslot.wide .pmbtn:not(.pick){height:var(--ctl-h,44px);padding-inline:13px 12px;font-size:15px;font-weight:var(--mid);border-radius:12px;gap:9px}
 @media(max-width:600px){
  .controls:has(.pmslot.wide:not(:empty)){flex-wrap:wrap;row-gap:10px}
  .controls .pmslot.wide{order:9;flex:1 1 100%;min-width:0;gap:8px}
@@ -2283,7 +2287,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
  .gmini{padding:10px 11px 9px}
  .gmini .gm-earn strong{font-size:17px}
 }
-.gmini .gm-earn strong .gray,.glist td.gearn .gray{font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
+.gmini .gm-earn strong .gray,.glist td.gearn .gray{font-size:14px;font-weight:var(--mid);color:var(--muted);letter-spacing:0}
 .glist td.gearn .gray{font-size:13px;font-weight:400}
 /* The GPU filter's menu, with many hosts, scrolls inside itself rather than run past the window. */
 #pmenu .pmlist.pick{max-height:min(72vh,620px);overflow-y:auto;overscroll-behavior:contain}
@@ -2359,7 +2363,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
    in words) for running it from one's own computer or on the machine itself, and a quicker way from one's own computer: the
    machine's address and sign-in name make one line to paste (or a Windows file to double-click). */
 .setupsteps>li>div>b.howhead{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
-.howbtn{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:500;padding:3px 10px 3px 8px;border-radius:999px;border:1px solid #80f4d040;background:#80f4d00d;text-decoration:none}
+.howbtn{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:var(--mid);padding:3px 10px 3px 8px;border-radius:999px;border:1px solid #80f4d040;background:#80f4d00d;text-decoration:none}
 .howbtn:hover,.howbtn.on{background:#80f4d024}
 .howguide{margin:12px 0 6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0b0f13;display:grid;gap:14px}
 .howguide .howmode{justify-self:start}
@@ -2370,7 +2374,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .howterm .tbar span{margin-left:6px}
 .howterm .tbody{padding:10px 12px 12px;direction:ltr;text-align:left;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:11.5em}
 .howterm .trow{white-space:pre-wrap;word-break:break-all;color:#d9e2e8;animation:12s linear infinite both}
-.howterm .trow b{color:var(--mint);font-weight:500}
+.howterm .trow b{color:var(--mint);font-weight:var(--mid)}
 .howterm .trow.out{color:var(--muted)}
 .howterm .trow.ok{color:var(--mint)}
 .howterm .trow .key{display:inline-block;width:7px;height:13px;vertical-align:-2px;background:var(--text);animation:howblink 1s steps(2) infinite}
@@ -2436,12 +2440,12 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pmail{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .pstate{font-size:12px;color:var(--muted)}
 .pws{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:5px 10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff14;color:var(--text);text-align:start}
-.pws small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}.pws b{font-weight:600;overflow-wrap:anywhere}.pws>span:first-child{min-width:0}
+.pws small{display:block;color:var(--muted);font-size:11.5px;font-weight:var(--mid)}.pws b{font-weight:600;overflow-wrap:anywhere}.pws>span:first-child{min-width:0}
 .pswitch{flex:none;color:var(--mint);font-size:13px}
 .pnote{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:#f2b97612;color:#f3cf9f;font-size:12.5px;line-height:1.45}
 .psep{height:1px;background:var(--line);margin:4px 6px}
 .pitem{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:34px;padding:4px 10px;border-radius:9px;background:none;border:0;color:var(--text);text-align:start}
-.pitem b{font-weight:500;font-size:13.5px}.pitem small{color:var(--muted);font-size:12px;text-align:end}
+.pitem b{font-weight:var(--mid);font-size:13.5px}.pitem small{color:var(--muted);font-size:12px;text-align:end}
 .pitem:hover,.pitem:focus-visible{background:#80f4d014;color:#bff9e7;outline:none}
 .pitem.signoff b{color:#ffb4ab}.pitem.plat small{color:var(--violet)}
 @keyframes sheetin{from{opacity:0;transform:translateY(28px)}}
@@ -2462,7 +2466,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .pcolors .ava{width:44px;height:44px;font-size:15px;box-shadow:0 0 0 2px transparent}
 .pcolors input:checked+.ava{box-shadow:0 0 0 2px #11161b,0 0 0 4px var(--mint)}
 .pcolors input:focus-visible+.ava{outline:2px solid var(--mint);outline-offset:5px}
-.pwhere{padding:2px 7px;border-radius:6px;background:#ffffff0b;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:0}
+.pwhere{padding:2px 7px;border-radius:6px;background:#ffffff0b;font-size:11.5px;font-weight:var(--mid);color:var(--muted);letter-spacing:0}
 .psessions,.pcaps,.pwslist{list-style:none;margin:0;padding:0}
 .psess{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .psess small{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
@@ -2501,7 +2505,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 .fig.mint>b{color:var(--mint)}.fig.yellow>b{color:var(--yellow)}
 .fig>small{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.4}.fig>small .link{font-size:12px;min-height:0;display:inline}
 .figs.more .fig{padding:12px 14px}.figs.more .fig>b{font-size:16px}
-.unv{color:var(--gray);font-size:.82em;font-weight:500}
+.unv{color:var(--gray);font-size:.82em;font-weight:var(--mid)}
 .figfoot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:10px 18px;margin:14px 0 0}.figfoot .stagebar{grid-column:1/-1}.figfoot .stagebar[hidden]{display:none}.figfoot>.link{grid-column:2}
 /* The bar in words: a dot of each part's colour, its state, amount and share, and when it is expected. */
 .stagekey{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px 24px;color:var(--muted);font-size:13px;line-height:1.5}
@@ -2558,13 +2562,13 @@ form.two input[readonly]{opacity:.6}
 .pstat{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:330px}
 .pstat .under{display:block;color:var(--muted);font-size:12px;line-height:1.45;white-space:normal}
 .dlink{min-height:0;gap:3px;font-size:inherit;white-space:nowrap}
-.pay .sub1 td{border-top-color:#ffffff0b;color:#c4ccd3;padding-top:9px;padding-bottom:9px}.pay .sub1 td .bk{font-weight:500;color:#80f4d0c0}
+.pay .sub1 td{border-top-color:#ffffff0b;color:#c4ccd3;padding-top:9px;padding-bottom:9px}.pay .sub1 td .bk{font-weight:var(--mid);color:#80f4d0c0}
 .twig{display:inline-block;width:9px;height:9px;margin-inline-end:9px;border-inline-start:1px solid #ffffff2e;border-bottom:1px solid #ffffff2e;vertical-align:3px}
 .pay .paysum{margin:0;color:var(--muted);font-size:14px}.pay .paysum b{color:var(--text)}
 .pays{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;text-align:center}.pays p{margin:0 0 8px;color:var(--muted)}
 .pay code,dialog .kv code{display:inline;padding:0;border:0;background:none;font:inherit;font-size:12px;color:#b9c6cf}code.wrap{word-break:break-all;white-space:normal}
 /* The sheets */
-dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog .part b .pst{display:inline;margin-inline-start:7px;font-size:12px;font-weight:500}dialog .sumline b{color:var(--mint)}
+dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog .part b .pst{display:inline;margin-inline-start:7px;font-size:12px;font-weight:var(--mid)}dialog .sumline b{color:var(--mint)}
 .dstate2{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:6px 0 2px}.dstate2 small{color:var(--muted);font-size:13px;line-height:1.5}
 .gapbox{margin:18px 0 4px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}.gapbox p{margin:5px 0 8px;font-size:13.5px;line-height:1.6;color:#c2ccd4}.gapbox small{color:var(--muted);font-size:12px}
 /* A booking under review: its own title, then the figures, then what was said of them. */
@@ -2620,7 +2624,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .rtile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:#ffffff05;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 .rtile:hover{border-color:#ffffff30;background:#ffffff0a}.rtile:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .rtile .rname{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:600}.rtile .rname svg{flex:none;color:var(--muted)}
-.rtile b{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;font-size:13px;font-weight:500;text-align:end}.rtile b .dot{flex:none;width:7px;height:7px}
+.rtile b{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;font-size:13px;font-weight:var(--mid);text-align:end}.rtile b .dot{flex:none;width:7px;height:7px}
 .rtile small{grid-column:1/-1;color:var(--muted);font-size:12.5px;line-height:1.45}
 .mono{font-variant-numeric:tabular-nums;letter-spacing:.01em;direction:ltr;unicode-bidi:isolate}
 .figs.four{grid-template-columns:repeat(4,minmax(0,1fr))}.rfigs{margin-top:10px}
@@ -2648,10 +2652,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 @media(max-width:700px){.rsrc{grid-template-columns:minmax(0,1fr)}.walert{grid-template-columns:auto minmax(0,1fr)}.walert>.row{grid-column:2}}
 @media(max-width:1100px){.payouts .prow .badge{white-space:normal;text-align:start;border-radius:13px}}
 @media(min-width:601px) and (max-width:1100px){.payouts .prow td:is(td){white-space:normal}.payouts :is(th,.prow td):is(th,td){padding-left:8px;padding-right:8px}.payouts .prow .amt,.payouts .prow .bk,.payouts .prow code,.payouts .dlink{white-space:nowrap}}
-.payouts h2 .scope{display:inline-block;padding:2px 10px;border-radius:20px;background:#ffffff0f;color:#c9d2d9;font-size:12.5px;font-weight:500;line-height:1.5;letter-spacing:0;vertical-align:2px}
+.payouts h2 .scope{display:inline-block;padding:2px 10px;border-radius:20px;background:#ffffff0f;color:#c9d2d9;font-size:12.5px;font-weight:var(--mid);line-height:1.5;letter-spacing:0;vertical-align:2px}
 .paysum .who,.scopeline b{display:inline-block;margin-inline-end:8px;color:var(--text);font-weight:600}
-.pstat .under.maybe{color:var(--orange)}.maynote b{color:var(--orange);font-weight:600}.proof{display:block;max-width:420px;font-weight:500;line-height:1.5}
-.hasest{margin-inline-start:-24px;padding:1px 9px;border-radius:20px;font-size:12px;line-height:17px;font-weight:500;color:var(--orange);background:#ffc97812;white-space:nowrap}.hasest[hidden]{display:none}
+.pstat .under.maybe{color:var(--orange)}.maynote b{color:var(--orange);font-weight:600}.proof{display:block;max-width:420px;font-weight:var(--mid);line-height:1.5}
+.hasest{margin-inline-start:-24px;padding:1px 9px;border-radius:20px;font-size:12px;line-height:17px;font-weight:var(--mid);color:var(--orange);background:#ffc97812;white-space:nowrap}.hasest[hidden]{display:none}
 @media(max-width:600px){.profits{grid-template-columns:1fr}}
 @media(max-width:700px){.figs.three{grid-template-columns:1fr 1fr}.figs.three:not(.more) .fig:nth-child(3){grid-column:1/-1;border-inline-start:0}}
 
@@ -2723,7 +2727,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .gt .gnow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:9px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
 .gt .gnow span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt .gnow b{flex:none;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
-.gt .gnow b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .gnow.green b{color:var(--mint)}.gt .gnow b .gray{color:var(--muted);font-weight:500;font-size:12.5px}
+.gt .gnow b small{display:inline;font-size:11.5px;color:var(--muted);font-weight:400}.gt .gnow.green b{color:var(--mint)}.gt .gnow b .gray{color:var(--muted);font-weight:var(--mid);font-size:12.5px}
 .host .device.gt>.dwatch{margin-top:-3px}
 .host .hbase{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
 .host .hbase .hostpower{flex:0 1 auto;justify-content:flex-start;gap:4px 18px;margin:0;padding:0;border:0}
@@ -2887,7 +2891,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .idlegrid dd{margin:5px 0 0;font-size:16px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .idlegrid dd small{font-size:12px;font-weight:400;color:var(--muted)}
 .idlegrid dd .n{display:block;margin-top:3px;line-height:1.4}
-.idlegrid .idlewhy .v{display:block;font-size:13.5px;font-weight:500;line-height:1.5}
+.idlegrid .idlewhy .v{display:block;font-size:13.5px;font-weight:var(--mid);line-height:1.5}
 .idlegrid .idlewhy .v span{display:block}
 .idlebar{margin:20px 0 6px;align-items:center}
 .idlebar h4{margin:0;font-size:13.5px;font-weight:600;color:var(--muted)}
@@ -2912,7 +2916,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .idleacts{flex-wrap:wrap;gap:8px 18px;margin:14px 0 0}
 .idlehist{margin-top:12px}.idlehist[hidden]{display:none}
 .idletable{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
-.idletable th{padding:8px 10px;color:var(--muted);font-size:12.5px;font-weight:500;text-align:start;white-space:nowrap;border-bottom:1px solid var(--line)}
+.idletable th{padding:8px 10px;color:var(--muted);font-size:12.5px;font-weight:var(--mid);text-align:start;white-space:nowrap;border-bottom:1px solid var(--line)}
 .idletable td{padding:8px 10px;border-bottom:1px solid #ffffff0d;white-space:nowrap;text-align:start}
 .idletable :is(th,td):nth-child(n+2){text-align:end}
 .idletable tr.on td{background:#ffffff08}
@@ -3150,7 +3154,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .tierhead .mkhead h3{flex:none;margin:0;font-size:13px;font-weight:600;white-space:nowrap}
 #modal .mkhead h3{display:block;margin:0}
 /* The time of a chart, on the chart: a quiet button with the page's own menu. */
-.pmbtn.mkt{position:relative;flex:0 1 auto;min-width:0;height:26px;padding:0 7px 0 8px;gap:5px;border-radius:4px;background:none;color:var(--muted);font-size:12.5px;font-weight:500}
+.pmbtn.mkt{position:relative;flex:0 1 auto;min-width:0;height:26px;padding:0 7px 0 8px;gap:5px;border-radius:4px;background:none;color:var(--muted);font-size:12.5px;font-weight:var(--mid)}
 .pmbtn.mkt:hover,.pmbtn.mkt[aria-expanded="true"]{background:#ffffff0b;color:var(--text)}
 @media(pointer:coarse){.pmbtn.mkt::after{content:"";position:absolute;inset:-9px -6px}}
 /* Its arrow turns at once: while one turns slowly, the browser draws the letters of the cards after it another way, and they flicker. */
@@ -3158,7 +3162,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* Behind the button, unseen, the names of all its choices: the line breaks for each of them or for none. */
 .mkpick{display:grid;justify-items:start;min-width:0}
 .mkpick>*{grid-area:1/1}
-.pmroom{display:grid;height:0;padding:0 24px 0 9px;overflow:hidden;visibility:hidden;font-size:12.5px;font-weight:500;white-space:nowrap}
+.pmroom{display:grid;height:0;padding:0 24px 0 9px;overflow:hidden;visibility:hidden;font-size:12.5px;font-weight:var(--mid);white-space:nowrap}
 .pmroom i{grid-area:1/1;font-style:normal}
 /* The lines' names. Behind them, unseen, the longest list this host's chart ever has: another time never moves the page. */
 .mkkeys{display:grid;align-items:center}
@@ -3291,7 +3295,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .ps-folds .legend{padding-bottom:10px}
 .ps-span{display:block;margin:0 0 8px;color:var(--muted);font-size:12.5px}
 .ps-folds h4.fold+.ps-span{float:inline-end;margin:-22px 0 0}
-.ps-folds h4.fold{margin:12px 0 4px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.ps-folds h4.fold{margin:12px 0 4px;font-size:13px;font-weight:var(--mid);letter-spacing:0;color:var(--muted)}
 .ps-folds h4.fold:first-of-type{margin-top:0}
 .mkline,.mkspot{font-variant-numeric:tabular-nums}
 .ps-why :is(.mkline,.mkspot) b{color:var(--text);font-weight:600}
@@ -3331,11 +3335,11 @@ dialog[data-kind=iopt]{width:min(920px,94vw)}
 .iocard{min-width:0;padding:14px 16px;border:1px solid var(--line);background:#ffffff03}
 .iocard.now{border-color:#80f4d059}
 .iohead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:24px}
-.iohead b{font-size:14px;font-weight:650}
+.iohead b{font-size:14px;font-weight:var(--more)}
 .iohead .badge{padding:1px 8px;font-size:12px}
 .iofigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin:12px 0 0}
 .iofigs dt{margin:0;font-size:11.5px;font-weight:400;line-height:1.3;color:var(--muted)}
-.iofigs dd{margin:3px 0 0;font-size:16px;font-weight:650;line-height:1.25;color:var(--text);font-variant-numeric:tabular-nums}
+.iofigs dd{margin:3px 0 0;font-size:16px;font-weight:var(--more);line-height:1.25;color:var(--text);font-variant-numeric:tabular-nums}
 .iodiff{display:block;margin-top:2px;font-size:11.5px;color:var(--muted)}
 .iodiff b{font-weight:600;color:var(--mint)}.iodiff.orange b{color:var(--orange)}
 .ionotes{display:grid;gap:5px;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);list-style:none;font-size:12.5px;line-height:1.45}
