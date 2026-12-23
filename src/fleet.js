@@ -694,7 +694,9 @@ let resting=0
 // readings off the screen, so the page keeps asking for the light answer (?live=1) and adds the card history it already has.
 const PACE_USED=60,PACE_IDLE=120,USED_FOR=300000,FRESH=45000,BACKOFF=[5,15,30,60,120,300]
 let touched=Date.now(),lastTry=0,notBefore=0,kept=null,hiddenOnce=false,lost=0,soonly=0
-const pace=()=>installWatch()||proWatch()?5:Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
+// An order on its way is asked after every 5 s: its host answers a minute after it took it, and the page must not add its own.
+const orderWatch=()=>canFix()&&data.orders.some(underway)
+const pace=()=>installWatch()||proWatch()||orderWatch()?5:Date.now()-touched<USED_FOR?PACE_USED:PACE_IDLE
 const jitter=s=>s*1000*(.9+.2*Math.random())
 // The readings are too old to show at the pace plus 90 s: one poll missed, and a moment for the next one to come back.
 const tooOld=()=>(pace()+90)*1000
@@ -2648,6 +2650,8 @@ const customFace=()=>lng==='en'?'Custom':zh?'自定义':say('Custom (date range)
 // The earnings chart. By default one point per day on the viewer's clock. With hours (the 1-day view) one point per hour of today:
 // the axis keeps the whole day, its steps follow the small amounts, and each point opens that hour's breakdown.
 const GRIDS=12
+// How strong the stroke to the unfinished day is, beside the closed days' line.
+const PALE=.45
 function plot(all,hours=false){
  const first=all.findIndex(d=>N(d.value))
  if(first<0)return `<div class="empty">${hours?T('No readings for today yet','今天还没有读数'):T('No ledger entries in this period','这段时间没有账单')}</div>`
@@ -2668,8 +2672,9 @@ function plot(all,hours=false){
  const pts=days.map((d,i)=>N(d.value)?[x(i)*7,y(d.value)*1.8]:null),now=days.findIndex(x=>x.today)
  const bend=([a,b],[c,d])=>{const m=(a+c)/2;return ` C ${m} ${b} ${m} ${d} ${c} ${d}`}
  const pen='fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke"'
- // The days form the solid line, estimated ones too. A dashed orange stroke leads to and from a day Lium is late with (owner,
- // 2026-12-21). No line leads to today: it is unfinished, so its marker stands alone and never reads as a drop.
+ // The days form one solid line over its fill, estimated and delayed ones too: a delayed day carries its mark on its own point (the
+ // orange ring) and never breaks the line (owner, 2026-12-22, when four delayed days of a week had turned the whole line into
+ // orange dashes with no fill). A paler stroke leads to today, which is unfinished: joined to the days, and not to be read as a drop.
  let paths='',run=[]
  const flush=()=>{
   if(!run.length)return
@@ -2678,9 +2683,12 @@ function plot(all,hours=false){
   run=[]
  }
  days.forEach((d,i)=>{
-  if(!pts[i]||d.late||d.today)flush()
+  if(!pts[i]||d.today)flush()
   else run.push(pts[i])
-  if(pts[i]&&pts[i-1]&&!d.today&&(d.late||days[i-1].late))paths+=`<path d="M${pts[i-1].join(' ')}${bend(pts[i-1],pts[i])}" stroke="var(--orange)" stroke-dasharray="5 5" ${pen}/>`
+  if(d.today&&pts[i]&&pts[i-1]){
+   const path=`M${pts[i-1].join(' ')}${bend(pts[i-1],pts[i])}`
+   paths+=`<path d="${path} L ${pts[i][0]} ${y(0)*1.8} H ${pts[i-1][0]} Z" fill="url(#fade)" opacity="${PALE}"/><path d="${path}" stroke="var(--mint)" stroke-opacity="${PALE}" ${pen}/>`
+  }
  })
  flush()
  let grid=''
@@ -8287,8 +8295,8 @@ function match(now,next){
 }
 // A chart that changed after a choice (owner, 2026-12-18: smoother than the edge that crossed it): the line flows from the old
 // shape into the new one, as in a trading app. The old line and the new are each read back from their chart (lineOf), sampled at
-// the same 64 places across their width and drawn, frame by frame, between the two: points, baseline, the solid part and the
-// dashed part that follows it all move together on one curve. The amounts beside it and the dates under it cross-fade, the old
+// the same 64 places across their width and drawn, frame by frame, between the two: points, baseline, the closed days and the
+// paler part to today that follows them all move together on one curve. The amounts beside it and the dates under it cross-fade, the old
 // points fade at once and the new ones come in as the line arrives. At the end the chart itself takes over the drawn line, the
 // same shape. Pressed again meanwhile, the next flow starts from the line as it is at that moment.
 // Bars, a change between line and bars, or a chart with no line: restyle() (the old marks fade, the new bars grow).
@@ -8301,21 +8309,22 @@ function sweep(el,was){
  if(from&&to&&!chart.querySelector('.tick b')&&!old.querySelector('.tick b'))return flow(el,old,chart,from,to)
  return restyle(el,old,chart)
 }
-// A chart's line as the page drew it: its points (x and y in per cent of the plot), how many lead solid (closed days), the
-// baseline, and the point that stands alone (today, unfinished). null without a line.
+// A chart's line as the page drew it: its points (x and y in per cent of the plot), how far its closed days reach, and the
+// baseline. What follows them is the paler stroke to today. null without a line.
 function lineOf(plot){
- const svg=plot.querySelector('.run>svg:not(.flow)'),zero=parseFloat(svg?.dataset.zero),pts=[],open=[]
+ const svg=plot.querySelector('.run>svg:not(.flow)'),zero=parseFloat(svg?.dataset.zero),pts=[]
  if(!svg||!svg.querySelector('path')||!N(zero))return null
+ let now=-1
  for(const t of plot.querySelectorAll('.run>.tick')){
   const i=t.querySelector(':scope>i')
-  if(!i||t.classList.contains('today'))continue
+  if(!i)continue
   const lo=parseFloat(t.style.left),w=parseFloat(t.style.width),cx=parseFloat(t.style.getPropertyValue('--cx')),y=parseFloat(i.style.top)
   if(![lo,w,cx,y].every(N))continue
-  pts.push([lo+w*cx/100,y]);open.push(t.classList.contains('open'))
+  if(t.classList.contains('today'))now=pts.length
+  pts.push([lo+w*cx/100,y])
  }
  if(!pts.length)return null
- const lead=open.indexOf(true)<0?pts.length:open.indexOf(true)
- return {at:samples(pts),zero,solid:solidShare(pts,lead)}
+ return {at:samples(pts),zero,solid:solidShare(pts,now<0?pts.length:now)}
 }
 const FLOW_N=64
 // The line at FLOW_N places evenly across it, on the curve the chart draws between two points (bend(): level at each point).
@@ -8379,8 +8388,8 @@ function flow(el,old,chart,from,to){
  pen.setAttribute('aria-hidden','true')
  pen.innerHTML='<defs><linearGradient id="flowfade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#53edc0" stop-opacity=".29"/><stop offset="1" stop-color="#53edc0" stop-opacity=".01"/></linearGradient></defs>'
   +'<path fill="url(#flowfade)"/><path fill="none" stroke="var(--mint)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'
-  +'<path fill="none" stroke="var(--orange)" stroke-width="2.5" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>'
- const [area,solid,dash]=pen.querySelectorAll('path')
+  +`<path fill="url(#flowfade)" opacity="${PALE}"/><path fill="none" stroke="var(--mint)" stroke-opacity="${PALE}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`
+ const [area,solid,under,pale]=pen.querySelectorAll('path')
  svg?.after(pen)
  if(svg)svg.style.opacity='0'
  const L=(a,b,e)=>a+(b-a)*e
@@ -8390,12 +8399,14 @@ function flow(el,old,chart,from,to){
   const cut=share*(FLOW_N-1),k=Math.floor(cut),f=cut-k,mid=k<FLOW_N-1?[L(at[k][0],at[k+1][0],f),L(at[k][1],at[k+1][1],f)]:at[k]
   const xy=p=>(p[0]*7).toFixed(2)+' '+(p[1]*1.8).toFixed(2)
   const head=[...at.slice(0,k+1),mid],tail=[mid,...at.slice(k+1)]
-  const line=ps=>'M'+ps.map(xy).join(' L')
-  if(share>0){
-   solid.setAttribute('d',line(head))
-   area.setAttribute('d',line(head)+` L${(mid[0]*7).toFixed(2)} ${(zero*1.8).toFixed(2)} L${(at[0][0]*7).toFixed(2)} ${(zero*1.8).toFixed(2)} Z`)
-  }else{solid.removeAttribute('d');area.removeAttribute('d')}
-  if(share<1&&tail.length>1)dash.setAttribute('d',line(tail));else dash.removeAttribute('d')
+  const line=ps=>'M'+ps.map(xy).join(' L'),base=(zero*1.8).toFixed(2)
+  const put=(stroke,fill,ps,on)=>{
+   if(!on){stroke.removeAttribute('d');fill.removeAttribute('d');return}
+   stroke.setAttribute('d',line(ps))
+   fill.setAttribute('d',line(ps)+` L${(ps.at(-1)[0]*7).toFixed(2)} ${base} L${(ps[0][0]*7).toFixed(2)} ${base} Z`)
+  }
+  put(solid,area,head,share>0)
+  put(pale,under,tail,share<1&&tail.length>1)
  }
  draw(0)
  // The amounts and dates come in as the old ones go; the points as the line arrives; the chart's own line at the very end.
