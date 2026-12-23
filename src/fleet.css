@@ -722,7 +722,7 @@ p,small,dd,li,.what b,.notice,.toast,#tip{text-wrap:pretty}
 .sum.stack .side b{order:9;margin-left:auto;padding-left:10px}
 .sum.stack>strong,.full .sum.stack>strong{font-size:32px}
 /* Settings sheet. */
-.settings h3{margin:20px 0 8px;font-size:14px}.settings h3:first-child{margin-top:4px}
+.settings h3{margin:20px 0 8px;font-size:14px}.settings h3:first-child{margin-top:4px}.settings .liumlink>h3{margin-top:20px}
 .settings .account{display:none}
 .settings .muted{font-size:13px;color:var(--muted);margin:0 0 10px}
 .settings .choice{margin:0 0 10px}.settings .choice small{color:var(--muted)}

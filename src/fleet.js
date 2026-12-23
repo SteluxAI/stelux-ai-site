@@ -832,15 +832,16 @@ function hiddenNote(){
 const hideName=v=>({'-1':T('Never','不隐藏'),0:T('At once','立即'),1:T('1 hour','1 小时'),24:T('1 day (default)','1 天（默认）'),168:T('7 days','7 天')})[v]
 // The dashboard's own read-only connection to Lium (the private site alone has one): whether it is there and when it last answered.
 // The key is a secret of the service, stored by the owner outside this page: nothing here takes or shows it.
-function liumLink(){
+const liumLink=()=>`<div class="liumlink">${liumWord()}</div>`
+function liumWord(){
  if(!cloud||!data)return ''
  const l=data.lium,st=l?.state??'off',at=timed(l?.at)?clock(l.at):'—'
  const say=st==='ok'?T('Connected · last read ','已连接 · 上次读取 ')+at:st==='wait'?T('Connected · first reading under way','已连接 · 正在第一次读取')
   :st==='refused'?T('Key refused or expired','密钥被拒绝或已过期'):st==='down'?T('Lium not reachable · last read ','暂时连不上 Lium · 上次读取 ')+at:T('Not connected','未连接')
  const tone=st==='ok'||st==='wait'?'green':st==='off'?'gray':'orange'
- // It changes something at Lium only where the service says so of a host (direct), and only at a press. Not known yet: as if it could.
- const own=data.hosts.some(h=>h.direct?.length||lsEarly(h))
- return `<h3>${own?T('Lium connection','Lium 直连'):T('Lium connection (read-only)','Lium 直连（只读）')}</h3>
+ // It changes something at Lium only where the service says so of a host (direct), and only at a press.
+ const own=data.hosts.some(h=>h.direct?.length)
+ return `<h3${!own&&data.hosts.some(lsEarly)?' class="ls-early"':''}>${own?T('Lium connection','Lium 直连'):T('Lium connection (read-only)','Lium 直连（只读）')}</h3>
  <div class="row liumrow"><span class="mode ${tone}">${point(tone)} ${say}</span></div>
  <p class="muted">${own?T('The dashboard reads from Lium itself. It changes the mode, new rentals or a price there only when you press for it. The key stays in the service and is never shown here.','看板直接向 Lium 读取。只有你按下按钮，才会改模式、接单或价格。密钥只存在服务里，页面上不会显示。'):T('The dashboard reads from Lium itself when each rental ends, with a key that can only read. Nothing is installed on a host for it, and nothing at Lium is changed.','看板用一把只能读取的密钥，直接向 Lium 读取每一单的退租时间。不用在主机上安装任何东西，也不会改动 Lium 上的任何设置。')}</p>
  ${st==='off'||st==='refused'?`<p class="muted">${T('To connect: make an API token at Lium, then store it as this service\'s secret LIUM_KEY. The scope "read" is enough to read; to set the mode, new rentals and prices from here, add "tier", "node" and "price". The key is never typed into this page.','连接方法：在 Lium 创建一个 API 密钥，再把它存成这个服务的密钥 LIUM_KEY。只读取，勾选 read 就够；要在这里设置模式、接单和价格，再勾选 tier、node 和 price。密钥不会输入到这个页面里。')}</p>`:''}`
@@ -1370,7 +1371,7 @@ function notices(){
  const bad=partialHosts()
  return `${newNodes().filter(n=>!away('f:'+n.h)).map(n=>`<p class="notice found${going('f:'+n.h)}" data-note="f:${n.h}"><span>${I('plus',15)} <b>${T('New machine in your Lium account','Lium 账户里有新机器')}</b>${T(': ','：')}${e(nodeName(n))} · ${nodeLine(n)}
  <span class="acts">${button('addn '+n.h,T('Add this machine to the dashboard','把这台机器加入看板'),T('Add to dashboard','加入看板'),'link')}${button('hiden '+n.h,T('Do not offer this machine again','不再提示这台机器'),T('Not now','不再提示'),'link')}</span></span>${shutButton('f:'+n.h)}</p>`).join('')}${failed&&!away('n:lost')?banner('n:lost',(odd?T('The service answered, but this page could not read the answer. These are the readings from ','服务有回复，但这个页面读不懂。下面是 '):T('Connection lost. These are the readings from ','连接中断。下面是 '))+stamp(shown)+T('. Retrying.',' 的读数，正在重试。'),' role="alert"'):''}
- ${bad.length&&(!away('n:partial')||unlisted(bad))?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(issueName).join(T(', ','、'))).join(' / ')):''}`
+ ${bad.length&&(!away('n:partial')||unlisted(bad))?banner('n:partial',T('Some readings are unavailable or need review. Totals may be partial.','部分读数不可用或需核查，合计可能不完整。')+' '+bad.map(h=>hostName(h)+' · '+flagged(h).map(x=>x==='pricing'&&tierLags(h)?lagName():issueName(x)).join(T(', ','、'))).join(' / ')):''}`
 }
 // A banner: one thing to tell, and a control to close it.
 const banner=(k,text,more='')=>`<p class="notice${going(k)}" data-note="${k}"${more}><span>${text}</span>${shutButton(k)}</p>`
@@ -5779,7 +5780,7 @@ function stopWhy(w){
 const ownReview=()=>T('Auto pricing is on: one review a day at 13:00 New York time. Its market readings and decisions stay on this host and are not shown here yet.','自动调价已开启：每天纽约时间 13:00 评估一次。市场采样和每次决定留在这台主机上，这里暂不显示。')
 function reason(d,h=null){
  if(!d&&h&&unsaid(h)&&h.auto)return ownReview()
- if(!d?.ok)return watchOnly(h)?T('No pricing program on this host: the price is the one set on Lium.','这台主机没有调价程序：价格就是在 Lium 上设置的。'):stopWhy(d?.why)
+ if(!d?.ok)return watchOnly(h)?T('No pricing program on this host: the price is the one set on Lium.','这台主机没有调价程序：价格就是在 Lium 上设置的。'):stopWhy(d?.why??(h&&tierLags(h)?'rental_tier_changed':undefined))
  // A reason that is not text is no reason the page knows: read as none, not a fault on the page.
  if(d.reason!=null&&typeof d.reason!=='string')d={...d,reason:''}
  const r=d.reason||''
@@ -6291,12 +6292,12 @@ const sets=(h,what)=>Array.isArray(h?.direct)&&h.direct.includes(what)
 // Who would carry out a press: this service at Lium, the host's own program with its next report, or nobody.
 const lsWay=(h,i,need)=>sets(h,need)?'lium':takes(i)&&!silent(h)&&(need==='tier'?thing(h.switch):thing(h.lium))?'host':''
 // The service reads the account at Lium beside an answer, never before it: the first answer after a quiet quarter of an hour lacks what the
-// next one has. Rows that stand on such a first answer say that Lium is being read where they would say that something cannot be done here,
-// and with these words on the page it asks again as soon as that reading can be in.
+// next one has. Rows that stand on such a first answer say that Lium is being read where they would say that something cannot be done here.
+// With these words on the page, or the Settings' own on the connection, it asks again as soon as that reading can be in.
 let lsFirst=0
 const lsEarly=h=>cloud&&!h.direct?.length&&!h.pricePlan&&asked-lsFirst<4000
 const lsReading=()=>`<span class="gray ls-early">${T('Reading from Lium…','正在读取 Lium…')}</span>`
-const lsWatch=()=>!!document.querySelector('.ls .ls-early')
+const lsWatch=()=>!!document.querySelector('.ls-early')
 const lsSoon=()=>{if(!busy&&!failed&&lsWatch())arm(lsFirst+4000-Date.now())}
 // A card is rented: by the cards' own state, or by Lium's record where the service read it.
 const letOut=h=>renting(h)||h.lium?.rented>0
@@ -6317,6 +6318,12 @@ const liumBadge=h=>{const s=liumState(h);return !s?'':(s.live?badge(T('In mainte
 // Lium has the node in one mode and the host's pricing settings still say the other (changed at Lium a moment ago, or a switch that
 // stopped half-way): auto pricing holds the price until they agree. An order for the mode Lium already has changes the settings only.
 const tierBehind=h=>{const on=h.platform?.tier,own=h.tiers?.own;return ['spot','secure'].includes(on)&&['spot','secure'].includes(own)&&on!==own}
+// Also where the host's program leaves its settings' mode out (an older one): Lium changed the mode less than a day ago, nothing says that
+// the settings took it on since, and the reviews have stopped.
+const tierLags=h=>tierBehind(h)||!!tierKey(h.platform?.tier)&&!tierKey(h.tiers?.own)&&h.last?.ok===false&&h.lium?.next>data.time&&!(h.platform?.since>=h.lium.next-86400)
+const lagName=()=>T('Auto pricing waits for the host\'s settings','自动调价在等主机设置跟上')
+// Whether they follow without anybody: the order for it is under way, or the service gives it when the rental ends. In words, else ''.
+const tierComes=h=>!tierBehind(h)?'':lsFollows(h)?T('The host is bringing its pricing settings in line','主机正在同步调价设置'):h.switch?.follow===true&&letOut(h)?T('The host\'s pricing settings follow when the rental ends','租约结束后，主机自动同步调价设置'):''
 // An order of these the service carried out itself: its row says so, open, done or expired; a failed one by its code. Else the host's.
 const LIUM_CODES=new Set(['recent','cluster','flex','wait','key','scope_read','scope_tier','scope_price','scope_node','below_min','above_max','raise','refused'])
 const byLium=o=>o?.note==='lium'||LIUM_CODES.has(o?.note)
@@ -6449,10 +6456,10 @@ function lsMode(h,i,lead){
   :m.k==='stale'?[T(`This reading is from ${stamp(m.at,true)}`,`这是 ${stamp(m.at,true)} 的读数`),'orange']:m.k==='config'?[T('From the host\'s pricing settings. Lium has not confirmed it','来自主机的调价设置，Lium 还没有确认'),'orange']:null
  const second=now?.text&&!(q&&now.run)?[now.text+next,now.tone]:odd||(why?[why.text+why.tip]:null)
  // The host's pricing settings still name the other mode.
- const late=tierBehind(h),free=late&&!lead&&!h.pricePlan&&takes(i)&&!silent(h)&&!letOut(h)&&(h.switch?.follow===true&&sets(h,'tier')||h.switch?.pricer===true&&h.switch.key===true&&!h.switch.refused)
- const third=!late||now?.busy?null:lsFollows(h)?[T('The host is bringing its pricing settings in line','主机正在同步调价设置'),'violet']
-  :h.switch?.follow===true&&letOut(h)?[T('The host\'s pricing settings follow when the rental ends','租约结束后，主机自动同步调价设置'),'gray']
-  :[(h.fixed||h.auto===false?T(`The host's pricing settings still say ${tierText(h.tiers.own)}`,`主机的调价设置仍是 ${tierText(h.tiers.own)}`):T(`The host's pricing settings still say ${tierText(h.tiers.own)}: auto pricing holds the price`,`主机的调价设置仍是 ${tierText(h.tiers.own)}，自动调价先保持价格`))+(free?button('lsfollow'+i,T('Bring the host\'s pricing settings in line','让主机的调价设置一致'),T('Sync','同步'),'ls-link'):''),'orange']
+ const late=tierLags(h),comes=late?tierComes(h):'',own=tierKey(h.tiers?.own),free=tierBehind(h)&&!lead&&!h.pricePlan&&takes(i)&&!silent(h)&&!letOut(h)&&(h.switch?.follow===true&&sets(h,'tier')||h.switch?.pricer===true&&h.switch.key===true&&!h.switch.refused)
+ const third=!late||now?.busy?null:comes?[comes,lsFollows(h)?'violet':'gray']
+  :[(h.fixed||h.auto===false?own?T(`The host's pricing settings still say ${tierText(own)}`,`主机的调价设置仍是 ${tierText(own)}`):T('The host\'s pricing settings have not followed yet','主机的调价设置还没跟上')
+   :own?T(`The host's pricing settings still say ${tierText(own)}: auto pricing holds the price`,`主机的调价设置仍是 ${tierText(own)}，自动调价先保持价格`):T('The host\'s pricing settings have not followed yet: auto pricing holds the price','主机的调价设置还没跟上，自动调价先保持价格'))+(free?button('lsfollow'+i,T('Bring the host\'s pricing settings in line','让主机的调价设置一致'),T('Sync','同步'),'ls-link'):''),'orange']
  const seg=`<div class="ls-seg" role="group" aria-label="${T('Mode','模式')}">${['spot','secure'].map(t=>{const on=t===cur,off=!on&&(!!lead||!!now?.busy||!!stop[t]);return `<button type="button" data-act="lsto${i}.${t}" class="${t}${on?m.k==='config'||m.k==='stale'?' on unsure':' on':''}${to===t?' next':''}"${pressed(on)}${off?' disabled':''}>${TIER_WORDS[t]}</button>`}).join('')}</div>`
  return lsItem('mode',T('Mode','模式'),[mean,'gray'],[second,third],seg,to?lsAskMode(h,i,to,now):'',to?liumActs()['to'+to]:'')
 }
@@ -6524,7 +6531,6 @@ function openTier(i){
  if(!lsAsk||!lsRun.has(lsAsk.tag+':'+LS_ROW[lsAsk.act]))lsAsk=null
  modal(`${hostName(h)} · ${T('Lium settings','Lium 设置')}`,lsBox(h,i),true,'lium')
  $('#modal').addEventListener('close',()=>{const key=lsAsk&&lsAsk.tag+':'+LS_ROW[lsAsk.act];if(key&&!lsRun.has(key)){lsAsk=null;lsDraw()}},{once:true})
- lsSoon()
 }
 // The rows on a host's own page, in a panel of their own.
 const liumPart=(h,i)=>`<section class="panel full liumset"><div class="spread"><h2>${T('Lium settings','Lium 设置')}</h2></div>${lsBox(h,i)}</section>`
@@ -6533,6 +6539,8 @@ function lsDraw(){
  if(!data)return
  const item=document.activeElement?.closest?.('.ls-item')
  for(const el of document.querySelectorAll('.ls')){const i=TAGS.indexOf(el.dataset.ls);if(data.hosts[i])fill(el,lsRows(data.hosts[i],i))}
+ const link=$('#modal .liumlink')
+ if(link)fill(link,liumWord())
  if(item)lsKeep(item)
 }
 function lsKeep(item){
@@ -6739,6 +6747,14 @@ function mkKpis(h,lastC,at){
   line=`<p class="mkline">${T(`${n} comparable listing${n>1?'s':''}`,`${n} 个可比挂牌`)} ${wide(r)?price(r.lo)+'–'+price(r.hi)+' · '+T('median ','中位 ')+price(r.mid):price(r.lo)} · <span class="nb">${T('read ','读于 ')}${clock(m.at,true)}</span></p>`}
  return `<div class="mkkpi" style="--k:${cells.length}">${cells.join('')}</div>${set}${line}`
 }
+// The order for just the suggested price (cents), on a host whose program knows that one: its button; kind: why it rests (shut, rented, or
+// rest: another within five minutes, until when), and why in words; order: the last one, while it runs and for half an hour.
+function askSet(h,cents,i,cls='inspect'){
+ const o=lastAsk(i),until=o&&!underway(o)?(o.done??o.created)+315:0,kind=shut(i)?'shut':ownTier(h)==='secure'&&renting(h)?'rented':data.time<until?'rest':''
+ const why=kind==='shut'?shut(i):kind==='rented'?T('A card is rented: a Secure host\'s price is changed only while nothing is rented.','有显卡在租：Secure 主机只在没有出租时改价。'):kind?T('A price order was sent less than 5 minutes ago. It can be sent again after that.','5 分钟内刚下发过改价指令，过后可以再次下发。'):''
+ return {kind,why,until,order:o&&(underway(o)||data.time-(o.done||o.created)<1800)?o:null,
+  button:button('setask'+i+'-'+cents,why||actName('ask.'+cents,i),(cls==='inspect'?I('tick',15):'')+T('Set ','设为 ')+price(cents/100),cls,why||underway(o)||posting.startsWith(i+'-ask.')?' disabled':'')}
+}
 // One press sets the ask to the suggestion (owner, 2026-12-22). Shown where the two differ and this sign-in may order: the
 // button, why it rests when it does, and how the last such order went. A host whose order program cannot do it says so.
 function mkSet(hm,s,i){
@@ -6746,11 +6762,8 @@ function mkSet(hm,s,i){
  const h=data.hosts[i],to=Math.round(s*100)
  if(!h||!canFix()||!N(h.price)||to===Math.round(h.price*100)||to<1||to>9999)return ''
  if(h.switch?.ask!==true)return takes(i)?`<p class="mkset"><small>${T('This host\'s program is older: the price is not set from here yet.','这台主机的程序是旧版，还不能在这里一键设价。')}</small></p>`:''
- const o=lastAsk(i),recent=o&&(underway(o)||data.time-(o.done||o.created)<1800)
- const why=shut(i)||(ownTier(h)==='secure'&&renting(h)?T('A card is rented: a Secure host\'s price is changed only while nothing is rented.','有显卡在租：Secure 主机只在没有出租时改价。'):'')
- const rest=!why&&o&&!underway(o)&&data.time-(o.done??o.created)<315?T('A price order was sent less than 5 minutes ago. It can be sent again after that.','5 分钟内刚下发过改价指令，过后可以再次下发。'):''
- const name=actName('ask.'+to,i)
- return `<div class="mkset">${button('setask'+i+'-'+to,why||rest||name,I('tick',15)+T('Set ','设为 ')+price(to/100),'inspect',why||rest||underway(o)||posting.startsWith(i+'-ask.')?' disabled':'')}${why||rest?`<small class="why">${why||rest}</small>`:''}${recent?progress(o):''}</div>`
+ const x=askSet(h,to,i)
+ return `<div class="mkset">${x.button}${x.why?`<small class="why">${x.why}</small>`:''}${x.order?progress(x.order):''}</div>`
 }
 // The Spot prices Secure hosts offer on the side for this model, free now (a Spot renter sees them beside the Spot listings).
 function mkSpotSay(h){
@@ -7019,6 +7032,7 @@ function priceFault(h){
  if(behind(h))return badge(T('Review running late','调价评估稍有延迟'),'gray')
  const p=conditions(h).find(x=>x.key==='auto'||x.key==='sampling'||x.key==='pricing')
  if(!p)return badge(T('Check timer','检查定时任务'),'orange')
+ if(p.calm)return badge(p.title,'gray')
  // Away from the host's own page the badge opens it, where the same notice stands with its fix.
  return screen==='manage'?badge(p.title,'orange'):button('manage'+data.hosts.indexOf(h),p.title+T(' · open this host to fix it',' · 打开这台主机处理'),badge(p.title,'orange'),'badgelink')
 }
@@ -7408,7 +7422,7 @@ const follows=(h,x)=>FOLLOWS.has(x)&&powerOff(h)
 // The host's own state beside its name: nothing while all is well; Offline in gray when it is meant to be off (paused with no
 // renter, or in its maintenance window), in orange when it is not.
 const offBadge=h=>upToDate(h)?'':offDuty(h)?(powerOff(h)?badge(T('Offline','离线'),'gray'):''):blip(h)?badge(T('Offline for a moment','短暂离线'),'gray'):badge(h.online===false?T('Offline','离线'):T('No data','无数据'),'orange')
-const flagged=h=>h.issues.filter(x=>!mending(h,x)&&!follows(h,x))
+const flagged=h=>h.issues.filter(x=>!mending(h,x)&&!follows(h,x)&&!(x==='pricing'&&tierComes(h)))
 // Everything wrong with one host, in plain words, each with the repair that fits (fix) or none.
 // wait: the key the service times it under. soon: why it normally clears by itself.
 // The newest set of host programs, when this host's machine runs an older one: eight digits made from its name, for the notice's
@@ -7447,7 +7461,11 @@ function conditions(h){
  }
  // Auto-pricing switched off on purpose (a fixed price) is no fault: only a timer that should run and does not is.
  if(h.auto===false&&!h.fixed)add('auto',T('Auto-pricing timer is not running','自动调价定时任务没有运行'),T('The asking price stays where it is until the timer runs again.','定时任务恢复之前，挂牌价保持不变。'),'pricing')
- else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
+ // The reviews stop while the host's pricing settings name another mode than Lium has. No timer failed, and no restart mends it.
+ else if(has('pricing')&&tierLags(h)){
+  const soon=tierComes(h),on=tierText(h.platform.tier)
+  add('pricing',lagName(),T(`Lium has this host as ${on}, its pricing settings do not yet. The price stays as it is until they do.`,`Lium 上已是 ${on}，主机的调价设置还没跟上；在那之前价格保持不变。`),null,soon?{mending:true,calm:true,soon}:{go:['tier'+i,T('Lium settings','Lium 设置')]})
+ }else if(has('pricing'))add('pricing',issueName('pricing'),T('The asking price stays where it is until a review runs again.','下一次评估正常运行之前，挂牌价保持不变。'),'pricing',{wait:'pricing',soon:T('The next scheduled review usually runs normally','下一次定时评估通常会正常运行')})
  if(h.sampling===false&&!watchOnly(h))add('sampling',T('Market sampling has stopped','市场采样已停止'),T('Pricing reviews have no fresh market prices to work from.','调价评估拿不到新的市场报价。'),'sampling')
  // Lium moves a node to FLEX by itself when its whole GPU set is replaced by another of the same model and count (docs.lium.io,
  // node tier, read 2026-12-18). Told at once, from a reading that is not out of date, unless the host is meant to be FLEX.
@@ -11078,6 +11096,7 @@ function modal(title,content,wide=false,kind=''){
  el.showModal()
  if(!same||same!==$('#modal-title').textContent)el.scrollTop=0
  el.querySelector('input')?.select()
+ lsSoon()
 }
 // The parts of an answer the page walks through are made what it expects: each list a list, each line of a list of records an
 // object, each issue a name, each run of a timeline a list, and the timeline, the latest pricing decision, the per-GPU history
