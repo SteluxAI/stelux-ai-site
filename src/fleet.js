@@ -5230,7 +5230,7 @@ const wholeSay=()=>T('Whole account, not filtered by host','整个账户，不�
 function payoutPanel(){
  if(payless())return ''
  const name=T('Account payout history','账户付款记录')
- return `<section class="panel full ledger pay payouts"><div class="spread"><h2>${name} ${staleHead(...rcMay()?[moneyRead,rcRead,pwRead]:[moneyRead])||`<small class="scope">${wholeSay()}</small>`}${hint(name,scopeWhy()+gapSp()+T('A payout is never divided between GPUs.','付款不会按比例分摊到某张显卡。'))}</h2>${payActs()}</div>
+ return `<section class="panel full ledger pay payouts"><div class="spread"><h2>${name} <small class="scope">${wholeSay()}</small> ${staleHead(...rcMay()?[moneyRead,rcRead,...pwRead.may()?[pwRead]:[]]:[moneyRead])}${hint(name,scopeWhy()+gapSp()+T('A payout is never divided between GPUs.','付款不会按比例分摊到某张显卡。'))}</h2>${payActs()}</div>
  ${payPayouts()}</section>`
 }
 // When the account's ledger was last read, and what it means when it never was.
@@ -5625,8 +5625,8 @@ const rcRead=reading('receipts',{may:rcMay,ttl:()=>screen!=='earn'?AWAY:rc?.part
  refused(status,path){const no=(status===400||status===422)&&path.includes('?')&&!rcPlain;if(no)rcPlain=true;return no},
  take:(v,rev,brief)=>takeReceipts(v,rev,brief),
  other:v=>!!rc&&!rc.none&&v?.same!==true&&strangers(rc.feeds,v?.feeds),
- // A service without this part, or a sign-in that may not see it: the page is what it was before, and what it had is gone.
- drop(){const had=!!rc&&!rc.none;rc={none:true};rcText='';return had}})
+ // A service without this part, or a sign-in that may not see it: the page is what it was before, and what it had is gone, the alerts and older pages too.
+ drop(){const had=!!rc&&!rc.none;overtake(pwRead);rc={none:true};rcText='';pw=null;past=null;return had}})
 const askReceipts=(force=false)=>read(rcRead,force)
 // rev, asked: what the question was, the state it named and whether the short answer would do.
 function takeReceipts(v,rev,asked){
@@ -5888,11 +5888,13 @@ function payPayouts(){
 // only while Earnings shows the payouts, at most every ten minutes, and after a change.
 let pw=null
 const pwOn=()=>rcOn()&&pw?.ready===true,pwFull=()=>pwOn()&&pw.rights?.advanced===true
-const pwRead=reading('watch',{may:()=>screen==='earn'&&rcMay()&&rcOn(),ttl:()=>600000,ask:()=>['/api/payout-watch'],lacks:[404,405],refused:()=>false,other:()=>false,
+const pwRead=reading('watch',{may:()=>screen==='earn'&&rcMay()&&rcOn(),ttl:()=>600000,ask:()=>['/api/payout-watch'],lacks:[404,405],refused:()=>false,
+ // Alerts of accounts that are not the payments' own belong to another workspace.
+ other:v=>!!cash?.ready&&cash.accounts.length>0&&strangers(things(v?.incidents??v?.signals).filter(x=>x.account),cash.accounts),
  drop(){const had=!!pw;pw=null;return had},
  take(v){
-  if(!thing(v)||typeof v.ready!=='boolean'||v.ready&&!(Array.isArray(v.signals)&&thing(v.rights)&&thing(v.settings)))throw Error()
-  const say=x=>JSON.stringify([x?.ready,x?.incidents??x?.signals,x?.queue,x?.counts]),old=say(pw)
+  if(!thing(v)||typeof v.ready!=='boolean'||v.ready&&!(Array.isArray(v.signals)&&v.signals.every(thing)&&thing(v.rights)&&thing(v.settings)&&(v.rights.advanced!==true||[v.incidents,v.queue].every(l=>Array.isArray(l)&&l.every(thing)))))throw Error()
+  const say=x=>JSON.stringify([x?.ready,x?.rights,x?.incidents??x?.signals,x?.queue,x?.counts,x?.pairs,x?.settings,x?.digest]),old=say(pw)
   pw=v;return say(v)!==old
  }})
 const askWatch=(force=false)=>read(pwRead,force)
@@ -13006,7 +13008,7 @@ async function askFleet(live,odd,even){
    headers:cloud?{}:{'X-Stelux-Viewer':viewer},signal:within(cloud?12000:41000)})
  if(cloud&&r.status===401){data=null;location.replace(signin());return null}
  // This sign-in may not see these hosts any more: what the page has of them goes at once, and it asks who is signed in.
- if(cloud&&r.status===403){data=null;kept=null;cash=null;rc=null;cashText=rcText='';$('#modal').close();loadMe()}
+ if(cloud&&r.status===403){data=null;kept=null;cash=null;rc=null;cashText=rcText='';pw=null;past=null;$('#modal').close();loadMe()}
  if(!r.ok){if(r.status===429||r.status===503)notBefore=Date.now()+waitAsked(r)*1000;throw Error()}
  // The service has answered. A body that is not JSON, and from here on anything in it the page cannot take in, is an answer
  // this page cannot read: not a lost connection. A body cut off on its way is still the connection's fault.
