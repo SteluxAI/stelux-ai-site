@@ -9504,6 +9504,19 @@ document.addEventListener('mouseover',event=>{
 })
 // The pointer left the window: what it had brought up goes with it.
 document.documentElement.addEventListener('mouseleave',()=>{if(stood&&!stood.matches(KEYS))soon(0)})
+// A finger that rests on a mark brings its words up by hover alone, a moment after it came down, and no event tells of it. So that is
+// asked at each frame while it is down: they are judged before they are drawn. On a price chart it chooses the time, as a tap does.
+let fingerOn=null
+document.addEventListener('pointerdown',event=>{
+ const m=fingerOn=event.pointerType==='touch'&&event.target.closest?.(MARK)||null
+ if(m)requestAnimationFrame(function ask(){
+  if(fingerOn!==m)return
+  if(moving||!m.matches(':hover'))requestAnimationFrame(ask)
+  else if(m.matches('.mk'))mkShow(m)
+  else stand(m)
+ })
+})
+for(const n of ['pointerup','pointercancel'])document.addEventListener(n,()=>{fingerOn=null})
 // Along an activity strip, a card's or a host's, the note follows the pointer, once a frame at most, and tells the stretch under it.
 document.addEventListener('mousemove',event=>{
  pointer=[event.clientX,event.clientY]
