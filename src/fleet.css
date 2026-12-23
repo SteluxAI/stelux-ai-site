@@ -18,7 +18,7 @@
 @font-face{font-family:"Stelux KR";font-weight:400;src:local("-")}
 @font-face{font-family:"Stelux KR";font-weight:600;src:local("Noto Sans KR Medium"),local("Malgun Gothic")}
 :root:lang(tr),:root:lang(vi),:root:lang(ru){--latin:"Stelux Num","Stelux Text"}/* letters this Inter does not carry: one font a word */
-:root:lang(zh-TW){--han:"PingFang TC","Stelux TC","Noto Sans TC","Microsoft JhengHei UI"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP","Noto Sans JP","Yu Gothic UI"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR","Noto Sans KR","Malgun Gothic"}
+:root:lang(zh-TW){--han:"PingFang TC","Stelux TC","Noto Sans TC","Microsoft JhengHei UI"}:root:lang(ja){--han:"Hiragino Sans","Stelux JP","Noto Sans JP"}:root:lang(ko){--han:"Apple SD Gothic Neo","Stelux KR","Noto Sans KR","Malgun Gothic"}
 :root[data-sys]{--mid:400;--more:600;--most:600}/* no Apple device: the fonts there are regular and half bold, nothing between or above (fleet.js) */
 :is(h3,h4,h5,h6,th){font-weight:var(--most)}
 *{box-sizing:border-box}
@@ -77,7 +77,8 @@ select{padding-right:6px;background-color:var(--panel);min-width:116px}
 .state .green,.badge .green{box-shadow:0 0 8px #68e4bb50}
 .duo,.pair{display:grid;grid-template-columns:minmax(0,1.84fr) minmax(368px,1fr);gap:20px}
 .pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.pair>:only-child{grid-column:1/-1}
+/* (beside: others follow. A view goes in by parts, and its first card must not stand over both columns until the next one is there.) */
+.pair:not(.beside)>:only-child{grid-column:1/-1}
 .panel,dialog{padding:22px 25px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(127deg,#ffffff02,transparent 72%),var(--panel);box-shadow:0 8px 24px #0001;min-width:0}
 .income{background:radial-gradient(ellipse at 8% -28%,#244d432e,transparent 65%),var(--panel)}
 /* Beside a taller GPU status card the chart grows into the room instead of leaving it empty under the card's last line (UX-13).
@@ -3097,7 +3098,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* The name with its mode, and under it the last report and what is wrong with the host (off, in maintenance): a few words more in that
    line, never in the name's way. */
 .tunecard .host-title{position:relative;display:flex;flex:1;flex-wrap:wrap;align-content:center;align-items:baseline;gap:0 10px;min-width:0;min-height:48px;margin:0;padding-inline-start:79px}
-.tunecard .host-title>:is(svg,.chip-pic):first-child{position:absolute;inset-inline-start:0;top:50%;translate:0 -50%}
+.tunecard .host-title>:is(svg,.gpu,.chip-pic):first-child{position:absolute;inset-inline-start:0;top:50%;translate:0 -50%}
 .tunecard .host-title>div{display:contents}
 .tunecard .host-title h2{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:3px 10px}
 .tunecard .host-title .badge{gap:5px;margin:0;padding:0;background:none}
@@ -3228,7 +3229,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 /* Two narrow columns, or a phone: no picture. The longest name keeps its mode beside it, so heads side by side are of one height. */
 @container (max-width:480px){
 .tunecard .host-title{padding-inline-start:0}
-.tunecard .host-title>:is(svg,.chip-pic):first-child{display:none}
+.tunecard .host-title>:is(svg,.gpu,.chip-pic):first-child{display:none}
 }
 /* A phone: the name and the price side by side. */
 @container (max-width:400px){

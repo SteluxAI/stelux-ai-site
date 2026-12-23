@@ -4493,10 +4493,14 @@ document.addEventListener('click',ev=>{
 // After a draw: the footer's pool button takes the pool's name from the box, and each row of items stands where it was left. A row
 // that is still there is not touched: one put in anew (it starts at its beginning) goes back to its place. All rows are read before
 // anything is written: a row measured after the one before it was written to costs the whole page's styles anew, once a host.
-function hostParts(){
- for(const b of document.querySelectorAll('#app .host .poolfoot:not([data-k])')){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
- hostSize=new WeakMap()
- const rows=[...document.querySelectorAll('#app .host .hrows.many')].map(r=>{
+// placed: the parts of a view just put in (put()), where only their cards are to be looked at.
+function hostParts(placed=null){
+ const hosts=placed?[...new Set(placed.flatMap(n=>[n.closest('.host'),...n.querySelectorAll('.host')]))].filter(n=>n?.querySelector('.hrows,.poolfoot')):[...document.querySelectorAll('#app .host')]
+ if(!hosts.length)return
+ for(const b of hosts.flatMap(x=>[...x.querySelectorAll('.poolfoot:not([data-k])')])){const t=b.closest('.host').querySelector('.kp-top strong')?.textContent;if(t)b.querySelector('i').textContent=t;b.hidden=!t}
+ if(!placed)hostSize=new WeakMap()
+ const rows=hosts.flatMap(x=>[...x.querySelectorAll('.hrows.many')]).map(r=>{
+  if(placed)hostSize.delete(r)
   const h=data?.hosts[+r.closest('.host')?.dataset.host],{n,per,step,end}=hostStrip(r),place=h?rowPlace(h,r):0,at=Math.min(place??n,Math.max(0,n-per)),slid=Math.abs(r.scrollLeft),back=end>2&&(place===null?slid<end-step/2:Math.round(slid/step)!==at)
   return {r,to:back?r.children[at].offsetLeft-r.children[0].offsetLeft:null,slid:back?Math.min(end,at*step):slid}
  })
@@ -10676,6 +10680,8 @@ function outline(duo){
 addEventListener('resize',()=>{clearTimeout(fillLater);if(innerWidth===filled)return;fillLater=setTimeout(function again(){if(innerWidth===filled)return;if(flight){fillLater=setTimeout(again,100);return}filled=0;fillChart()},200)})
 const weight=n=>n.nodeType===1?n.getElementsByTagName('*').length+1:0
 // PART: what may go in part by part. A table does where its columns do not depend on its lines (.gtable).
+// Cards two abreast; one alone takes the whole width.
+const paired=(l,cls='')=>`<div class="pair${cls}${l.length>1?' beside':''}">${l.join('')}</div>`
 const PART='.duo,.pair,.panel,.gphone,.gdesk,.gdesk>.scroll,.gtable,.gtable>tbody'
 function cut(n,into,units,w=weight(n)){
  if(w>FRAME&&n.childElementCount>0&&n.matches(PART)&&(n.childElementCount>1||n.firstElementChild.matches(PART))){
@@ -10748,11 +10754,15 @@ function put(job,used=0,all=false,most=Infinity){
   job.i++
   most--
  }
+ // A day filter just put in is the row or the button from its first frame on (fitOne()).
+ for(const n of placed)for(const f of n.querySelectorAll('.dayfit'))fitOne(f)
  // The bars just put in learn where their shares go (fitBars()) before this frame is shown.
  for(const n of placed)fitBars(n)
  // The row of GPU tiles learns how many fit beside each other only once it is in the page, which can be frames after the control in
  // use is back (what laid() waits for): until then it had no pages, no arrows, and the tiles past the third could not be reached.
  if(placed.some(n=>n.querySelector?.('#gctrack')))gcKeep()
+ // So do the rows of the hosts' cards, which open at the place each was left at.
+ hostParts(placed)
  const done=job.i>=job.units.length
  if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';if(job.html.every(h=>h!==null))painted=job.html.join('');changing();fillChart()}
  if(job.i&&job.then&&(done||back(job.k))){const t=job.then;job.then=null;t.forEach(f=>f())}
@@ -12345,11 +12355,11 @@ function page(){
  `
   duo.ahead=()=>outline($('#notices'))
   return [()=>soloNote()+`${payAlert()}${attention(todo,false,checks)}${liveRentals()}`,duo,()=>`<div class="spread sub"><h2>${T('Hosts','主机')} <small>${visible().length+(host<0?addedNodes().length:0)}</small></h2><div class="row sublinks">${cloud||sample?button('addhost',T('Add a host','添加主机'),I('plus',15)+T('Add a host','添加主机'),'link addlink'):''}${todo.some(p=>!away('p:'+p.host+':'+p.key))||checks.some(f=>!away(findMark(f)))?'':logLink()}</div></div>
- <div class="pair hosts${evenHosts()?' even':''}">${visible().map(hostCard).join('')}${host<0?addedNodes().map(liumCard).join(''):''}</div>${hiddenNote()}`+foot()]
+ ${paired([...visible().map(hostCard),...host<0?addedNodes().map(liumCard):[]],' hosts'+(evenHosts()?' even':''))}${hiddenNote()}`+foot()]
  }
  return [()=>soloNote()+(screen==='manage'?manage(data.hosts[host]):
  `${screen==='pulse'?liveCards()+activityStrip():''}${screen==='tune'?`<p class="explain">${T('Daily review at 13:00 ET'+(at?' ('+at+' your time)':'')+'. New leases only.','每天美东 13:00'+(at?'（本地时间 '+at+'）':' ')+'评估，仅调整新租约。')}</p>`:''}
- <div class="pair">${(screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity).join('')}</div>${hiddenNote()}`)+foot()]
+ ${paired((screen==='pulse'?visible().filter(h=>h.cards.some(c=>pickCard(h,c))||!h.cards.length&&!picked()):visible()).map(screen==='tune'?pricing:activity))}${hiddenNote()}`)+foot()]
 }
 function draw(){
  // A view still going in: the same page goes on with what holds now (renew()); of another page the rest is let go. (A page that is not
