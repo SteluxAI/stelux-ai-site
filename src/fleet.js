@@ -4999,8 +4999,8 @@ function payFigures(days,list){
 }
 // How far the chosen days' money has come: one thin bar, and under it each part in words, so the reader need not open the figures
 // (owner, 2026-12-21): its state, amount and share, and for what still waits the days it is expected to book. The page's "pending"
-// has the delayed part in it, so beside a delayed part the rest is named "on schedule". A date is given only when each day of a part
-// has one: 26-34 hours after a day ends, or bookBy() for a late one whose usual date has not passed.
+// has the delayed part in it, so beside a delayed part the rest is named "on schedule". A date is given only when Lium named
+// one for each day of a part (R.delaysOf): none is worked out here.
 // How far the chosen days' money has come, as amounts and as shares of the whole: booked, pending on schedule, delayed, unverified.
 // One calculation for the bar and for the figures beside it (owner, 2026-12-22: the tile said 49% where the bar said 48%): the
 // shares are worked out together by the largest remainder, so they add up to 100%, and a figure that covers two parts (pending =
@@ -5357,7 +5357,9 @@ async function rcSend(body){
  await askReceipts(true)
  return v
 }
-const rcOn=()=>!!rc&&!rc.none
+// Shown where one of the two sources is switched on, or where something of one is kept: a part nobody can use yet has no place on the page.
+const rcUsed=()=>rc.feeds.some(f=>N(f.last))||rc.watches.length>0||rc.payouts.some(p=>p.logs.length||p.feed.length)
+const rcOn=()=>!!rc&&!rc.none&&(rc.payoutsMode!=='off'||rc.chainMode!=='off'||rcUsed())
 // Sent by Lium and answered by nothing yet; what is in conflict is left out: a word for all of them must not cover it.
 const rcWaits=list=>list.filter(p=>{const x=rcOf(p);return p.status==='sent'&&p.source==='lium'&&x?.credit?.state!=='confirmed'&&!x?.conflict})
 const rcOf=p=>rcOn()?rc.payouts.find(x=>x.id===p.id)??null:null
