@@ -1642,8 +1642,11 @@ export function refFeed(kind, rows, at) {
 // list is not there. rows are under the WANTED keys (refKey() of the hosts' own names), each the row the name rule
 // finds on the whole list, with `as` (the list's own key) where that is another name, and a capacity row with
 // open: true where the Spot list names the model more than once. refQuote() reads such rows by the very key.
-// Lium's limits for the asking price, from its list of models: {'<MODEL>|1': [least, most, soft limit]} for the wanted keys' models, matched by
-// the same rule of names. A model named twice, or without a single figure, is left out; nothing is filled in.
+// Lium's limits for the asking price, from its list of models: {'<MODEL>|1': [least, most, soft limit]} for the wanted keys' models. A limit is
+// a hard one, so a name has to be the very name, or differ in words that make no other card of it (PLAIN_WORD: the architecture, the edition):
+// then the list's own name stands as a fourth value. A model named twice, or without a single figure, is left out; nothing is filled in.
+const PLAIN_WORD = new Set(['BLACKWELL', 'GENERATION', 'GPU', 'SERVER', 'WORKSTATION', 'EDITION'])
+const sameCard = (a, b) => { const x = a.split(' '), y = b.split(' '); return [...x.filter(w => !y.includes(w)), ...y.filter(w => !x.includes(w))].every(w => PLAIN_WORD.has(w)) }
 export function limitsOf(rows, keys) {
   const all = {}, twice = new Set(), out = {}, fig = v => { const n = typeof v === 'string' && v.trim() ? +v : v; return typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 1000 ? n : null }
   for (const r of Array.isArray(rows) ? rows.slice(0, 5000) : []) {
@@ -1652,10 +1655,10 @@ export function limitsOf(rows, keys) {
     if (Object.hasOwn(all, k)) twice.add(k)
     all[k] = v
   }
-  for (const k of twice) delete all[k]
+  const bare = k => k.slice(0, k.lastIndexOf('|'))
   for (const key of new Set((Array.isArray(keys) ? keys : []).filter(refKeyOk).map(k => k.slice(0, k.lastIndexOf('|')) + '|1'))) {
-    const hit = refFind(all, key)
-    if (hit && all[hit].some(v => v !== null)) out[key] = all[hit]
+    const hits = Object.hasOwn(all, key) ? [key] : Object.keys(all).filter(k => sameCard(bare(k), bare(key))), hit = hits.length === 1 && !twice.has(hits[0]) ? hits[0] : null
+    if (hit && all[hit].some(v => v !== null)) out[key] = hit === key ? all[hit] : [...all[hit], bare(hit)]
   }
   return out
 }
@@ -2090,7 +2093,8 @@ export function powerRoom(c, named = null) {
   const least = [base === null ? null : base * (rented ? POWER_RULE.rented : POWER_RULE.host) / 100, pearl].filter(v => v !== null)
   const low = least.length ? Math.max(...least) : null
   return {now, base, least: low, most: base, rented, whole: base !== null,
-    state: now === null || low === null ? 'unknown' : now < low - 0.5 ? 'below' : base !== null && now > base + 0.5 ? 'above' : now <= low + 0.5 ? 'least' : 'room'}
+    // Rented and under 90 %, but not under what the host must keep: allowed where the rental began with it, which nobody reports.
+    state: now === null || low === null || rented && now < low - 0.5 && now >= base * POWER_RULE.host / 100 - 0.5 ? 'unknown' : now < low - 0.5 ? 'below' : base !== null && now > base + 0.5 ? 'above' : now <= low + 0.5 ? 'least' : 'room'}
 }
 // ---- Marks: what someone with standing said about a day's money, kept beside the ledger (owner, 2026-12-22) ----
 // A mark is content, not code: a row written by hand from Lium's own words (its support, an announcement), with where and
@@ -2862,7 +2866,8 @@ export const TIER_STATES=['healthy','warning','risk','pending','downgraded','rec
 // reliability in percent, its hours of downtime (null: not given), fresh: false where the reading is old. Returns {state, tier, missing, half,
 // secure, stale}: missing: what is not known; half: one of the two conditions holds; secure: whether the figure is enough for Secure again.
 //   pending     both conditions hold and a Secure rental runs: its terms stay until it ends · risk: both hold and none runs
-//   downgraded  Lium reports Spot for a node its owner set to Secure · recovery, eligible: the same with 98 to 98.5 %, and above
+//   downgraded  Lium reports Spot for a node its owner set to Secure: that is all it says, for a change just asked for looks the same ·
+//   recovery, eligible: the same with 98 to 98.5 %, and above
 export function tierRisk(q,policy=TIER_POLICY){
  const x=idleObj(q)?q:{},rel=num(x.reliability)&&x.reliability>=0&&x.reliability<=100?x.reliability:null,down=num(x.downtime)&&x.downtime>=0?x.downtime:null,tier=['secure','flex','spot'].includes(x.effective)?x.effective:null
  const missing=[...(rel===null?['reliability']:[]),...(down===null?['downtime']:[]),...(tier===null?['tier']:[])],low=rel!==null&&rel<=policy.down.reliability,long=down!==null&&down>=policy.down.hours
@@ -2884,11 +2889,14 @@ export function podCheck(q,policy=POD_POLICY){
  const x=idleObj(q)?q:{},ok=v=>num(v)&&v>0,share=ok(x.rented)&&num(x.limit)&&x.limit>=0?x.limit/x.rented:null
  return {state:share===null?'unknown':share<policy.share-1e-9?'low':'ok',share,tenant:x.oom===true||num(x.used)&&ok(x.limit)&&x.used/x.limit>=policy.share?'full':null}
 }
-// How many of a host's GPUs its program was set up with, and how many answer: {expected, seen, missing, rented}, or null when none answers (then
-// the reading failed, and no GPU is known to be gone). rented: missing GPUs that are rented.
+// How many GPUs a host has and how many answer: {expected, seen, missing, rented}, or null when none answers (then the reading failed, and no GPU
+// is known to be gone). A program that was set up with its GPUs names a lost one without an index; the small program of an added host only lists
+// those that answer, so there Lium's own count of the node stands against them, and expected is null where that is not known. rented: missing
+// GPUs that are known to be rented.
 export function gpuCount(h){
  const c=(Array.isArray(h?.cards)?h.cards:[]).filter(idleObj),seen=c.filter(x=>x.index!==null&&x.index!==undefined),gone=c.filter(x=>!seen.includes(x))
- return seen.length?{expected:c.length,seen:seen.length,missing:gone.length,rented:gone.filter(isRented).length}:null
+ const own=num(h?.lium_node?.n)?h.lium_node.n:null,all=h?.added===true?own===null?null:Math.max(own,c.length):Math.max(own??0,c.length)
+ return seen.length?{expected:all,seen:seen.length,missing:all===null?0:all-seen.length,rented:gone.filter(isRented).length}:null
 }
 // What the end of a rental could cost while its node is down: 24 hours of its full price, whatever it earned, booked by Lium as a debt.
 //   Secure  yes · Spot: never · FLEX: yes, but where its renter ends it, only after more than an hour that was the provider's doing
@@ -2918,12 +2926,17 @@ export function rentalsOf(h,records=[]){
  return gpusOf(h).filter(isRented).map(c=>({rate:by.get(c.id??'#'+c.index)??null,start:num(c.lease?.start)?c.lease.start:null,terms:tier==='spot'?'spot':tier&&num(p.since)&&num(c.lease?.start)&&c.lease.start>=p.since-60?tier:tier&&!num(p.since)?tier:null}))
 }
 // One host's rentals at risk: {state, n, gpus, down, billing, cost, notice}. gpus: gpuCount(); down: {mins, state}: how long Lium has not
-// had the node as working, by this dashboard's own clock: 'inactive' from 45 minutes on, or at once where a GPU of a rented node is gone.
+// had the node as working, by this dashboard's own clock or since Lium last saw it (null: not known): 'inactive' over 45 minutes, or at once
+// where a GPU of a rented node is gone; 'unknown' where nobody says how Lium has the node (its record could not be read): that is never "up".
 //   billing  'stopped' (a GPU is gone: Lium charges no renter until it sees every one again) · 'maybe' (the node does not pass) · 'running' · 'unknown'
-//   state    'none' (no rental) · 'ok' · 'watch' (the node does not pass, under 45 minutes) · 'high' · 'unknown' (the host itself is silent)
+//   state    'none' (no rental) · 'ok' · 'watch' (the node does not pass, not known to be over 45 minutes) · 'high' · 'unknown' (the host is
+//            silent, or nobody says how Lium has the node, or a GPU is gone and no rental is seen: it may have been on that one)
+//   notice   'notice', 'late' while it is in force, 'after': it is over, and covers a rental that ends within three hours still · null
 export function rentalRisk(h,now,records=[],policy=PENALTY){
- const rentals=rentalsOf(h,records),gpus=gpuCount(h),t=idleClock(now),off=h?.online===false,since=num(h?.since?.offline)?h.since.offline:null,mins=off&&since!==null&&t!==null?Math.max(0,Math.floor((t-since)/60)):off?0:null
- const lost=(gpus?.missing??0)>0,inactive=lost||off&&mins>=policy.inactive,cost=exposure(rentals,'down',policy),k=idleObj(h?.lium?.notice)?h.lium.notice:null
- const notice=k&&num(k.start)&&num(k.end)&&t!==null&&t>=k.start&&t<k.end+policy.after*HOUR?k.late?'late':'notice':null
- return {state:!rentals.length?'none':h?.quiet===true?'unknown':inactive?'high':off?'watch':'ok',n:rentals.length,gpus,down:{mins,state:!off&&!lost?'up':inactive?'inactive':'failing'},billing:!rentals.length?'none':h?.quiet===true?'unknown':lost?'stopped':off?'maybe':'running',cost,notice}
+ const rentals=rentalsOf(h,records),gpus=gpuCount(h),t=idleClock(now),own=idleObj(h?.trust)&&num(h.trust.at)&&t!==null&&t-h.trust.at<HOUR?h.trust:null
+ const node=typeof h?.online==='boolean'?h.online:typeof own?.ok==='boolean'?own.ok:null,off=node===false,since=num(h?.since?.offline)?h.since.offline:num(own?.seen)?own.seen:null,secs=off&&since!==null&&t!==null?Math.max(0,t-since):null,mins=secs===null?null:Math.floor(secs/60)
+ const lost=(gpus?.missing??0)>0,inactive=lost||secs!==null&&secs>policy.inactive*60,none=!rentals.length,unseen=(gpus?.expected??0)>gpusOf(h).length,silent=h?.quiet===true,cost=exposure(rentals,'down',policy),k=idleObj(h?.lium?.notice)?h.lium.notice:null
+ const notice=k&&num(k.start)&&num(k.end)&&k.finished!==true&&t!==null&&t>=k.start&&t<k.end+policy.after*HOUR?k.late?'late':t<k.end?'notice':'after':null
+ return {state:none?unseen?'unknown':'none':silent?'unknown':inactive?'high':off?'watch':node===null?'unknown':'ok',n:rentals.length,gpus,down:{mins,state:inactive?'inactive':off?'failing':node===null?'unknown':'up'},
+  billing:none?unseen?'unknown':'none':silent?'unknown':lost?'stopped':off?'maybe':node===null?'unknown':'running',cost,notice}
 }

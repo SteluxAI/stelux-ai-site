@@ -5472,9 +5472,11 @@ function ledgerFile(days){
 // noted and the ledger does not have is in no total. The period and the cause are the owner's note, for Lium's API names neither.
 let adjOpen=false
 const adjMay=()=>!signedOut&&(cloud?!looker&&can('billing'):!privateView||!!data?.money?.may)&&!payLocked()
-const adjList=()=>{const b=payBook();if(!b.adjs){b.adjs=[];const notes=R.adjNotes(b.c?.notes||[]);if(b.ok)for(const x of b.accounts)b.adjs.push(...R.adjustments({...x.a,id:x.id},{notes:notes.filter(n=>n.account===x.id||!n.account),payouts:b.c.payouts,allocations:b.c.allocations}).map(q=>({...q,acc:x})))
- // A workspace whose ledger nobody reads (the invited beta) has its notes alone.
- if(b.ok&&!b.accounts.length)b.adjs.push(...R.adjustments(null,{notes}).map(q=>({...q,acc:null})))}return b.adjs}
+// A note is one account's: the rows are told apart by their account before anything is made of them (adjNotes() knows none).
+const adjNotesOf=id=>R.adjNotes((payBook().c?.notes||[]).filter(n=>(n.account||'')===id))
+const adjList=()=>{const b=payBook();if(!b.adjs){b.adjs=[];if(b.ok)for(const x of b.accounts)b.adjs.push(...R.adjustments({...x.a,id:x.id},{notes:adjNotesOf(x.id),payouts:b.c.payouts,allocations:b.c.allocations}).map(q=>({...q,acc:x})))
+ // A workspace whose ledger nobody reads (the invited beta) has its notes alone; so has a note that no account took in.
+ if(b.ok)b.adjs.push(...R.adjustments(null,{notes:adjNotesOf('')}).map(q=>({...q,acc:null})))}return b.adjs}
 const adjType=()=>({correction:T('Correction','历史更正'),compensation:T('Compensation','补偿'),credit:T('Credit','入账调整'),refund:T('Refund','退款'),penalty:T('Penalty','罚款'),debt:T('Debt taken back','扣回欠款'),notice:T('Notice','通知'),other:T('Adjustment','调整')})
 const adjFrom=()=>({support:T('Lium support','Lium 客服'),announcement:T('Lium announcement','Lium 公告'),email:T('E-mail from Lium','Lium 邮件'),portal:T('Lium\'s own page','Lium 网页'),other:T('Other','其他')})
 const plusUm=v=>N(v)?(v>0?'+':'')+um(v):'—'
@@ -5531,7 +5533,7 @@ async function adjSave(){
  const to=d.acc?{account:d.acc}:accSent(),r=await cashSend({op:'adjust',do:'add',row,...to})
  if(!r)return
  // The words of a note that had another amount or period are taken back: it is one correction, not two.
- if(d.was){const l=R.adjNotes(payBook().c?.notes||[]),now=l.filter(n=>n.day===row.day&&n.usd===row.usd&&n.from===row.from&&n.to===row.to&&n.type===row.type&&(n.line??null)===row.line).map(n=>n.id);if(!now.includes(d.was)&&l.some(n=>n.id===d.was))await cashSend({op:'adjust',do:'revoke',id:d.was,...to})}
+ if(d.was){const l=adjNotesOf(d.acc||''),now=l.filter(n=>n.day===row.day&&n.usd===row.usd&&n.from===row.from&&n.to===row.to&&n.type===row.type&&(n.line??null)===row.line).map(n=>n.id);if(!now.includes(d.was)&&l.some(n=>n.id===d.was))await cashSend({op:'adjust',do:'revoke',id:d.was,...to})}
  $('#modal').close();adjOpen=true;render();toast(T('Saved.','已保存。'))
 }
 async function adjOff(k){
@@ -7494,7 +7496,7 @@ function swapNote(h){
  if(modeOf(h).tier!=='secure')return ''
  const out=h.cards.filter(c=>c.mode==='rented'),x=R.exposure(R.rentalsOf(h,leaseRecs(h)),'move'),fine=x.blank||x.unsure?0:x.usd
  const rule=` <a href="https://docs.lium.io/providers/rewards/penalties" target="_blank" rel="noopener noreferrer">${T('Lium\'s rule','Lium 规则')} <span aria-hidden="true">↗</span></a>`
- return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按合同价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
+ return out.length?`<p class="orange swapnote">${x.n&&x.free===x.n?T('The running rentals began before 17 December 2026, 14:00 UTC: replacing the whole GPU set costs no penalty for them, but it interrupts them and switches the node to FLEX. Do not swap GPUs now.','正在进行的租约都在 2026-12-17 14:00 UTC 之前开始：换整组显卡对它们不罚款，但会中断租客，节点也会转成 FLEX。现在不要换显卡。'):fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按合同价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
   :`<p class="dnote swapnote">${T('Swapping GPUs: on a Secure node, replacing the whole GPU set switches it to FLEX even while idle (no penalty then); it can go back to Secure after 24 hours.','换卡提示：Secure 主机换整组显卡，即使没人租也会转成 FLEX（空闲时不罚款），24 小时后才能改回 Secure。')}${rule}</p>`
 }
 // The actions, by name. tosecure and tospot change the mode; the price band is not touched by any of them.
@@ -8549,7 +8551,7 @@ function priceLimits(h){
  const least=tier==='spot'?T('no minimum','无下限'):N(r?.min)?price(r.min):'—',allows=T('Lium allows','Lium 允许的价格'),soft=T('Idle pay up to a price of','空闲补助价格上限')
  return `<details class="ps-limits"><summary>${T('Price and limits','价格与限制')}</summary>${kv(T('Listing per GPU','每卡挂牌'),price(h.price)+per)}${n>1&&N(h.price)?kv(T(`Listing for all ${n} GPUs`,`${n} 张卡合计`),price(h.price*n)+` <small>${T('/ h','/ 小时')}</small>`):''}
  ${kv(T('Mode','模式'),tierText(tier))}${kv(allows+hint(allows,T('Lium\'s own limits for this GPU model, from its public list. A price outside them is refused by Lium.','Lium 对这个显卡型号的限制，来自它的公开列表。超出时 Lium 会拒绝。')),r?`${least} – ${N(r.max)?price(r.max):'—'}`:T('Not read yet','还没有读到'))}
- ${N(r?.soft)?kv(soft+hint(soft,T('Above this price Lium pays no idle pay for the GPU.','高于这个价格，Lium 不给这张卡空闲补助。')),price(r.soft)):''}${kv(T('Your own range','你自己的区间'),price(h.floor)+' – '+price(h.ceiling))}
+ ${typeof r?.as==='string'?kv(T('Name in Lium\'s list','Lium 列表中的名称'),e(r.as)):''}${N(r?.soft)?kv(soft+hint(soft,T('Above this price Lium pays no idle pay for the GPU.','高于这个价格，Lium 不给这张卡空闲补助。')),price(r.soft)):''}${kv(T('Your own range','你自己的区间'),price(h.floor)+' – '+price(h.ceiling))}
  <p class="dnote">${T('Your lowest price protects your margin. It is not Lium\'s minimum.','你的最低价用来保护利润，不是 Lium 的最低价。')}${N(r?.at)?` ${T('Limits read ','限制读取于 ')}${stamp(r.at,true)}.`:''}</p></details>`
 }
 // ---- The price sheet ----
@@ -9639,9 +9641,12 @@ function hourNow(a,now){
 // Read and told, never acted on: three short states on the host's page, each with its sheet. The rules are recon.js's (tierRisk(), rentalRisk(),
 // podCheck()), each with whose word it is: where Lium's announcement and its documentation differ, the sheet says so. What nobody reports is
 // "not known" here, never "fine".
-const tierRiskOf=h=>{const p=h.platform||{},set=tierKey(p.tier),eff=tierKey(p.effective)||set,t=thing(h.trust)?h.trust:null;return R.tierRisk({set,effective:eff,rented:h.cards.some(c=>c.mode==='rented'),reliability:t?.rel??null,downtime:t?.down??null,fresh:!!t&&N(t.at)&&data.time-t.at<7200&&!silent(h)})}
-const riskName=k=>({healthy:T('Healthy','正常'),warning:T('Reliability warning','可靠性预警'),risk:T('Downgrade risk','有降档风险'),pending:T('Downgrade after this rental','本单结束后可能降档'),downgraded:T('Moved to Spot by Lium','已被 Lium 转为 Spot'),recovery:T('Recovering','恢复中'),eligible:T('Can return to Secure','可恢复 Secure'),unknown:T('Not enough information','信息不足')})[k]
+// The mode in force is Lium's word alone: the one that was set never stands in for it.
+const tierRiskOf=h=>{const p=h.platform||{},set=tierKey(p.tier),eff=tierKey(p.effective),t=thing(h.trust)?h.trust:null;return R.tierRisk({set,effective:eff,rented:h.cards.some(c=>c.mode==='rented'),reliability:t?.rel??null,downtime:t?.down??null,fresh:!!t&&N(t.at)&&data.time-t.at<7200&&!silent(h)})}
+const riskName=k=>({healthy:T('Healthy','正常'),warning:T('Reliability warning','可靠性预警'),risk:T('Downgrade risk','有降档风险'),pending:T('Downgrade after this rental','本单结束后可能降档'),downgraded:T('Lium reports Spot','Lium 显示为 Spot'),recovery:T('Recovering','恢复中'),eligible:T('Can return to Secure','可恢复 Secure'),unknown:T('Not enough information','信息不足')})[k]
 const RISK_TONE={healthy:'green',warning:'yellow',risk:'orange',pending:'orange',downgraded:'orange',recovery:'yellow',eligible:'green',unknown:'gray'}
+// An old reading keeps its word and loses its colour.
+const riskTone=t=>t.stale?'gray':RISK_TONE[t.state]
 const rentRiskOf=h=>R.rentalRisk({...h,quiet:silent(h)},data.time,leaseRecs(h))
 const rentRiskName=k=>({none:T('No rental running','没有租约'),ok:T('Running normally','正常'),watch:T('Node not passing','节点未通过检查'),high:T('At risk','有风险'),unknown:T('Not known','未知')})[k]
 const RENT_TONE={none:'gray',ok:'green',watch:'yellow',high:'red',unknown:'gray'}
@@ -9649,8 +9654,8 @@ const relSay=v=>N(v)?v.toFixed(2).replace(/0$/,'')+'%':T('Not known','未知')
 function riskPart(h,i){
  const t=tierRiskOf(h),r=rentRiskOf(h),cell=(k,name,tone,word,sub)=>`<button type="button" class="riskcell" data-act="risk${k}${i}"><span>${name}</span><b>${point(tone)}${word}</b><small>${sub}</small></button>`
  return `<section class="panel full riskpanel"><div class="spread"><h2>${T('Reliability & rental risk','可靠性与租约风险')}</h2><small>${T('Read only','只读')}</small></div><div class="riskrow">
- ${cell('t',T('Mode','模式'),RISK_TONE[t.state],riskName(t.state),`${t.tier?tierText(t.tier):'—'} · ${T('reliability','可靠性')} ${relSay(h.trust?.rel)}`)}
- ${cell('r',T('Rental risk','租约风险'),RENT_TONE[r.state],rentRiskName(r.state),r.gpus?T(`${r.gpus.seen} of ${r.gpus.expected} GPUs seen`,`检测到 ${r.gpus.seen}/${r.gpus.expected} 张显卡`):T('GPUs not read','显卡未读到'))}
+ ${cell('t',T('Mode','模式'),riskTone(t),riskName(t.state),`${t.tier?tierText(t.tier):'—'} · ${T('reliability','可靠性')} ${relSay(h.trust?.rel)}${t.stale&&N(h.trust?.rel)?' · '+T('old reading','读数较旧'):''}`)}
+ ${cell('r',T('Rental risk','租约风险'),RENT_TONE[r.state],rentRiskName(r.state),r.gpus?r.gpus.expected===null?gpuCount(r.gpus.seen):T(`${r.gpus.seen} of ${r.gpus.expected} GPUs seen`,`检测到 ${r.gpus.seen}/${r.gpus.expected} 张显卡`):T('GPUs not read','显卡未读到'))}
  ${cell('p',T('Container CPU and RAM','容器 CPU 与内存'),'gray',T('Not known','未知'),T('not reported by the host','主机没有上报'))}</div></section>`
 }
 const docLink=(href,name)=>`<a href="${href}" target="_blank" rel="noopener noreferrer">${name} <span aria-hidden="true">↗</span></a>`
@@ -9660,8 +9665,8 @@ function openRisk(k,i){
  const name=hostText(h)
  if(k==='t'){
   const t=tierRiskOf(h),P=R.TIER_POLICY,x=h.trust,set=tierKey(h.platform?.tier)
-  const say={healthy:T('Above the line Lium named. Nothing to do.','高于 Lium 说的界线，不需要操作。'),warning:t.missing.includes('downtime')&&t.half===true&&N(x?.rel)&&x.rel<=P.down.reliability?T('Reliability is at the line. Whether the downtime condition is met too cannot be seen from here.','可靠性已到界线。停机时长是否也达到条件，这里看不到。'):T('Close to the line Lium named. Keep the node online.','接近 Lium 说的界线，请保持节点在线。'),risk:T('Both conditions Lium named are met and no rental runs.','Lium 说的两个条件都已满足，而且没有租约在运行。'),pending:T('Both conditions are met. The running rental keeps its terms; the mode may change when it ends.','两个条件都已满足。正在运行的租约条件不变，结束后模式可能改变。'),downgraded:T('You set Secure, and Lium reports Spot.','你设的是 Secure，Lium 显示为 Spot。'),recovery:T('Lium reports Spot. Reliability is rising but not above the line for Secure yet.','Lium 显示为 Spot。可靠性在恢复，但还没超过 Secure 的界线。'),eligible:T('Reliability is above the line for Secure again. You can switch back yourself.','可靠性已重新超过 Secure 的界线，可以自己切换回去。'),unknown:T('Lium\'s figure for this node has not been read.','还没有读到 Lium 对这台节点的数据。')}[t.state]
-  return modal(`${name} · ${T('Mode and reliability','模式与可靠性')}`,`<div class="dstate2"><span class="badge ${RISK_TONE[t.state]}">${point(RISK_TONE[t.state])}${riskName(t.state)}</span></div><p>${say}</p>
+  const say={healthy:T('Above the line Lium named. Nothing to do.','高于 Lium 说的界线，不需要操作。'),warning:t.missing.includes('downtime')&&t.half===true&&N(x?.rel)&&x.rel<=P.down.reliability?T('Reliability is at the line. Whether the downtime condition is met too cannot be seen from here.','可靠性已到界线。停机时长是否也达到条件，这里看不到。'):T('Close to the line Lium named. Keep the node online.','接近 Lium 说的界线，请保持节点在线。'),risk:T('Both conditions Lium named are met and no rental runs.','Lium 说的两个条件都已满足，而且没有租约在运行。'),pending:T('Both conditions are met. The running rental keeps its terms; the mode may change when it ends.','两个条件都已满足。正在运行的租约条件不变，结束后模式可能改变。'),downgraded:T('You set Secure, and Lium reports Spot. A change you just made can look like this for a while.','你设的是 Secure，Lium 显示为 Spot。刚改过模式时，短时间内也会这样显示。'),recovery:T('Lium reports Spot. Reliability is rising but not above the line for Secure yet.','Lium 显示为 Spot。可靠性在恢复，但还没超过 Secure 的界线。'),eligible:T('Lium reports Spot. Reliability is above the line for Secure: if this stays, set Secure again.','Lium 显示为 Spot。可靠性已超过 Secure 的界线，如果一直这样，请重新设为 Secure。'),unknown:T('Lium\'s figure for this node has not been read.','还没有读到 Lium 对这台节点的数据。')}[t.state]
+  return modal(`${name} · ${T('Mode and reliability','模式与可靠性')}`,`<div class="dstate2"><span class="badge ${riskTone(t)}">${point(riskTone(t))}${riskName(t.state)}</span></div><p>${say}</p>
    ${kv(T('Mode Lium reports','Lium 显示的模式'),t.tier?tierText(t.tier):T('Not known','未知'))}${set&&set!==t.tier?kv(T('Mode you set','你设的模式'),tierText(set)):''}
    ${kv(T('Lium\'s reliability','Lium 可靠性'),relSay(x?.rel))}${kv(T('Downtime Lium counts','Lium 计入的停机'),N(x?.down)?T(`${x.down} h`,`${x.down} 小时`):`${T('Not known','未知')}<small class="after">${T('Lium gives no figure for it','Lium 没有提供这个数字')}</small>`)}
    ${kv(T('Rental now','当前租约'),h.cards.some(c=>c.mode==='rented')?T('Running','进行中'):T('None','无'))}${kv(T('Lium last saw the node','Lium 最近看到节点'),N(x?.seen)?stamp(x.seen,true):'—')}${kv(T('Read at','读取时间'),N(x?.at)?stamp(x.at,true)+(t.stale?` <small class="orange">${T('old reading','读数较旧')}</small>`:''):'—')}
@@ -9675,12 +9680,13 @@ function openRisk(k,i){
   <p class="dnote">${T('A renter using much of the memory is no fault of the host. Never change a running container; look at the limits when no rental runs.','租客占用大量内存不是主机的问题。不要改动正在运行的容器，等没有租约时再检查上限。')}</p>`,false,'risk')
  const r=rentRiskOf(h),c=r.cost,bill={none:'—',running:T('Running','正常计费'),maybe:T('May be interrupted','可能中断'),stopped:T('Stopped until every GPU is seen again','已停止，直到看到全部显卡'),unknown:T('Not known','未知')}[r.billing]
  // The most the end of a rental could cost now: said as a most, and never taken off any income.
- const most=!r.n?'—':c.max?`${c.unsure||c.blank?'≤ ':''}${usd(c.max)}${c.blank?`<small class="after">${unrated(c.blank)}</small>`:''}`:c.blank?noRate():usd(0)
+ // A rental without a known price is not in the sum: then what is known is the least it can come to.
+ const most=!r.n?'—':c.blank?c.usd?`≥ ${usd(c.usd)}<small class="after">${unrated(c.blank)}</small>`:noRate():`${c.unsure&&c.max?'≤ ':''}${usd(c.max)}`
  modal(`${name} · ${T('Rental risk','租约风险')}`,`<div class="dstate2"><span class="badge ${RENT_TONE[r.state]}">${point(RENT_TONE[r.state])}${rentRiskName(r.state)}</span></div>
-  ${kv(T('GPUs rented','出租中的显卡'),r.n)}${kv(T('GPUs seen','检测到的显卡'),r.gpus?`${r.gpus.seen} / ${r.gpus.expected}`:T('Not read','未读到'))}${r.gpus?.missing?kv(T('Missing GPUs','缺失的显卡'),`<span class="orange">${r.gpus.missing}</span>`):''}
+  ${kv(T('GPUs rented','出租中的显卡'),r.n)}${kv(T('GPUs seen','检测到的显卡'),r.gpus?r.gpus.expected===null?r.gpus.seen:`${r.gpus.seen} / ${r.gpus.expected}`:T('Not read','未读到'))}${r.gpus?.missing?kv(T('Missing GPUs','缺失的显卡'),`<span class="orange">${r.gpus.missing}</span>`):''}
   ${kv(T('GPU hardware errors','显卡硬件错误'),`${T('Not known','未知')}<small class="after">${T('not reported by the host','主机没有上报')}</small>`)}
-  ${kv(T('Node at Lium','Lium 上的节点'),r.state==='unknown'?T('Not known','未知'):r.down.state==='up'?T('Online','在线'):r.down.mins?T(`Not passing for ${r.down.mins} min`,`未通过已 ${r.down.mins} 分钟`):T('Not passing','未通过'))}${kv(T('Renter\'s billing','租客计费'),bill)}
-  ${kv(T('Penalty at most','最多可能罚'),most)}${r.notice?kv(T('Maintenance notice','维护通知'),r.notice==='late'?T('Late Notice: owed in full','临时通知：仍要全额承担'):T('In force','生效中')):''}
+  ${kv(T('Node at Lium','Lium 上的节点'),r.state==='unknown'&&!r.down.mins||r.down.state==='unknown'?T('Not known','未知'):r.down.state==='up'?T('Online','在线'):r.down.mins?T(`Not passing for ${r.down.mins} min`,`未通过已 ${r.down.mins} 分钟`):T('Not passing','未通过'))}${kv(T('Renter\'s billing','租客计费'),bill)}
+  ${kv(T('Penalty at most','最多可能罚'),most)}${r.notice?kv(T('Maintenance notice','维护通知'),r.notice==='late'?T('Late Notice: owed in full','临时通知：仍要全额承担'):r.notice==='after'?T('Over; it still covers a rental that ends within 3 hours of its end','已结束；结束后 3 小时内退租仍算在内'):T('In force','生效中')):''}
   <p class="dnote">${T('Only if a Secure or FLEX rental ends while the node is down: 24 hours of its full price. Nothing is due when the node is back first, and Spot rentals are never charged. This amount is in no income figure; only what Lium books is.','只有 Secure 或 FLEX 租约在节点掉线期间结束才会罚：该租约 24 小时全价。节点先恢复就不罚，Spot 租约从不罚。这个数不计入任何收益，只有 Lium 实际记账的才算。')} ${docLink('https://docs.lium.io/providers/rewards/penalties',T('Lium\'s rule','Lium 规则'))}</p>
   <p class="dnote">${T('A GPU that is still listed but reports a fault does not stop the billing. A notice 24 hours ahead (48 for more than an hour) waives the penalty.','显卡仍在列表里但报错，不会停止计费。提前 24 小时发维护通知（超过 1 小时的维护要 48 小时）可以免罚。')}</p>`,false,'risk')
 }
