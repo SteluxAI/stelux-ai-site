@@ -7918,8 +7918,7 @@ follow(({turned})=>{if(turned){mkPos.clear();mkTips.clear();chosen=null}})
 // (h.mh; six hours to a row after a week); before its first one, the older readings (h.market) stand as they are. Only this
 // host's own tier, and nothing from before its pricing took that tier on.
 // The older readings are one in four hours: each stands until the next, for four hours at most. Those from before the host's tier
-// changed (was) are of the tier it was in then: in no average or suggestion, and drawn, in grey, only where a time is shown that has none of its
-// tier of now (mkFit).
+// changed (was) are of the tier it was in then: drawn like the others, up to a thin line that names the change, and in no average or suggestion.
 function mkReadings(h,win,fine){
  const own=ownTier(h),since=own&&N(h.platform?.since)?h.platform.since:0
  // The hour the tier changed in holds asks of both tiers: it is left out.
@@ -7937,14 +7936,13 @@ function mkReadings(h,win,fine){
 }
 // The chart begins where the record does (owner, 2026-12-22: 「需要包括lium的历史数据，不要造成现在这种空白」): Lium publishes the asks of
 // now and no history, so what was read before is all there is, and the days before the first reading are left off, not left empty.
-// So are the days before the host's tier changed, as soon as its new one is read (owner, 2026-12-24: 「为什么3090的chart和其他的不一样，还有chart 中的绿色的
-// 部分太少了」): they are another market's prices, and pressed the one that counts into a corner. since: the chart begins with that change.
+// The days before the host's tier changed stay, in the colours of the others (owner, 2026-12-24: 「为什么3090的chart和其他的不一样，还有chart 中的绿色的
+// 部分太少了」, and of the chart that then began with the change: 「明明filter的是7天，但是没有filter还是显示当天」): the time that is chosen is the time shown.
 function mkFit(h,win){
- const all=mkReadings(h,win,true),own=all.filter(r=>!r.was),rd=own.length?own:all,since=own.length&&own.length<all.length?h.platform.since:0
- const t=rd.length?Math.max(since,Math.floor(rd[0].at/3600)*3600):win.from
- return !since&&t-win.from<10800||t<=win.from||t>=data.time?win:{...win,from:t,begun:t,since,wins:win.wins.filter(w=>w.end>t).map(w=>w.from<t?{...w,from:t}:w)}
+ const rd=mkReadings(h,win,true),t=rd.length?Math.floor(rd[0].at/3600)*3600:win.from
+ return t-win.from<10800||t>=data.time?win:{...win,from:t,begun:t,wins:win.wins.filter(w=>w.end>t).map(w=>w.from<t?{...w,from:t}:w)}
 }
-// The words for a change of tier: at its place in the chart, or under its first point where the chart begins with it.
+// The words for a change of tier, at its place in the chart; full: with its hour.
 const mkSince=(h,full=false)=>N(h.platform?.since)?(d=>T(`${tierText(ownTier(h))} since ${d}`,`${d} 切到 ${tierText(ownTier(h))}`))(`<bdi>${md(h.platform.since)}${full?' '+hhmm(h.platform.since):''}</bdi>`):''
 // Readings together: the lowest and highest ask of any, the median of their medians, the cheapest free, the most listings.
 const mkGroup=xs=>{const cs=xs.map(x=>x.cheap).filter(N),ns=xs.map(x=>x.n).filter(N)
@@ -8131,9 +8129,9 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
   curve?lines[k]+`V100H${x(r[0]).toFixed(1)}Z`:`M${x(r[0]).toFixed(1)} ${y(cols[r[0]].mid)}`+r.map(i=>`V${y(cols[i].mid)}H${x(i+1).toFixed(1)}`).join('')+[...r].reverse().map(i=>`V${dips?y(cols[i].cheap):100}H${x(i).toFixed(1)}`).join('')+'Z').join('')
  const end=cols.findLastIndex(Boolean),last=cols[end],first=got[0],live=win.end>data.time,medName=kind==='sec'?T('Secure median','Secure 中位'):T('Comparable median','可比中位价')
  // The highest and the lowest price, each marked once, at the middle of the longest time it stood (the latest of equals).
- const mine=got.some(c=>!c.was)?got.filter(c=>!c.was):got,hiOf=band?c=>c.hi:c=>c.mid,loOf=band?c=>c.lo:c=>c.mid,low=Math.min(...mine.map(loOf)),high=Math.max(...mine.map(hiOf)),peak=(v,get,cls,name)=>{
+ const hiOf=band?c=>c.hi:c=>c.mid,loOf=band?c=>c.lo:c=>c.mid,low=Math.min(...got.map(loOf)),high=Math.max(...got.map(hiOf)),peak=(v,get,cls,name)=>{
   let best=null,cur=null
-  cols.forEach((c,i)=>{if(c&&mine.includes(c)&&Math.abs(get(c)-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
+  cols.forEach((c,i)=>{if(c&&Math.abs(get(c)-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
   const l=((best[0]+best[1]+1)/2/n*100).toFixed(1)
   return `<span class="mkpk ${cls}" style="--x:${l}%;top:${y(cut(v))}%"><i></i><b>${name} ${price(v)}${band&&cut(v)!==v?cls==='hi'?' ↑':' ↓':''}</b></span>`}
  const peaks=(band||curve)&&high-low>.0005?peak(high,hiOf,'hi',T('Highest','最高'))+peak(low,loOf,'lo',T('Lowest','最低')):''
@@ -8153,9 +8151,9 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
  // or every second, third … of them, three or four in all. A window that runs to now ends in that word.
  // (A host's first hours reach over one midnight at most: they are named as within a day, not three times by the same date.)
- const nights=S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),day1=win.one||win.end-win.from<=86400||nights.length<2,word=k=>live&&k===n-1&&n>1?T('now','现在'):!k&&win.since&&sw?sw:(day1?hhmm:md)(S.list[k].from)
+ const nights=S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),day1=win.one||win.end-win.from<=86400||nights.length<2,word=k=>live&&k===n-1&&n>1?T('now','现在'):(day1?hhmm:md)(S.list[k].from)
  const days=day1?[]:nights,nth=Math.ceil(days.length/4),dayAt=days.filter((_,k)=>k%nth===0)
- if(dayAt.length&&(win.since&&dayAt[0]||dayAt[0]/n>.13))dayAt.unshift(0)
+ if(dayAt.length&&dayAt[0]/n>.13)dayAt.unshift(0)
  const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
  // On a narrow chart a name gives way where it would touch the first or the last one: --need is the least width with room for both, in em
  // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another, and a chart that begins with a change of tier says so in a long one.
@@ -8169,7 +8167,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  const ends=
   `${mview==='bars'?'':(!band&&N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
  const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c&&band?`<i class="rg${c.was?' was':''}"><u style="top:${y(hiAt(c))}%;height:${Math.max(top(loAt(c))-top(hiAt(c)),1).toFixed(2)}%"></u><b style="top:${y(c.mid)}%"></b></i>`:c?`<i${c.was?' class="was"':''}><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
-  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area was" d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
+  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area${band?' band':''} was"${band?'':` fill="url(#mkfade${at})"`} d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
  // The change of the tier has its words on the side with more room, and above or below the line that runs there.
  const to=cols.findIndex((c,i)=>c&&!c.was&&cols.slice(0,i).some(q=>q?.was)),turn=now.includes(false)?to<0?n:to:0,after=turn/n<.5,edge=turn?after?cols[turn]:cols.slice(0,turn).findLast(Boolean):null
  const swap=turn&&sw?`<div class="mksw${after?' r':''}${top(edge.mid)<50?' b':''}" style="left:${(x(turn)/10).toFixed(1)}%;--room:${(after?1-turn/n:turn/n).toFixed(3)}" aria-hidden="true"><small>${sw}</small></div>`:''
@@ -8198,15 +8196,15 @@ function mkLineChart(h,at,win){
   return [sl,{act:`mkspan${at}.${sl.from}.${sl.end}`,v:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),t:Math.max(...xs.map(x=>x.at)),was:xs[0].was}]})
  const now=mkNow(h,win,rd),tail=list.at(-1)
  if(now&&data.time<tail[0].end)tail[1]={...now,act:tail[1]?.act||list.findLast(x=>x[1])?.[1].act}
- const all=list.filter(x=>x[1]).map(x=>x[1]),got=all.some(r=>!r.was)?all.filter(r=>!r.was):all,vals=got.map(r=>r.v)
+ const got=list.filter(x=>x[1]).map(x=>x[1]),own=got.filter(r=>!r.was),vals=got.map(r=>r.v)
  const cols=list.map(([sl,r])=>{
   if(!r)return null
   const name=r.now?T('Now','现在')+' · '+hhmm(r.t):mkSpanName(sl.from,sl.end),what=(r.was?T('Before the tier change · ','切换档位前 · '):'')+mkSay({lo:r.lo,hi:r.hi,mid:r.v,cheap:r.cheap},r.was?null:ask)
   return {say:name+' · '+what,act:r.act,name,mid:r.v,cheap:r.cheap,lo:r.lo,hi:r.hi,was:r.was}
  })
- const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
+ const sorted=[...vals].sort((a,b)=>a-b),lastC=(own.length?own:got).findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(top-low>.0005?T('; ','；')+T('Highest','最高')+' '+price(top)+T('; ','；')+T('Lowest','最低')+' '+price(low):'')+(avg?T('; ','；')+mkAvgName(avg)+' '+price(avg.v):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
- return {k:mkKpis(h,lastC,at),plot:mkPlot(at,'line',cols,S,win,ask,say,avg,mkSince(host,!!win.since&&win.end-win.from<=172800))}
+ return {k:mkKpis(h,lastC,at),plot:mkPlot(at,'line',cols,S,win,ask,say,avg,mkSince(host,win.end-win.from<=172800))}
 }
 // The market chart in its parts, for the pricing card and the price sheet alike: plot (the chart and its times; '' with nothing to draw)
 // and k (the figures of mkKpis()); in words, say (why there is no chart), brief (the same in a few, for the card) and notes (what the
@@ -8286,7 +8284,7 @@ function marketPart(h){
  // Switched inside the window with no reading of the new tier yet: the chart's own words say how many are left out (marketChart).
  const fresh=!values.length&&!rd.length&&N(h.platform?.since)&&!!own&&h.platform.since>win.from
  hm.off=fresh?off:0
- const offSay=rd.some(r=>r.was)?T(`Grey: before the tier change, the median of the tier the host was in then. It counts in no average and no suggestion.`,`灰色线：切换档位前，按当时档位的中位价。不计入平均价和建议价。`):off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
+ const offSay=rd.some(r=>r.was)?T('Before the line: the market of the mode the host was in then. It counts in no average and no suggestion.','竖线之前是当时所在模式的市场价，不计入平均价和建议价。'):off&&!fresh?T(`${off} reading${off>1?'s':''} from before the tier change, or with no tier the page can tell, ${off>1?'are':'is'} left out of the ${tierText(own)} figures.`,`另有 ${off} 次采样属于切换前或未标档位，未计入 ${tierText(own)} 报价。`):''
  const c=marketChart(hm,values,i,win),k=c.k||mkKpis(hm,null,i)||{},all=mkReadings(h,{from:0,end:data.time+1},true)
  const ever=!!c.plot||all.length>0||h.market.some(m=>N(secureMid(m))||N(m.price)&&(!own||sampleTier(h,m)===own))
  // The count, the readings left out, what one point stands for and where the record begins are in the tip; the key names the lines. A
@@ -8295,7 +8293,7 @@ function marketPart(h){
  const lines=l=>l.some(wide)?[mid,['kband',T('Low to high','最低到最高')],...(avg?[['kavg',mkAvgName(avg)]]:[]),...ask]:l.some(r=>N(r.cheap))?[mid,['kcheap',T('Cheapest free','最便宜空闲')],...ask]:[mid,...ask]
  const full=all.length?lines(all):[c.plot&&!values.length?['ksec',T('Secure median','Secure 中位')]:mid,...ask],now=!c.plot?[]:rd.length?lines(rd):full
  const key=(l,cls,more='')=>`<small class="${cls} ${mview}"${more}>${l.map(([x,t])=>`<span class="${x}">${t}</span>`).join('')}</small>`
- const tip=tipWith('market',[rd.length?T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u):'',win.since?mkSince(h,true).replace(/<[^>]+>/g,''):win.begun?T(`Readings since ${md(win.begun)}`,`采样从 ${md(win.begun)} 开始`):'',offSay,rd.length?mkHow():''])
+ const tip=tipWith('market',[rd.length?T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u):'',win.begun?T(`Readings since ${md(win.begun)}`,`采样从 ${md(win.begun)} 开始`):'',offSay,rd.length?mkHow():''])
  const rank=[k['k-ask']?.cap,k['k-cheap']&&T('Cheapest free','最便宜空闲')+' <b>'+k['k-cheap'].value+'</b>'].filter(Boolean).join(' · ')
  return {k,ever,brief:c.brief,
   head:`<div class="tierhead"><div class="mkhead"><h3>${notes().market[0]}${tip}</h3>${mkPick(i)}</div><div class="mkkeys">${now.length?key(now,'mkkey'):''}${full.length>now.length?key(full,'mkroom',' aria-hidden="true"'):''}</div></div>`,
