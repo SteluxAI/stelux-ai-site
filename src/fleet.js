@@ -3285,8 +3285,8 @@ function chip(h,one=null){
  const t=performance.now()/1000,phase=run?` style="--fan:-${(t%1.6).toFixed(2)}s;--blow:-${(t%.8).toFixed(2)}s"`:''
  return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
 }
-// On a host with every card rented no idle pay is the normal state, told without colour.
-const payName=h=>allOut(h)?softPay(h.paid)||justLeft(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲补助'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
+// Lium's word on idle pay. With every card rented it is not spoken of at all (owner, 2026-12-24: 「如果GPU在出租中，不应该会显示空闲补助，应该隐藏掉」).
+const payName=h=>h.paid&&!allOut(h)?paidName(h.paid):''
 // A host whose service sends its GPUs and its ledger but nothing of what Lium says of the node (the invited testers' edition,
 // 2026-12-20): whether it is listed and whether its idle pay runs is not known here. Not known is no fault: no badge, no notice
 // and no "out of date" while the host itself reports. upToDate: the readings are current.
@@ -3306,7 +3306,7 @@ function liumSees(h){
 }
 const quietSay=h=>{const s=liumSees(h);return !s?'':!s.online?T('Lium shows it offline as well','Lium 也显示它离线'):s.rented?T('Lium still shows it online and rented','Lium 仍显示它在线、出租中'):T('Lium still shows it online','Lium 仍显示它在线')}
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
-const paid=h=>h.paid==='paid'?'':unsaid(h)||justLeft(h.paid)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
+const paid=h=>h.paid==='paid'?'':unsaid(h)||justLeft(h.paid)||allOut(h)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 // top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()). say: more words after the
 // GPU count (the pricing card's: what the running rentals pay); where the row is short of room the time of the report makes way for them.
 function hostTitle(h,top,say=''){
@@ -3860,10 +3860,10 @@ const avgName=n=>n?.how==='host'?T(' · host average',' · 主机平均'):n?.how
 const pearlText=n=>n?`${n.approx?'≈ ':''}${price(n.pay)} <small>${T('/ h','/ 小时')}${avgName(n)}</small>`+(N(n.net)?`<small class="after${n.net<0?' orange':''}">${T('after fee and power ','扣费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:''):`<span class="muted">${T('Settling','待结算')}</span>`
 function pearlLine(h){
  if(allOut(h))return ''
- const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
- const body=!n?unsaid(h)?`<b>${paidDay(h)}</b>`:`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>`
- // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both).
- return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${n?.how==='model'?`<small class="hday">${T('model average','同型号平均')}</small>`:n?.how==='lium'?`<small class="hday">${T('Lium\'s rate','Lium 公布价')}</small>`:''}${CARET}</span>${body}</button>`
+ const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`,off=!paysIdle(h)
+ const body=!n?unsaid(h)?`<b>${paidDay(h)}</b>`:`<b class="gray">${T('Settling','待结算')}</b>`:`<b${off?` class="${payTone(h)}"`:''}>${n.approx||off?'≈ ':''}${price(n.pay)}${unit}</b>`
+ // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both). They say too where a rate marked ≈ comes from.
+ return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${CARET}</span>${body}</button>`
 }
 // What the rented GPUs of a host bring, a GPU's hour (owner, 2026-12-22: 「即使是出租的也要在下面显示一样的整机的 卡小时 收入，并且点击以后
 // 一样会给你弹窗显示预测日收入」): the leases' own rates, their mean where they differ. A lease whose rate is not read yet counts at the
@@ -3902,13 +3902,14 @@ function rentPop(h){
 function idlePop(h){
  const p=pearlNow(h),s=idleStats(h,new Set(h.cards.map(c=>c.id))),n=h.cards.filter(c=>c.mode==='pearl').length,unit=T('/ GPU·h','/ 卡·小时'),long=s=>num(s/3600,1)+' '+unit.replace(/^\/\s*/,'')
  const mine=(series(1)[0]?.lines||[]).filter(l=>l.h===h&&!noIdle(l)),today=centOf(sum(mine,l=>l.m.idle))/100,time=sum(mine,l=>idleTime(l).s)
- const est=mine.some(l=>estOf.idle(l)||l.open),name=T('Idle pay','空闲补助')
+ const est=mine.some(l=>estOf.idle(l)||l.open),name=T('Idle pay','空闲补助'),off=!paysIdle(h)
  const help=!p&&unsaid(h)?T('The ledger shows what each settled day paid. An hourly rate needs each GPU\'s idle hours, which this host does not send yet.','账单里有每个结算日实际拿到的金额。每小时单价要用到每张卡的空闲时长，这台主机暂时还没有上报。'):!p?T('Settling: the rate shows once Lium has settled this host\'s first idle day.','待结算：Lium 结算完这台主机的第一个空闲日后，这里会显示单价。'):
+  off?T('Lium is not paying idle pay for this host at the moment. The rate is what such an hour brought before.','Lium 目前没有给这台主机发空闲补助。这里的单价是之前结算的水平。'):
   p.how==='model'?T('This host has no settled idle day yet, so the average of your other hosts of this model is used.','这台主机还没有已结算的空闲日，先按你同型号主机的平均值估算。'):
   p.how==='lium'?T('No idle day of this host was settled in the last 14 days, so this is the rate Lium publishes for this model. Lium may book less. It is not in your income totals.','这台主机近 14 天没有已结算的空闲日，先显示 Lium 对这个型号公布的单价。实际记账可能更低，也不计入收入合计。'):
   T('With no renter, Lium runs its default job (Pearl) and pays for the idle hours. The rate is what this host received on its latest settled days.','没有租客时，Lium 跑默认任务（Pearl），并按空闲小时付补助。单价按这台主机最近结算日实际拿到的补助计算。')
  return `<div class="ipop"><div class="iptop"><strong>${name}</strong><small>${payName(h)} ${stamp(h.at)}</small></div>
- <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="mint">${p&&n?'≈ '+usd(p.pay*24*n):'—'}</strong><small>${n?gpuCount(n)+' × '+lasts(86400):T('Not mining now','暂未挖矿')}</small></div>
+ <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="mint">${p&&n&&!off?'≈ '+usd(p.pay*24*n):'—'}</strong><small>${n?gpuCount(n)+' × '+lasts(86400):T('Not mining now','暂未挖矿')}</small></div>
  <div><small>${T('After fee and power','扣费和电费后')}</small><strong${p&&N(p.net)&&p.net<0?' class="orange"':''}>${p&&N(p.net)?'≈ '+(p.net<0?'−':'')+price(Math.abs(p.net)):'—'}</strong><small>${unit}</small></div></div>
  <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length&&(p||!unsaid(h))?`${p&&p.how!=='lium'?(est?'≈ ':'')+usd(today):T('Settling','待结算')} · ${long(time)}`:'—'}</b></div>
  <div class="ipline"><span>${T('Latest settled days','最近结算日')}</span><b>${s?`${usd(s.got)} · ${s.guess?'≈ ':''}${long(s.hours*3600)}`:unsaid(h)?paidDay(h):'—'}</b></div>
@@ -3960,12 +3961,16 @@ function hostSys(h){
 }
 // What a host earns, beside its power and electricity on one line. While a GPU is rented that is the rent alone (owner, 2026-12-24: 「如果在rented，那就只显示
 // 目前rented 的盈利，不需要显示空闲和rent together 所以让其保持和power 和electricity 在一行」): what a GPU still free earns stands on its own tile. Without a rental:
-// the idle pay, or Lium's word where it does not run (one of the two, never both), and the host's own pool.
+// what an idle GPU's hour brings, that figure alone: idle pay, or on a host that mines for its own pool the pool's (「如果是空闲只显示空闲补助卡小时收入」,
+// 「如果是挖矿只显示挖矿卡小时收入」). Where Lium does not pay it at the moment the figure has the colour of that state and its details name it; without a figure
+// it is a dash. A silent host that Lium has as rented: neither.
+const paysIdle=h=>h.paid==='paid'||unsaid(h)||justLeft(h.paid)
 function idleFoot(h){
- const quiet=unsaid(h)||justLeft(h.paid)
- return `${quiet||h.paid==='paid'?pearlLine(h):''}
- ${poolFoot(h)}
- ${quiet?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}`
+ if(allOut(h))return ''
+ if(ownJob(h))return poolFoot(h)
+ const quiet=paysIdle(h)||!!pearlNow(h)
+ return `${quiet?pearlLine(h):''}
+ ${quiet?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b class="gray">—</b></div>`}`}`
 }
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
@@ -3983,8 +3988,6 @@ function hostCard(h){
 // what it pays a card an hour by the pool's estimate. A click drops its details down in the page's menu (openPm()), so the card
 // keeps its size. The details are the pool box the card holds unseen; its title names the pool here too (hostParts()).
 function poolFoot(h){
- // With every GPU rented the pool has nothing running here: the rent stands in its place (rentLine()).
- if(!ownJob(h)&&!h.pool||allOut(h))return ''
  const r=poolRate(h)
  return `<button type="button" class="poolfoot hfi" data-act="pmpool" aria-haspopup="dialog" aria-expanded="false"><span><i>${ownName()}</i>${CARET}</span><b${N(r)?'':' class="gray"'}>${N(r)?`≈ ${price(r)} <small>${T('/ GPU·h','/ 卡·小时')}</small>`:'—'}</b></button>`
 }

@@ -2723,10 +2723,8 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hbase .rentfoot>b:not(.gray){color:var(--violet)}
 .host .hbase :is(.hfi,.pay)>b.gray{color:var(--muted)}
 .host .hbase :is(.hfi,.pay)>b.green{color:var(--mint)}.host .hbase :is(.hfi,.pay)>b.orange{color:var(--orange)}.host .hbase :is(.hfi,.pay)>b.yellow{color:var(--yellow)}.host .hbase :is(.hfi,.pay)>b.red{color:var(--red)}
-.host .hbase .hday{font-size:12px;line-height:16px;color:var(--muted)}
-.host .hbase .hday::before{content:"·";margin-inline-end:5px}
 .host .hbase button.hfi{cursor:pointer}
-.host .hbase button.hfi:hover>span,.host .hbase button.hfi:hover .hday{color:var(--mint)}
+.host .hbase button.hfi:hover>span{color:var(--mint)}
 .host .hbase button.hfi:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
 .host .hbase .host-foot>:is(.pearl,.poolfoot)::before{content:none}
 .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay){flex:0 1 auto}
