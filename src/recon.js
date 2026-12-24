@@ -1487,6 +1487,7 @@ export function idleStrategy(s, opt = {}) {
     utilSource: whatIf ? 'what-if' : idleTag(r.utilSource),
     uncounted: idleWords(x.uncounted),
     assumes: idleWords(x.assumes), tier: idleTag(x.tier), until: idleTag(x.until),
+    ...(idleObj(x.minimum) ? {minimum: {state: idleTag(x.minimum.state), usd: idleFig(x.minimum.usd) ? x.minimum.usd : null}} : {}),
     ...(status === 'ok' ? of(i.rate) : status === 'range' ? {low: of(i.low), high: of(i.high)} : {})
   }
 }
@@ -1494,7 +1495,9 @@ export function idleStrategy(s, opt = {}) {
 // The present strategy against the others. A difference of the hour is given between two strategies that are both
 // 'ok'. A difference of the day and of the month is given only when both also have a day figure for the SAME rented
 // share and the same kind of energy (both measured, or both worked out from the draw); the electricity price is one
-// for all. diffWhy says why there is none: 'status', 'no-day', 'share', 'energy'.
+// for all. diffWhy says why there is none: 'status', 'unpaid', 'no-day', 'share', 'energy'.
+// A present strategy with something in its way ('blocked': Spot while no Default Job runs) is paid nothing at the moment, so its
+// figures are no measure for the others: no difference is given ('unpaid') and nothing is ranked.
 // Nothing is called best unless every strategy that could be switched to is 'ok' and comparable in that way; a range
 // or missing data is never ranked. `ranked` is true or false, never anything else.
 // A strategy that assumes something nobody can promise (another tier keeping this one's rent and rented share) gets its
@@ -1507,8 +1510,8 @@ export function idleCompare(current, others, opt = {}) {
   const now = idleStrategy(current, o), thin = o.reliable !== undefined && !(nat(o.reliable) && o.reliable >= IDLE.days)
   const rows = (Array.isArray(others) ? others : []).map(s => {
     const x = idleStrategy(s, o)
-    const both = now.status === 'ok' && x.status === 'ok' && !thin
-    const diffWhy = thin ? 'data' : !both ? 'status' : !now.day || !x.day ? 'no-day' : x.day.util !== now.day.util ? 'share'
+    const whole = now.status === 'ok' && x.status === 'ok', both = whole && !thin && !now.blocked
+    const diffWhy = thin ? 'data' : !whole ? 'status' : now.blocked ? 'unpaid' : !now.day || !x.day ? 'no-day' : x.day.util !== now.day.util ? 'share'
       : x.day.measuredKwh !== now.day.measuredKwh ? 'energy' : null
     return {...x,
       hourDiff: both && now.hour && x.hour ? x.hour.net - now.hour.net : null,
@@ -1517,7 +1520,7 @@ export function idleCompare(current, others, opt = {}) {
       diffWhy}
   })
   const open = rows.filter(x => !x.blocked && !x.assumes.length)
-  const ranked = now.status === 'ok' && !!now.day && !now.assumes.length && open.length > 0 &&
+  const ranked = now.status === 'ok' && !now.blocked && !!now.day && !now.assumes.length && open.length > 0 &&
     open.every(x => x.status === 'ok' && x.diffWhy === null)
   const best = ranked ? open.reduce((a, x) => x.day.net > a.day.net ? x : a, now) : null
   return {current: now, others: rows, ranked, best: best ? best.id : null, analysisOnly: true}
@@ -1766,12 +1769,15 @@ function refKept(store, key, day) {
 }
 
 // ---- The strategies of one machine, from the facts the service has of it ----
-// f: {cards, tier, size, ownJob, rentedNow, tierAt, pool: {rate, at}, rent: {rate, util}, watts: {idle, rented}, ref, settled}
+// f: {cards, tier, size, ownJob, rentedNow, free, job, tierAt, pool: {rate, at}, rent: {rate, util}, watts: {idle, rented}, ref, settled, jobPay}
 //   tier      the tier the machine is rated in now: 'secure' | 'flex' | 'spot'; tierAssumed: true when that is the
 //             listed tier taken in its place (idleFacts): every strategy then assumes 'tier', so nothing is ranked on it
 //   size      the count its cards are priced by: 1 or 8; 0: Lium prices no count this machine fits; null: not known
 //   ownJob    the owner's own job is assigned: Lium pays no idle pay while it is
 //   rentedNow cards under a rental now; tierAt: when the tier last changed
+//   free, job the free cards, and whether Lium's Default Job runs on them (idleStand()). A caller that says no `job` at all gets the
+//             plan without a word on it; null is "not known"
+//   jobPay    what Default Jobs earn, as Lium would have to state it (idleMinimum()). No list the service reads has it: null in use
 //   pool      {rate, at}: the own pool's forecast for one mining card-hour, read at `at`
 //   rent      rate: what the provider gets for one rented card-hour at the present price; util: its own rented share, 0..1
 //   ref       refQuote() for the machine's model and count
@@ -1789,7 +1795,12 @@ function refKept(store, key, day) {
 // own figure for a next card is never taken as a rate. FLEX is the calculator's estimate and assumes what that
 // page assumes ('full-rates'), so it is explained and never ranked. Spot comes with its ceiling already applied
 // (refQuote); 'spot-ceiling' stays among what is not counted only where there was no Secure share to measure it by.
-// Lium's rules as its pages said on 2026-12-22: a tier may change once in 24 hours; a move to Spot waits for a rental to end.
+// Of a partly rented machine only the free cards join the idle ones of another tier; of any other, all its cards do.
+// Spot pays only while Lium's Default Job runs on the idle node. None runs: blocked 'no-default-job' (the present strategy too: it
+// is paid nothing now). Not known, on a part of the cards, or the owner's own job in its place: it assumes one ('job').
+// Secure carries its 80 % minimum (idleMinimum()) as `minimum`. While that applies and its amount is not known it is among what is
+// not counted ('minimum'); a figure handed in lifts the rate to it where the share of the slots is lower, and nothing else.
+// Lium's rules as its pages said on 2026-12-24: a tier may change once in 24 hours; a move to Spot waits for a rental to end.
 // Without a clock a wait cannot be called over: it stands (waitWhy: 'no-clock').
 // out: days to leave out, a Set or a list (marksOut()): the days Lium's own books are known to be too low on. f.settled may then
 // be a list of such samples as well: `realised` is taken from the newest one whose day is not left out (null when none is
@@ -1811,18 +1822,24 @@ export function idlePlan(f, now, out = null) {
   const noBucket = x.size === 0 || sized && quoted !== null && quoted !== x.size
   const rentedNow = nat(x.rentedNow) ? x.rentedNow : 0
   const ceiling = idleObj(ref.secure) && idleFig(ref.secure.share) && ref.secure.old === false
+  const joins = nat(x.free) && x.free > 0 && cards !== null && x.free < cards ? x.free : cards
+  const runs = x.job === undefined ? undefined : x.ownJob === true ? 'own' : IDLE_JOB.includes(x.job) ? x.job : null
   const lium = tt => {
     const q = idleObj(ref[tt]) ? ref[tt] : null, id = tt + '-default', other = tt !== tier, blocked = []
     if (noBucket) blocked.push('no-bucket')
     if (other && wait) blocked.push('tier-wait')
     if (other && tt === 'spot' && rentedNow > 0) blocked.push('rented')
+    if (tt === 'spot' && runs === 'none') blocked.push('no-default-job')
     const use = q && q.old === false && !noBucket && quoted !== null && quoted === x.size
-    const rate = !use ? null : tt !== 'secure' ? q.rate : id === nowId ? q.share
-      : idleFig(q.share) && cards !== null && nat(q.idle) ? slotShare(q.rate, q.cap, q.idle + cards) : null
+    const share = !use ? null : tt !== 'secure' ? q.rate : id === nowId ? q.share
+      : idleFig(q.share) && cards !== null && nat(q.idle) ? slotShare(q.rate, q.cap, q.idle + joins) : null
+    const minimum = tt === 'secure' ? idleMinimum({tier: tt, now: !other && !assumed, job: runs, key: ref.key, pay: x.jobPay}, now) : null
+    const rate = minimum && minimum.usd !== null && idleFig(share) ? Math.max(share, minimum.usd) : share
     return {id, tier: tt, cards, idle: idleFig(rate) ? {rate, at: idleClock(q.at), ttl: 900, source: 'lium-public'} : {}, rent, watts, blocked,
-      uncounted: ['payout-fee', ...(tt === 'secure' ? ['floor', 'rented-extra'] : tt === 'flex' ? ['rented-extra'] : ceiling ? [] : ['spot-ceiling'])],
-      assumes: [...(other ? ['rent', 'util'] : []), ...(id !== nowId ? ['draw'] : []), ...(tt === 'flex' ? ['full-rates'] : []), ...(assumed ? ['tier'] : [])],
-      until: other && wait ? wait : null, needs: sized ? [] : ['size']}
+      uncounted: ['payout-fee', ...(tt === 'secure' ? [...(minimum.state === 'no' || minimum.usd !== null ? [] : ['minimum']), 'rented-extra'] : tt === 'flex' ? ['rented-extra'] : ceiling ? [] : ['spot-ceiling'])],
+      assumes: [...(other ? ['rent', 'util'] : []), ...(id !== nowId ? ['draw'] : []), ...(tt === 'flex' ? ['full-rates'] : []),
+        ...(tt === 'spot' && runs !== undefined && runs !== 'running' && runs !== 'none' ? ['job'] : []), ...(assumed ? ['tier'] : [])],
+      until: other && wait ? wait : null, needs: sized ? [] : ['size'], ...(minimum ? {minimum: {state: minimum.state, usd: minimum.usd}} : {})}
   }
   const pool = idleObj(x.pool) ? x.pool : null, per = pool && idleFig(pool.rate) ? pool.rate : null
   const job = {id: 'own-job', tier, cards, idle: per !== null ? {rate: per, at: idleClock(pool.at), ttl: 6 * 3600, source: 'pool-forecast'} : {},
@@ -1853,6 +1870,7 @@ export function idlePlan(f, now, out = null) {
 // machine's clock may run a little fast; later than that is no reading), and the figure's time is never after `now`.
 // rent.rate: 95 % of the rental price (Lium's Payouts and calculator pages). The draw is the machine's reading now, and
 // only says something while every card is idle, or every card rented.
+// free, job: the cards no rental has now, and Lium's Default Job on them (idleStand()).
 // ref: the quote handed in, as a copy of its own (idleCopy): the caller's object is not the result's.
 // out: days to leave out, a Set or a list (marksOut()). No fact here is read from a day's booked amount, so none changes: the
 // days go into the facts (out, a sorted list) for idlePlan(), which leaves them out and counts them.
@@ -1866,16 +1884,195 @@ export function idleFacts(h, ref, now, size = null, out = null) {
   const read = v => num(v) && v <= t + 120, skip = outSet(out)
   const fresh = own && p && mining > 0 && p.online === true && t !== null && read(p.at) && t - p.at <= 900 && read(p.last) && p.last >= t - 1800 &&
     idleFig(p.usd) && read(p.quote) && t - p.quote < 10800
-  const wall = idleObj(x.power_now) && idleFig(x.power_now.wall_w) ? x.power_now.wall_w : null
+  const wall = idleObj(x.power_now) && idleFig(x.power_now.wall_w) ? x.power_now.wall_w : null, stand = idleStand(x)
   return {
     cards: n, tier: rated || listed, ...(!rated && listed ? {tierAssumed: true} : {}),
     size: size === 0 || REF_SIZES.includes(size) ? size : REF_SIZES.includes(n) ? n : null,
-    ownJob: own, rentedNow: mode('rented'), tierAt: idleClock(pf.since),
+    ownJob: own, rentedNow: mode('rented'), free: stand.free, job: stand.job, tierAt: idleClock(pf.since),
     pool: fresh ? {rate: p.usd / 24 / mining, at: Math.min(t, Math.floor(p.at))} : null,
     rent: {rate: idleFig(x.price) ? x.price * 0.95 : null, util: null},
     watts: {idle: wall !== null && n > 0 && mode('rented') === 0 ? wall : null, rented: wall !== null && n > 0 && mode('rented') === n ? wall : null},
     ref: idleObj(ref) ? idleCopy(ref) : {}, ...(skip ? {out: [...skip].filter(isDay).sort()} : {})
   }
+}
+
+// ---- The optimizer's sheet: what stands now, what Lium asks for, how sure the figures are, and why. All of it is for reading. ----
+// The machine now, from the host as the page gets it: {cards, rented, free, job, pay, watts, rentedWatts, set, rated, moved}
+//   free     cards no rental has; null while the state of a card is not known
+//   job      Lium's Default Job on the free cards: 'running' on all of them, 'part', 'none', 'own' (the owner's own job runs in its
+//            place, and Lium pays no idle pay), null: not known (a silent host, a card of unknown state, nothing free)
+//   pay      Lium's word on the node's idle pay: 'yes', 'no', 'held'; null: not said, a first check still to come, or every card
+//            rented (its word then says nothing of an idle hour)
+//   watts    the free cards' own draw, rentedWatts that of the rented ones, as read, without the rest of the machine; null where
+//            one of them has no reading
+//   set      the tier the owner set, rated the one Lium counts the node in; moved: Lium names another than the set one
+export const IDLE_JOB = ['running', 'part', 'none', 'own']
+const PAY_WORDS = {paid: 'yes', held: 'held', not_paid: 'no', unpaid: 'no', blocked: 'no', ineligible: 'no'}
+export function idleStand(h) {
+  const x = idleObj(h) ? h : {}, cards = (Array.isArray(x.cards) ? x.cards : []).map(c => idleObj(c) ? c : {}), n = cards.length
+  const out = cards.filter(c => c.mode === 'rented'), rest = cards.filter(c => c.mode === 'pearl' || c.mode === 'standby')
+  const known = n > 0 && x.online !== false && out.length + rest.length === n, free = known ? rest.length : null, mining = rest.filter(c => c.mode === 'pearl').length
+  const draw = l => l.length && l.every(c => idleFig(c.watts)) ? idleFin(l.reduce((a, c) => a + c.watts, 0)) : null
+  const pf = idleObj(x.platform) ? x.platform : {}, word = v => typeof v === 'string' && /^[a-z][a-z_]{1,19}$/.test(v) ? v : null, set = word(pf.tier), rated = word(pf.effective)
+  return {cards: n, rented: out.length, free,
+    job: x.ownPearl === true ? 'own' : !free ? null : mining === free ? 'running' : mining ? 'part' : 'none',
+    pay: free && typeof x.paid === 'string' && Object.hasOwn(PAY_WORDS, x.paid) ? PAY_WORDS[x.paid] : null,
+    watts: known ? draw(rest) : null, rentedWatts: known ? draw(out) : null, set, rated, moved: set !== null && rated !== null && set !== rated}
+}
+// The 80 % minimum of idle pay, as Lium's Idle pay page states it (read 2026-12-24): Secure only, only while a Lium Default Job runs
+// on the idle node, and 80 % of what Default Jobs earn per GPU-hour on the same model AND count, once Lium has 24 GPU-hours of
+// them in 24 hours. Nothing is 80 % of the target rate, of an estimate or of a booked amount; Spot and FLEX have no such minimum.
+// q: {tier, now, job, key, pay}. now: Lium itself counts the node in that tier. key: refKey() of the machine. pay: {usd, hours,
+// key, source, at}: what Default Jobs earned a GPU-hour, over how many GPU-hours, for which model and count, who said so and when.
+// Lium publishes that nowhere the service reads, so in use there is none, and none is worked out here in its place.
+// Returns {state, usd, why}. state: 'applies'; 'would' (another tier now, or the tier not confirmed); 'no' (why: 'tier', 'job',
+// 'hours'); 'unknown' (why 'job'). usd: the minimum of one idle GPU-hour, only from such a figure; else null, with why:
+// 'unpublished', 'source', 'other' (of another model or count), 'stale'.
+export const MINIMUM = {share: 0.8, hours: 24, fresh: 86400}
+export function idleMinimum(q, now) {
+  const x = idleObj(q) ? q : {}, t = idleClock(now), p = idleObj(x.pay) ? x.pay : null
+  if (x.tier !== 'secure') return {state: 'no', usd: null, why: 'tier'}
+  if (x.job === 'none') return {state: 'no', usd: null, why: 'job'}
+  if (x.job !== 'running' && x.job !== 'part') return {state: 'unknown', usd: null, why: 'job'}
+  const state = x.now === true ? 'applies' : 'would', none = why => ({state, usd: null, why})
+  if (!p || !idleFig(p.usd)) return none('unpublished')
+  const at = idleClock(p.at)
+  if (typeof p.source !== 'string' || !p.source || at === null) return none('source')
+  if (typeof x.key !== 'string' || p.key !== x.key) return none('other')
+  if (t === null || t < at || t - at > MINIMUM.fresh) return none('stale')
+  if (!idleFig(p.hours)) return none('source')
+  if (p.hours < MINIMUM.hours) return {state: 'no', usd: null, why: 'hours'}
+  return {state, usd: MINIMUM.share * p.usd, why: null}
+}
+// What Lium asks of a machine for idle pay in any tier, as far as the host reports it: the node disk 1.5 times the GPU memory or more, the RAM
+// half of it or more. Each {state: 'yes' | 'no' | 'unknown', has, need} in GB. A host reads its memory and disk in GB or in GiB (it
+// does not say which), so what is met in one of the two alone is 'unknown'. The score, the ports and the price limit are not reported.
+export const NEEDS = {disk: 1.5, ram: 0.5}
+export function idleNeeds(h) {
+  const x = idleObj(h) ? h : {}, cards = Array.isArray(x.cards) ? x.cards : [], sys = idleObj(x.sys) ? x.sys : {}
+  const gpu = cards.length && cards.every(c => idleObj(c) && idleFig(c.vram) && c.vram > 0) ? cards.reduce((a, c) => a + c.vram, 0) / 1024 : null
+  const one = (has, times) => {
+    const need = gpu === null ? null : gpu * times, v = idleFig(has) && has > 0 ? has : null
+    return {state: need === null || v === null ? 'unknown' : v >= need * 1.0737418 ? 'yes' : v < need ? 'no' : 'unknown', has: v, need}
+  }
+  return {disk: one(sys.disk_total, NEEDS.disk), ram: one(sys.mem_total, NEEDS.ram)}
+}
+// Whether the machine can be in each tier: {secure, flex, spot}, each {state, why}. state: 'now' (Lium counts it there), 'set' (the owner
+// set it and Lium counts the node in another), 'yes' (Lium told the host so within `fresh` seconds), 'no' and 'unknown'. why, for 'no': 'tier-wait', 'rented', 'cluster', 'flex', 'other'.
+// The tier is Lium's own word for the node (platform.effective), never the one that was set: after a move by Lium the set one is
+// not taken for granted. FLEX: the host gets no answer about it, so it stays unknown unless a wait stands in its way.
+// wait: idlePlan()'s (until when a tier cannot be changed), or null.
+export function idleTiers(h, wait, now, fresh = 1800) {
+  const x = idleObj(h) ? h : {}, t = idleClock(now), s = idleObj(x.switch) ? x.switch : {}, stand = idleStand(x), at = idleClock(s.at)
+  const heard = at !== null && t !== null && t - at <= fresh && at - t <= 120
+  const words = {rented: 'rented', recent_tier_change: 'tier-wait', cluster_member: 'cluster', flex_pinned: 'flex', other: 'other'}
+  const one = tier => {
+    if (stand.rated === tier) return {state: 'now', why: []}
+    if (stand.moved && stand.set === tier) return {state: 'set', why: []}
+    const said = heard && idleObj(s[tier]) ? s[tier] : null, why = []
+    if (idleClock(wait) !== null) why.push('tier-wait')
+    if (tier === 'spot' && stand.rented > 0) why.push('rented')
+    if (said && said.ok === false) for (const w of Array.isArray(said.why) && said.why.length ? said.why : ['other']) { const k = Object.hasOwn(words, w) ? words[w] : 'other'; if (!why.includes(k)) why.push(k) }
+    return {state: why.length ? 'no' : said && said.ok === true ? 'yes' : 'unknown', why}
+  }
+  return {secure: one('secure'), flex: one('flex'), spot: one('spot')}
+}
+// The plan for the free cards of a partly rented machine, as they stand now: the same rates, the free cards alone, their own draw, and
+// not an hour of them rented. The machine's own draw at rest runs for the rental anyway and is not laid on them. null unless some
+// cards are rented and some are free. idleCompare() reads it as any other plan.
+export function idleFree(plan, stand) {
+  const p = idleObj(plan) ? plan : {}, s = idleObj(stand) ? stand : {}
+  if (!idleObj(p.current) || !Array.isArray(p.others) || !(nat(s.free) && s.free > 0 && nat(s.rented) && s.rented > 0)) return null
+  const of = y => ({...y, cards: s.free, rent: {rate: null, bonus: null, util: 0, utilSource: null}, watts: {idle: idleFig(s.watts) ? s.watts : null, rented: null}, kwh: null,
+    assumes: idleWords(y.assumes).filter(w => w !== 'rent' && w !== 'util')})
+  return {...p, current: of(p.current), others: p.others.filter(idleObj).map(of)}
+}
+// What the machine's idle time was paid of late, from days that can be relied on: {n, from, to, low, median, high, usd, hours} or null.
+// rows: its days as idleDays() takes them; cut: daysOut() of them (or its days, a Set or a list), whose days are left out, as is a day Lium itself called wrong (odd), one
+// that is not settled and one without a rate. usd and hours: all of those days together. Only the idle pay of a day is read: an
+// adjustment on that day (adj), a credit or a correction of earlier days, is another line of the ledger and never comes in here.
+export function idleReal(rows, cut) {
+  const out = outSet(idleObj(cut) && !(cut instanceof Set) ? cut.out : cut)
+  const kept = (Array.isArray(rows) ? rows : []).filter(d => idleObj(d) && isDay(d.day) && d.settled === true && d.today !== true && d.odd !== true && !(out && out.has(d.day)) && idleRate(d) !== null)
+    .sort((a, b) => a.day < b.day ? -1 : 1), rates = kept.map(d => usd(idleRate(d)))
+  return rates.length ? {n: rates.length, from: kept[0].day, to: kept.at(-1).day, low: Math.min(...rates), median: median(rates), high: Math.max(...rates),
+    usd: usd(kept.reduce((a, d) => a + d.pay, 0)), hours: kept.reduce((a, d) => a + d.secs, 0) / HOUR} : null
+}
+// One hour of one card, idle beside rented: {idle, rented, share}. idle and rented: {gross, power, net, perKwh}, each figure null where
+// something of it is not known. s: idleStrategy()'s answer; w: {idle, rented} the draw it was worked out with, n: {idle, rented} the cards
+// that draw it; rent: the provider's share of a rented card-hour. perKwh: dollars for each kWh the card's part of the draw takes.
+// share: the idle hour's pay as a part of the rented one's. The rented extra and the payout fee are in neither.
+export function idleHours(s, w, n, rent, price) {
+  const x = idleObj(s) ? s : {}, watts = idleObj(w) ? w : {}, cards = idleObj(n) ? n : {}
+  const one = (gross, draw, count) => {
+    const kw = idleFig(draw) && nat(count) && count > 0 ? draw / 1000 / count : null, power = kw !== null && idleFig(price) ? kw * price : null, g = idleFig(gross) ? gross : null
+    return {gross: g, power, net: g !== null && power !== null ? g - power : null, perKwh: g !== null && kw ? idleFin(g / kw) : null}
+  }
+  const idle = one(idleObj(x.hour) ? x.hour.gross : null, watts.idle, cards.idle), rented = one(rent, watts.rented, cards.rented)
+  return {idle, rented, share: idle.gross !== null && rented.gross ? idleFin(idle.gross / rented.gross) : null}
+}
+// How far the estimate of the present strategy can be relied on: {level, why}, level 'high' | 'medium' | 'low' | 'none', why the
+// reasons of that very level (none for 'high').
+//   none    'figure'  no exact figure for an idle hour
+//           'days'    fewer than IDLE.days (3) reliable settled days
+//   low     'unpaid'  Lium does not pay the node's idle time now, or the strategy cannot pay now
+//           'tier'    the tier is the listed one, not confirmed by Lium
+//           'job'     no word that a Default Job runs, where the pay hangs on it
+//           'apart'   the settled rate lies more than IDLE.warn (30 %) from the estimate
+//   medium  'few'     fewer than IDLE.base (7) reliable settled days
+//           'near'    the settled rate lies more than IDLE.watch (15 %) from it
+//           'spread'  the settled days lie further from each other than IDLE.high (50 %) of their median
+//           'full-rates'  the rate is Lium's FLEX estimate; 'draw' a part of the draw alone; 'what-if' a typed value is used
+//   high    none of these
+// q: {s: idleStrategy(), real: idleReal(), stand: idleStand(), part, whatIf}. part: the figures are for the free cards alone.
+export function idleTrust(q) {
+  const x = idleObj(q) ? q : {}, s = idleObj(x.s) ? x.s : {}, r = idleObj(x.real) ? x.real : null, n = r && nat(r.n) ? r.n : 0, takes = idleWords(s.assumes)
+  const pay = s.status === 'ok' && idleObj(s.hour) && idleFig(s.hour.gross) ? s.hour.gross : null, off = pay && r && idleFig(r.median) ? Math.abs(r.median - pay) / pay : null
+  const say = l => l.filter(([, on]) => on).map(([k]) => k)
+  const none = say([['figure', pay === null], ['days', n < IDLE.days]])
+  if (none.length) return {level: 'none', why: none}
+  const low = say([['unpaid', s.blocked === true || idleObj(x.stand) && x.stand.pay === 'no'], ['tier', takes.includes('tier')], ['job', takes.includes('job')], ['apart', off === null || off > IDLE.warn]])
+  if (low.length) return {level: 'low', why: low}
+  const mid = say([['few', n < IDLE.base], ['near', off > IDLE.watch], ['spread', r.median > 0 && (r.high - r.low) / r.median > IDLE.high], ['full-rates', takes.includes('full-rates')], ['draw', x.part === true], ['what-if', x.whatIf === true]])
+  return mid.length ? {level: 'medium', why: mid} : {level: 'high', why: []}
+}
+// The one sentence of the sheet, as a word: {k, id, diff}. It names no order, and nothing acts on it.
+//   'unpaid'  Lium does not pay the node's idle time now: that comes before any comparison
+//   'days'    fewer reliable settled days than IDLE.days: nothing is compared
+//   'blank'   the present strategy has no whole figure
+//   'best', 'other'  ranked by idleCompare(): the present one, or the one named, has the highest net a day
+//   'more'    another one shows a higher net for an idle hour, but rests on assumptions; id, diff: the highest of them
+//   'keep'    none that could be compared shows a higher one
+//   'alone'   there is nothing to compare with
+// c: idleCompare()'s answer; days: the reliable settled days; stand: idleStand().
+export function idleWhy(c, days, stand) {
+  const x = idleObj(c) ? c : {}, s = idleObj(x.current) ? x.current : {}, none = k => ({k, id: null, diff: null})
+  if (s.blocked === true && idleWords(s.why).includes('blocked:no-default-job') || idleObj(stand) && stand.pay === 'no' && s.id !== 'own-job') return none('unpaid')
+  if (!(nat(days) && days >= IDLE.days)) return none('days')
+  if (s.status !== 'ok') return none('blank')
+  if (x.ranked === true) return x.best === s.id ? none('best') : {k: 'other', id: idleTag(x.best), diff: null}
+  const rows = (Array.isArray(x.others) ? x.others : []).filter(y => idleObj(y) && num(y.hourDiff))
+  if (!rows.length) return none('alone')
+  const top = rows.reduce((a, y) => y.hourDiff > a.hourDiff ? y : a)
+  return top.hourDiff >= 0.0005 ? {k: 'more', id: idleTag(top.id), diff: top.hourDiff} : none('keep')
+}
+// The power limit of a card and what Lium lets it be (its GPU power cap and Troubleshooting pages, read 2026-12-24): on the host not under 80 % of
+// the card's default, not under 90 % while it is rented (or the limit the rental began with), and for the Pearl job 70 % of the default
+// or, for some models, a figure of its own. c: a card with its limit now (cap) and, where the host reports it (none does today), its
+// default (def). named: what Lium says of this very model, {base, least}, from the caller: base stands in for a default that is not
+// reported, least is the Pearl job's own figure. Returns {now, base, least, most, rented, whole, state}: least the lowest limit that
+// keeps every rule that can be told, most the default; whole: whether all of them could be told. state: 'below', 'least', 'room',
+// 'above' (over the default), 'unknown'. It says what is allowed and nothing of what a limit would earn: the hash rate at another
+// one is not known.
+export const POWER_RULE = {host: 0.8, rented: 0.9, pearl: 0.7}
+export function powerRoom(c, named = null) {
+  const x = idleObj(c) ? c : {}, own = idleObj(named) ? named : {}, watt = v => idleFig(v) && v > 0 ? v : null
+  const now = watt(x.cap), base = watt(x.def) ?? watt(own.base), rented = x.mode === 'rented'
+  const pearl = rented ? null : watt(own.least) ?? (base === null ? null : base * POWER_RULE.pearl)
+  const least = [base === null ? null : base * (rented ? POWER_RULE.rented : POWER_RULE.host), pearl].filter(v => v !== null)
+  const low = least.length ? Math.max(...least) : null
+  return {now, base, least: low, most: base, rented, whole: base !== null,
+    state: now === null || low === null ? 'unknown' : now < low - 0.5 ? 'below' : base !== null && now > base + 0.5 ? 'above' : now <= low + 0.5 ? 'least' : 'room'}
 }
 // ---- Marks: what someone with standing said about a day's money, kept beside the ledger (owner, 2026-12-22) ----
 // A mark is content, not code: a row written by hand from Lium's own words (its support, an announcement), with where and

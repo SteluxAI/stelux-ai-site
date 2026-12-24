@@ -3358,32 +3358,61 @@ dialog[data-kind=iopt]{width:min(920px,94vw)}
 .ioin i{flex:none;padding-inline-end:10px;font-style:normal;font-size:12px;line-height:34px;color:var(--muted)}
 .iofield small{display:block;margin-top:5px;font-size:11.5px;line-height:1.4;color:var(--muted)}
 .iofield small[data-src=whatif]{color:var(--orange)}.iofield small[data-src=page]{color:var(--blue)}
-.iocards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
-.iocard{min-width:0;padding:14px 16px;border:1px solid var(--line);background:#ffffff03}
-.iocard.now{border-color:#80f4d059}
+.iocard.now{min-width:0;margin-top:14px;padding:14px 16px 4px;border:1px solid #80f4d059;background:#ffffff03}
+.iotrust{margin-inline-start:auto}
+.iolines{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none;font-size:12.5px;line-height:1.5;color:#dfe5ea}
+.iolines li{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;margin:0;padding:0}
+.ioest{color:var(--muted)}
+/* The other strategies: a line each, the notes under it when it is opened. The columns' names stand once, above. */
+.iocards{margin-top:14px;border-top:1px solid var(--line)}
+.iocols,details.iocard>summary{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,108px) 14px;gap:4px 12px;align-items:center}
+.iocols{padding:9px 0;font-size:11.5px;line-height:1.3;color:var(--muted)}.iocols span:not(:first-child){text-align:end}
+details.iocard{margin:0;border-top:1px solid var(--line)}
+details.iocard>summary{min-height:54px;padding:8px 0;color:var(--text)}
+details.iocard>summary::before{order:9;margin:0 3px 0 0;justify-self:end;color:var(--muted);transform:rotate(45deg);translate:0 -2px}
+details.iocard[open]>summary::before{transform:rotate(-135deg);translate:0 1px}
+.ionum{display:grid;justify-items:end;gap:1px;font-variant-numeric:tabular-nums}.ionum>b{font-size:14.5px;font-weight:var(--more);line-height:1.25}
+details.iocard .ionotes{margin:0 0 12px;padding-top:10px}
+.iosheet summary .badge{margin:0}
+/* A folded part of the sheet: its name, and what it holds in a few words. */
+.iofold{margin:0;border-top:1px solid var(--line)}
+.iofold>summary{min-height:46px;padding:0;color:var(--text);font-size:13.5px}
+.iofold>summary::before{order:3;margin:0 3px;color:var(--muted);transform:rotate(45deg);translate:0 -2px}
+.iofold[open]>summary::before{transform:rotate(-135deg);translate:0 1px}
+.iofold>summary>small{flex:1 1 0!important;min-width:0;margin:0!important;text-align:end;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.iofold>summary>span:only-child{flex:1}
+.iofold .ionotes{margin:0 0 12px;padding:0;border:0}
+.iosheet .iowhat{margin-top:10px;border-bottom:1px solid var(--line)}.iosheet .iowhat .ioform{margin-top:4px}
 .iohead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:24px}
 .iohead b{font-size:14px;font-weight:var(--more)}
 .iohead .badge{padding:1px 8px;font-size:12px}
 .iofigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin:12px 0 0}
 .iofigs dt{margin:0;font-size:11.5px;font-weight:400;line-height:1.3;color:var(--muted)}
 .iofigs dd{margin:3px 0 0;font-size:16px;font-weight:var(--more);line-height:1.25;color:var(--text);font-variant-numeric:tabular-nums}
-.iodiff{display:block;margin-top:2px;font-size:11.5px;color:var(--muted)}
+.iofigs small{display:block;margin-top:1px;font-size:11.5px;line-height:1.35;color:var(--muted)}
+/* Name, figure and note of the tiles in one row stand at one height, whatever wraps. */
+.iocard.now .iofigs{gap:0 12px;padding-bottom:4px}.iocard.now .iofigs>div{display:grid;grid-template-rows:subgrid;grid-row:span 3;margin-bottom:10px}.iocard.now .iofigs dt{align-self:end}
+.iodiff{display:block;font-size:11.5px;color:var(--muted)}
 .iodiff b{font-weight:600;color:var(--mint)}.iodiff.orange b{color:var(--orange)}
 .ionotes{display:grid;gap:5px;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);list-style:none;font-size:12.5px;line-height:1.45}
 .ionotes li{display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr);gap:10px}
 .ionotes li{margin:0;padding:0}.ionotes span{color:var(--muted);font-size:inherit}.ionotes b{font-weight:400;color:#dfe5ea}
-.iosay{margin:16px 0 0;font-size:13.5px;line-height:1.55}
+.iosay{margin:10px 0 0;font-size:13.5px;line-height:1.55}
 .iosheet .proask{border-radius:0;margin-top:10px}
 .ioabout{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13.5px;line-height:1.55}
 .ioabout li{position:relative;padding-inline-start:16px}
 .ioabout li::before{content:"";position:absolute;inset-inline-start:2px;top:.62em;width:5px;height:5px;background:var(--mint);opacity:.7}
-.iodiff b{white-space:nowrap}
-.iobase{margin-top:16px;padding:0;border:0}
+.iodiff b{white-space:nowrap}.iodiff.none b{color:var(--muted)}
 .iosay.orange{color:var(--orange)}
 @media(max-width:640px){
  dialog[data-kind=iopt]{width:100%}.iosheet .ioform{grid-template-columns:repeat(2,minmax(0,1fr))}
- .iocards{grid-template-columns:minmax(0,1fr)}
- .iofigs dd{font-size:15px}.iofigs dt{min-height:2.6em}
+ /* On a phone a strategy's name has a line of its own over its three figures. */
+ .iocard.now{padding:12px 12px 2px}
+ .iocols,details.iocard>summary{grid-template-columns:repeat(3,minmax(0,1fr)) 14px;gap:4px 8px}
+ .iocols span:first-child{grid-column:1/-1}.iocols span:not(:first-child){text-align:start}
+ details.iocard>summary>.iohead{grid-column:1/4}.ionum{justify-items:start}
+ details.iocard>summary::before{order:0;grid-column:4;grid-row:1}
+ .iocard.now .iofigs{gap:0 8px}.iofigs dd{font-size:15px}
  .ionotes li{grid-template-columns:minmax(0,1fr);gap:0}
 }
 /* ---- Long words in narrow places (every page and sheet in 17 languages, 2026-12-23) ---- */
