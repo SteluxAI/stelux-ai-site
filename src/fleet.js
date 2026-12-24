@@ -12385,8 +12385,8 @@ function render(){
  gcKeep()
  ahead()
  changing()
- laid(()=>{gcKeep();for(const f of q?.after||[])f()})
- lsSoon()
+ // Only once all of the page is in: on a host's own page the Lium settings that wait for a second answer stand in a later part.
+ laid(()=>{gcKeep();lsSoon();for(const f of q?.after||[])f()})
  readOpened()
 }
 function render1(){
