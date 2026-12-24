@@ -2743,7 +2743,10 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 @container (max-width:484px){
  .host .hbase .hostpower,.host .hbase .host-foot{display:contents}
  .host .hbase .hostpower svg{display:none}
- .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):first-child{flex:1 1 0;min-width:88px}
+ /* The income stands beside the two figures where its whole name has room, else on a row of its own: a name is never cut, and nothing
+    stands out over the card (2026-12-24: "Pago por in…", and an item without a rate made a phone's page wider than its screen). */
+ .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):first-child{flex:1 1 0;min-width:min-content}
+ .host .hbase .host-foot>:is(.pearl,.poolfoot,.pay):first-child>b{min-width:74px}
  .host .hbase .hostpower~.host-foot>:is(.pearl,.poolfoot,.pay):first-child{padding-inline-start:14px}
  /* The unit behind the figure is there whole or not at all: where it has no room it wraps to a second line, out of sight (owner's phone, 2026-12-23). */
  .host .hbase .host-foot>:is(.pearl,.poolfoot)>b{white-space:normal;text-overflow:clip}
