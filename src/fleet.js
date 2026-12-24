@@ -624,6 +624,8 @@ function demo(){
      lium:{at:time-40,pause:null,notice:i?{start:time+2*86400+5*3600,end:time+2*86400+6*3600,late:false,removal:false,finished:false}:null,rented:i?0:1,state:i?'listed':'rented',flex:false},
      // No price: the sample has no price controls (quick-ui.js is the private page's alone).
      direct:['tier','pause','recheck','later'],asked:{secure:+(floor+.05).toFixed(2)},
+     // Fictional limits for the asking price and a fictional reliability, as Lium names both for a machine.
+     priceRef:{at:time-300,min:+(floor-.05).toFixed(2),max:+(floor*3).toFixed(2),soft:+(floor+.2).toFixed(2)},trust:{rel:i?99.6:99.1,seen:time-60,ok:true,at:time-40},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
  // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
@@ -8544,7 +8546,7 @@ function rentKvs(h){
 // public list) and apart from them the owner's range, which is no limit of Lium's. Spot has no least price; Secure and FLEX have.
 function priceLimits(h){
  const r=h.priceRef,n=h.cards.length,tier=tierKey(h.platform?.effective)||tierKey(h.platform?.tier),per=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
- const least=tier==='spot'?T('no minimum','无下限'):N(r?.min)?price(r.min):'—',allows=T('Lium allows','Lium 允许的价格'),soft=T('Idle pay up to','空闲补助价格上限')
+ const least=tier==='spot'?T('no minimum','无下限'):N(r?.min)?price(r.min):'—',allows=T('Lium allows','Lium 允许的价格'),soft=T('Idle pay up to a price of','空闲补助价格上限')
  return `<details class="ps-limits"><summary>${T('Price and limits','价格与限制')}</summary>${kv(T('Listing per GPU','每卡挂牌'),price(h.price)+per)}${n>1&&N(h.price)?kv(T(`Listing for all ${n} GPUs`,`${n} 张卡合计`),price(h.price*n)+` <small>${T('/ h','/ 小时')}</small>`):''}
  ${kv(T('Mode','模式'),tierText(tier))}${kv(allows+hint(allows,T('Lium\'s own limits for this GPU model, from its public list. A price outside them is refused by Lium.','Lium 对这个显卡型号的限制，来自它的公开列表。超出时 Lium 会拒绝。')),r?`${least} – ${N(r.max)?price(r.max):'—'}`:T('Not read yet','还没有读到'))}
  ${N(r?.soft)?kv(soft+hint(soft,T('Above this price Lium pays no idle pay for the GPU.','高于这个价格，Lium 不给这张卡空闲补助。')),price(r.soft)):''}${kv(T('Your own range','你自己的区间'),price(h.floor)+' – '+price(h.ceiling))}
@@ -9679,7 +9681,7 @@ function openRisk(k,i){
   ${kv(T('GPUs rented','出租中的显卡'),r.n)}${kv(T('GPUs seen','检测到的显卡'),r.gpus?`${r.gpus.seen} / ${r.gpus.expected}`:T('Not read','未读到'))}${r.gpus?.missing?kv(T('Missing GPUs','缺失的显卡'),`<span class="orange">${r.gpus.missing}</span>`):''}
   ${kv(T('GPU hardware errors','显卡硬件错误'),`${T('Not known','未知')}<small class="after">${T('not reported by the host','主机没有上报')}</small>`)}
   ${kv(T('Node at Lium','Lium 上的节点'),r.state==='unknown'?T('Not known','未知'):r.down.state==='up'?T('Online','在线'):r.down.mins?T(`Not passing for ${r.down.mins} min`,`未通过已 ${r.down.mins} 分钟`):T('Not passing','未通过'))}${kv(T('Renter\'s billing','租客计费'),bill)}
-  ${kv(T('Penalty at most','最多可能罚'),most)}${r.notice?kv(T('Maintenance notice','维护通知'),r.notice==='late'?T('Late notice: no waiver','临时通知：不免罚'):T('In force','生效中')):''}
+  ${kv(T('Penalty at most','最多可能罚'),most)}${r.notice?kv(T('Maintenance notice','维护通知'),r.notice==='late'?T('Late Notice: owed in full','临时通知：仍要全额承担'):T('In force','生效中')):''}
   <p class="dnote">${T('Only if a Secure or FLEX rental ends while the node is down: 24 hours of its full price. Nothing is due when the node is back first, and Spot rentals are never charged. This amount is in no income figure; only what Lium books is.','只有 Secure 或 FLEX 租约在节点掉线期间结束才会罚：该租约 24 小时全价。节点先恢复就不罚，Spot 租约从不罚。这个数不计入任何收益，只有 Lium 实际记账的才算。')} ${docLink('https://docs.lium.io/providers/rewards/penalties',T('Lium\'s rule','Lium 规则'))}</p>
   <p class="dnote">${T('A GPU that is still listed but reports a fault does not stop the billing. A notice 24 hours ahead (48 for more than an hour) waives the penalty.','显卡仍在列表里但报错，不会停止计费。提前 24 小时发维护通知（超过 1 小时的维护要 48 小时）可以免罚。')}</p>`,false,'risk')
 }
