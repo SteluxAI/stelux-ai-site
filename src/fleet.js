@@ -8972,6 +8972,8 @@ const softPay=v=>!v||v==='not_paid'||v==='pending'
 // Lium's word for a host that was rented in the last cycle (some 72 minutes; seen while it still is, too). Its documents do not name the word. Idle pay is
 // counted by the cycle, so nothing is wrong.
 const justLeft=v=>v==='rented_last_cycle'
+// With every card rented these are its normal states: they say nothing against its idle hours before the rental (liumPays()).
+const restPay=v=>softPay(v)||justLeft(v)||v==='pending_first_check'
 const payTone=h=>h.paid==='paid'?'green':h.paid==='pending_first_check'||justLeft(h.paid)?'gray':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
 // A node the platform shows offline, for a moment so far.
 const blip=h=>h.online===false&&mending(h,'offline')
