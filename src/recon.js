@@ -2071,22 +2071,23 @@ export function idleWhy(c, days, stand) {
   const rows = (Array.isArray(x.others) ? x.others : []).filter(y => idleObj(y) && num(y.hourDiff))
   if (!rows.length) return none('alone')
   const top = rows.reduce((a, y) => y.hourDiff > a.hourDiff ? y : a)
-  return top.hourDiff >= 0.0005 ? {k: 'more', id: idleTag(top.id), diff: top.hourDiff} : none('keep')
+  return Math.round(top.hourDiff * 1000) >= 1 ? {k: 'more', id: idleTag(top.id), diff: top.hourDiff} : none('keep')
 }
 // The power limit of a card and what Lium lets it be (its GPU power cap and Troubleshooting pages, read 2026-12-24): on the host not under 80 % of
-// the card's default, not under 90 % while it is rented (or the limit the rental began with), and for the Pearl job 70 % of the default
+// the card's default, not under 90 % while it is rented (or the limit the rental began with), and for the Pearl job its own share (POWER_RULE) of the default
 // or, for some models, a figure of its own. c: a card with its limit now (cap) and, where the host reports it (none does today), its
 // default (def). named: what Lium says of this very model, {base, least}, from the caller: base stands in for a default that is not
 // reported, least is the Pearl job's own figure. Returns {now, base, least, most, rented, whole, state}: least the lowest limit that
 // keeps every rule that can be told, most the default; whole: whether all of them could be told. state: 'below', 'least', 'room',
 // 'above' (over the default), 'unknown'. It says what is allowed and nothing of what a limit would earn: the hash rate at another
 // one is not known.
-export const POWER_RULE = {host: 0.8, rented: 0.9, pearl: 0.7}
+// The shares are whole percents of a card's default power limit: watts, never money.
+export const POWER_RULE = {host: 80, rented: 90, pearl: 70}
 export function powerRoom(c, named = null) {
   const x = idleObj(c) ? c : {}, own = idleObj(named) ? named : {}, watt = v => idleFig(v) && v > 0 ? v : null
   const now = watt(x.cap), base = watt(x.def) ?? watt(own.base), rented = x.mode === 'rented'
-  const pearl = rented ? null : watt(own.least) ?? (base === null ? null : base * POWER_RULE.pearl)
-  const least = [base === null ? null : base * (rented ? POWER_RULE.rented : POWER_RULE.host), pearl].filter(v => v !== null)
+  const pearl = rented ? null : watt(own.least) ?? (base === null ? null : base * POWER_RULE.pearl / 100)
+  const least = [base === null ? null : base * (rented ? POWER_RULE.rented : POWER_RULE.host) / 100, pearl].filter(v => v !== null)
   const low = least.length ? Math.max(...least) : null
   return {now, base, least: low, most: base, rented, whole: base !== null,
     state: now === null || low === null ? 'unknown' : now < low - 0.5 ? 'below' : base !== null && now > base + 0.5 ? 'above' : now <= low + 0.5 ? 'least' : 'room'}

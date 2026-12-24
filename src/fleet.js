@@ -7489,10 +7489,10 @@ const LIUM_NODES='https://provider.lium.io/nodes'
 // idle, no penalty, but FLEX all the same, back to Secure after 24 hours once no Secure rental pins it.
 const swapRule=()=>T('Since 17 December 2026 (Secure rentals from 14:00 UTC): replacing the node\'s whole GPU set with another of the same model and count during a Secure rental costs 24 hours of that rental\'s price, even with a notice or a quick restart, and the node switches to FLEX. Replaced while idle: no penalty, but it still switches to FLEX and can go back to Secure after 24 hours, once no Secure rental pins it. Clock locks and unlocks are not a swap.','2026-12-17 起（UTC 14:00 之后开始的 Secure 租约）：Secure 出租期间把整组显卡换成同型号、同数量的另一组，罚该租约 24 小时租金，提前发维护通知或马上恢复都不能免，节点还会转成 FLEX。没人租时换卡不罚，但同样转成 FLEX，24 小时后且没有 Secure 租约时才能改回 Secure。锁频和解锁不算换卡。')
 // On a Secure host's page, above its maintenance: with a rental running, what a swap would cost now (each rented card's contract
-// rate × 24 h; no amount where one of them is not known); idle, that a swap moves it to FLEX.
+// rate × 24 h, of the rentals the rule holds for; no amount where a price or a rental's terms are not known); idle, that a swap moves it to FLEX.
 function swapNote(h){
  if(modeOf(h).tier!=='secure')return ''
- const out=h.cards.filter(c=>c.mode==='rented'),now=hostRents(h),fine=N(now.usd)&&!now.unknown?now.usd*24:0
+ const out=h.cards.filter(c=>c.mode==='rented'),x=R.exposure(R.rentalsOf(h,leaseRecs(h)),'move'),fine=x.blank||x.unsure?0:x.usd
  const rule=` <a href="https://docs.lium.io/providers/rewards/penalties" target="_blank" rel="noopener noreferrer">${T('Lium\'s rule','Lium 规则')} <span aria-hidden="true">↗</span></a>`
  return out.length?`<p class="orange swapnote">${fine>0?T(`A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price (about ${usd(fine)} now) and switches the node to FLEX; a notice does not waive it.`,`Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金（按合同价约 ${usd(fine)}），节点还会转成 FLEX；提前发维护通知也不能免。`):T('A Secure rental is running: do not swap GPUs now. Replacing the whole GPU set costs that rental 24 hours of its price and switches the node to FLEX; a notice does not waive it.','Secure 租约进行中，现在不要换显卡：换整组显卡会罚这笔租约 24 小时租金，节点还会转成 FLEX；提前发维护通知也不能免。')}${rule}</p>`
   :`<p class="dnote swapnote">${T('Swapping GPUs: on a Secure node, replacing the whole GPU set switches it to FLEX even while idle (no penalty then); it can go back to Secure after 24 hours.','换卡提示：Secure 主机换整组显卡，即使没人租也会转成 FLEX（空闲时不罚款），24 小时后才能改回 Secure。')}${rule}</p>`
@@ -9019,10 +9019,9 @@ function ioPower(h){
  const say=r=>[r.now===null?T('limit not reported','未上报上限'):T(`now ${w(r.now)}`,`现在 ${w(r.now)}`),r.least===null?T('default not reported','未上报默认值'):r.most===null?T(`at least ${w(r.least)}, default not reported`,`至少 ${w(r.least)}，未上报默认值`):T(`allowed ${w(r.least)} to ${w(r.most)}`,`允许 ${w(r.least)} 至 ${w(r.most)}`),
   r.state==='below'?`<span class="orange">${T('under Lium\'s limit','低于 Lium 的下限')}</span>`:'',r.rented?T('rented: leave it as it is','出租中：不要改动'):''].filter(Boolean).join(' · ')
  return ioFold('power',T('Power limit','功耗上限'),lows.length?`<span class="orange">${T('under Lium\'s limit','低于 Lium 的下限')}</span>`:caps.some(v=>v===null)?'—':caps.map(w).join(' / '),
-  ioList([...list.map(g=>['GPU '+g.on.join(', '),say(g.r)]),[T('Lium\'s limits','Lium 的限制'),T(`not under ${pct0(R.POWER_RULE.host)} of the card's default, ${pct0(R.POWER_RULE.rented)} while it is rented`,`不低于默认值的 ${pct0(R.POWER_RULE.host)}，出租中不低于 ${pct0(R.POWER_RULE.rented)}`)],
+  ioList([...list.map(g=>['GPU '+g.on.join(', '),say(g.r)]),[T('Lium\'s limits','Lium 的限制'),T(`not under ${R.POWER_RULE.host}% of the card's default, ${R.POWER_RULE.rented}% while it is rented`,`不低于默认值的 ${R.POWER_RULE.host}%，出租中不低于 ${R.POWER_RULE.rented}%`)],
    [T('When','时机'),T('not while the Pearl job runs','不要在 Pearl 任务运行时改')],[T('What it would earn','改后收益'),T('not known: no hash rate at another limit is on file. Try a draw under Inputs.','未知：没有其他上限下的算力数据。可以在「输入」里填功耗试算。')]])+`<p class="dnote">${T('This sheet changes no power limit.','本页不会改动功耗上限。')}</p>`)
 }
-const pct0=x=>Math.round(x*100)+'%'
 function ioOut(h,plan){
  const c=ioCompare(h,plan),{cmp,sure,trust,part}=c,left=outSay(sure.cut),real=sure.real,may=R.idleTiers(h,plan.wait,data.time),needs=R.idleNeeds(h),met=k=>({yes:T('met','达标'),no:T('too small','不足')})[needs[k].state]||T('unknown','未知')
  const base=[[T('Settled days','已结算日'),sure.n?T(`Days: ${sure.n} · ${dword(sure.from)} to ${dword(sure.to)}`,`${sure.n} 天 · ${dword(sure.from)}至${dword(sure.to)}`):'—'],...real?[[T('Settled idle pay','已结算空闲补助'),`${usd(real.usd)} · ${num(real.hours,1)} ${T('/ GPU·h','/ 卡·小时').replace(/^\/\s*/,'')} · ${usd(real.low,3)} – ${usd(real.high,3)}`]]:[],...left?[[T(`Days left out: ${sure.cut.left}`,`未计入的天数：${sure.cut.left}`),left]]:[],
