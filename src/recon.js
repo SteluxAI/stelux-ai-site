@@ -127,7 +127,7 @@ export function levelOf(d,now,rules=RULES){
 // word stays 'other': shown, never compared.
 export function kindOf(k){
  const s=String(k||'').toLowerCase()
- return /^(conversion|network|gas|payout|withdraw(al)?|transfer)_fee/.test(s)?'fee':/payout|withdraw|transfer/.test(s)?'payout':/adjust|penal|debt|credit|refund|clawback|charge/.test(s)?'adj':/emission|idle|incentive|reward|extra|bonus/.test(s)?'reward':/rent/.test(s)?'rent':'other'
+ return /^(conversion|network|gas|payout|withdraw(al)?|transfer)_fee/.test(s)?'fee':/payout|withdraw|transfer/.test(s)?'payout':/adjust|correct|compens|reimburs|recover|reversal|manual|penal|debt|credit|refund|clawback|charge/.test(s)?'adj':/emission|idle|incentive|reward|extra|bonus/.test(s)?'reward':/rent/.test(s)?'rent':'other'
 }
 // The payouts of an account ledger's rows ([[day,kind,usd]]), oldest first: what left on each UTC day, one row a day, for the ledger adds a
 // day's payouts up. Its row is what was sent on after the fees, which are rows of their own. converted: a conversion fee was taken.
@@ -148,10 +148,11 @@ export function sentOf(book){
 // idleState, rentState: openState() of the day. Amounts are null for a day only the account's lists name.
 export function account(a){
  if(!a||!num(a.at)||!Array.isArray(a.days))return null
- const book=new Map(),adj=new Map()
- for(const [d,kind,v] of a.book||[]){const b=book.get(d)||{};const k=kindOf(kind);b[k]=(b[k]||0)+v;book.set(d,b)}
+ const book=new Map(),adj=new Map(),lines=new Map()
+ // lines: the rows that are no rent, reward, fee or payout, each with its own kind (adjustments()).
+ for(const [d,kind,v] of a.book||[]){const b=book.get(d)||{};const k=kindOf(kind);b[k]=(b[k]||0)+v;book.set(d,b);if(['adj','other'].includes(k)&&v)(lines.get(d)??lines.set(d,[]).get(d)).push({kind,usd:v})}
  for(const [d,v,owed] of a.adj||[]){const x=adj.get(d)||{usd:0,owed:null};x.usd+=v;if(num(owed))x.owed=owed;adj.set(d,x)}
- return {...a,book,adj,row:new Map(a.days.map(([d,rent,idle,extra,ad,settling,missing,nodes,idleOpen,rentOpen])=>[d,{rent,idle,extra,adj:ad,settling,missing,nodes,idleOpen,rentOpen}]))}
+ return {...a,book,adj,lines,row:new Map(a.days.map(([d,rent,idle,extra,ad,settling,missing,nodes,idleOpen,rentOpen])=>[d,{rent,idle,extra,adj:ad,settling,missing,nodes,idleOpen,rentOpen}]))}
 }
 // Whether one part of one day is settled, and on whose word. part: rent, idle or extra. v: its amount (null: Lium gives none).
 // node: whether the node ledger still marks the day as settling. Lium keeps one list of open days for idle pay and rented extra
@@ -227,7 +228,7 @@ export function accountDay(a,d,now,rules=RULES){
  }
  // Booked: what is settled, and where the two ledgers differ on it, the account's figure.
  const booked=PARTS.reduce((s,k)=>s+(done(k)?parts[k].usd||0:0),0)+wrong.reduce((s,w)=>s+((w.part==='rent'?done('rent'):done('idle')||done('extra'))?w.book-w.node:0),0)
- return {day:d,parts,booked,pending,level,today,lines:b?{rent:b.rent||0,reward:b.reward||0}:null,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,wrong,owed:own?.owed??null,
+ return {day:d,parts,booked,pending,level,today,lines:b?{rent:b.rent||0,reward:b.reward||0,...own?.usd&&{adj:own.usd}}:null,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,wrong,owed:own?.owed??null,
   status:dayStatus(['rent','idle','extra','adj'].map(k=>parts[k].state),{today,wrong:!!wrong.length,level})}
 }
 export const accountDays=(a,now,rules=RULES)=>[...new Set([...a.row.keys(),...a.adj.keys()])].filter(isDay).sort().map(d=>accountDay(a,d,now,rules))
@@ -419,13 +420,14 @@ export function grossOf(p,rate){
  return num(p.net)&&num(rate)&&rate<1?{usd:Math.round(p.net/(1-rate)),est:true}:{usd:null,est:true}
 }
 // The days of a payout read from Lium's ledger, to the millionth of a dollar: such a payout is the sum of the ledger's own rows for a run
-// of rent days and for any reward days (a late reward comes with a later day's rent). By chance a sum fits now and then, so it is matched by itself only if its rent ends with the last
+// of rent days and for any reward days (a late reward comes with a later day's rent), and of adjustments of the account, which may come with any
+// payout after their day (the last three of them are tried). By chance a sum fits now and then, so it is matched by itself only if its rent ends with the last
 // one due; where several fit (the same rent every day), only if that is the day two days before, as Lium pays. Any other is offered to
 // the owner.
 function exact(p,days,by){
  if(p.source!=='lium'||!num(p.gross)||!p.sent)return null
- const free=(kind,keys)=>days.filter(x=>x.day<p.sent&&x.lines?.[kind]>0&&!keys.some(k=>by.get(x.day+' '+k)||x.parts[k].state==='pending')).slice(-10).map(x=>({x,keys,usd:x.lines[kind]}))
- const rents=free('rent',['rent','adj']),rewards=free('reward',['idle','extra']),runs=[[]],hits=[]
+ const free=(kind,keys)=>days.filter(x=>x.day<p.sent&&(kind==='adj'?x.lines?.adj:x.lines?.[kind]>0)&&!keys.some(k=>by.get(x.day+' '+k)||x.parts[k].state==='pending')).slice(-10).map(x=>({x,keys,usd:x.lines[kind]}))
+ const rents=free('rent',['rent','adj']),own=free('adj',['adj']).slice(-3),rewards=[...free('reward',['idle','extra']),...own],runs=[[]],hits=[]
  for(let i=0;i<rents.length;i++)for(let j=i;j<rents.length;j++)runs.push(rents.slice(i,j+1))
  const sets=Array.from({length:1<<rewards.length},(_,m)=>rewards.filter((_,i)=>m>>i&1)),add=l=>l.reduce((s,x)=>s+x.usd,0),sums=sets.map(add)
  for(const run of runs){const left=p.gross-add(run);sums.forEach((s,m)=>{const n=run.length+sets[m].length;if(n&&Math.abs(left-s)<=2+Math.ceil(n/2))hits.push({run,all:[...run,...sets[m]]})})}
@@ -433,7 +435,7 @@ function exact(p,days,by){
  const when=shift(p.sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
  // Put on the days as the nodes' amounts have them, and what the account's own row holds beyond them on the part that differs.
  return (due.length?due:hits).map(h=>{
-  const parts=h.all.flatMap(({x,keys})=>{const adj=x.parts.adj.usd||0,rent=x.parts.rent.usd||0;if(keys[0]==='rent'&&adj&&Math.abs(rent-x.lines.rent)<=Math.abs(rent+adj-x.lines.rent))keys=['rent'];const w=x.wrong.find(w=>w.part===keys[0]);return keys.map(k=>({day:x.day,part:k,usd:(x.parts[k].usd||0)+(w&&k===keys[0]?w.book-w.node:0)})).filter(q=>q.usd)}).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
+  const parts=h.all.flatMap(({x,keys})=>{const adj=x.parts.adj.usd||0,rent=x.parts.rent.usd||0;if(keys[0]==='adj')return [{day:x.day,part:'adj',usd:x.lines.adj}];if(keys[0]==='rent'&&adj&&(x.lines.adj||Math.abs(rent-x.lines.rent)<=Math.abs(rent+adj-x.lines.rent)))keys=['rent'];const w=x.wrong.find(w=>w.part===keys[0]);return keys.map(k=>({day:x.day,part:k,usd:(x.parts[k].usd||0)+(w&&k===keys[0]?w.book-w.node:0)})).filter(q=>q.usd)}).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
   return {name:'exact',from:at[0],to:at.at(-1),usd,off:usd-p.gross,parts,due:fits(h)}
  }).filter(c=>c.parts.length)
 }
@@ -2527,4 +2529,186 @@ export function leaseRent(leases,from,to){
   else{unknown++;blank+=o}
  }
  return {usd,secs,unknown,blank}
+}
+// ---- Adjustments and corrections of a whole account (owner, 2026-12-24) ----
+// What Lium adds to an account or takes from it beside the days' own rent and rewards: credits, corrections, refunds, penalties, a debt taken
+// back. It is money of the account: never given to a GPU, a host or another day, and never a second time beside the day's total, which
+// holds the booked ones already (accountDay(): parts.adj). Two of Lium's answers name such an entry (its daily ledger as a row with a kind, its
+// node ledger as the account's own line): where day and amount agree they are one entry.
+// A note is the owner's own word on an entry, with its source: what period a correction is for, or a correction that Lium announced and
+// its ledger does not show yet. A note changes no total. Once the ledger has an entry of the same day and amount the two are one, and the
+// ledger's figure is the only one that counts.
+export const ADJ_TYPES=['correction','compensation','credit','refund','penalty','debt','notice','other']
+export const ADJ_SOURCES=['support','announcement','email','portal','other']
+const ADJ_WORDS=[['penalty',/penal|fine/],['debt',/debt|clawback|charge|recover/],['refund',/refund|reimburs/],['compensation',/compens/],['correction',/correct|adjust/],['credit',/credit|manual|bonus/]]
+export const adjType=kind=>ADJ_WORDS.find(([,w])=>w.test(String(kind||'').toLowerCase()))?.[0]??'other'
+const NOTE_TEXT=400
+// One note as it may be stored, or null. usd: whole millionths, not zero; null for a word without an amount of its own (then it names the
+// ledger's entry it is about, or is a notice). from, to: the UTC days it is for, both or neither. told: the UTC day it was said.
+export function adjNote(r){
+ const x=idleObj(r)?r:null,text=v=>typeof v==='string'?v.trim().slice(0,NOTE_TEXT):''
+ if(!x||typeof x.id!=='string'||!/^[a-z0-9]{8,40}$/.test(x.id)||!Number.isSafeInteger(x.rev)||x.rev<0||!isDay(x.day)||!ADJ_TYPES.includes(x.type)||!ADJ_SOURCES.includes(x.source))return null
+ const usd=x.usd??null,from=x.from??null,to=x.to??null,told=x.told??null,line=x.line??null
+ if(usd!==null&&(!Number.isSafeInteger(usd)||usd===0||Math.abs(usd)>1e12)||usd===null&&line===null&&x.type!=='notice')return null
+ if((from===null)!==(to===null)||from!==null&&(!isDay(from)||!isDay(to)||to<from||startOf(to)-startOf(from)>732*DAY)||told!==null&&!isDay(told)||line!==null&&(typeof line!=='string'||!/^l\.\d{4}-\d\d-\d\d\.[a-z0-9_]{1,40}$/.test(line)))return null
+ return {id:x.id,rev:x.rev,state:x.state==='revoked'?'revoked':'stands',day:x.day,usd,type:x.type,from,to,source:x.source,told,text:text(x.text),line,at:num(x.at)?x.at:null}
+}
+// The notes that stand: of each id the highest revision, and of two with the same one the later written; revoked ones are out. history: every
+// row of an id, oldest first.
+export function adjNotes(rows){
+ const by=new Map()
+ for(const r of Array.isArray(rows)?rows:[]){const n=adjNote(r);if(n)(by.get(n.id)??by.set(n.id,[]).get(n.id)).push(n)}
+ return [...by.values()].map(l=>{const all=l.map((n,i)=>[n,i]).sort(([a,i],[b,k])=>a.rev-b.rev||i-k).map(x=>x[0]);return {...all.at(-1),history:all}}).filter(n=>n.state==='stands')
+}
+// Every adjustment of an account (account()), newest first. given: {notes, payouts, allocations}. An entry:
+//   id        stays its own: 'l.<day>.<kind>' for the ledger's, 'n.<note>' for a note that has no entry yet
+//   level     'account', or 'nodes': what the node ledger booked on single nodes that day
+//   source    'ledger' or 'owner'; status: 'booked' (it is in Lium's ledger) or 'told' (it is not)
+//   counted   whether the day's total holds it. Not: a note, and a row that only the daily ledger names
+//   note      the owner's note that belongs to it; from, to: the period of that note. Lium's API names none.
+//   payout    {state, by, id, date}: 'awaiting', 'likely' (found by the exact sum, nobody's word), or what the owner linked: 'sent', 'received',
+//             'failed'. A booked entry is never called received by itself.
+//   maybe     of a note without an entry: entries of the same amount on another day, for the owner to say
+export function adjustments(a,given={}){
+ const g=idleObj(given)?given:{},out=[],alike=(x,y)=>Math.abs(x-y)<5000,links=(Array.isArray(g.allocations)?g.allocations:[]).filter(l=>l?.part==='adj'&&(!a||l.account==null||l.account===a.id)),pays=new Map((Array.isArray(g.payouts)?g.payouts:[]).map(p=>[p.id,p]))
+ const payout=day=>{
+  const l=links.filter(l=>l.day===day&&pays.has(l.payout)),own=l.filter(l=>l.made==='owner'),p=l.length?pays.get((own[0]??l[0]).payout):null
+  if(!p)return {state:'awaiting',by:null,id:null,date:null}
+  return {state:own.length?['received','failed'].includes(p.status)?p.status:'sent':'likely',by:own.length?'owner':'sum',id:p.id,date:p.sent??p.received??null}
+ }
+ const days=a?[...new Set([...a.adj.keys(),...a.lines.keys(),...[...a.row].filter(([,r])=>r.adj).map(([d])=>d)])].filter(isDay):[]
+ for(const day of days){
+  const own=a.adj.get(day),rows=a.lines.get(day)||[],node=a.row.get(day)?.adj||0,sum=rows.reduce((s,r)=>s+r.usd,0),pay=payout(day)
+  const put=x=>out.push({level:'account',day,kind:null,type:'other',usd:0,currency:'USD',source:'ledger',status:'booked',counted:true,owed:null,note:null,from:null,to:null,payout:pay,maybe:[],...x})
+  const row=(r,more)=>put({id:'l.'+day+'.'+r.kind,kind:r.kind,type:adjType(r.kind),usd:r.usd,...more})
+  if(own?.usd){
+   if(rows.length&&alike(sum,own.usd))rows.forEach((r,i)=>row(r,{owed:i?null:own.owed}))
+   else put({id:'l.'+day+'.account',type:own.usd<0?'debt':'other',usd:own.usd,owed:own.owed})
+  }else if(rows.length&&!(node&&alike(sum,node)))for(const r of rows)row(r,{counted:false})
+  if(node)put({id:'l.'+day+'.nodes',level:'nodes',type:node<0?'penalty':'other',usd:node})
+ }
+ // A note goes to the entry it names, else to the one entry of its day and amount. What is left has no entry yet.
+ for(const n of Array.isArray(g.notes)?g.notes:[]){
+  const free=out.filter(x=>x.source==='ledger'&&x.level==='account'&&!x.note),same=n.usd===null?[]:free.filter(x=>x.day===n.day&&alike(x.usd,n.usd)),e=n.line?free.find(x=>x.id===n.line):same.length===1?same[0]:null
+  if(e)Object.assign(e,{note:n,from:n.from,to:n.to,type:e.type==='other'||e.type==='credit'&&['correction','compensation','refund'].includes(n.type)?n.type:e.type})
+  else out.push({id:'n.'+n.id,level:'account',day:n.day,kind:null,type:n.type,usd:n.usd,currency:'USD',source:'owner',status:'told',counted:false,owed:null,note:n,from:n.from,to:n.to,payout:{state:'awaiting',by:null,id:null,date:null},maybe:n.usd===null?[]:free.filter(x=>x.day!==n.day&&alike(x.usd,n.usd)&&Math.abs(startOf(x.day)-startOf(n.day))<=92*DAY).map(x=>x.id)})
+ }
+ return out.sort((x,y)=>x.day<y.day?1:x.day>y.day?-1:x.id<y.id?-1:1)
+}
+// The one correction whose period holds this UTC day, a booked one before one that was only told. It says that the day is among those the
+// correction is for, and nothing of how much of it is for this day.
+export function coverOf(list,day){
+ const l=(Array.isArray(list)?list:[]).filter(x=>x.level==='account'&&x.from!==null&&x.from<=day&&day<=x.to&&(x.usd??0)>0)
+ return l.find(x=>x.status==='booked')??l[0]??null
+}
+// Where a booking that was called too low stands. check: bookingCheck(), decision: decisionOf(), cover: coverOf() of its day.
+//   booked        Lium's own figure of the day rose to the reference
+//   consolidated  its day lies in the period of a correction in the ledger (payout: how far that went); no amount of it is said to be this day's
+//   approved, declined, undecided: what Lium said · underbooked: Lium called the day too low, no decision known
+//   review        somebody else's word, or numbers that do not settle it · unresolved: a difference that nobody has explained
+export const CASE_STATES=['review','underbooked','undecided','approved','booked','consolidated','paid','received','declined','unresolved']
+export function caseState(check,decision=null,cover=null){
+ const c=idleObj(check)?check:{},d=idleObj(decision)?decision.state:null
+ if(c.outcome==='full')return 'booked'
+ if(cover&&cover.status==='booked')return cover.payout?.by==='owner'&&cover.payout.state==='received'?'received':cover.payout?.by==='owner'&&cover.payout.state==='sent'?'paid':'consolidated'
+ if(d==='declined'||c.state==='declined')return 'declined'
+ if(d==='approved'||cover)return 'approved'
+ if(d==='undecided')return 'undecided'
+ return c.state==='underbooked'||c.state==='corrected'?'underbooked':c.state==='below'?'unresolved':'review'
+}
+// ---- The rules a figure was settled by, as records (owner, 2026-12-24) ----
+// One list for every rule of Lium's that has a date: whose rule, for which accounts and which part of the income, between which UTC times, on
+// whose word, and whether Lium's published pages say so (docs: the day they were read; null: they do not mention it). A figure keeps the
+// rule of the time its work was done: a new version is a new entry with its own from, and no old entry is changed.
+// What one customer was told of their own account is a mark or a note of that account (basisOf(), adjNote()) and never an entry here.
+export const SETTLE_RULES=[
+ {id:'idle-basis',version:1,provider:'lium',account:'email',part:'idle',from:null,to:IDLE_BASIS.from,says:'legacy',source:'support',received:'2026-12-23',docs:null,verification:'support-only'},
+ {id:'idle-basis',version:2,provider:'lium',account:'email',part:'idle',from:IDLE_BASIS.from,to:null,says:'chain',source:'support',received:'2026-12-23',docs:null,verification:'support-only'},
+ {id:'unused-record',version:1,provider:'lium',account:'any',part:'reward-record',from:null,to:'2026-12-23T00:00:00Z',says:UNUSED.was.days+' days',source:'support',received:UNUSED.told,docs:null,verification:'support-only'},
+ {id:'unused-record',version:2,provider:'lium',account:'any',part:'reward-record',from:'2026-12-23T00:00:00Z',to:null,says:UNUSED.days+' days',source:'support',received:UNUSED.told,docs:null,verification:'support-only'}
+]
+// The rule for work done at a time (seconds, UTC), or null: none is known, and then nothing is assumed. A kind of account that is not known
+// (null) gets only rules for any account.
+export function settleRule(q,rules=SETTLE_RULES){
+ const x=idleObj(q)?q:{}
+ if(!num(x.at))return null
+ return rules.find(r=>r.id===x.id&&r.provider===(x.provider??'lium')&&(r.account==='any'||r.account===x.account)&&(r.from===null||x.at>=Date.parse(r.from)/1000)&&(r.to===null||x.at<Date.parse(r.to)/1000))??null
+}
+// ---- Risk to a node's tier, to its rented containers and to its rentals (owner, 2026-12-24) ----
+// Reading and advice only: nothing here gives an order, and nothing calls what could be charged a charge.
+// The automatic move: Lium's announcement (by the owner's brief of 24 December 2026) says that a Secure node moves to Spot when its reliability is at
+// most 98 % AND it was down for at least 6 hours lately, after the rental that runs, and that Secure needs more than 98.5 % again. Lium's page
+// on tiers of the same day says that no node is moved by itself. So this is a risk that was announced, never a fact, and what Lium reports of a
+// node always goes before it. Over which time the hours are counted is not said anywhere: only a figure of Lium's own is taken for them, never
+// this dashboard's own clock.
+export const TIER_POLICY={version:1,provider:'lium',from:'2026-12-24T00:00:00Z',down:{reliability:98,hours:6},back:98.5,source:'announcement',docs:{read:'2026-12-24',says:'no automatic move'},verification:'disputed'}
+export const TIER_STATES=['healthy','warning','risk','pending','downgraded','recovery','eligible','unknown']
+// q: {set, effective, rented, reliability, downtime, fresh}: the tier asked for and the one Lium reports, whether a rental runs, Lium's
+// reliability in percent, its hours of downtime (null: not given), fresh: false where the reading is old. Returns {state, tier, missing, half,
+// secure, stale}: missing: what is not known; half: one of the two conditions holds; secure: whether the figure is enough for Secure again.
+//   pending     both conditions hold and a Secure rental runs: its terms stay until it ends · risk: both hold and none runs
+//   downgraded  Lium reports Spot for a node its owner set to Secure · recovery, eligible: the same with 98 to 98.5 %, and above
+export function tierRisk(q,policy=TIER_POLICY){
+ const x=idleObj(q)?q:{},rel=num(x.reliability)&&x.reliability>=0&&x.reliability<=100?x.reliability:null,down=num(x.downtime)&&x.downtime>=0?x.downtime:null,tier=['secure','flex','spot'].includes(x.effective)?x.effective:null
+ const missing=[...(rel===null?['reliability']:[]),...(down===null?['downtime']:[]),...(tier===null?['tier']:[])],low=rel!==null&&rel<=policy.down.reliability,long=down!==null&&down>=policy.down.hours
+ const say=(state,more)=>({state,tier,missing,half:low!==long,secure:rel===null?null:rel>policy.back,stale:x.fresh===false,...more})
+ if(rel===null||tier===null)return say('unknown')
+ if(tier==='spot'&&x.set==='secure')return say(rel>policy.back?'eligible':low?'downgraded':'recovery')
+ // The announcement is about Secure nodes only.
+ if(tier!=='secure')return say(rel>policy.back?'healthy':'warning')
+ if(low&&long)return say(x.rented===true?'pending':'risk')
+ return say(low||long||rel<=policy.back?'warning':'healthy')
+}
+// What a rented container still has of what it was rented with. Lium gives a node no reward while a container has under 95 % of its CPUs. The same
+// for memory stands on Lium's page as not released yet, while the announcement says it is enforced: both are warned of, each with its word.
+export const POD_POLICY={version:1,share:.95,cpu:{enforced:true,source:'docs'},memory:{enforced:null,source:'announcement',docs:'not released'},code:'RENTED_POD_RESOURCES_REDUCED',read:'2026-12-24'}
+// q: {rented, limit, used, oom}: what was agreed, what the container may use now (the same unit), what its renter uses, whether it ran out.
+// {state, share, tenant}: 'low' under the share, 'ok', 'unknown' where one of the two is not known. tenant: 'full' where the renter uses nearly all
+// of it or ran out: that is the renter's own work and never by itself a fault of the machine's setup.
+export function podCheck(q,policy=POD_POLICY){
+ const x=idleObj(q)?q:{},ok=v=>num(v)&&v>0,share=ok(x.rented)&&num(x.limit)&&x.limit>=0?x.limit/x.rented:null
+ return {state:share===null?'unknown':share<policy.share-1e-9?'low':'ok',share,tenant:x.oom===true||num(x.used)&&ok(x.limit)&&x.used/x.limit>=policy.share?'full':null}
+}
+// How many of a host's GPUs its program was set up with, and how many answer: {expected, seen, missing, rented}, or null when none answers (then
+// the reading failed, and no GPU is known to be gone). rented: missing GPUs that are rented.
+export function gpuCount(h){
+ const c=(Array.isArray(h?.cards)?h.cards:[]).filter(idleObj),seen=c.filter(x=>x.index!==null&&x.index!==undefined),gone=c.filter(x=>!seen.includes(x))
+ return seen.length?{expected:c.length,seen:seen.length,missing:gone.length,rented:gone.filter(isRented).length}:null
+}
+// What the end of a rental could cost while its node is down: 24 hours of its full price, whatever it earned, booked by Lium as a debt.
+//   Secure  yes · Spot: never · FLEX: yes, but where its renter ends it, only after more than an hour that was the provider's doing
+//   a swap of all GPUs ('move'): Secure rentals from 17 December 2026, 14:00 UTC, on
+export const PENALTY={version:1,hours:24,inactive:45,swap:'2026-12-17T14:00:00Z',lead:[24,48],after:3,source:'docs',read:'2026-12-24'}
+// rentals: [{rate, terms, start}]: USD an hour in full, 'secure', 'flex', 'spot' or null (its terms are not known). {usd, max, n, free, unsure,
+// blank}: usd: the rentals whose terms and price are known; max: with those whose terms are not known; free: rentals that cost nothing;
+// blank: rentals without a known price, in neither sum. A most, not a forecast: nothing is due where the node is back before a rental ends.
+export function exposure(rentals,cause='down',policy=PENALTY){
+ let usd=0,max=0,free=0,unsure=0,blank=0,n=0
+ for(const r of Array.isArray(rentals)?rentals:[]){
+  n++
+  const terms=['secure','flex','spot'].includes(r?.terms)?r.terms:null
+  if(terms==='spot'||cause==='move'&&(terms==='flex'||num(r.start)&&r.start<Date.parse(policy.swap)/1000)){free++;continue}
+  if(terms===null)unsure++
+  if(!rateOk(r?.rate)){blank++;continue}
+  max+=r.rate*policy.hours
+  if(terms!==null)usd+=r.rate*policy.hours
+ }
+ const cents=v=>Math.round(v*1e4)/1e4
+ return {usd:cents(usd),max:cents(max),n,free,unsure,blank}
+}
+// The rentals of a host as exposure() takes them, one entry a rented GPU. A rental keeps the terms it began on: one that began before the node
+// had its present tier has terms nobody here knows.
+export function rentalsOf(h,records=[]){
+ const p=idleObj(h?.platform)?h.platform:{},tier=['secure','flex','spot'].includes(p.effective)?p.effective:null,by=new Map(rentNow(h,records).gpus.map(g=>[g.id??'#'+g.index,g.rate]))
+ return gpusOf(h).filter(isRented).map(c=>({rate:by.get(c.id??'#'+c.index)??null,start:num(c.lease?.start)?c.lease.start:null,terms:tier==='spot'?'spot':tier&&num(p.since)&&num(c.lease?.start)&&c.lease.start>=p.since-60?tier:tier&&!num(p.since)?tier:null}))
+}
+// One host's rentals at risk: {state, n, gpus, down, billing, cost, notice}. gpus: gpuCount(); down: {mins, state}: how long Lium has not
+// had the node as working, by this dashboard's own clock: 'inactive' from 45 minutes on, or at once where a GPU of a rented node is gone.
+//   billing  'stopped' (a GPU is gone: Lium charges no renter until it sees every one again) · 'maybe' (the node does not pass) · 'running' · 'unknown'
+//   state    'none' (no rental) · 'ok' · 'watch' (the node does not pass, under 45 minutes) · 'high' · 'unknown' (the host itself is silent)
+export function rentalRisk(h,now,records=[],policy=PENALTY){
+ const rentals=rentalsOf(h,records),gpus=gpuCount(h),t=idleClock(now),off=h?.online===false,since=num(h?.since?.offline)?h.since.offline:null,mins=off&&since!==null&&t!==null?Math.max(0,Math.floor((t-since)/60)):off?0:null
+ const lost=(gpus?.missing??0)>0,inactive=lost||off&&mins>=policy.inactive,cost=exposure(rentals,'down',policy),k=idleObj(h?.lium?.notice)?h.lium.notice:null
+ const notice=k&&num(k.start)&&num(k.end)&&t!==null&&t>=k.start&&t<k.end+policy.after*HOUR?k.late?'late':'notice':null
+ return {state:!rentals.length?'none':h?.quiet===true?'unknown':inactive?'high':off?'watch':'ok',n:rentals.length,gpus,down:{mins,state:!off&&!lost?'up':inactive?'inactive':'failing'},billing:!rentals.length?'none':h?.quiet===true?'unknown':lost?'stopped':off?'maybe':'running',cost,notice}
 }
