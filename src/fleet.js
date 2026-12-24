@@ -3294,14 +3294,24 @@ const unsaid=h=>h.online==null&&h.paid===undefined
 // Its latest settled day with idle pay on the ledger, as a figure: such a host sends no idle hours by card, so there is no rate.
 const lastPaid=h=>[...h.ledger||[]].filter(r=>r.pending===false&&N(r.idle)).sort((a,b)=>a.date<b.date?1:-1)[0]||null
 const paidDay=h=>{const r=lastPaid(h);return r?`${usd(r.idle)} <small>${e(dateLabel(r.date))}</small>`:'—'}
-const upToDate=h=>h.online===true||unsaid(h)&&!silent(h)
+const upToDate=h=>(h.online===true||unsaid(h))&&!silent(h)
+// What Lium itself still says of a host that stopped reporting here (owner, 2026-12-23, of the rented 5090: is something to be repaired,
+// or is it the renter?): from the account's list, which the other hosts bring, or from the service's own reading; a quarter of an hour old at
+// most. all: every GPU of it is rented. null: nothing fresh is known.
+function liumSees(h){
+ if(!silent(h))return null
+ const n=h.added===true&&thing(h.lium_node)?h.lium_node:null,l=thing(h.lium)?h.lium:null
+ if(n&&typeof n.online==='boolean'&&N(data.account?.at)&&data.time-data.account.at<900)return {online:n.online,rented:N(n.rented)&&n.rented>0,all:N(n.rented)&&n.rented>=(n.n||1),n:N(n.n)?n.n:null}
+ return l&&typeof l.state==='string'&&N(l.at)&&data.time-l.at<900?{online:l.state!=='offline',rented:N(l.rented)&&l.rented>0,all:false,n:null}:null
+}
+const quietSay=h=>{const s=liumSees(h);return !s?'':!s.online?T('Lium shows it offline as well','Lium 也显示它离线'):s.rented?T('Lium still shows it online and rented','Lium 仍显示它在线、出租中'):T('Lium still shows it online','Lium 仍显示它在线')}
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 // top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()). say: more words after the
 // GPU count (the pricing card's: what the running rentals pay); where the row is short of room the time of the report makes way for them.
 function hostTitle(h,top,say=''){
- const pro=top&&canPro(h)
- return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${gpuCount(h.cards.length)}${say}${privateView?'<span class="ht-at"> · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span></span>':''}</span></div>
+ const pro=top&&canPro(h),n=h.cards.length||(silent(h)?liumSees(h)?.n??null:0),said=(n===null?'':gpuCount(n))+say
+ return `<div class="host-title row${pro?' haspro':''}">${chip(h)}<div><h2>${hostName(h)} ${modeChip(h)}</h2><span>${said}${privateView?`<span class="ht-at">${said?' · ':''}<span class="nb">`+T('reported ','上报于 ')+stamp(h.at)+'</span></span>':''}</span></div>
  ${liumBadge(h)}${offBadge(h)}${pro?proTop(h):''}${top?`<div class="hask"><span>${T('Asking price','当前挂牌')}</span><b>${price(h.price)} <small>${T('/ GPU·h','/ 卡·小时')}</small></b></div>`:''}</div>`
 }
 const unit=(x,s)=>N(x)?num(x)+' '+s:'—'
@@ -3992,7 +4002,7 @@ hostTwo.addEventListener('change',()=>{if(data)answer(false)})
 const hostActs=()=>data.hosts.some(h=>h.timeline?.cards?.length)
 const pageDots=(pages,on)=>Array.from({length:pages},(_,k)=>`<i${k===on?' class="on"':''}></i>`).join('')
 function hostRows(h,idx){
- const n=h.cards.length,none=`<p>${T('No telemetry','暂时没有显卡数据')}</p>`
+ const n=h.cards.length,seen=quietSay(h),none=`<p>${silent(h)&&!h.issues.includes('waiting')?T('Host stopped reporting','主机停止上报'):T('No telemetry','暂时没有显卡数据')}${seen?`<small class="hquiet">${seen}</small>`:''}</p>`
  // No GPU reported: the row says so; what the host did before stands beside it where there is a record of it.
  if(!n)return h.timeline?.cards?.length?`<div class="hrows solo">${none}${host24(h,idx)}</div>`:none
  const two=hostTwo.matches,acts=hostActs(),last=acts&&!two,many=n>2||n>1&&(acts||two),was=hostHead.get(hostText(h)),v=was?.items===n+last?was:{said:last?num(n):two?'1':'1–2',next:last?T('Host activity','主机活动'):T('More GPUs','后面的显卡'),first:!last,last}
@@ -6388,7 +6398,8 @@ function clockState(h,c){
 // rest one by one.
 // A host added from the dashboard with the monitoring programs only (2026-12-19): no auto pricing, no market sampling, no clock
 // lock, no repair orders yet. Their absence is no fault there: the page says what the host has instead of raising alarms.
-const watchOnly=h=>!!h&&h.added===true&&h.auto!==true&&h.sampling!==true
+// (A host that stopped reporting says nothing of its programs: it is not taken for one with monitoring only, and is not offered PRO.)
+const watchOnly=h=>!!h&&h.added===true&&h.auto!==true&&h.sampling!==true&&!h.issues?.includes('stale')
 function clockSum(h){
  // The lock can run without auto pricing: a host whose guards run is not monitoring only.
  if(watchOnly(h)&&h.cards.some(c=>c.guard===true))return lockSum(h)
@@ -7902,7 +7913,7 @@ const mending=(h,k)=>{const limit=GRACE[k.split(':')[0]],age=lasting(h,k);return
 // A length of time in words.
 const lasts=s=>{const m=Math.floor(s/60);return m<90?T(m+' min',m+' 分钟'):m<2880?T(Math.round(m/60)+' h',Math.round(m/60)+' 小时'):T(Math.round(m/1440)+' days',Math.round(m/1440)+' 天')}
 // Every card rented: the host earns rent, not idle pay, so no idle pay is what should happen and nothing to tell.
-const allOut=h=>h.cards.length>0&&h.cards.every(c=>c.mode==='rented')
+const allOut=h=>h.cards.length>0?h.cards.every(c=>c.mode==='rented'):!!liumSees(h)?.all
 // Idle pay states that return by themselves. Any other state is the platform's decision and is raised at once.
 const softPay=v=>!v||v==='not_paid'||v==='pending'
 // With every card rented these say nothing worth a place on the card (owner, 2026-12-20: hidden while rented); a decision of the
@@ -7939,7 +7950,7 @@ function conditions(h){
  if(silent(h)){
   const first=has('waiting')&&!has('stale')
   add(first?'first':'quiet',first?T('No first report yet','还没有收到第一次上报'):T('Host stopped reporting','主机停止上报'),
-   issueName(first?'waiting':'stale')+T('. A repair order cannot reach a host that does not report. Check the reporting service on the host itself.','。主机不上报时，修复指令送不到，请到主机上检查上报服务。'),null,{since:first?null:h.at})
+   (quietSay(h)||issueName(first?'waiting':'stale'))+T('. A repair order cannot reach a host that does not report. Check the reporting service on the host itself.','。主机不上报时，修复指令送不到，请到主机上检查上报服务。'),null,{since:first?null:h.at})
   return out
  }
  // Newer programs are out for this host's machine (told by the invite beta only): no fault, one command. Each set is told once.

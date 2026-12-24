@@ -2655,6 +2655,7 @@ dialog textarea{width:100%;margin-top:10px;padding:13px 14px;border:1px solid va
 .host .hrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
 .host .hrows.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px}
 .host .hrows.many::-webkit-scrollbar{display:none}
+.host p>.hquiet{display:block;margin-top:4px;color:var(--muted);font-size:13px}
 .host .hrows.many>:is(.device,.h24){flex:0 0 calc(50% - 6px);scroll-snap-align:start}
 .host .device.gt{display:flex;flex-direction:column;align-items:stretch;gap:11px;min-width:0;padding:13px 14px 12px;border:1px solid var(--line);border-radius:16px;background:#ffffff06;font-size:14px}
 .gt .gt1{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
