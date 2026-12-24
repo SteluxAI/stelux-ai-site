@@ -3502,22 +3502,31 @@ function liveRentals(){
  </section>`
 }
 const deviceHead=()=>`<div class="device header"><span>GPU</span><span>${T('Workload','任务')}</span><span>${T('Memory','显存频率')}${tipFor('clock')}</span><span>${T('Temp','温度')}</span><span>${T('Power','功耗')}</span></div>`
+// What Lium publishes as the pay of an idle GPU of this model in the mode the host is rated in (idleRef, read by the service). It stands in
+// where neither the host nor another of its model has a settled idle day to go by: a host that was rented for weeks showed "Settling" the
+// moment it was free (owner, 2026-12-23: 「现在5090没有被租出去，idle pay 没有显示」). Only for a host Lium pays now, and only a figure of the last day.
+// It is Lium's word on a rate, not a booking: it stands beside the present, and no day's estimate and no total is made of it (those go by
+// idleRateOf() alone).
+function liumIdle(h){
+ const t=tierKey(h.platform?.effective)||tierKey(h.platform?.tier)||tierKey(h.tiers?.own),q=t?h.idleRef?.now?.[t]:null,r=t==='secure'?q?.share:q?.rate
+ return h.paid==='paid'&&N(r)&&r>0&&N(q.at)&&data.time-q.at<86400?{pay:r,guess:true,how:'lium'}:null
+}
 // What a host earns per card-hour while its cards run Lium's limited Pearl default job and wait for a renter: Lium's idle pay (a
 // subsidy) per idle hour of its present cards on settled days (last 14; idleStats), and that less the electricity the host draws
 // now per card. Null until a day settles.
 function idlePay(h,ids){const s=idleStats(h,ids);return s?s.pay:null}
 function pearlNow(h){
- const r=idleRateOf(h,null)
+ const r=idleRateOf(h,null)||liumIdle(h)
  if(!r)return null
  const p=h.power_now,power=N(p?.wall_w)&&N(p?.rate)&&h.cards.length?p.wall_w/1000*p.rate/h.cards.length:null
  return {pay:r.pay,power,net:N(power)?afterFee(r.pay)-power:null,how:r.how,approx:r.how!=='host'||r.guess}
 }
 // The idle pay a card is counted at, wherever a card's rate is used (idleRateOf): its own; where it has no settled idle hour of
 // its own yet (a new card, or one rented throughout its last 14 days), its host's average; where the host has none either, the
-// same model's on the other hosts. host: not its own (shown "host average" or "model average"); approx: shown with ≈, as is
-// a rate from days whose idle time was not all on record. null: nothing settled to go by.
+// same model's on the other hosts; and with none at all, the rate Lium publishes (liumIdle). host: not its own (shown "host average",
+// "model average" or "Lium's rate"); approx: shown with ≈, as is a rate from days whose idle time was not all on record. null: nothing to go by.
 function idleRate(h,c){
- const r=idleRateOf(h,c.id||null)
+ const r=idleRateOf(h,c.id||null)||liumIdle(h)
  if(!r)return null
  const power=cardCost(h,c)
  return {pay:r.pay,net:N(power)?afterFee(r.pay)-power:null,host:r.how!=='own',how:r.how,approx:r.how!=='own'||r.guess}
@@ -3837,14 +3846,14 @@ function liveCards(){
  const body=v==='list'?gpuTable(list):v==='compact'?`<div class="gminis">${list.map(gpuMini).join('')}</div>`:`<div class="tiles" style="--n:${Math.min(every.length,4)}">${list.map(gpuTile).join('')}</div>`
  return `<section class="panel full livecards v-${v}">${head(list.length)}${body}</section>`
 }
-const avgName=n=>n?.how==='host'?T(' · host average',' · 主机平均'):n?.how==='model'?T(' · model average',' · 同型号平均'):''
+const avgName=n=>n?.how==='host'?T(' · host average',' · 主机平均'):n?.how==='model'?T(' · model average',' · 同型号平均'):n?.how==='lium'?T(' · Lium\'s rate',' · Lium 公布价'):''
 const pearlText=n=>n?`${n.approx?'≈ ':''}${price(n.pay)} <small>${T('/ h','/ 小时')}${avgName(n)}</small>`+(N(n.net)?`<small class="after${n.net<0?' orange':''}">${T('after fee and power ','扣费后 ')}${n.net<0?'−':''}${price(Math.abs(n.net))}</small>`:''):`<span class="muted">${T('Settling','待结算')}</span>`
 function pearlLine(h){
  if(allOut(h))return ''
  const n=pearlNow(h),unit=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
  const body=!n?unsaid(h)?`<b>${paidDay(h)}</b>`:`<b class="gray">${T('Settling','待结算')}</b>`:`<b>${n.approx?'≈ ':''}${price(n.pay)}${unit}</b>`
  // Its details drop down on a click, as the own pool's do (owner, 2026-12-20: the same effect for both).
- return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${n?.how==='model'?`<small class="hday">${T('model average','同型号平均')}</small>`:''}${CARET}</span>${body}</button>`
+ return `<button type="button" class="pearl poolfoot hfi" data-act="pmpool" data-k="idle" aria-haspopup="dialog" aria-expanded="false"><span><i>${T('Idle pay','空闲补助')}</i>${n?.how==='model'?`<small class="hday">${T('model average','同型号平均')}</small>`:n?.how==='lium'?`<small class="hday">${T('Lium\'s rate','Lium 公布价')}</small>`:''}${CARET}</span>${body}</button>`
 }
 // What the rented GPUs of a host bring, a GPU's hour (owner, 2026-12-22: 「即使是出租的也要在下面显示一样的整机的 卡小时 收入，并且点击以后
 // 一样会给你弹窗显示预测日收入」): the leases' own rates, their mean where they differ. A lease whose rate is not read yet counts at the
@@ -3886,11 +3895,12 @@ function idlePop(h){
  const est=mine.some(l=>estOf.idle(l)||l.open),name=T('Idle pay','空闲补助')
  const help=!p&&unsaid(h)?T('The ledger shows what each settled day paid. An hourly rate needs each GPU\'s idle hours, which this host does not send yet.','账单里有每个结算日实际拿到的金额。每小时单价要用到每张卡的空闲时长，这台主机暂时还没有上报。'):!p?T('Settling: the rate shows once Lium has settled this host\'s first idle day.','待结算：Lium 结算完这台主机的第一个空闲日后，这里会显示单价。'):
   p.how==='model'?T('This host has no settled idle day yet, so the average of your other hosts of this model is used.','这台主机还没有已结算的空闲日，先按你同型号主机的平均值估算。'):
+  p.how==='lium'?T('No idle day of this host was settled in the last 14 days, so this is the rate Lium publishes for this model. Lium may book less. It is not in your income totals.','这台主机近 14 天没有已结算的空闲日，先显示 Lium 对这个型号公布的单价。实际记账可能更低，也不计入收入合计。'):
   T('With no renter, Lium runs its default job (Pearl) and pays for the idle hours. The rate is what this host received on its latest settled days.','没有租客时，Lium 跑默认任务（Pearl），并按空闲小时付补助。单价按这台主机最近结算日实际拿到的补助计算。')
  return `<div class="ipop"><div class="iptop"><strong>${name}</strong><small>${payName(h)} ${stamp(h.at)}</small></div>
  <div class="ipstat"><div><small>${T('Estimated per day','预估日收益')}</small><strong class="mint">${p&&n?'≈ '+usd(p.pay*24*n):'—'}</strong><small>${n?gpuCount(n)+' × '+lasts(86400):T('Not mining now','暂未挖矿')}</small></div>
  <div><small>${T('After fee and power','扣费和电费后')}</small><strong${p&&N(p.net)&&p.net<0?' class="orange"':''}>${p&&N(p.net)?'≈ '+(p.net<0?'−':'')+price(Math.abs(p.net)):'—'}</strong><small>${unit}</small></div></div>
- <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length&&(p||!unsaid(h))?`${p?(est?'≈ ':'')+usd(today):T('Settling','待结算')} · ${long(time)}`:'—'}</b></div>
+ <div class="ipline"><span>${T('Today','今天')}</span><b>${mine.length&&(p||!unsaid(h))?`${p&&p.how!=='lium'?(est?'≈ ':'')+usd(today):T('Settling','待结算')} · ${long(time)}`:'—'}</b></div>
  <div class="ipline"><span>${T('Latest settled days','最近结算日')}</span><b>${s?`${usd(s.got)} · ${s.guess?'≈ ':''}${long(s.hours*3600)}`:unsaid(h)?paidDay(h):'—'}</b></div>
  <small>${help}</small>
  <div class="ipline"><a href="${LIUM_JOBS}" target="_blank" rel="noopener noreferrer">${T('Lium\'s guide','Lium 的说明')} ↗</a>${button('earn',T('View ledger','查看明细'),T('View ledger','查看明细')+I('next',14),'link')}</div></div>`
@@ -11825,7 +11835,7 @@ const LIUM_JOBS='https://docs.lium.io/providers/portal/default-jobs'
 const workerName=h=>'stelux-'+String(h.model||'gpu').toLowerCase().replace(/^(nvidia|geforce)\s+/,'').replace(/[^a-z0-9]+/g,'')+'-'+(data.hosts.indexOf(h)+1)
 function miningCard(h){
  if(!h?.cards?.length)return ''
- const own=ownJob(h),on=h.cards.filter(c=>c.mode==='pearl').length,lium=pearlNow(h),pool=poolRate(h)
+ const own=ownJob(h),on=h.cards.filter(c=>c.mode==='pearl').length,paid=pearlNow(h),lium=paid?.how==='lium'?null:paid,pool=poolRate(h)
  const per=h.cards.map(c=>cardCost(h,c)).filter(N),power=per.length?sum(per,x=>x)/per.length:null
  const poolNet=N(pool)&&N(power)?pool-power:null,liumNet=lium&&N(lium.net)?lium.net:null
  const now=own?T('Your own Pearl job · your pool pays, no Lium idle pay','你自己的 Pearl 任务 · 矿池付款，没有 Lium 空闲补助'):on?T('Lium\'s Pearl job · earns Lium\'s idle pay','Lium 的 Pearl 任务 · 拿 Lium 空闲补助'):
