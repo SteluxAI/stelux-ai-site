@@ -3960,10 +3960,10 @@ function hostSys(h){
 }
 // What a host earns, beside its power and electricity on one line. While a GPU is rented that is the rent alone (owner, 2026-12-24: 「如果在rented，那就只显示
 // 目前rented 的盈利，不需要显示空闲和rent together 所以让其保持和power 和electricity 在一行」): what a GPU still free earns stands on its own tile. Without a rental:
-// the idle pay, the host's own pool, and Lium's word where idle pay does not run; that word alone where no rate is known either.
+// the idle pay, or Lium's word where it does not run (one of the two, never both), and the host's own pool.
 function idleFoot(h){
  const quiet=unsaid(h)||justLeft(h.paid)
- return `${!quiet&&h.paid!=='paid'&&!pearlNow(h)?'':pearlLine(h)}
+ return `${quiet||h.paid==='paid'?pearlLine(h):''}
  ${poolFoot(h)}
  ${quiet?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}`
 }
