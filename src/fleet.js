@@ -8540,6 +8540,16 @@ function rentKvs(h){
  const r=hostRents(h),full=hostFull(h),per=` <small>${T('/ h','/ 小时')}</small>`
  return (!r.n?'':kv(nowName(),N(r.usd)?price(r.usd)+per+(r.unknown?` <small>+ ${unrated(r.unknown)}</small>`:''):unrated(r.unknown)))+(full&&r.n?kv(fullName(),fullText(full)):'')
 }
+// What the asking price rests on, figure by figure: per GPU and for the whole host, the mode, Lium's own limits for the model (read from its
+// public list) and apart from them the owner's range, which is no limit of Lium's. Spot has no least price; Secure and FLEX have.
+function priceLimits(h){
+ const r=h.priceRef,n=h.cards.length,tier=tierKey(h.platform?.effective)||tierKey(h.platform?.tier),per=` <small>${T('/ GPU·h','/ 卡·小时')}</small>`
+ const least=tier==='spot'?T('no minimum','无下限'):N(r?.min)?price(r.min):'—',allows=T('Lium allows','Lium 允许的价格'),soft=T('Idle pay up to','空闲补助价格上限')
+ return `<details class="ps-limits"><summary>${T('Price and limits','价格与限制')}</summary>${kv(T('Listing per GPU','每卡挂牌'),price(h.price)+per)}${n>1&&N(h.price)?kv(T(`Listing for all ${n} GPUs`,`${n} 张卡合计`),price(h.price*n)+` <small>${T('/ h','/ 小时')}</small>`):''}
+ ${kv(T('Mode','模式'),tierText(tier))}${kv(allows+hint(allows,T('Lium\'s own limits for this GPU model, from its public list. A price outside them is refused by Lium.','Lium 对这个显卡型号的限制，来自它的公开列表。超出时 Lium 会拒绝。')),r?`${least} – ${N(r.max)?price(r.max):'—'}`:T('Not read yet','还没有读到'))}
+ ${N(r?.soft)?kv(soft+hint(soft,T('Above this price Lium pays no idle pay for the GPU.','高于这个价格，Lium 不给这张卡空闲补助。')),price(r.soft)):''}${kv(T('Your own range','你自己的区间'),price(h.floor)+' – '+price(h.ceiling))}
+ <p class="dnote">${T('Your lowest price protects your margin. It is not Lium\'s minimum.','你的最低价用来保护利润，不是 Lium 的最低价。')}${N(r?.at)?` ${T('Limits read ','限制读取于 ')}${stamp(r.at,true)}.`:''}</p></details>`
+}
 // ---- The price sheet ----
 // The one sheet for prices, from a card's 详情 and from the 调价 button of a host's card on the overview (owner, 2026-12-23): the price with
 // the switch, the range, the suggestion with its buttons and its reason, the latest decision, and in folds what they rest on. Away from
@@ -8563,6 +8573,7 @@ function openPricing(i,into=modal){
  ${bare?'</section>':`<div class="ps-folds">${p.more?`<details class="ps-why"><summary>${T('Market details','市场依据')}</summary>${p.more}</details>`:''}
  <div class="ps-week"><h4>${T('7 days at this price','近 7 天 · 当前价')}</h4><div class="ps-grid">${kv('',w.coverage?pct(w.occupancy_lower_bound):'—','share')}${kv('',pct(w.coverage),'coverage')}${kv('',num(w.median,1,T(' min',' 分钟')),'wait')}${kv('',num(w.completed_waits),'waits')}</div></div>
  <details><summary>${T('Decision history','调价历史')}</summary><small class="ps-span">${heName(time)}</small>${runs(h.history.filter(v=>inWindow(v,span))).map(({v,n,a,b})=>`<p>${n>1?stamp(a,true)+' → ':''}${stamp(b,true)} · ${decision(v)} ${price(v.price)}${again(n)}${why(h,v)}</p>`).join('')||`<p>${h.history.length?T('No decisions in this time','这段时间没有调价记录'):T('No decisions yet','还没有调价记录')}</p>`}</details>
+ ${priceLimits(h)}
  <details><summary>${T('Reference medians','调价基准')}</summary>
  ${kv('',num(r.yesterday_samples)+'/6 · '+price(r.yesterday_median),'yesterday')}
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}

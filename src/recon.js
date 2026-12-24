@@ -1642,6 +1642,23 @@ export function refFeed(kind, rows, at) {
 // list is not there. rows are under the WANTED keys (refKey() of the hosts' own names), each the row the name rule
 // finds on the whole list, with `as` (the list's own key) where that is another name, and a capacity row with
 // open: true where the Spot list names the model more than once. refQuote() reads such rows by the very key.
+// Lium's limits for the asking price, from its list of models: {'<MODEL>|1': [least, most, soft limit]} for the wanted keys' models, matched by
+// the same rule of names. A model named twice, or without a single figure, is left out; nothing is filled in.
+export function limitsOf(rows, keys) {
+  const all = {}, twice = new Set(), out = {}, fig = v => { const n = typeof v === 'string' && v.trim() ? +v : v; return typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 1000 ? n : null }
+  for (const r of Array.isArray(rows) ? rows.slice(0, 5000) : []) {
+    const k = idleObj(r) ? refKey(r.name, 1) : null, v = k ? [fig(r.p_min), fig(r.p_max), fig(r.soft_price_limit)] : null
+    if (!k) continue
+    if (Object.hasOwn(all, k)) twice.add(k)
+    all[k] = v
+  }
+  for (const k of twice) delete all[k]
+  for (const key of new Set((Array.isArray(keys) ? keys : []).filter(refKeyOk).map(k => k.slice(0, k.lastIndexOf('|')) + '|1'))) {
+    const hit = refFind(all, key)
+    if (hit && all[hit].some(v => v !== null)) out[key] = all[hit]
+  }
+  return out
+}
 export function refCut(feeds, keys) {
   const want = [...new Set((Array.isArray(keys) ? keys : []).filter(refKeyOk))].slice(0, 1000)
   const part = kind => { const f = idleObj(feeds) ? feeds[kind] : null; return idleObj(f) && idleObj(f.rows) && idleClock(f.at) !== null ? f : null }
