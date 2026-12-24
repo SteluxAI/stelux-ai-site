@@ -9111,7 +9111,7 @@ function conditions(h){
  if(has('sync'))add('sync',issueName('sync'),T('This usually clears by itself within minutes. If it stays, restart the lease watcher.','一般几分钟内自行结束。一直不消失时，重启租约监视。'),'leasewatch',{wait:'sync',soon:T('It usually ends by itself within minutes','通常几分钟内自行结束')})
  // A GPU gone beside others that answer: on a rented host its renter is not billed until Lium sees every one again, so this comes first.
  const lost=R.gpuCount(h)
- if(lost?.missing)add('gpulost',T(`${lost.missing} GPU${lost.missing>1?'s':''} not detected`,`有 ${lost.missing} 张显卡检测不到`),lost.rented||h.cards.some(c=>c.mode==='rented')?T('A rental is running. Lium stops its billing until every GPU is seen again, and a Secure rental that ends meanwhile costs 24 hours of its price. Look at the host itself.','有租约在运行。Lium 会停止计费，直到重新看到全部显卡；Secure 租约若在此期间结束，会罚 24 小时租金。请到主机上检查。'):T('The host still sees the others. Look at the host itself before it is rented.','主机还能看到其他显卡。请在出租前到主机上检查。'),null,{go:['riskr'+i,T('Rental risk','租约风险')]})
+ if(lost?.missing)add('gpulost',lost.missing>1?T(`${lost.missing} GPUs not detected`,`有 ${lost.missing} 张显卡检测不到`):T('1 GPU not detected','有 1 张显卡检测不到'),lost.rented||h.cards.some(c=>c.mode==='rented')?T('A rental is running. Lium stops its billing until every GPU is seen again, and a Secure rental that ends meanwhile costs 24 hours of its price. Look at the host itself.','有租约在运行。Lium 会停止计费，直到重新看到全部显卡；Secure 租约若在此期间结束，会罚 24 小时租金。请到主机上检查。'):T('The host still sees the others. Look at the host itself before it is rented.','主机还能看到其他显卡。请在出租前到主机上检查。'),null,{go:['riskr'+i,T('Rental risk','租约风险')]})
  // Lium moved the node, or the two conditions it announced are met (recon.js: tierRisk()). A warning alone stands on the host's page only.
  const tr=tierRiskOf(h)
  if(['risk','pending','downgraded'].includes(tr.state)&&!tr.stale)add('tierrisk',riskName(tr.state),T(`Lium's reliability for this node: ${relSay(h.trust?.rel)}.`,`Lium 给这台节点的可靠性：${relSay(h.trust?.rel)}。`),null,{go:['riskt'+i,T('Mode and reliability','模式与可靠性')]})
@@ -11545,6 +11545,14 @@ function morph(old,next,moved=null){
   if(twin.isEqualNode(next))return
   old.sweep()
  }
+ // So is a market chart whose line is being drawn (mkInk()).
+ if(old.ink){
+  const twin=old.cloneNode(true)
+  twin.classList.remove('inking')
+  twin.querySelector(':scope>.mkink')?.remove()
+  if(twin.isEqualNode(next))return
+  old.ink.stop()
+ }
  if(old.nodeType!==1||next.nodeType!==1||old.localName!==next.localName||old.namespaceURI!==next.namespaceURI||old.childNodes.length!==next.childNodes.length||old.dataset?.w!==next.dataset?.w||/^(select|input|textarea)$/.test(old.localName)||moved&&plot){
   old.replaceWith(next)
   moved?.push([next,old])
@@ -11845,6 +11853,90 @@ const mkParts=n=>[...n.querySelectorAll(':scope>:is(.ask,.avg,.mksw),:scope>.mkg
 const mkName=n=>n.parentNode.classList[0]+'|'+n.localName+n.className+'|'+(n.matches('.mkends>*')?'':n.textContent)
 const mkPlace=(n,[w,h])=>{const of=(v,l)=>v?v.endsWith('%')?parseFloat(v)/100*l:parseFloat(v)||0:0;return [of(n.style.getPropertyValue('--x')||n.style.left,w),of(n.style.top,h)]}
 const mkOther=(n,[x,y],a,b,[w,h])=>[n.matches('.mkpk,.mksw,.mkends>i')?(a[0]+x/w*(a[1]-a[0])-b[0])/(b[1]-b[0])*w:x,n.matches('.mksw')?y:(1-(a[2]+(1-y/h)*a[3]-b[2])/b[3])*h]
+// ---- The market chart's entrance: its line is drawn (owner, 2026-12-24, chosen from four) ----
+// When the page opens, the median is drawn from its first hour to its last with a point of light at its tip. The range comes up behind it, and the
+// marks and the prices at its end as the line gets there. Transforms and opacity alone: the browser plays them off the main thread, so a slow phone
+// that is still laying the rest of the page draws the line as evenly as a computer. The line is a copy in a layer whose edge travels with the tip,
+// the chart in it exactly as far the other way (as .wipe has it); the chart's own line shows again when the copy goes.
+const INK={ms:950,ease:'cubic-bezier(.5,0,.2,1)',step:90}
+let penAt=0,penN=0
+// The way of the tip, in pixels: the points of the drawn medians in their order, then one at every equal step of the whole length.
+function mkTrail(src,W,H){
+ const runs=[]
+ if(src.localName==='svg')for(const p of src.querySelectorAll('.mid')){
+  let x=0,y=0,run=null
+  for(const [m] of (p.getAttribute('d')||'').matchAll(/[MHVLC][^MHVLC]*/g)){
+   const v=m.slice(1).trim().split(/[\s,]+/).map(Number),c=m[0]
+   if(c==='M'){runs.push(run=[]);[x,y]=v}
+   else if(c==='H')x=v[0]
+   else if(c==='V')y=v[0]
+   else if(c==='L')[x,y]=v
+   else{const [a,b]=[x,y];for(const t of [.25,.5,.75]){const u=1-t,at=k=>u*u*u*[a,b][k]+3*u*u*t*v[k]+3*u*t*t*v[2+k]+t*t*t*v[4+k];run.push([at(0),at(1)])}[x,y]=v.slice(4)}
+   run.push([x,y])
+  }
+ }else{
+  const cells=[...src.children],one=cells.map((c,i)=>{const b=c.querySelector('b'),u=c.querySelector('u'),y=c.classList.contains('rg')?parseFloat(b?.style.top):100-parseFloat(u?.style.height);return N(y)?[(i+.5)/cells.length*1000,y]:null}).filter(Boolean)
+  if(one.length)runs.push([[0,one[0][1]],...one,[1000,one.at(-1)[1]]])
+ }
+ const l=runs.filter(r=>r.length).sort((a,b)=>a[0][0]-b[0][0]).flat().map(([x,y])=>[x/1000*W,y/100*H]),sums=[0]
+ for(let i=1;i<l.length;i++)sums.push(sums[i-1]+Math.hypot(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]))
+ const all=sums.at(-1)
+ if(!(all>0))return []
+ const n=Math.min(140,Math.max(40,Math.round(all/7))),out=[]
+ for(let k=0,i=1;k<=n;k++){
+  const s=all*k/n
+  while(i<l.length-1&&sums[i]<s)i++
+  const f=sums[i]>sums[i-1]?Math.min(1,(s-sums[i-1])/(sums[i]-sums[i-1])):1
+  out.push([l[i-1][0]+(l[i][0]-l[i-1][0])*f,l[i-1][1]+(l[i][1]-l[i-1][1])*f])
+ }
+ return out
+}
+function mkInk(plot){
+ const draw=plot.querySelector(':scope>.mkdraw'),src=draw?.firstElementChild?.firstElementChild,W=plot.clientWidth,H=plot.clientHeight,at=plot.getBoundingClientRect()
+ // Only a chart that is seen, on a page that has just been opened; one put in whole later is simply there.
+ if(!src||!W||plot.ink||still()||performance.now()-penAt>2600||at.bottom<0||at.top>innerHeight||parseFloat(getComputedStyle(plot).getPropertyValue('--late'))>=2000)return
+ const way=mkTrail(src,W,H)
+ if(way.length<2)return
+ const d=Math.min(penN++,5)*INK.step,T=INK.ms,anims=[],play=(n,frames,more)=>{if(n)anims.push(n.animate(frames,{fill:'backwards',easing:EASE,...more}))},own=s=>plot.querySelector(':scope>'+s)
+ const pen=document.createElement('div'),copy=src.cloneNode(true)
+ copy.querySelectorAll('defs,path:not(.mid)'+(plot.classList.contains('ranged')?',u':',b')).forEach(n=>n.remove())
+ pen.className='mkink'
+ pen.setAttribute('aria-hidden','true')
+ pen.innerHTML='<div class="mkdraw"><div></div></div><i></i>'
+ const [edge,tip]=pen.children
+ edge.firstElementChild.append(copy)
+ draw.after(pen)
+ plot.classList.add('inking')
+ const go={duration:T,delay:d,easing:INK.ease}
+ play(edge,way.map(([x])=>({transform:`translateX(${(x-W).toFixed(2)}px)`})),go)
+ play(edge.firstElementChild,way.map(([x])=>({transform:`translateX(${(W-x).toFixed(2)}px)`})),go)
+ play(tip,way.map(([x,y])=>({transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`})),{...go,fill:'both'})
+ play(tip,[{opacity:0},{opacity:1,offset:.08},{opacity:1,offset:.9},{opacity:0}],{duration:T+140,delay:d,easing:'linear'})
+ const show=(n,delay,duration=300)=>play(n,{opacity:[0,1]},{duration,delay:d+delay})
+ play(draw,{opacity:[0,1]},{duration:620,delay:d+260,easing:'ease-out'})
+ play(own('.ask'),{clipPath:['inset(-4px 100% -4px 0)','inset(-4px 0 -4px 0)']},{duration:700,delay:d+120})
+ show(own('.avg'),500,400)
+ show(own('.mksw'),T*.72)
+ for(const n of plot.querySelectorAll(':scope>.mkpks>.mkpk')){
+  const when=140+parseFloat(n.style.getPropertyValue('--x'))/100*T*.8
+  show(n,when,260)
+  play(n.querySelector('b'),{translate:['0 5px','0 0']},{duration:360,delay:d+when})
+ }
+ for(const n of plot.querySelectorAll(':scope>.mkends>i'))play(n,{opacity:[0,1],scale:['.2','1']},{duration:320,delay:d+T*.82,easing:'cubic-bezier(.34,1.5,.64,1)'})
+ plot.querySelectorAll(':scope>.mkends>.tag').forEach((n,i)=>play(n,{opacity:[0,1],translate:['-8px 0','0 0']},{duration:320,delay:d+T*.82+40+i*50}))
+ const me=plot.ink={stop(){
+  if(plot.ink!==me)return
+  plot.ink=null
+  anims.forEach(a=>a.cancel())
+  pen.remove()
+  plot.classList.remove('inking')
+ }}
+ Promise.all(anims.map(a=>a.finished)).then(me.stop,()=>{})
+ // A net under it (a tab put away): the chart is whole again however it ended.
+ setTimeout(me.stop,d+T+1200)
+}
+document.addEventListener('animationstart',ev=>{if(ev.animationName==='mkin'&&ev.target.matches?.('.mkplot>.mkdraw'))mkInk(ev.target.parentNode)})
+addEventListener('resize',()=>{for(const n of document.querySelectorAll('.mkplot.inking'))n.ink?.stop()})
 // One drawing over the other, on one clock for all charts: the old one goes as the new one comes. Bars open from the height of their
 // medians and close to it. A word both have stays where it is, or slides the few points its place differs; it never goes and comes back.
 // from: how far the old one had come, where it was itself on its way. Layers: the old chart, the new drawing, its bars, what slides.
@@ -11892,6 +11984,7 @@ function turnOver(el,old,size,pairs,from=1){
 }
 // size: the chart's width and height, read by ease() for all charts at once.
 function grow(el,old,size){
+ old?.ink?.stop()
  if(still()||old&&old.dataset.w===el.dataset.w&&!old.glide)return
  if(!old){el.animate({opacity:[0,1]},{duration:200,easing:'linear',fill:'backwards'});return}
  // steps: what each frame does, given its time and how far the glide is. What a style was before is put back at the end.
@@ -12879,6 +12972,7 @@ function draw(){
  // A new page eases in panel after panel. A choice on the same page only dissolves.
  // With the old view fading out on top, the new one waits a moment for it (a fade-through, as apps do), so the two are never
  // read over each other.
+ if(kind){penAt=performance.now();penN=0}
  let i=0
  const dress=n=>{
   n.classList.add(kind)
