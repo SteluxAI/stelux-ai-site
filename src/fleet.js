@@ -191,7 +191,7 @@ const brand=(c,model)=>c?.label&&!/^GPU\s*#?\d+$/i.test(c.label)&&!sameModel(c.l
 const cardName=c=>'GPU '+num(c.index)+(brand(c)?' · '+e(brand(c)):'')
 const gpuCount=n=>T(n+' GPU'+(n===1?'':'s'),n+' 张显卡')
 // Lium's own idle-pay states, in words.
-const paidName=v=>({paid:T('Eligible','合格'),not_paid:T('Not paid','未计空闲补助'),held:T('Held','暂缓发放'),unpaid:T('Unpaid','未发放'),pending:T('Pending','待定'),pending_first_check:T('Waiting for first check','等待首次检查'),blocked:T('Blocked','被限制'),ineligible:T('Not eligible','不符合条件')})[v]||e(v)
+const paidName=v=>({paid:T('Eligible','合格'),not_paid:T('Not paid','未计空闲补助'),held:T('Held','暂缓发放'),unpaid:T('Unpaid','未发放'),pending:T('Pending','待定'),pending_first_check:T('Waiting for first check','等待首次检查'),blocked:T('Blocked','被限制'),ineligible:T('Not eligible','不符合条件'),rented_last_cycle:T('Rented in the last cycle','上个周期在租')})[v]||e(String(v).replace(/_/g,' '))
 const issueName=v=>({stale:T('No update for 150s','超过 150 秒未更新'),waiting:T('Waiting for first upload','等待首次上报'),sync:T('Lium is syncing rentals','Lium 正在同步订单'),
  split:T('Per-GPU split unavailable','按卡分摊暂不可用'),allocation:T('Lium lists different rented GPUs than this host has','平台登记的出租显卡与本机不一致'),platform:T('Node status unavailable','读不到节点状态'),
  pods:T('Current rentals unavailable','读不到当前租约'),clocks:T('Clock lock does not match the workload','锁频状态与实际任务不符'),sensor:T('GPU readings failed','显卡读数失败'),
@@ -3286,7 +3286,7 @@ function chip(h,one=null){
  return `<svg class="gpu${run?' turning':''}" data-kind="${kind}" data-maker="${maker}" viewBox="0 0 74 42" aria-hidden="true"${phase}>${gpuDraw(maker,kind)}</svg>`
 }
 // On a host with every card rented no idle pay is the normal state, told without colour.
-const payName=h=>allOut(h)?softPay(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲补助'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
+const payName=h=>allOut(h)?softPay(h.paid)||justLeft(h.paid)?T('Rented · no idle pay','出租中 · 不计空闲补助'):T('Rented · ','出租中 · ')+paidName(h.paid):h.paid?paidName(h.paid):''
 // A host whose service sends its GPUs and its ledger but nothing of what Lium says of the node (the invited testers' edition,
 // 2026-12-20): whether it is listed and whether its idle pay runs is not known here. Not known is no fault: no badge, no notice
 // and no "out of date" while the host itself reports. upToDate: the readings are current.
@@ -3306,7 +3306,7 @@ function liumSees(h){
 }
 const quietSay=h=>{const s=liumSees(h);return !s?'':!s.online?T('Lium shows it offline as well','Lium 也显示它离线'):s.rented?T('Lium still shows it online and rented','Lium 仍显示它在线、出租中'):T('Lium still shows it online','Lium 仍显示它在线')}
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
-const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
+const paid=h=>h.paid==='paid'?'':unsaid(h)||justLeft(h.paid)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 // top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()). say: more words after the
 // GPU count (the pricing card's: what the running rentals pay); where the row is short of room the time of the report makes way for them.
 function hostTitle(h,top,say=''){
@@ -3958,6 +3958,15 @@ function hostSys(h){
  ${cell('disk',T('Disk free','磁盘可用'),N(s.disk_free)?of(s.disk_free,s.disk_total,left!==null&&left<.1):'<b>—</b>',T('Free space on the disk the rentals use, and its size','出租任务所用磁盘的可用空间，以及磁盘大小'))}
  ${cell('updown','',`<i class="up">↑</i> <b>${mbps(s.up)}</b> <i class="down">↓</i> <b>${mbps(s.down)}</b>`,T('What the network carries at the moment: upload and download. This is the traffic now, not a speed test of the line.','网络此刻的实际流量：上传和下载。这是当前流量，不是线路测速。'),' netnow')}</div>`
 }
+// What a host earns, beside its power and electricity on one line. While a GPU is rented that is the rent alone (owner, 2026-12-24: 「如果在rented，那就只显示
+// 目前rented 的盈利，不需要显示空闲和rent together 所以让其保持和power 和electricity 在一行」): what a GPU still free earns stands on its own tile. Without a rental:
+// the idle pay, the host's own pool, and Lium's word where idle pay does not run; that word alone where no rate is known either.
+function idleFoot(h){
+ const quiet=unsaid(h)||justLeft(h.paid)
+ return `${!quiet&&h.paid!=='paid'&&!pearlNow(h)?'':pearlLine(h)}
+ ${poolFoot(h)}
+ ${quiet?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}`
+}
 function hostCard(h){
  const idx=data.hosts.indexOf(h),todo=problems(h).length
  return `<section class="panel host" data-host="${idx}">${hostTitle(h,true)}
@@ -3967,10 +3976,7 @@ function hostCard(h){
  <div class="hbase">
  ${hostPower(idx,h)}
  <div class="host-foot">
- ${rentLine(h)}
- ${pearlLine(h)}
- ${poolFoot(h)}
- ${unsaid(h)||allOut(h)&&restPay(h.paid)?'':`${h.paid==='paid'?'':`<div class="pay"><span>${T('Idle pay','空闲补助')}${tipFor('eligible')}</span><b${payTone(h)==='gray'?'':` class="${payTone(h)}"`}>${payName(h)||'—'}</b></div>`}`}
+ ${rentLine(h)||idleFoot(h)}
  ${button('manage'+idx,T('Manage this host','管理这台主机')+(todo?T(' · '+todo+' to look at',' · '+todo+' 项需要处理'):'')+mendSay(h),I('wrench',15)+`<span class="mname">${T('Manage','管理')}</span>`+(todo?`<i class="count" data-c="${todo}"></i>`:'')+mendMark(h),'inspect')}</div></div></section>`
 }
 // The host's own pool in the footer, beside the asking price (owner, 2026-12-20: 「和 空闲补助的显示方向类似，点击后下拉弹出」):
@@ -7999,10 +8005,10 @@ const lasts=s=>{const m=Math.floor(s/60);return m<90?T(m+' min',m+' 分钟'):m<2
 const allOut=h=>h.cards.length>0?h.cards.every(c=>c.mode==='rented'):!!liumSees(h)?.all
 // Idle pay states that return by themselves. Any other state is the platform's decision and is raised at once.
 const softPay=v=>!v||v==='not_paid'||v==='pending'
-// With every card rented these say nothing worth a place on the card (owner, 2026-12-20: hidden while rented); a decision of the
-// platform (held, blocked, not eligible, unpaid) is shown even then.
-const restPay=v=>softPay(v)||v==='pending_first_check'
-const payTone=h=>h.paid==='paid'?'green':h.paid==='pending_first_check'?'gray':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
+// Lium's word for a host that was rented in the last cycle (some 72 minutes; seen while it still is, too). Its documents do not name the word. Idle pay is
+// counted by the cycle, so nothing is wrong.
+const justLeft=v=>v==='rented_last_cycle'
+const payTone=h=>h.paid==='paid'?'green':h.paid==='pending_first_check'||justLeft(h.paid)?'gray':allOut(h)||softPay(h.paid)&&mending(h,'pay')?'gray':'orange'
 // A node the platform shows offline, for a moment so far.
 const blip=h=>h.online===false&&mending(h,'offline')
 // The timers are on and a pricing review is late, for a moment so far.
@@ -8086,7 +8092,8 @@ function conditions(h){
  // A fully rented host earns rent, so no idle pay state is told while that lasts. It is judged again once a card is free.
  // Nor while new rentals are paused or the host is in its maintenance window: Lium pays no idle pay then (its rule).
  // Nor on a node Lium has not checked yet: every new node starts there.
- if(h.paid!=='paid'&&h.paid!=='pending_first_check'&&!allOut(h)&&!unsaid(h)&&!liumState(h)?.paused&&!liumState(h)?.live){
+ // Nor for the cycle in which the last rental ended.
+ if(h.paid!=='paid'&&h.paid!=='pending_first_check'&&!allOut(h)&&!justLeft(h.paid)&&!unsaid(h)&&!liumState(h)?.paused&&!liumState(h)?.live){
   // A check now can be asked for here where the service, or the host's program, does that.
   const check=lsWay(h,i,'recheck'),name=h.paid?paidName(h.paid):T('unverified','待核实'),why=T('Usual causes: the node just came online or restarted and is still being verified, it dropped offline recently, or the platform is reviewing it. It normally returns by itself.','常见原因：节点刚上线或刚重启、还在验证，最近掉过线，或平台正在核查。一般会自行恢复。')+gapSp()+(check?T('If it lasts more than a day, have Lium check it again now.','超过一天可以让 Lium 立即复检。'):T('If it lasts more than a day, look at the node on Lium.','超过一天请到 Lium 后台查看这个节点。'))
   add('pay',T('Idle pay: ','空闲补助：')+name,why,null,{...check&&{go:['tier'+i,T('Lium settings','Lium 设置')]},...softPay(h.paid)&&{wait:'pay',soon:T('It usually returns by itself once the node is verified again','节点重新通过验证后通常会自行恢复'),
