@@ -10805,13 +10805,20 @@ function put(job,used=0,all=false,most=Infinity){
   if(put>frame*.6)frame=Math.round(Math.min(1500,Math.max(60,frame*Math.min(2,Math.max(.5,WORK/(took+ms))))))
  })
 }
+// A press while a view is still going in comes first: what it opens is shown before the next piece goes in, and that piece waits until the
+// finger can have left the glass. (Not the press that asked for this view: job.t0.)
+const PRESS=120
+let tapAt=-1e9
+for(const k of ['pointerdown','keydown'])addEventListener(k,()=>{tapAt=performance.now()},{capture:true,passive:true})
 // The next piece, after the next frame. A choice made meanwhile draws the page itself, in the same frame; new readings are taken in before
 // anything more goes in.
 function onward(job,learn,when=later){
  const turn=++job.turn
- when(ms=>{
+ when(function next(ms){
   learn?.(ms)
+  learn=null
   if(pieces!==job||job.turn!==turn||queued)return
+  if(tapAt>job.t0&&performance.now()-tapAt<PRESS)return later(next)
   if(!job.stale)return put(job)
   job.stale=false
   thinking(()=>pieces===job&&job.turn===turn&&!queued,()=>job.stale?onward(job):render())
