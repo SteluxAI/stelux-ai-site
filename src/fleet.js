@@ -7337,9 +7337,9 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  if(dayAt.length&&(win.since&&dayAt[0]||dayAt[0]/n>.13))dayAt.unshift(0)
  const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
  // On a narrow chart a name gives way where it would touch the first or the last one: --need is the least width with room for both, in em
- // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another.
+ // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another, and a chart that begins with a change of tier says so in a long one.
  const toEnd=at5.length>1&&(at5.at(-1)===n-1||at5.at(-1)/n>.93),ems=k=>inkWide(word(k).replace(/<[^>]+>/g,''),400,12)/12
- const need=(k,q)=>Math.max(q===1&&!at5[0]?(ems(0)+ems(k)/2+.9)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.9)*n/(n-k):0)
+ const need=(k,q)=>Math.max(q&&!at5[0]?(ems(0)+ems(k)/2+.9)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.9)*n/(n-k):0)
  const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%;--need:${need(k,q).toFixed(1)}em"`:''}>${word(k)}</span>`}).join('')
  const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
  for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
