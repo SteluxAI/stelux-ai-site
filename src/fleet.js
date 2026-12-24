@@ -3483,10 +3483,12 @@ const upToDate=h=>(h.online===true||unsaid(h))&&!silent(h)
 function liumSees(h){
  if(!silent(h))return null
  const n=h.added===true&&thing(h.lium_node)?h.lium_node:null,l=thing(h.lium)?h.lium:null
- if(n&&typeof n.online==='boolean'&&N(data.account?.at)&&data.time-data.account.at<900)return {online:n.online,rented:N(n.rented)&&n.rented>0,all:N(n.rented)&&n.rented>=(n.n||1),n:N(n.n)?n.n:null}
+ if(n&&typeof n.online==='boolean'&&N(data.account?.at)&&data.time-data.account.at<900)return {online:n.online,rented:N(n.rented)&&n.rented>0,all:N(n.rented)&&n.rented>=(n.n||1),n:N(n.n)?n.n:null,seen:N(n.seen)?n.seen:null}
  return l&&typeof l.state==='string'&&N(l.at)&&data.time-l.at<900?{online:l.state!=='offline',rented:N(l.rented)&&l.rented>0,all:false,n:null}:null
 }
-const quietSay=h=>{const s=liumSees(h);return !s?'':!s.online?T('Lium shows it offline as well','Lium 也显示它离线'):s.rented?T('Lium still shows it online and rented','Lium 仍显示它在线、出租中'):T('Lium still shows it online','Lium 仍显示它在线')}
+// Lium goes round its machines about every twenty minutes. When it has not seen this one for longer, its "online, rented" is an old word: the
+// card then says when Lium saw it last (the 5090 again: listed as online at 22:55, last seen at 22:30).
+const quietSay=h=>{const s=liumSees(h),old=s?.seen&&data.time-s.seen>1500?clock(s.seen,data.time-s.seen>43200):'';return !s?'':s.online&&old?T(`Lium last saw it at ${old}`,`Lium 最近一次见到它：${old}`):!s.online?T('Lium shows it offline as well','Lium 也显示它离线'):s.rented?T('Lium still shows it online and rented','Lium 仍显示它在线、出租中'):T('Lium still shows it online','Lium 仍显示它在线')}
 // A label shows only when the state is not normal (UX-04): idle pay that is paid says nothing.
 const paid=h=>h.paid==='paid'?'':unsaid(h)?'':badge(payName(h)||T('Pay unverified','奖励待核实'),payTone(h))
 // top: on a host's card, a host with monitoring only has its Turn on PRO button at the end of this row (proTop()). say: more words after the
