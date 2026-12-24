@@ -4343,8 +4343,9 @@ function hostNow(h,list){
  }
  if(list.length>1)return {say:now,how:`${num(h.cards.filter(c=>c.mode==='rented').length)} / ${num(list.length)} <small>${T('rented','张在租')}</small>`}
  const {c,x}=list[0],s={rented:'r',pearl:'l',standby:'s'}[c.mode],last=x?.seg.at(-1),on=last&&last[2]===s&&last[1]>=x.end-GAP_S,run=x?.runs.at(-1),lease=s==='r'&&N(c.lease?.start)?c.lease.start:null
- // On since before the record began, or since before a gap in it: at least that long, unless the rental's own start is known.
- const told=on&&run?.[2]===s&&run[1]===last[1]?run:null,begun=on&&(told||last)[0],open=on&&(begun<=x.first+60||told?.[3]===false),from=on?open&&lease?Math.min(lease,begun):begun:lease
+ // On since before the record began, or since before a gap in it: at least that long, unless the rental's own start is known. (So
+ // too with a record of a few single minutes, which is no stretch of its own yet: a host whose records were away, 2026-12-24.)
+ const told=on&&run?.[2]===s&&run[1]===last[1]?run:null,begun=on&&(told||last)[0],open=on&&(begun<=x.first+60||told?.[3]===false),from=on?(open||!told)&&lease?Math.min(lease,begun):begun:lease
  if(!N(from))return {say:now,brief:'',how:s?heState(h,s):modes().unknown,tone:s?'':'orange'}
  return {say:s==='r'?T('Rented for','已出租'):s==='s'?T('On standby for','已待机'):ownJob(h)?T('External mining for','外部挖矿已跑'):T('Idle job for','默认任务已跑'),brief:hePart(h,s),how:long(Math.max(0,Math.round(((on?x.end:data.time)-from)/60)),open&&!lease)}
 }
@@ -11172,7 +11173,13 @@ function onward(job,learn,when=later){
   if(tapAt>job.t0&&performance.now()-tapAt<PRESS)return later(next)
   if(!job.stale)return put(job)
   job.stale=false
-  thinking(()=>pieces===job&&job.turn===turn&&!queued,()=>job.stale?onward(job):render())
+  // (The page is worked out over some frames: a press in one of them is waited for as well, before anything of it is drawn.)
+  const mine=()=>pieces===job&&job.turn===turn&&!queued
+  thinking(mine,function draw(){
+   if(!mine())return
+   if(tapAt>job.t0&&performance.now()-tapAt<PRESS)return later(draw)
+   job.stale?onward(job):render()
+  })
  })
 }
 // "Show all days" of the list by GPU: the days to come go in below those there are, about a frame's work at a time, and what is there is not made
@@ -11231,9 +11238,11 @@ function renew(job,make){
   for(const p of ['--i','--after','--late']){const v=old.style.getPropertyValue(p);if(v)next.style.setProperty(p,v)}
  }
  const alike=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.dataset.w===b.dataset.w)
+ // More or fewer parts to come, and those that are in are the first ones still: they stay where they are (a finger may be on one of them).
+ const named=n=>[...n.classList].filter(c=>!['swap','mix','fade'].includes(c)).join(' '),stays=(u,x)=>!u.in||!!x&&alike(u.n,x)&&(x.nodeType!==1||named(u.n)===named(x))
  const go=(olds,news,into)=>{
   // Another outline: as much as was in goes in at once in its place, the rest after it as always.
-  if(olds.length!==news.length||olds.some((u,i)=>u.in&&!alike(u.n,news[i]))){
+  if(olds.length!==news.length?!olds.every((u,i)=>stays(u,news[i])):olds.some((u,i)=>u.in&&!alike(u.n,news[i]))){
    const n=olds.filter(u=>u.in).length,first=olds.find(u=>u.in)?.n
    const fresh=news.map((x,i)=>{
     if(!into&&x.nodeType===1){job.dress?.(x);x.style.setProperty('--late','2000ms')}
@@ -11244,9 +11253,9 @@ function renew(job,make){
    for(const u of olds)if(u.in)u.n.remove()
    return fresh
   }
-  return olds.map((u,i)=>{
-   const x=news[i]
-   if(none(u)){
+  return news.map((x,i)=>{
+   const u=olds[i]
+   if(!u||none(u)){
     if(x.nodeType!==1){const v={n:x,into,w:0};units.push(v);return v}
     if(!into)job.dress?.(x)
     return cut(x,into,units)
