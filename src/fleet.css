@@ -2586,6 +2586,14 @@ form.two input[readonly]{opacity:.6}
 dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog .part b .pst{display:inline;margin-inline-start:7px;font-size:12px;font-weight:var(--mid)}dialog .sumline b{color:var(--mint)}
 .dstate2{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:6px 0 2px}.dstate2 small{color:var(--muted);font-size:13px;line-height:1.5}
 .gapbox{margin:18px 0 4px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}.gapbox p{margin:5px 0 8px;font-size:13.5px;line-height:1.6;color:#c2ccd4}.gapbox small{color:var(--muted);font-size:12px}
+/* The account's adjustments: one quiet line under the figures, its rows only when asked for. */
+.adjbox{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}.adjbox .adjhead{font-size:14px;color:var(--text)}.adjhead small{color:var(--muted);font-size:12.5px;font-weight:400}.adjhead .caret{transition:transform .2s}.adjhead.up .caret{transform:rotate(180deg)}
+.adjrows{display:grid;margin:8px 0 0}.adjrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;width:100%;min-height:44px;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:inherit;text-align:start}.adjrow span{display:grid;gap:2px;min-width:0}.adjrow span:last-child{text-align:end}.adjrow b{font-size:14px;font-variant-numeric:tabular-nums}.adjrow small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.adjbox .acts{margin:12px 0 0;flex-wrap:wrap}
+@media(hover:hover){.adjrow:hover b{color:var(--mint)}}
+/* Three states of a host, each with its sheet. */
+.riskrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0}.riskcell{display:grid;align-content:start;justify-items:start;gap:4px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;color:inherit;text-align:start}.riskcell span,.riskcell small{color:var(--muted);font-size:12.5px;font-weight:400;overflow-wrap:anywhere}.riskcell b{display:flex;align-items:center;gap:8px;font-size:14px;overflow-wrap:anywhere}.riskcell b .dot{flex:none}
+@media(hover:hover){.riskcell:hover{border-color:#ffffff2e}}
+@media(max-width:700px){.riskrow{grid-template-columns:minmax(0,1fr);gap:8px}}
 /* A booking under review: its own title, then the figures, then what was said of them. */
 .casebox>b,.casebox>b+small{display:block}.casebox>b+small{margin:2px 0 4px}.casebox .kv:last-of-type{border-bottom:0}.casebox .dnote{margin:4px 0 0;font-size:13.5px;color:#c2ccd4}.casebox .dnote+p{color:var(--muted)}
 dialog .acts{flex-wrap:wrap;margin-top:18px;gap:10px 14px}dialog a.inspect{display:inline-flex;align-items:center;gap:6px}
