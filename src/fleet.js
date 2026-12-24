@@ -10781,7 +10781,10 @@ function put(job,used=0,all=false,most=Infinity){
  // So do the rows of the hosts' cards, which open at the place each was left at.
  hostParts(placed)
  const done=job.i>=job.units.length
- if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';if(job.html.every(h=>h!==null))painted=job.html.join('');changing();fillChart()}
+ if(done&&pieces===job){pieces=null;$('#app').style.minHeight='';if(job.html.every(h=>h!==null))painted=job.html.join('');changing();fillChart()
+  // On a host's own page the Lium settings that wait for a second answer stand in a later part: it is asked for once that is in.
+  lsSoon()
+ }
  if(job.i&&job.then&&(done||back(job.k))){const t=job.then;job.then=null;t.forEach(f=>f())}
  if(done||all)return
  const took=performance.now()-from
@@ -12385,8 +12388,8 @@ function render(){
  gcKeep()
  ahead()
  changing()
- // Only once all of the page is in: on a host's own page the Lium settings that wait for a second answer stand in a later part.
- laid(()=>{gcKeep();lsSoon();for(const f of q?.after||[])f()})
+ laid(()=>{gcKeep();for(const f of q?.after||[])f()})
+ lsSoon()
  readOpened()
 }
 function render1(){
