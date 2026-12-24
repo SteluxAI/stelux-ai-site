@@ -618,7 +618,7 @@ function demo(){
      platform:{tier:'spot',effective:'spot',at:time-40},switch:i?{pricer:true,key:true,follow:true,at:time-200,spot:{ok:true,why:[]},secure:{ok:true,why:[]}}:{pricer:false,key:false,follow:true},
      lium:{at:time-40,pause:null,notice:i?{start:time+2*86400+5*3600,end:time+2*86400+6*3600,late:false,removal:false,finished:false}:null,rented:i?0:1,state:i?'listed':'rented',flex:false},
      // No price: the sample has no price controls (quick-ui.js is the private page's alone).
-     direct:['tier','pause','recheck'],
+     direct:['tier','pause','recheck','later'],asked:{secure:+(floor+.05).toFixed(2)},
      observer:i?'running':'off',order:null,events:i?[{at:time-140,event:'reset',label:cards[0].label,id:cards[0].id},{at:time-141,event:'probe'}]:[{at:time-83,event:'lock',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-101,event:'reset',label:cards.at(-1).label,id:cards.at(-1).id},{at:time-102,event:'probe'}]}
  })
  // One fictional problem, one condition still putting itself right (seen 95 s ago, so not raised yet), and a short repair log,
@@ -6268,7 +6268,7 @@ function modeOf(h){
 // Styled as Lium labels its tiers: each tier in its own colour; a solid outline only when Lium's own reading confirms it now,
 // a dashed one when it is unconfirmed, out of date, pending or at odds (its words say which).
 // Pressed, it opens the host's Lium settings; the small arrow says so (owner, 2026-12-23: 「能直接点击label，在dashboard里切换不同的模式」).
-const modeChip=h=>{const m=modeOf(h),tier=m.k==='pending'?m.set:m.tier,i=data.hosts.indexOf(h);return button('tier'+i,e(T('Rental mode: ','租赁模式：')+m.short),e(m.tag)+CARET,'tierchip '+(tier||'none')+' m-'+m.k+(lsRun.has(TAGS[i]+':mode')?' m-run':''),' aria-haspopup="dialog"')}
+const modeChip=h=>{const m=modeOf(h),tier=m.k==='pending'?m.set:m.tier,i=data.hosts.indexOf(h),L=lsWaits(h),go=L&&L.to!==(m.set||m.tier)?' → '+tierText(L.to):'';return button('tier'+i,e(T('Rental mode: ','租赁模式：')+m.short+go),e(m.tag+go)+CARET,'tierchip '+(tier||'none')+' m-'+m.k+(lsRun.has(TAGS[i]+':mode')?' m-run':''),' aria-haspopup="dialog"')}
 // The mode under a host's name in the per-host income table, with the day it began where the host reports it.
 function modeUnder(h){
  const m=modeOf(h)
@@ -6604,6 +6604,10 @@ const lsWay=(h,i,need)=>sets(h,need)?'lium':takes(i)&&!silent(h)&&(need==='tier'
 // With these words on the page, or the Settings' own on the connection, it asks again as soon as that reading can be in.
 let lsFirst=0
 const lsEarly=h=>cloud&&!h.direct?.length&&!h.pricePlan&&asked-lsFirst<4000
+// A mode that was chosen while Lium could not take it, and the price that goes with it (h.later: {to, at, price, why, until}; the service carries it
+// out by itself; owner, 2026-12-24: 「dashboard应该可以在任何时候切换模式」). null for none.
+const lsWaits=h=>thing(h?.later)&&['spot','secure'].includes(h.later.to)?h.later:null
+const lsSum=(to,cents)=>tierText(to)+(cents?' · '+price(cents/100):'')
 const lsReading=()=>`<span class="gray ls-early">${T('Reading from Lium…','正在读取 Lium…')}</span>`
 const lsWatch=()=>!!document.querySelector('.ls-early')
 const lsSoon=()=>{if(!busy&&!failed&&lsWatch())arm(lsFirst+4000-Date.now())}
@@ -6673,7 +6677,7 @@ function liumWhy(code,a,until){
   limit:T('Daily limit reached','24 小时内次数已满'),busy:T('The daily price decision is under way. Try again in a few minutes','每日调价进行中，请几分钟后再试'),paused:T('Not while new rentals are paused','暂停接单时不能复检'),silent:T('The host has just gone silent. Try again in a few minutes','主机刚刚失联，请几分钟后再试'),
   wait:at?T(`Lium asks to wait until ${at}`,`Lium 要求 ${at} 后再试`):T('Lium asks to wait','Lium 要求稍后再试'),key:T('Lium refused the saved key','Lium 不接受看板保存的密钥'),down:T('Lium did not answer. Nothing was changed','Lium 没有响应，没有改动'),
   identity:T('Not matched to its machine at Lium','没有对上 Lium 里的机器'),refused:T('Lium did not accept it. Nothing was changed','Lium 没有接受，没有改动'),
-  below_min:T('Below Lium\'s lowest price','低于 Lium 最低价'),above_max:T('Above Lium\'s highest price','高于 Lium 最高价'),raise:T('Lium allows no raise now','Lium 暂不允许涨价')})[code]||''
+  below_min:T('Below Lium\'s lowest price','低于 Lium 最低价'),above_max:T('Above Lium\'s highest price','高于 Lium 最高价'),raise:T('Lium allows no raise now','Lium 暂不允许涨价'),offer:T('Lium has a separate Spot offer','Lium 上另有 Spot 报价'),notice:T('Lium wants notice first','Lium 要求提前通知')})[code]||''
 }
 // One open question ({tag, act, at, free}), the presses under way, and what became of the last one where no order in the list tells it, both
 // by host and row. They live outside the rows, so a sheet closed and opened again, or a reading that comes meanwhile, shows the same.
@@ -6685,19 +6689,25 @@ const lsRun=new Map(),lsSaid=new Map(),lsLaid=[]
 function lsLay(next,sent=0){
  const tags=tagsOf(next)
  for(let k=lsLaid.length;k--;)if(sent>=lsLaid[k].at)lsLaid.splice(k,1)
- for(const {tag,action,now,row,done} of lsLaid){
+ for(const {tag,action,now,row,done,later,cost} of lsLaid){
   const i=tags.indexOf(tag),h=next.hosts[i]
   if(!h)continue
   if(row&&Array.isArray(next.orders)&&!next.orders.some(o=>o.id===row.id))next.orders.unshift({...row,host:i})
+  // Kept for later, or taken back: a plan that waited on this host has given way to it.
+  if(later!==undefined){if(later)h.later=later;else delete h.later;if(later||done)delete h.pricePlan}
   if(!done)continue
+  if(cost)h.price=cost/100
   if(isTier(action)){const tier=action.slice(2),p=thing(h.platform)?h.platform:{};h.platform={...p,tier,effective:letOut(h)&&p.effective||tier,at:now,since:p.tier===tier?p.since:null}}
   else if(action==='pause'||action==='resume')h.lium={...thing(h.lium)?h.lium:{},at:now,pause:action==='pause'?now:null}
   else if(/^rate\.(pick|edit)\./.test(action))h.price=+action.split('.').at(-1)/100
  }
 }
 // An answer that names an order or says that Lium has it. body: {id, state, note}.
-function lsTook(tag,action,body,now=Math.round(data.time+(Date.now()-fetched)/1000)){
- lsLaid.push({at:Date.now(),tag,action,now,done:body.state==='done',row:Number.isSafeInteger(body.id)?{id:body.id,action,state:body.state,created:now,done:['done','failed'].includes(body.state)?now:null,note:body.note??null}:null})
+// cost: the price that was sent with a mode, in cents; the answer says of it apart (body.price).
+function lsTook(tag,action,body,cost=0,now=Math.round(data.time+(Date.now()-fetched)/1000)){
+ const left=body.state==='waiting'?body:body.price?.state==='waiting'?body.price:null,set=body.state==='done'&&cost&&!left&&body.note!=='kept'
+ const later=!isTier(action)?undefined:left?{to:action.slice(2),at:now,...(cost&&{price:cost/100}),...(left.note&&{why:left.note}),...(N(left.until)&&{until:left.until})}:body.state==='done'?null:undefined
+ lsLaid.push({at:Date.now(),tag,action,now,later,cost:set?cost:0,done:body.state==='done'&&body.note!=='kept',row:Number.isSafeInteger(body.id)?{id:body.id,action,state:body.state,created:now,done:['done','failed'].includes(body.state)?now:null,note:body.note??null}:null})
  lsLay(data)
 }
 // The newest order of a row. A change the service made itself is followed by one, or up to three, that tell the host to follow; those are the
@@ -6738,11 +6748,13 @@ function lsStop(h,i,to){
  // The way at Lium's own page, where neither this service nor the host's program can change the mode.
  const site=(text,name,more)=>{const r=out(text,name,more);return {...r,tip:r.tip+(lsEarly(h)?'':lsSite(T('Go to Lium','去 Lium 切换')))}}
  const said=lsSaid.get(TAGS[i]+':mode'),next=N(h.lium?.next)?h.lium.next:0
- if(h.pricePlan)return out(T('A price plan is waiting on this host. It comes first','这台主机有等待执行的调价安排，先等它完成'))
+ // Where the service keeps a choice for later (wait), what passes by itself stops nothing: the question says when the mode changes.
+ const wait=(r,when)=>sets(h,'later')?{...r,wait:when}:r
+ if(h.pricePlan&&!sets(h,'later'))return out(T('A price plan is waiting on this host. It comes first','这台主机有等待执行的调价安排，先等它完成'))
  if(sets(h,'tier')){
-  if(to==='spot'&&letOut(h))return out(ends?T(`A GPU is rented. Lium changes to Spot only after the rental ends (${end})`,`有显卡在租，Lium 要等租约结束才能改为 Spot（预计 ${end}）`):liumWhy('rented','tospot'))
-  if(next>data.time)return out(liumWhy('recent','',next))
   if(h.lium?.flex===true)return out(liumWhy('flex'))
+  if(to==='spot'&&letOut(h))return wait(out(ends?T(`A GPU is rented. Lium changes to Spot only after the rental ends (${end})`,`有显卡在租，Lium 要等租约结束才能改为 Spot（预计 ${end}）`):liumWhy('rented','tospot')),T('When the rental ends, by itself','租约结束后自动切')+(ends?` · ${T(`about ${end}`,`预计 ${end}`)}`:''))
+  if(next>data.time)return wait(out(liumWhy('recent','',next)),T(`From ${stamp(next,next-data.time>43200)}, by itself`,`${stamp(next,next-data.time>43200)} 自动切`))
   return ['recent','cluster','flex'].includes(said?.code)&&data.time-said.at<900&&!(said.until<=data.time)?out(said.text):null
  }
  if(!sw)return site(T('This host\'s program is older and cannot switch the mode','主机程序是旧版，不能切换模式'))
@@ -6762,7 +6774,7 @@ function lsStop(h,i,to){
 // change the texts in place, and neither the focus nor an open question is lost.
 function lsItem(row,name,what,lines,ctl,ask='',asked=''){
  const line=(l,cls='')=>{const [text,tone='']=l||[];return `<p class="${cls+tone}"${text?'':' hidden'}>${text||''}</p>`}
- return `<section class="ls-item" data-row="${row}"><div class="ls-row"><h3>${name}</h3>${line(what,'ls-what ')}<div class="ls-ctl">${ctl}</div><div class="ls-say" role="status" tabindex="-1">${[0,1].map(k=>line(lines[k])).join('')}</div></div><div class="ls-ask" role="group" aria-label="${asked}"${ask?'':' hidden'}>${ask}</div></section>`
+ return `<section class="ls-item" data-row="${row}"><div class="ls-row"><h3>${name}</h3>${line(what,'ls-what ')}<div class="ls-ctl">${ctl}</div><div class="ls-say" role="status" tabindex="-1">${[0,1,2].map(k=>line(lines[k])).join('')}</div></div><div class="ls-ask" role="group" aria-label="${asked}"${ask?'':' hidden'}>${ask}</div></section>`
 }
 // The open question of a row on this host. One left alone for three minutes is over: it was asked about older readings.
 function lsAsked(tag,row){
@@ -6771,13 +6783,13 @@ function lsAsked(tag,row){
  return lsAsk=null
 }
 // The question's end: Cancel and the change by its name. While it runs the question stays as it is, and the button says so.
-const lsActs=(i,name,now)=>`<div class="ls-acts">${button('lsno'+i,T('Cancel','取消'),T('Cancel','取消'),'ck-no',now?.run?' disabled':'')}${button('lsgo'+i,now?.run?now.text:name,now?.run?now.text:name,'ck-yes',now?.run?' aria-disabled="true" aria-busy="true"':'')}</div>`
+const lsActs=(i,name,now,off=false)=>`<div class="ls-acts">${button('lsno'+i,T('Cancel','取消'),T('Cancel','取消'),'ck-no',now?.run?' disabled':'')}${button('lsgo'+i,now?.run?now.text:name,now?.run?now.text:name,'ck-yes',now?.run?' aria-disabled="true" aria-busy="true"':off?' disabled':'')}</div>`
 function lsMode(h,i,lead){
  const m=modeOf(h),cur=m.set||m.tier,now=lsNow(h,i,'mode'),q=lsAsked(TAGS[i],'mode')
  const stop=lead?{}:Object.fromEntries(['spot','secure'].filter(t=>t!==cur).map(t=>[t,lsStop(h,i,t)])),why=stop[cur==='spot'?'secure':'spot']||stop.spot||stop.secure
- const to=q&&!q.sync&&(now?.run||!lead&&!now?.busy&&q.act!=='to'+cur&&!stop[q.act.slice(2)])?q.act.slice(2):''
+ const shut=t=>!!stop[t]&&!stop[t].wait,wants=lsWaits(h),to=q&&!q.sync&&(now?.run||!lead&&!now?.busy&&q.act!=='to'+cur&&!shut(q.act.slice(2)))?q.act.slice(2):''
  // The host's pricing settings still name the other mode. free: they can be brought in line at a press (sync: the question about that is open).
- const late=tierLags(h),comes=late?tierComes(h):'',own=tierKey(h.tiers?.own),free=tierBehind(h)&&!lead&&!h.pricePlan&&takes(i)&&!silent(h)&&!letOut(h)&&tierCan(h)&&(h.switch?.follow!==true||sets(h,'tier')||h.switch.key===true&&!h.switch.refused)
+ const late=tierLags(h),comes=late?tierComes(h):'',own=tierKey(h.tiers?.own),free=tierBehind(h)&&!lead&&!h.pricePlan&&!wants&&takes(i)&&!silent(h)&&!letOut(h)&&tierCan(h)&&(h.switch?.follow!==true||sets(h,'tier')||h.switch.key===true&&!h.switch.refused)
  const sync=q?.sync===true&&(!!now?.run||free&&!now?.busy)
  if(q&&!to&&!sync)lsAsk=null
  const mean={secure:T('Idle pay and extra pay while rented; a penalty if interrupted','有空闲补助和出租奖励，中断要罚'),spot:T('Idle pay only while the default job runs; no penalty','跑默认任务时才有空闲补助，中断不罚'),
@@ -6786,22 +6798,62 @@ function lsMode(h,i,lead){
  const next=now?.tone==='green'&&why&&h.lium?.next>data.time?`<span class="gray"> · ${T(`next change from ${stamp(h.lium.next,true)}`,`${stamp(h.lium.next,true)} 后可再切`)}</span>`:''
  const odd=m.k==='pending'?[m.set==='secure'?T('Set to Secure. The running rental keeps Spot terms to its end','已设为 Secure；当前租约到结束都按 Spot 条件'):T(`Set to ${tierText(m.set)}. Paid as ${tierText(m.eff)} until the rental ends`,`已设为 ${tierText(m.set)}；当前租约结束前按 ${tierText(m.eff)} 计`)]
   :m.k==='stale'?[T(`This reading is from ${stamp(m.at,true)}`,`这是 ${stamp(m.at,true)} 的读数`),'orange']:m.k==='config'?[T('From the host\'s pricing settings. Lium has not confirmed it','来自主机的调价设置，Lium 还没有确认'),'orange']:null
- const second=now?.text&&!(q&&now.run)?[now.text+next,now.tone]:odd||(why?[why.text+why.tip]:null)
+ const second=now?.text&&!(q&&now.run)?[now.text+next,now.tone]:odd||(why&&!why.wait?[why.text+why.tip]:h.pricePlan&&!wants&&!to&&!lead?[T('A price plan waits on this host. A switch by hand replaces it','有等待中的调价安排，手动切换会取代它'),'gray']:null)
+ // What was chosen and waits, with the way to take it back.
+ const later=wants&&!now?.busy?[lsComes(h,wants,cur)+(!lead&&sets(h,'later')?button('lskeep'+i,liumActs()['to'+cur]||T('Cancel','取消'),T('Cancel','取消'),'ls-link'):''),lsHeld(wants)?'orange':'violet']:null
  // Where its program cannot follow at all, that does not end by itself: what helps is said, and the reason is beside it. With auto pricing off
  // nothing waits for it.
  const off=h.fixed||h.auto===false,still=own?T(`The host's pricing settings still say ${tierText(own)}`,`主机的调价设置仍是 ${tierText(own)}`):T('The host\'s pricing settings have not followed yet','主机的调价设置还没跟上')
  const third=!late||now?.busy?null:comes?[comes,lsFollows(h)?'violet':'gray']:!off&&!tierCan(h)?[lagName(h)+hint(T('Mode','模式'),still),'orange']
   :[(off?still:own?T(`The host's pricing settings still say ${tierText(own)}: auto pricing holds the price`,`主机的调价设置仍是 ${tierText(own)}，自动调价先保持价格`):T('The host\'s pricing settings have not followed yet: auto pricing holds the price','主机的调价设置还没跟上，自动调价先保持价格'))+(free?button('lsfollow'+i,T('Bring the host\'s pricing settings in line','让主机的调价设置一致'),T('Sync','同步'),'ls-link'):''),off?'gray':'orange']
- const seg=`<div class="ls-seg" role="group" aria-label="${T('Mode','模式')}">${['spot','secure'].map(t=>{const on=t===cur,off=!on&&(!!lead||!!now?.busy||!!stop[t]);return `<button type="button" data-act="lsto${i}.${t}" class="${t}${on?m.k==='config'||m.k==='stale'?' on unsure':' on':''}${to===t?' next':''}"${pressed(on)}${off?' disabled':''}>${TIER_WORDS[t]}</button>`}).join('')}</div>`
- return lsItem('mode',T('Mode','模式'),[mean,'gray'],[second,third],seg,sync?`<p>${T('Lium already has this mode. This only brings the host\'s pricing settings in line with it; nothing changes on Lium.','Lium 上已经是这个模式。这一步只把主机的调价设置改成一致，不会改动 Lium。')}</p>${lsActs(i,T('Sync','同步'),now)}`:to?lsAskMode(h,i,to,now):'',sync?T('Sync','同步'):to?liumActs()['to'+to]:'')
+ const seg=`<div class="ls-seg" role="group" aria-label="${T('Mode','模式')}">${['spot','secure'].map(t=>{const on=t===cur,off=!on&&(!!lead||!!now?.busy||shut(t));return `<button type="button" data-act="lsto${i}.${t}" class="${t}${on?m.k==='config'||m.k==='stale'?' on unsure':' on':''}${to===t||!on&&wants?.to===t?' next':''}"${pressed(on)}${off?' disabled':''}>${TIER_WORDS[t]}</button>`}).join('')}</div>`
+ return lsItem('mode',T('Mode','模式'),[mean,'gray'],[second,later,third],seg,sync?`<p>${T('Lium already has this mode. This only brings the host\'s pricing settings in line with it; nothing changes on Lium.','Lium 上已经是这个模式。这一步只把主机的调价设置改成一致，不会改动 Lium。')}</p>${lsActs(i,T('Sync','同步'),now)}`:to?lsAskMode(h,i,to,now,stop[to],q):'',sync?T('Sync','同步'):to?liumActs()['to'+to]:'')
 }
+// What holds a waiting choice up is something that a person has to look at.
+const lsHeld=L=>!!L.why&&!['rented','recent','cluster','busy','pending','changed','down','wait'].includes(L.why)
+// A waiting choice in one line: when it comes, or why it does not. cur: the mode the host has; the same one, and only the price is left.
+function lsComes(h,L,cur){
+ const x=`<b class="nb">${lsSum(L.to,N(L.price)?Math.round(L.price*100):0)}</b>`,why=L.why||'',at=N(L.until)&&L.until>data.time?stamp(L.until,L.until-data.time>43200):'',ends=why==='rented'&&letOut(h)?lsEnds(h):0
+ const held=lsHeld(L)?liumWhy(why,'to'+L.to,L.until)||liumWhy('refused'):''
+ if(L.to===cur)return held?T(`The price is not set yet. ${held}`,`价格还没设好：${held}`):T(`${price(L.price)} is set within minutes`,`${price(L.price)} 几分钟内设好`)
+ if(held)return T(`Waiting for ${x}. ${held}`,`等待切到 ${x}：${held}`)
+ return (why==='rented'?T(`${x} when the rental ends, by itself`,`退租后自动切到 ${x}`):why==='recent'&&at?T(`${x} from ${at}, by itself`,`${at} 自动切到 ${x}`):why==='cluster'?T(`${x} when the cluster job ends, by itself`,`集群任务结束后自动切到 ${x}`):T(`${x} within minutes, by itself`,`几分钟内自动切到 ${x}`))
+  +(ends?` · <span class="nb">${T(`about ${endClock(ends)}`,`预计 ${endClock(ends)}`)}</span>`:'')
+}
+// ---- The price that goes with a mode (owner, 2026-12-24: 「每个模式都有对应的价格，切换模式的时候要提醒玩家或者有界面确认价格的改变」) ----
+// Lium keeps one price for a machine and leaves it as it is when the mode changes. So the question asks for the price too, and both are set with
+// one press. What it may be, best first: what a waiting plan has, what this host last asked in that mode, the median of the other hosts there, and
+// the price as it is.
+const lsMay=h=>sets(h,'later')&&can('pro')&&N(h.price)&&h.price>0
+function lsRefs(h,to){
+ const L=lsWaits(h),t=thing(h.tiers)?h.tiers:{},o=thing(t.other)&&thing(t.other[to])?t.other[to].median:null,seen=new Set(),plan=thing(h.pricePlan)&&h.pricePlan.tier===to?h.pricePlan.ask:null
+ return [[L?.to===to?L.price:null,T('Chosen','已选')],[N(plan)?plan/100:null,T('Plan','安排')],[thing(h.asked)?h.asked[to]:null,T('Last time','上次')],[o,T('Median','中位')],[h.price,T('As now','不变')]]
+  .filter(([v])=>N(v)&&v>0).map(([v,name])=>[Math.round(v*100),name]).filter(([c])=>c>0&&!seen.has(c)&&seen.add(c))
+}
+const lsCents=s=>{const v=String(s??'').trim().replace(',','.');return /^(?:\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})$/.test(v)?Math.round(+v*100):0}
+const lsWide=(c,old)=>c>0&&old>0&&(c*2<=old||c>=old*2)
+function lsCash(h,i,to,q,run){
+ const refs=lsRefs(h,to),old=Math.round(h.price*100)
+ q.first??=(refs[0][0]/100).toFixed(2);q.typed??=q.first
+ const c=lsCents(q.typed),far=lsWide(c,old),off=run?' disabled':'',only=refs.length===1
+ const told=!c?[T('Enter a price, up to two decimals.','请输入价格，最多两位小数'),'orange']:far?[T('Far from the current ask.','和当前挂牌价差很多。')+(q.sure===c?(cjk()?'':' ')+T('Press again to confirm.','再按一次确认。'):''),'red']
+  :[(c===old?T(`Stays at ${price(old/100)}`,`保持 ${price(old/100)}`)+(cjk()?'。':'.'):`<b class="nb">${price(old/100)} → ${price(c/100)}</b> `)+(cjk()?'':' ')+(only&&c===old?T(`No ${tierText(to)} price known yet: check it.`,`还没有 ${tierText(to)} 的参考价，请确认。`):T('New leases only.','只影响新租约。')),only&&c===old?'orange':'gray']
+ return `<div class="ls-cash"><div class="ls-cost"><b>${T(`Price on ${tierText(to)}`,`${tierText(to)} 价格`)}</b> <small>${T('/ GPU·h','/ 卡·小时')}</small></div>
+ <div class="ls-price"><button type="button" data-act="lsless${i}" aria-label="${T('Subtract a cent','减 0.01')}"${off||c===1?' disabled':''}>−</button><div><span>$</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="5" aria-label="${T(`Price on ${tierText(to)}`,`${tierText(to)} 价格`)}" value="${q.first}"${off}></div><button type="button" data-act="lsmore${i}" aria-label="${T('Add a cent','加 0.01')}"${off||c>=9999?' disabled':''}>+</button></div>
+ <div class="ls-picks">${refs.map(([v,name])=>`<button type="button" data-act="lsfill${i}.${v}"${pressed(v===c)}${off}>${name} <b>${price(v/100)}</b></button>`).join('')}</div>
+ <p class="ls-told ${told[1]}" role="status">${told[0]}</p></div>`
+}
+// What is typed stays in its field, whatever was drawn anew around it.
+const lsType=()=>{if(lsAsk?.typed!==undefined)for(const x of document.querySelectorAll('.ls-price input'))if(x.value!==lsAsk.typed)x.value=lsAsk.typed}
 // What changes with the other mode, a word or two each.
-function lsAskMode(h,i,to,now){
+function lsAskMode(h,i,to,now,stop,q){
  const line=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`,secure=to==='secure',hold=sets(h,'tier')&&h.auto===true&&!h.fixed&&!(tierCan(h)&&!renting(h))
- return `<dl>${line(T('Idle pay','空闲补助'),secure?T('At the Secure rate','按 Secure 费率')+hint(T('Idle pay','空闲补助'),T('Lium shows a Secure host only while it meets every idle-pay requirement, the price at or under Lium\'s soft limit included. Otherwise it hides it, with no penalty.','主机要满足全部空闲补助条件（包括价格不超过 Lium 的软上限）才会出现在 Secure 列表，否则会被隐藏，不处罚。')):T('Only while Lium\'s default job runs, at most 80% of the Secure rate','仅在跑 Lium 默认任务时，最多为 Secure 的 80%'))}
+ const cash=lsMay(h),c=cash?(lsCents(q.typed??'')||(q.typed===undefined?lsRefs(h,to)[0][0]:0)):0,name=(stop?.wait?T(`Later: ${tierText(to)}`,`到时切到 ${tierText(to)}`):liumActs()['to'+to])+(c?' · '+price(c/100):'')
+ const plan=thing(h.pricePlan)?h.pricePlan:null
+ return `<dl>${stop?.wait?line(T('Switches','切换时间'),`<b>${stop.wait}</b>`):''}${plan?line(T('Waiting plan','等待中的安排'),T('Replaced by this switch','会被这次切换取代')):''}${line(T('Idle pay','空闲补助'),secure?T('At the Secure rate','按 Secure 费率')+hint(T('Idle pay','空闲补助'),T('Lium shows a Secure host only while it meets every idle-pay requirement, the price at or under Lium\'s soft limit included. Otherwise it hides it, with no penalty.','主机要满足全部空闲补助条件（包括价格不超过 Lium 的软上限）才会出现在 Secure 列表，否则会被隐藏，不处罚。')):T('Only while Lium\'s default job runs, at most 80% of the Secure rate','仅在跑 Lium 默认任务时，最多为 Secure 的 80%'))}
  ${line(T('Rented extra','出租奖励'),secure?T('Yes','有'):T('None','无'))}${line(T('Interruption penalty','中断处罚'),secure?T('Yes: 24 hours of the rental\'s price','扣这笔租约 24 小时租金'):T('None','无'))}
  ${secure&&letOut(h)?line(T('Running rental','当前租约'),T('Keeps Spot terms to its end','到结束都按 Spot 条件')):''}${hold?line(T('Auto pricing','自动调价'),tierCan(h)?T('Holds the price until the host\'s settings follow','先保持价格，等主机设置跟上'):sets(h,'price')?T('Stops until this host\'s program is updated. A price can still be set by hand','会停住，直到主机程序更新；仍可手动改价'):T('Stops until this host\'s program is updated. No price can be set from here until then','会停住，直到主机程序更新；在那之前这里也不能改价')):''}
- ${line(T('Next change','下次切换'),T('After 24 hours at the earliest','最早 24 小时后'))}</dl>${lsActs(i,liumActs()['to'+to],now)}`
+ ${line(T('Next change','下次切换'),T('After 24 hours at the earliest','最早 24 小时后'))}${!cash&&N(h.price)?line(T('Asking price','挂牌价'),T(`Stays at ${price(h.price)}`,`保持 ${price(h.price)}`)):''}</dl>${cash?lsCash(h,i,to,q,!!now?.run):''}${lsActs(i,name,now,cash&&!c)}`
 }
 function lsNew(h,i,lead){
  const s=liumState(h),now=lsNow(h,i,'new'),q=lsAsked(TAGS[i],'new'),off=!!lead||!s||!lsWay(h,i,'pause'),ask=!!q&&(now?.run||!off&&!now?.busy&&!!s.paused===(q.act==='resume'))
@@ -6885,6 +6937,7 @@ function lsDraw(){
   if(data.hosts[i])fill(el,lsRows(data.hosts[i],i))
   else if($('#modal').open&&$('#modal').contains(el))$('#modal').close()
  }
+ lsType()
  const link=$('#modal .liumlink')
  if(link)fill(link,liumWord())
  if(item)lsKeep(item)
@@ -6895,7 +6948,8 @@ function lsKeep(item){
 }
 // The rows of a host that the reader sees now: in the open sheet, or on its page with no sheet over it (a closed sheet keeps its last rows).
 const lsAt=tag=>[...document.querySelectorAll('.ls')].find(el=>el.dataset.ls===tag&&$('#modal').open===$('#modal').contains(el))
-async function lsSend(i,action){
+// cost: the price that goes with a mode, in cents; 0 for none.
+async function lsSend(i,action,cost=0){
  const h=data.hosts[i],tag=TAGS[i],row=LS_ROW[action],key=tag+':'+row,direct=sets(h,LS_NEED[action])
  if(lsRun.has(key))return
  lsSaid.delete(key)
@@ -6905,7 +6959,7 @@ async function lsSend(i,action){
  // The label on the card moves too, behind the sheet.
  render()
  lsDraw()
- const {r,body}=await postOrder(i,action,direct?30000:12000)
+ const {r,body}=await postOrder(i,action+(cost?'.'+cost:''),cost?45000:direct?30000:12000)
  lsRun.delete(key)
  if(lsAsk&&lsAsk.tag===tag&&LS_ROW[lsAsk.act]===row)lsAsk=null
  // The rows close up under the pointer: what a second press of a double click would meet is not what the reader aimed at.
@@ -6913,15 +6967,18 @@ async function lsSend(i,action){
  if(!data)return
  if(r?.status===401){data=null;location.replace(signin());return}
  const code=r?.status,note=body?.note
- if(code===200&&['done','sent','failed'].includes(body?.state)||code===201&&Number.isSafeInteger(body?.id)){
-  lsTook(tag,action,code===201?{id:body.id,state:'new'}:body)
-  if(note==='already')say(isTier(action)?T(`Lium already had it: ${tierText(action.slice(2))}`,`Lium 上已是 ${tierText(action.slice(2))}`):T('Lium already had it so','Lium 上已是这样'),'green')
+ if(code===200&&['done','sent','failed','waiting'].includes(body?.state)||code===201&&Number.isSafeInteger(body?.id)){
+  lsTook(tag,action,code===201?{id:body.id,state:'new'}:body,cost)
+  const both=cost&&body.state==='done'&&body.price?.state!=='waiting'?cost:0
+  if(note==='kept')say(T(`Taken back. It stays on ${tierText(action.slice(2))}`,`已取消，保持 ${tierText(action.slice(2))}`),'green')
+  else if(both)say(T(`Confirmed by Lium: ${lsSum(action.slice(2),both)}`,`Lium 已确认：${lsSum(action.slice(2),both)}`),'green',{after:Math.max(after,(body.id||0)+1)})
+  else if(note==='already')say(isTier(action)?T(`Lium already had it: ${tierText(action.slice(2))}`,`Lium 上已是 ${tierText(action.slice(2))}`):T('Lium already had it so','Lium 上已是这样'),'green')
   else if(body.state==='failed')say(liumWhy(note,action,body.until)||liumWhy('refused'),'orange',{code:note,until:body.until,after:Math.max(after,body.id||0)})
  }else say(code===409?liumWhy(body?.why,action,body?.until)||T('Not sent: the host takes none now, try again later','没有提交：主机暂时不接收，请稍后再试')
   :code===403?T('Not sent: this sign-in can view only','没有提交：此登录只能查看'):code===429?T('Not sent: too many requests, try again in a minute','没有提交：操作太频繁，请一分钟后再试'):code>=400&&(code<500||r.headers.has('Retry-After'))?T('Not sent: not available right now','没有提交：暂时不可用')
   :T('No answer: look here again in a minute','没有收到回执，请一分钟后再看'),'orange',{code:body?.why,until:body?.until})
  if(code===403)refusedNow()
- const at=TAGS.indexOf(tag),now=data.hosts[at]&&lsNow(data.hosts[at],at,row)
+ const at=TAGS.indexOf(tag),left=row==='mode'&&data.hosts[at]&&code===200&&(body?.state==='waiting'||body?.price?.state==='waiting')?lsWaits(data.hosts[at]):null,now=left?{text:lsComes(data.hosts[at],left,tierKey(data.hosts[at].platform?.tier)),tone:lsHeld(left)?'orange':'violet'}:data.hosts[at]&&lsNow(data.hosts[at],at,row)
  if(now&&!lsAt(tag))toast(hostText(data.hosts[at])+' · '+liumActs()[action]+T(': ','：')+textOf(now.text),now.tone)
  const item=lsAt(tag)?.querySelector(`[data-row="${row}"]`),mine=item?.contains(document.activeElement)
  render()
@@ -6929,6 +6986,12 @@ async function lsSend(i,action){
  // The question is answered: the focus goes from its button to the words that say how.
  if(mine&&item.isConnected&&!item.querySelector('.ls-ctl')?.contains(document.activeElement))item.querySelector('.ls-say')?.focus({preventScroll:true})
  refresh(true)
+}
+// The price in the question, as typed or by a button. The question counts from now on as just looked at.
+function lsTyped(v){
+ if(lsAsk?.typed===undefined)return
+ lsAsk.typed=v;lsAsk.at=Math.min(performance.now()-400,Math.max(lsAsk.at,performance.now()-400))
+ lsDraw()
 }
 function lsCancel(box){
  const act=lsAsk?.act,sync=lsAsk?.sync
@@ -6938,7 +7001,7 @@ function lsCancel(box){
  box?.querySelector(LS_ROW[act]==='new'?'.ck-switch':act==='recheck'?'[data-row="check"] .ls-btn':sync?'[data-row="mode"] button.ls-link':`.ls-seg .${act?.slice(2)}`)?.focus({preventScroll:true})
 }
 function lsPress(k,hit){
- const [,what,id,to]=/^ls(to|new|no|go|price|check|follow)(\d+)(?:\.(spot|secure))?$/.exec(k)||[],i=+id,h=data?.hosts[i],tag=TAGS[i],box=hit.closest('.ls')
+ const [,what,id,to]=/^ls(to|new|no|go|price|check|follow|keep|less|more|fill)(\d+)(?:\.(spot|secure|\d+))?$/.exec(k)||[],i=+id,h=data?.hosts[i],tag=TAGS[i],box=hit.closest('.ls')
  // A sheet whose host has left the list meanwhile: its place in the list is another host's now.
  if(box&&box.dataset.ls!==tag)return lsDraw()
  if(!h||!what||performance.now()<lsQuiet||hit.getAttribute('aria-disabled')==='true')return
@@ -6946,7 +7009,21 @@ function lsPress(k,hit){
  if(what==='price')return openPricing(i)
  if(what==='no')return open&&lsCancel(box)
  // The confirmation is no answer to the press, or to the key, that opened it.
- if(what==='go')return open&&open.free&&performance.now()-open.at>=400?lsSend(i,open.act):undefined
+ if(what==='go'){
+  if(!open||!open.free||performance.now()-open.at<400)return
+  const c=isTier(open.act)&&!open.sync&&lsMay(h)?lsCents(open.typed):0
+  // Half the price or less, or twice as much and more, is easily a slip of the finger: asked once more.
+  if(c&&lsWide(c,Math.round(h.price*100))&&open.sure!==c){open.sure=c;open.at=performance.now();return lsDraw()}
+  return lsSend(i,open.act,c)
+ }
+ if(what==='less'||what==='more'||what==='fill'){
+  if(open?.typed===undefined)return
+  const c=what==='fill'?+to:Math.min(9999,Math.max(1,(lsCents(open.typed)||Math.round(h.price*100))+(what==='less'?-1:1)))
+  return lsTyped((c/100).toFixed(2))
+ }
+ // Taken back: the mode it has is pressed, and nothing else is asked.
+ if((what==='keep'||what==='to'&&to===cur&&!open)&&lsWaits(h)&&sets(h,'later')&&(cur==='spot'||cur==='secure')&&!lsRun.has(tag+':mode'))return lsSend(i,'to'+cur)
+ if(what==='keep')return
  if(what==='to'&&to===cur||what==='new'&&LS_ROW[open?.act]==='new'&&performance.now()-open.at>=400)return open&&lsCancel(box)
  // Every one of them is asked about first (review of 2026-12-23): a stray tap neither puts a paused host back on the market nor asks for a check.
  const sync=what==='follow',act=what==='new'?liumState(h)?.paused?'resume':'pause':what==='check'?'recheck':'to'+(sync?cur:to)
@@ -9350,7 +9427,7 @@ async function postOrder(i,action,ms=12000){
  let r=null,id=null,body=null
  askedAt.push(performance.now())
  try{
-  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1','X-Direct':'1'},body:JSON.stringify({host:i,action}),signal:within(ms)})
+  r=await fetch('/api/orders',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Stelux':'1','X-Direct':'1','X-Later':'1'},body:JSON.stringify({host:i,action}),signal:within(ms)})
   body=await r.json().catch(()=>null)
   if(r.status===201)id=body?.id??null
  }catch{}
@@ -11966,11 +12043,11 @@ function overKeys(){
  // The field typed in stays between the sheet's title and its last line.
  const a=document.activeElement
  if(!m.contains(a)||!a.matches('input,textarea,select'))return
- const b=m.getBoundingClientRect(),r=(a.closest('.rq-input')||a).getBoundingClientRect(),top=b.top+(seen<260?0:m.firstElementChild?.offsetHeight||0)+8,last=[...m.querySelectorAll(KEYROW)].at(-1),low=b.bottom-(last?.offsetHeight||0)-8
+ const b=m.getBoundingClientRect(),r=(a.closest('.rq-input,.ls-price')||a).getBoundingClientRect(),top=b.top+(seen<260?0:m.firstElementChild?.offsetHeight||0)+8,last=[...m.querySelectorAll(KEYROW)].at(-1),low=b.bottom-(last?.offsetHeight||0)-8
  if(r.bottom>low)m.scrollTop+=r.bottom-low
  else if(r.top<top)m.scrollTop-=top-r.top
 }
-const KEYROW='.rq-form>.rq-actions,form>.row.acts,form>.savebar,.ck-foot'
+const KEYROW='.rq-form>.rq-actions,form>.row.acts,form>.savebar,.ck-foot,.ls-cash+.ls-acts'
 const overSoon=()=>{overDue||=requestAnimationFrame(overKeys)}
 for(const k of ['resize','scroll'])view?.addEventListener(k,()=>{if(document.querySelector('dialog[open]'))overSoon()})
 function modal(title,content,wide=false,kind=''){
@@ -12549,6 +12626,7 @@ document.addEventListener('click',event=>{
 function sshShow(){const o=$('#sshout');if(o&&setupNow?.code)o.innerHTML=sshOut(setupNow.code)}
 document.addEventListener('input',e=>{
  if(/^ck-(cap|eco|off|temp|min|from)(-n)?$/.test(e.target.id))return ckInput(e.target)
+ if(e.target.closest?.('.ls-price'))return lsTyped(e.target.value)
  const id=e.target?.id
  if(id==='ssh-host'||id==='ssh-user'||id==='ssh-port'){
   sshAt[id.slice(4)]=e.target.value.trim()
