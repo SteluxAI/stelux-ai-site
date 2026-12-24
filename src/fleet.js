@@ -7091,7 +7091,8 @@ const mkTips=new Map()
 // (h.mh; six hours to a row after a week); before its first one, the older readings (h.market) stand as they are. Only this
 // host's own tier, and nothing from before its pricing took that tier on.
 // The older readings are one in four hours: each stands until the next, for four hours at most. Those from before the host's tier
-// changed (was) are of the tier it was in then: drawn in grey up to the change, and in no average or suggestion.
+// changed (was) are of the tier it was in then: in no average or suggestion, and drawn, in grey, only where a time is shown that has none of its
+// tier of now (mkFit).
 function mkReadings(h,win,fine){
  const own=ownTier(h),since=own&&N(h.platform?.since)?h.platform.since:0
  // The hour the tier changed in holds asks of both tiers: it is left out.
@@ -7099,7 +7100,7 @@ function mkReadings(h,win,fine){
  let rows=conv(h.mh)
  // Only a host whose probe keeps the market by the hour (since 2026-12-19); an older probe keeps the chart of samples. Just after a
  // tier change the twenty-minute rows come before the first whole hour of the new tier: they count on their own.
- const f=fine?conv(h.mf,1/3):[]
+ const f=fine||!rows.some(r=>!r.was)?conv(h.mf,1/3):[]
  if(!rows.length&&!f.length)return []
  if(f.length)rows=[...rows.filter(r=>r.at<f[0].at),...f]
  const first=rows[0].at
@@ -7109,10 +7110,15 @@ function mkReadings(h,win,fine){
 }
 // The chart begins where the record does (owner, 2026-12-22: 「需要包括lium的历史数据，不要造成现在这种空白」): Lium publishes the asks of
 // now and no history, so what was read before is all there is, and the days before the first reading are left off, not left empty.
+// So are the days before the host's tier changed, as soon as its new one is read (owner, 2026-12-24: 「为什么3090的chart和其他的不一样，还有chart 中的绿色的
+// 部分太少了」): they are another market's prices, and pressed the one that counts into a corner. since: the chart begins with that change.
 function mkFit(h,win){
- const rd=mkReadings(h,win,true),t=rd.length?Math.floor(rd[0].at/3600)*3600:win.from
- return t-win.from<10800||t>=data.time?win:{...win,from:t,begun:t,wins:win.wins.filter(w=>w.end>t).map(w=>w.from<t?{...w,from:t}:w)}
+ const all=mkReadings(h,win,true),own=all.filter(r=>!r.was),rd=own.length?own:all,since=own.length&&own.length<all.length?h.platform.since:0
+ const t=rd.length?Math.max(since,Math.floor(rd[0].at/3600)*3600):win.from
+ return !since&&t-win.from<10800||t<=win.from||t>=data.time?win:{...win,from:t,begun:t,since,wins:win.wins.filter(w=>w.end>t).map(w=>w.from<t?{...w,from:t}:w)}
 }
+// The words for a change of tier: at its place in the chart, or under its first point where the chart begins with it.
+const mkSince=(h,full=false)=>N(h.platform?.since)?(d=>T(`${tierText(ownTier(h))} since ${d}`,`${d} 切到 ${tierText(ownTier(h))}`))(`<bdi>${md(h.platform.since)}${full?' '+hhmm(h.platform.since):''}</bdi>`):''
 // Readings together: the lowest and highest ask of any, the median of their medians, the cheapest free, the most listings.
 const mkGroup=xs=>{const cs=xs.map(x=>x.cheap).filter(N),ns=xs.map(x=>x.n).filter(N)
  return {lo:Math.min(...xs.map(x=>x.lo)),hi:Math.max(...xs.map(x=>x.hi)),mid:middle(xs.map(x=>x.mid)).mid,cheap:cs.length?Math.min(...cs):null,n:ns.length?Math.max(...ns):null,old:xs.every(x=>!x.hrs)}}
@@ -7320,13 +7326,13 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
  // or every second, third … of them, three or four in all. A window that runs to now ends in that word.
  // (A host's first hours reach over one midnight at most: they are named as within a day, not three times by the same date.)
- const nights=S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),day1=win.one||win.end-win.from<=86400||nights.length<2,word=k=>live&&k===n-1&&n>1?T('now','现在'):(day1?hhmm:md)(S.list[k].from)
+ const nights=S.list.map((_,k)=>k).filter(k=>hhmm(S.list[k].from)==='00:00'),day1=win.one||win.end-win.from<=86400||nights.length<2,word=k=>live&&k===n-1&&n>1?T('now','现在'):!k&&win.since&&sw?sw:(day1?hhmm:md)(S.list[k].from)
  const days=day1?[]:nights,nth=Math.ceil(days.length/4),dayAt=days.filter((_,k)=>k%nth===0)
- if(dayAt.length&&dayAt[0]/n>.13)dayAt.unshift(0)
+ if(dayAt.length&&(win.since&&dayAt[0]||dayAt[0]/n>.13))dayAt.unshift(0)
  const at5=days.length>1?live?[...dayAt.filter(k=>k/n<.8),n-1]:dayAt:n<2?[0]:n<8?[0,n-1]:[0,...[.25,.5,.75].map(f=>Math.round(n*f)),n-1]
  // On a narrow chart a name gives way where it would touch the first or the last one: --need is the least width with room for both, in em
  // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another.
- const toEnd=at5.length>1&&(at5.at(-1)===n-1||at5.at(-1)/n>.93),ems=k=>inkWide(word(k),400,12)/12
+ const toEnd=at5.length>1&&(at5.at(-1)===n-1||at5.at(-1)/n>.93),ems=k=>inkWide(word(k).replace(/<[^>]+>/g,''),400,12)/12
  const need=(k,q)=>Math.max(q===1&&!at5[0]?(ems(0)+ems(k)/2+.9)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.9)*n/(n-k):0)
  const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%;--need:${need(k,q).toFixed(1)}em"`:''}>${word(k)}</span>`}).join('')
  const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
@@ -7373,7 +7379,7 @@ function mkLineChart(h,at,win){
  })
  const sorted=[...vals].sort((a,b)=>a-b),lastC=got.findLast(r=>N(r.cheap)),avg=mkAvg(host),top=Math.max(...got.map(r=>r.hi)),low=Math.min(...got.map(r=>r.lo))
  const say=T(`${got.length} market reading${got.length>1?'s':''}: median asks from ${price(sorted[0])} to ${price(sorted.at(-1))}`,`${got.length} 段市场采样：中位价 ${price(sorted[0])} 到 ${price(sorted.at(-1))}`)+(lastC?T(`; cheapest free ${price(lastC.cheap)}`,`；最便宜的空闲 ${price(lastC.cheap)}`):'')+(top-low>.0005?T('; ','；')+T('Highest','最高')+' '+price(top)+T('; ','；')+T('Lowest','最低')+' '+price(low):'')+(avg?T('; ','；')+mkAvgName(avg)+' '+price(avg.v):'')+(N(ask)?T(`; your ask ${price(ask)}`,`；你的挂牌 ${price(ask)}`):'')
- return {k:mkKpis(h,lastC,at),plot:mkPlot(at,'line',cols,S,win,ask,say,avg,N(host.platform?.since)?(d=>T(`${tierText(ownTier(host))} since ${d}`,`${d} 切到 ${tierText(ownTier(host))}`))(`<bdi>${md(host.platform.since)}</bdi>`):'')}
+ return {k:mkKpis(h,lastC,at),plot:mkPlot(at,'line',cols,S,win,ask,say,avg,mkSince(host,!!win.since&&win.end-win.from<=172800))}
 }
 // The market chart in its parts, for the pricing card and the price sheet alike: plot (the chart and its times; '' with nothing to draw)
 // and k (the figures of mkKpis()); in words, say (why there is no chart), brief (the same in a few, for the card) and notes (what the
@@ -7462,7 +7468,7 @@ function marketPart(h){
  const lines=l=>l.some(wide)?[mid,['kband',T('Low to high','最低到最高')],...(avg?[['kavg',mkAvgName(avg)]]:[]),...ask]:l.some(r=>N(r.cheap))?[mid,['kcheap',T('Cheapest free','最便宜空闲')],...ask]:[mid,...ask]
  const full=all.length?lines(all):[c.plot&&!values.length?['ksec',T('Secure median','Secure 中位')]:mid,...ask],now=!c.plot?[]:rd.length?lines(rd):full
  const key=(l,cls,more='')=>`<small class="${cls} ${mview}"${more}>${l.map(([x,t])=>`<span class="${x}">${t}</span>`).join('')}</small>`
- const tip=tipWith('market',[rd.length?T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u):'',win.begun?T(`Readings since ${md(win.begun)}`,`采样从 ${md(win.begun)} 开始`):'',offSay,rd.length?mkHow():''])
+ const tip=tipWith('market',[rd.length?T(`${rd.length} reading${rd.length>1?'s':''}`,`采样 ${rd.length} 次`)+' · '+mkUnit(S.u):'',win.since?mkSince(h,true).replace(/<[^>]+>/g,''):win.begun?T(`Readings since ${md(win.begun)}`,`采样从 ${md(win.begun)} 开始`):'',offSay,rd.length?mkHow():''])
  const rank=[k['k-ask']?.cap,k['k-cheap']&&T('Cheapest free','最便宜空闲')+' <b>'+k['k-cheap'].value+'</b>'].filter(Boolean).join(' · ')
  return {k,ever,brief:c.brief,
   head:`<div class="tierhead"><div class="mkhead"><h3>${notes().market[0]}${tip}</h3>${mkPick(i)}</div><div class="mkkeys">${now.length?key(now,'mkkey'):''}${full.length>now.length?key(full,'mkroom',' aria-hidden="true"'):''}</div></div>`,
