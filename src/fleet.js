@@ -2981,7 +2981,9 @@ let mkTouch=null,finger=null,chosen=null
 const mkNote=m=>{const c=m.parentElement;return mkTips.get((c.dataset.mkey||'').split('|').slice(0,2).join('|'))?.([...c.children].indexOf(m))||''}
 const mkTip=m=>{if(m&&!m.querySelector('.mktip'))m.insertAdjacentHTML('beforeend',mkNote(m))}
 document.addEventListener('pointerover',event=>mkTip(event.target.closest?.('.mkplot .mk[data-act]')))
-const mkShow=m=>{mkTip(m);finger=m||null;chosen=m?[m.parentElement.dataset.mkey.split('|',2).join('|')+'|',m.dataset.act]:null;for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on');if(m||stood)stand()}
+const mkShow=m=>{mkTip(m);finger=m||null;chosen=m?[m.parentElement.dataset.mkey.split('|',2).join('|')+'|',m.dataset.act]:null;for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');
+ // (Where its words go is settled before they show: a phone makes room for words that stand out beyond its edge, if only for a moment, and at the page's foot everything moves.)
+ if(m||stood)stand();m?.classList.add('on')}
 document.addEventListener('pointerdown',event=>{
  const m=event.pointerType==='touch'&&event.target.closest?.('.mkplot .cols')
  mkTouch=m?{cols:m,x:event.clientX,slid:false}:null
