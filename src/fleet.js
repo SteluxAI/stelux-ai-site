@@ -7061,7 +7061,8 @@ function reason(d,h=null){
  return words?T(words,'其他原因：'+words):'—'
 }
 const decision=d=>({hold:T('Hold','保持'),lower:T('Lower','下调'),raise:T('Raise','提价')})[d?.action]||'—'
-const verdict=d=>!d?.action?'—':d.action==='hold'?T('Price stays at ','价格保持 ')+price(d.price):d.action==='raise'?T('Raise to ','提价到 ')+price(d.price):T('Lower to ','下调到 ')+price(d.price)
+// (A review that stopped before it read the price names none: it stays what the host asks.)
+const verdict=(d,h)=>!d?.action?'—':d.action==='hold'?T('Price stays at ','价格保持 ')+price(d.price??h?.price):d.action==='raise'?T('Raise to ','提价到 ')+price(d.price):T('Lower to ','下调到 ')+price(d.price)
 // A past entry says why only where its reason differs from the current one, which the decision box already gives.
 const why=(h,v)=>reason(v)===reason(h.last)?'':'<br>'+reason(v)
 // The next 13:00 in New York, in epoch seconds.
@@ -7367,7 +7368,7 @@ function priceSum(h){
  if(!h.auto)return {tone:'gray',text:T('Off · ','未开启 · ')+plain(price(h.price))}
  // (automation() may hold the private build's switch: a fault is what priceFault() says.)
  const d=h.last,r=d?.ok?plain(reason(d)):'',fault=priceFault(h),side=askSide(h),more=fault?plain(fault):plain(side.say)
- return {tone:fault?'orange':side.tone,way:fault?'':side.way,off:fault?'':side.text,text:(d?.action?plain(verdict(d))+(r?T(': ','：')+r:''):plain(price(h.price)))+(more?' · '+more:'')}
+ return {tone:fault?'orange':side.tone,way:fault?'':side.way,off:fault?'':side.text,text:(d?.action?plain(verdict(d,h))+(r?T(': ','：')+r:''):plain(price(h.price)))+(more?' · '+more:'')}
 }
 // The two settings of a host's card, each a button that opens its sheet (owner, 2026-12-22: 「自动调价选项显示的字体太多了要更加
 // 精简」; design A2: square buttons with a hairline, no PRO mark: 「为了干净就不要显示PRO了」). Each says its state in a few
@@ -8678,12 +8679,13 @@ function bigDraw(how=''){
  const [,,base,span]=(draw.firstElementChild.dataset.s||'').split(',').map(Number)
  big.now={win,cols,S,W,H,base,span,ask,u,slim}
  // The price of the stretch's end with its change since its first reading (of the tier the host is in now), and what stretch that is.
- const last=got.at(-1),first=own[0]||got[0],d=last&&first!==last?last.mid-first.mid:null
+ // (From the reading itself, not from its slot: a phone's slots are longer, and the same thirty days changed by the same there.)
+ const last=got.at(-1),first=own[0]||got[0],{hour,fine}=bigBook(h),read=bigBetween(win.from>=data.time-90000&&fine.length?fine:hour,win.from,win.end),was=(read.find(r=>!r.was)||read[0]||first)?.mid,d=last&&first!==last?last.mid-was:null
  const late=last&&win.live&&!last.now&&last.end<data.time-7200
  // short: how much later the first of some slots begins than the stretch that is meant, where that is more than a slot.
  const short=c=>!c||big.span==='all'&&!big.view||Math.max(c.from,win.from)>(win.meant??win.from)+Math.max(10800,u*3600),begun=short(first),from=first?Math.max(first.from,win.from):win.from,since=t=>T(`since ${md(t)}`,`${md(t)} 起`)+(data.time-t<172800?' '+hhmm(t):'')
  const name=late?T('read ','读于 ')+clock(last.end,true):!win.live?mkSpanName(...(len>172800?[dayStart(localDate(win.from+43200)),dayStart(localDate(win.end+43200))]:[win.from,win.end])):big.view||begun?since(from):big.span==='24'?hrsName(24):dayName(+big.span)
- put('.mb-price',last?`<strong>${price(last.mid)}</strong>${d===null?'':Math.abs(d)<.0005?`<em>${T('No change','没有变化')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'} ${mkCents(Math.abs(d))} · ${num(Math.abs(d)/first.mid*100,1,'%')}</em>`}<small>${medName} · ${name}</small>`:'')
+ put('.mb-price',last?`<strong>${price(last.mid)}</strong>${d===null?'':Math.abs(d)<.0005?`<em>${T('No change','没有变化')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'} ${mkCents(Math.abs(d))} · ${num(Math.abs(d)/was*100,1,'%')}</em>`}<small>${medName} · ${name}</small>`:'')
  const key=(c,t)=>`<span class="${c}">${t}</span>`,avgSay=avg?bigAvgName(avg):''
  put('.mb-key',(candles?key('kup',T('Up','涨'))+key('kdn',T('Down','跌')):key(sec?'kmid ksec':'kmid',sec?medName:T('Median','可比中位价')))+(band?key(candles?'kwick':'kband',T('Low to high','最低到最高')):'')+(avg?key('kavg',avgSay):'')+(N(ask)?key('kask',T('Your ask','你的挂牌')):''))
  for(const n of box.querySelectorAll('.mb-foot button')){
@@ -9013,7 +9015,7 @@ function openPricing(i,into=modal){
  const row=askRow(h,p.k,true),name=T('Suggested','建议价')
  const note=sug?.tip&&!row.includes('rq-none')?`<p class="ps-note">${row.includes(`>${name}<`)&&row.includes(sug.value)?'':`${name} <b>${sug.value}</b> · `}${sug.cap}${sug.tip}</p>`:''
  const told=bare?(h.auto?ownReview():T('Auto pricing is off: the price stays as it is set on Lium.','自动调价未开启：价格就是你在 Lium 上设置的。'))
-  :`<strong>${verdict(d)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${h.pricePlan?'':step}`
+  :`<strong>${verdict(d,h)}</strong>${reason(d,h)}<br><small>${T('Decided ','决定于 ')}${stamp(d?.at,true)}${h.replay===true?' · '+notes().replay[0]+tipFor('replay'):h.replay===false?T(' · Check replay',' · 重算结果有差异'):''}${next&&!step&&h.auto?' · '+T('Next daily review ','下次每日评估 ')+stamp(next,true):''}</small>${h.pricePlan?'':step}`
  into(`${hostName(h)} · ${T('Auto pricing','自动调价')}`,`<section class="pricesheet" data-host="${i}" data-turn="${timeKey(time)} ${mview}">${proFirst(h)}<div class="spread ps-top"><div class="value"><small class="ps-name">${listName()} · ${T('USD/GPU-hour','美元/卡·小时')}</small>${price(h.price)}</div>${watchOnly(h)?autoSay(h):automation(h)}</div>
  <div class="ps-rows" data-tone="${askSide(h).tone}">${fault&&!h.fixed&&automation(h)!==fault?`<div class="ps-fault">${fault}</div>`:''}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}${rentKvs(h)}${row}${note}</div>
  <div class="ps-last">${bare?'':`<h4>${T('Latest decision','最近决定')}</h4>`}<div class="reason">${told}</div></div>
@@ -10142,7 +10144,7 @@ function manage(h){
  const state=`<section class="panel hostline"><div class="spread"><div class="row badges">${liumBadge(h)}${offBadge(h)}${gone?'':paid(h)+automation(h)}</div>
  <small>${modeChip(h)} ${gone?'':gpuCount(h.cards.length)}${privateView?' · <span class="nb">'+T('reported ','上报于 ')+stamp(h.at)+'</span>':''}</small></div>
  ${gone?'':`<div class="kvs">${kv('',price(h.price)+' <small>'+T('/ GPU·h','/ 卡·小时')+'</small>','ask')}${kv('',price(h.floor)+' – '+price(h.ceiling),'range')}
- ${kv(T('Latest pricing decision','最近调价决定'),verdict(d)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d,h))}</div>`}
+ ${kv(T('Latest pricing decision','最近调价决定'),verdict(d,h)+(d?.at?' <small>'+stamp(d.at,true)+'</small>':''))}${kv(T('Reason','原因'),reason(d,h))}</div>`}
  <div class="row links">${button('earn',T('Daily ledger and per-GPU earnings of this host','这台主机的每日账单和每卡收益'),labels().earn+I('next',15),'link')}${button('pulse',T('Live GPU readings of this host','这台主机的显卡实时读数'),labels().pulse+I('next',15),'link')}${button('tune',T('Pricing details of this host','这台主机的调价详情'),labels().tune+I('next',15),'link')}</div></section>`
  const cards=`<section class="panel cards"><div class="spread"><h2>${T('GPUs','显卡')} <small>${h.cards.length}</small></h2></div>
  ${deviceHead()}${h.cards.map(c=>cardLine(c,h)).join('')||`<p>${T('No telemetry','暂时没有显卡数据')}</p>`}</section>`
