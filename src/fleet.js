@@ -109,7 +109,7 @@ const icons={sortby:'M3 6h11M3 12h8M3 18h5M18 5v14m-3-3 3 3 3-3',tag:'M20.6 13.4
  cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
  clock:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6l4 2',
  close:'M5 5l14 14M5 19 19 5', tick:'M4 12l5 5L20 6',
- line:'M2 17l7-7 5 4 8-9', bars:'M5 20v-5m7 5V5m7 15V9',
+ line:'M2 17l7-7 5 4 8-9', minus:'M5 12h14', undo:'M4 11a8 8 0 1 1 2 6M4 5v6h6', candles:'M7 3v4M7 16v5M4.5 7h5v9h-5zM17 3v5M17 14v7M14.500 8h5v6h-5z', whole:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', less:'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5', bars:'M5 20v-5m7 5V5m7 15V9',
  vtiles:'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z', vgrid:'M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4zM3 17h4v4H3zM10 17h4v4h-4zM17 17h4v4h-4z', vlist:'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01',
  arrow:'M6 18 18 6M7 6h11v11', edit:'M4 20l4-1L21 6l-3-3L5 16zM15 6l3 3',
  funnel:'M3 5h18l-7 8v6l-4 2v-8z',
@@ -575,17 +575,31 @@ function demoPower(d,s){
 // Fictional market readings for the demo (owner, 2026-12-19): seven days by the hour, then six hours to a row, as a newer host
 // sends them; the newest review's asks; Spot offers of Secure hosts on the first model; the pricing review's suggestion. The
 // first host asks at its floor, a cent under the market, the second a cent under the suggestion.
-function demoMarket(time,i,floor){
+// demoHour(): the made-up market of one hour. Before the last nine days it drifts in long waves, so that the large chart has months to look at (demoFar()).
+const demoHour=(time,i,floor)=>{
  const now=Math.floor(time/3600)*3600,base=i?floor+.02:floor
- const hour=t=>{const x=t/3600,w=Math.sin(x/4.5+i)*.008+Math.sin(x/1.6+i*2)*.003+Math.sin(x/31)*.004,mid=+(base+.016+w).toFixed(3)
+ return t=>{const x=t/3600,far=Math.max(0,(now-t)/86400-9),w=Math.sin(x/4.5+i)*.008+Math.sin(x/1.6+i*2)*.003+Math.sin(x/31)*.004+Math.min(1,far/9)*(.012+.016*Math.sin(far/6.1)+.024*Math.sin(far/31+.4)),mid=+(base+.016+w).toFixed(3)
   const lo=Math.max(floor,+(mid-.012-Math.abs(w)*.5).toFixed(2)),hi=+(mid+.016+Math.abs(w)).toFixed(2)
   return [t,1,lo,hi,Math.min(Math.max(mid,lo),hi),lo,i?6:7,20]}
+}
+// Six hours of it to a row, as a host sends the days before the last seven.
+const demoSix=(hour,t)=>{const g=Array.from({length:6},(_,j)=>hour(t+j*3600));return [t,6,Math.min(...g.map(x=>x[2])),Math.max(...g.map(x=>x[3])),g[3][4],Math.min(...g.map(x=>x[5])),g[0][6],120]}
+const demoFars=new Map()
+function demoFar(h){
+ const i=privateView?-1:data.hosts.indexOf(h),start=Math.floor(data?.time/86400)*86400-178*86400
+ if(i<0||!h.mh?.length)return []
+ const k=i+'|'+start+'|'+h.mh[0][0]
+ if(!demoFars.has(k)){const hour=demoHour(data.time,i,h.floor),l=[];for(let t=start;t<h.mh[0][0];t+=21600)l.push(demoSix(hour,t));demoFars.clear();demoFars.set(k,l)}
+ return demoFars.get(k)
+}
+function demoMarket(time,i,floor){
+ const now=Math.floor(time/3600)*3600,hour=demoHour(time,i,floor)
  const mf=[],f0=Math.floor(time/1200)*1200
  for(let t=f0-86400+1200;t<f0;t+=1200){const r=hour(t);mf.push([t,20,...r.slice(2,7),7])}
  const mh=[]
  for(let t=now-30*86400;t<now;t+=3600){
   if(t>=now-7*86400){mh.push(hour(t));continue}
-  if(t%21600===0){const g=Array.from({length:6},(_,j)=>hour(t+j*3600));mh.push([t,6,Math.min(...g.map(x=>x[2])),Math.max(...g.map(x=>x[3])),g[3][4],Math.min(...g.map(x=>x[5])),g[0][6],120])}
+  if(t%21600===0)mh.push(demoSix(hour,t))
  }
  const a=i?[[.26,2,2],[.27,1,1],[.28,2,1],[.3,1,1]]:[[.31,1,1],[.32,2,1],[.33,3,2],[.35,1,1]]
  mh.push([now,1,a[0][0],a.at(-1)[0],i?.27:.33,a[0][0],sum(a,x=>x[1]),7])
@@ -2958,8 +2972,8 @@ document.addEventListener('keydown',event=>{
  mkPos.set(t.dataset.mkey,j)
  stand(t.querySelector('.mk:hover')||bars[j])
 })
-// A finger on the market chart: a tap or a slide along it shows the prices there (a mouse has them by pointing); a second tap on the
-// same place opens the readings.
+// A finger on the market chart: a slide along it shows the prices there (a mouse has them by pointing); a tap opens the large chart with
+// that time marked (owner, 2026-12-24: 「如果点击以后会有弹窗会显示 放大的价格走势chart」).
 // finger: the slot it chose. Its prices stay over a refresh, and until a finger goes elsewhere or a mouse comes. chosen: that slot's
 // chart and time, by which it is found again where a refresh put it in anew.
 let mkTouch=null,finger=null,chosen=null
@@ -2970,20 +2984,20 @@ document.addEventListener('pointerover',event=>mkTip(event.target.closest?.('.mk
 const mkShow=m=>{mkTip(m);finger=m||null;chosen=m?[m.parentElement.dataset.mkey.split('|',2).join('|')+'|',m.dataset.act]:null;for(const o of document.querySelectorAll('.mkplot .mk.on'))if(o!==m)o.classList.remove('on');m?.classList.add('on');if(m||stood)stand()}
 document.addEventListener('pointerdown',event=>{
  const m=event.pointerType==='touch'&&event.target.closest?.('.mkplot .cols')
- mkTouch=m?{cols:m,was:m.querySelector('.mk.on'),slid:false}:null
+ mkTouch=m?{cols:m,x:event.clientX,slid:false}:null
  if(!m)mkShow(null)
 })
 document.addEventListener('pointermove',event=>{
  if(finger&&event.pointerType==='mouse')mkShow(null)
- if(!mkTouch||event.pointerType!=='touch')return
+ if(!mkTouch||event.pointerType!=='touch'||!mkTouch.slid&&Math.abs(event.clientX-mkTouch.x)<8)return
  const m=document.elementFromPoint(event.clientX,event.clientY)?.closest?.('.mk[data-act]')
  if(m&&mkTouch.cols.contains(m)&&!m.classList.contains('on')){mkTouch.slid=true;mkShow(m)}
 })
 document.addEventListener('click',event=>{
- const t=mkTouch,m=t&&event.target.closest?.('.mkplot .cols')===t.cols?event.target.closest('.mk[data-act]'):null
+ const t=mkTouch
  if(!t||!t.cols.contains(event.target))return
  mkTouch=null
- if(t.slid||m&&m!==t.was){event.preventDefault();event.stopPropagation();if(!t.slid)mkShow(m)}
+ if(t.slid){event.preventDefault();event.stopPropagation()}
 },true)
 addEventListener('resize',()=>closePm(false))
 // A menu open in a sheet goes with its button as the sheet is scrolled, and closes once the button has left it.
@@ -8032,7 +8046,9 @@ function mkReadings(h,win,fine){
  const first=rows[0].at
  const old=(h.market||[]).filter(m=>N(m.at)&&N(m.price)&&m.at<first).map(m=>({m,t:own?sampleTier(h,m):own})).filter(x=>x.t===own||x.t!=='untagged'&&x.m.at<since)
   .sort((a,b)=>a.m.at-b.m.at).map(({m,t},k,l)=>({at:m.at,hrs:0,lo:m.price,hi:m.price,mid:m.price,cheap:null,n:null,m,to:Math.min(m.at+14700,l[k+1]?.m.at??first),was:t!==own}))
- return [...old,...rows].filter(r=>r.at<win.end&&r.to>win.from).sort((a,b)=>a.at-b.at)
+ // What the service kept from before the host's own record begins (farRows()), up to the first reading the host still has.
+ const own1=(old[0]??rows[0]).at,far=conv(farRows(h)).filter(r=>r.at<own1).map((r,k,l)=>({...r,to:Math.min(r.hrs?r.to:r.at+14700,l[k+1]?.at??own1)}))
+ return [...far,...old,...rows].filter(r=>r.at<win.end&&r.to>win.from).sort((a,b)=>a.at-b.at)
 }
 // The chart begins where the record does (owner, 2026-12-22: 「需要包括lium的历史数据，不要造成现在这种空白」): Lium publishes the asks of
 // now and no history, so what was read before is all there is, and the days before the first reading are left off, not left empty.
@@ -8194,27 +8210,29 @@ function mkSpread(l,gap,lo,hi){
 }
 // The market's middle over the last seven days, whatever days are shown: each reading's median for as long as it stood (six hours at
 // most, so a silence weighs nothing). Null before a quarter of a day is there; how long it goes back is in its name.
-function mkAvg(h){
- const end=data.time,from=end-7*86400,rd=mkReadings(h,{from,end},false).filter(r=>!r.was);let w=0,v=0
+function mkAvg(h,from=data.time-7*86400,end=data.time){
+ const rd=mkReadings(h,{from,end},false).filter(r=>!r.was);let w=0,v=0
  rd.forEach((r,i)=>{const a=Math.max(r.at,from),b=Math.min(rd[i+1]?.at??r.at+Math.max(r.hrs*3600,3600),a+21600,end);if(b>a){w+=b-a;v+=r.mid*(b-a)}})
  const hrs=rd.length?(end-Math.max(rd[0].at,from))/3600:0
  return w&&hrs>=6?{v:Math.round(v/w*1000)/1000,hrs}:null
 }
-const mkAvgName=a=>{const d=Math.min(7,Math.max(1,Math.round(a.hrs/24))),k=Math.round(a.hrs);return a.hrs<24?T(`${k}-hour average`,`${k} 小时平均`):T(`${d}-day average`,`${d} 天平均`)}
+const mkAvgName=a=>{const d=Math.max(1,Math.round(a.hrs/24)),k=Math.round(a.hrs);return a.hrs<24?T(`${k}-hour average`,`${k} 小时平均`):T(`${d}-day average`,`${d} 天平均`)}
 // cols: one entry a slot, null where nothing was read: {say,act,name,mid,cheap,lo,hi}. With lo and hi (the lowest and the highest ask
 // of the comparable listings) the ground is the band between them (owner, 2026-12-22: 「给出市场上的高位价格，低位价格，7天平均值
 // 然后我目前的价格」); the cheapest one free is then in the note under the pointer and in the figures below.
-function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
- const n=cols.length,got=cols.filter(Boolean)
+// big: the same drawing in the large chart's sheet (openBig()): its own kind and height (kind, H), its times under it, and the stretch win
+// itself across its width, whatever part of a slot stands at its ends.
+function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw='',big=null){
+ const n=cols.length,got=cols.filter(Boolean),V=big?.kind||mview
  if(!got.length)return ''
  // One frame for the three kinds (owner, 2026-12-21: the same size, place and notes whichever is chosen): only the ink differs.
- const curve=mview==='curve',MKH=128,band=got.some(c=>N(c.lo)&&c.hi-c.lo>.0005),dips=!band&&got.some(c=>N(c.cheap))
+ const curve=V==='curve',MKH=big?.H||128,band=got.some(c=>N(c.lo)&&c.hi-c.lo>.0005),dips=!band&&got.some(c=>N(c.cheap))
  // One listing far off the others would press the rest flat: the scale ends 1.6 times the prices' own spread away from them, and a
  // band that runs on beyond it is cut there, its mark saying so.
  const core=[...got.map(c=>c.mid),ask,avg?.v].filter(N),cLo=Math.min(...core),cHi=Math.max(...core),room=Math.max(cHi-cLo,.04,cHi*.06)*1.6
  const cut=v=>Math.min(Math.max(v,cLo-room),cHi+room)
- const all=[...core,...got.flatMap(c=>band?[cut(c.lo),cut(c.hi)]:[c.cheap])].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*1.36,hi*.06,.04),base=Math.max(0,(lo+hi-span)/2)
- const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),px=v=>top(v)/100*MKH,x=i=>i/n*1000
+ const all=[...core,...got.flatMap(c=>band?[cut(c.lo),cut(c.hi)]:[c.cheap])].filter(N),lo=Math.min(...all),hi=Math.max(...all),span=Math.max((hi-lo)*(big?1.2:1.36),hi*.06,.04),base=Math.max(0,(lo+hi-span)/2)
+ const top=v=>(1-(v-base)/span)*100,y=v=>top(v).toFixed(2),px=v=>top(v)/100*MKH,when=i=>{const k=Math.floor(i),s=S.list[k];return s?s.from+(s.end-s.from)*(i-k):S.list.at(-1).end},x=big?i=>(when(i)-win.from)/(win.end-win.from)*1000:i=>i/n*1000
  const kin=i=>cols[i-1]&&!cols[i-1].was===!cols[i].was,runs=[];cols.forEach((c,i)=>{if(!c)return;const r=runs.at(-1);if(r&&r.at(-1)===i-1&&kin(i))r.push(i);else runs.push([i])})
  const now=runs.map(r=>!cols[r[0]].was),part=(l,on)=>l.filter((_,k)=>now[k]===on).join('')
  const bow=get=>runs.map(r=>mkCurve([[x(r[0]),top(get(cols[r[0]]))],...r.map(i=>[x(i+.5),top(get(cols[i]))]),[x(r.at(-1)+1),top(get(cols[r.at(-1)]))]])),lines=curve?bow(c=>c.mid):[]
@@ -8232,7 +8250,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  const hiOf=band?c=>c.hi:c=>c.mid,loOf=band?c=>c.lo:c=>c.mid,low=Math.min(...got.map(loOf)),high=Math.max(...got.map(hiOf)),peak=(v,get,cls,name)=>{
   let best=null,cur=null
   cols.forEach((c,i)=>{if(c&&Math.abs(get(c)-v)<.0005){cur??=[i,i];cur[1]=i;if(!best||cur[1]-cur[0]>=best[1]-best[0])best=[...cur]}else cur=null})
-  const l=((best[0]+best[1]+1)/2/n*100).toFixed(1)
+  const l=Math.min(100,Math.max(0,x(V==='candles'?best[0]+.5:(best[0]+best[1]+1)/2)/10)).toFixed(1)
   return `<span class="mkpk ${cls}" style="--x:${l}%;top:${y(cut(v))}%"><i></i><b>${name} ${price(v)}${band&&cut(v)!==v?cls==='hi'?' ↑':' ↓':''}</b></span>`}
  const peaks=(band||curve)&&high-low>.0005?peak(high,hiOf,'hi',T('Highest','最高'))+peak(low,loOf,'lo',T('Lowest','最低')):''
  const d=last.mid-first.mid,chip=got.length<2?'':Math.abs(d)<.0005?`<em>${T('No change','没有变化')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'} ${mkCents(Math.abs(d))} · ${num(Math.abs(d)/first.mid*100,1,'%')}</em>`
@@ -8246,7 +8264,7 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // One slider over the slots: Tab reaches it once, the arrow keys walk them (the latest first), Enter opens the one shown.
  // Where the keys left it stays over a refresh (mkPos).
  const mkey=at+'|'+kind+'|'+win.from+'.'+win.end+'.'+S.u,on=Math.min(mkPos.get(mkey)??got.length-1,got.length-1)
- mkTips.set(at+'|'+kind,i=>cols[i]?tip(cols[i],i):'')
+ if(!big)mkTips.set(at+'|'+kind,i=>cols[i]?tip(cols[i],i):'')
  const slider=` role="slider" tabindex="0" aria-label="${e(say)}" aria-keyshortcuts="Enter" aria-valuemin="1" aria-valuemax="${got.length}" aria-valuenow="${on+1}" aria-valuetext="${e(got[on].say)}" data-mkey="${e(mkey)}"`
  // The times under it. Within a day: the first slot, three between at even steps, the last. Over days: every day's first slot,
  // or every second, third … of them, three or four in all. A window that runs to now ends in that word.
@@ -8259,23 +8277,23 @@ function mkPlot(at,kind,cols,S,win,ask,say,avg=null,sw=''){
  // (a phone writes them smaller), by the words' own lengths: "now" is two letters wide in one language and five in another, and a chart that begins with a change of tier says so in a long one.
  const toEnd=at5.length>1&&(at5.at(-1)===n-1||at5.at(-1)/n>.93),ems=k=>inkWide(word(k).replace(/<[^>]+>/g,''),400,12)/12
  const need=(k,q)=>Math.max(q&&!at5[0]?(ems(0)+ems(k)/2+.9)*n/k:0,toEnd&&q===at5.length-2?(ems(k)/2+ems(at5.at(-1))+.9)*n/(n-k):0)
- const times=at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%;--need:${need(k,q).toFixed(1)}em"`:''}>${word(k)}</span>`}).join('')
- const word1=win.from+'.'+win.end+'.'+S.u+'.'+mview,marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=4.6)||10
- for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>5&&top(k*unit)<95)marks.push(k*unit)
- const tags=mkSpread([['mid',last.mid],['ask',ask],band?['avg',avg?.v]:['cheap',last.cheap]].filter(t=>N(t[1])).map(([k,v])=>({k,v,at:px(v)})),19,9,MKH-9)
- const dot=(v,cls='')=>`<i${cls} style="left:${(x(mview==='bars'?end+.5:end+1)/10).toFixed(1)}%;top:${y(v)}%"></i>`
+ const times=big?big.times:at5.map((k,q)=>{const to=q===at5.length-1&&(k===n-1||k/n>.93);return n<2?`<span class="solo">${word(k)}</span>`:to?`<span class="to">${word(k)}</span>`:`<span${k?` class="in" style="left:${(x(k)/10).toFixed(1)}%;--need:${need(k,q).toFixed(1)}em"`:''}>${word(k)}</span>`}).join('')
+ const word1=win.from+'.'+win.end+'.'+S.u+'.'+V+(big?'.'+MKH:''),marks=[],unit=[.01,.02,.05,.1,.2,.5,1,2,5].find(q=>span/q<=(big?MKH/44:4.6))||10,rim=big?1:5
+ for(let k=Math.ceil(base/unit);k*unit<=base+span;k++)if(top(k*unit)>rim&&top(k*unit)<100-rim)marks.push(k*unit)
+ const tags=mkSpread([['mid',last.mid],['ask',ask],big?['avg',null]:band?['avg',avg?.v]:['cheap',last.cheap]].filter(t=>N(t[1])).map(([k,v])=>({k,v,at:px(v)})),19,9,MKH-9)
+ const dot=(v,cls='')=>`<i${cls} style="left:${Math.min(100,x(V==='bars'?end+.5:end+1)/10).toFixed(1)}%;top:${y(v)}%"></i>`
  const ends=
-  `${mview==='bars'?'':(!band&&N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
- const ink=mview==='bars'?`<div class="mkbars">${cols.map(c=>c&&band?`<i class="rg${c.was?' was':''}"><u style="top:${y(hiAt(c))}%;height:${Math.max(top(loAt(c))-top(hiAt(c)),1).toFixed(2)}%"></u><b style="top:${y(c.mid)}%"></b></i>`:c?`<i${c.was?' class="was"':''}><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
-  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area${band?' band':''} was"${band?'':` fill="url(#mkfade${at})"`} d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
+  `${V==='bars'||V==='candles'?'':(!band&&N(last.cheap)?dot(last.cheap,' class="cheap"'):'')+dot(last.mid)}${tags.map(t=>`<b class="tag ${t.k}" style="top:${t.at.toFixed(1)}px">${price(t.v)}</b>`).join('')}`
+ const ink=V==='candles'?`<svg viewBox="0 0 1000 100" preserveAspectRatio="none">${candlePaths(cols,x,c=>top(cut(c)),big.wide)}</svg>`:V==='bars'?`<div class="mkbars">${cols.map(c=>c&&band?`<i class="rg${c.was?' was':''}"><u style="top:${y(hiAt(c))}%;height:${Math.max(top(loAt(c))-top(hiAt(c)),1).toFixed(2)}%"></u><b style="top:${y(c.mid)}%"></b></i>`:c?`<i${c.was?' class="was"':''}><u style="height:${(100-top(c.mid)).toFixed(2)}%"></u>${N(c.cheap)?`<b style="top:${y(c.cheap)}%"></b>`:''}</i>`:'<i></i>').join('')}</div>`:
+  `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><defs><linearGradient id="mkfade${at}${big?'b':''}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset="1"/></linearGradient></defs>${now.includes(false)?`<path class="area${band?' band':''} was"${band?'':` fill="url(#mkfade${at}${big?'b':''})"`} d="${area(false)}"/>${band?`<path class="edge was" d="${curve?edges.map(l=>part(l,false)).join(''):steps(hiAt,false)+steps(loAt,false)}"/>`:''}<path class="mid was" d="${curve?part(lines,false):steps(c=>c.mid,false)}"/>`:''}<path class="area${band?' band':''}"${band?'':` fill="url(#mkfade${at}${big?'b':''})"`} d="${area(true)}"/>${band?`<path class="edge" d="${curve?edges.map(l=>part(l,true)).join(''):steps(hiAt)+steps(loAt)}"/>`:''}${dips?`<path class="cheap" d="${steps(c=>c.cheap)}"/>`:''}<path class="mid" d="${curve?part(lines,true):steps(c=>c.mid)}"/></svg>`
  // The change of the tier has its words on the side with more room, and above or below the line that runs there.
- const to=cols.findIndex((c,i)=>c&&!c.was&&cols.slice(0,i).some(q=>q?.was)),turn=now.includes(false)?to<0?n:to:0,after=turn/n<.5,edge=turn?after?cols[turn]:cols.slice(0,turn).findLast(Boolean):null
- const swap=turn&&sw?`<div class="mksw${after?' r':''}${top(edge.mid)<50?' b':''}" style="left:${(x(turn)/10).toFixed(1)}%;--room:${(after?1-turn/n:turn/n).toFixed(3)}" aria-hidden="true"><small>${sw}</small></div>`:''
- return `<div class="mkplot ${kind} v-${mview}${band?' ranged':''}" data-w="${word1}" data-s="${[S.list[0].from,S.list.at(-1).end,base.toFixed(5),span.toFixed(5)]}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" aria-hidden="true"><div>${ink}</div></div>
+ const to=cols.findIndex((c,i)=>c&&!c.was&&cols.slice(0,i).some(q=>q?.was)),turn=now.includes(false)?to<0?n:to:0,place=turn?x(turn)/1000:0,after=place<.5,edge=turn?after?cols[turn]:cols.slice(0,turn).findLast(Boolean):null
+ const swap=turn&&sw&&place>0&&place<1?`<div class="mksw${after?' r':''}${top(edge.mid)<50?' b':''}" style="left:${(x(turn)/10).toFixed(1)}%;--room:${(after?1-place:place).toFixed(3)}" aria-hidden="true"><small>${sw}</small></div>`:''
+ return `<div class="mkplot ${kind} v-${V}${band?' ranged':''}"${big?` style="height:${MKH}px"`:''} data-w="${word1}" data-s="${[big?win.from:S.list[0].from,big?win.end:S.list.at(-1).end,base.toFixed(5),span.toFixed(5)]}">${marks.length?`<div class="mkgrid" aria-hidden="true">${marks.map(v=>`<i style="top:${y(v)}%"><small>${price(v)}</small></i>`).join('')}</div>`:''}<div class="mkdraw" aria-hidden="true"><div>${ink}</div></div>
  ${avg?`<i class="avg" style="top:${y(avg.v)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}${swap}${peaks?`<div class="mkpks" aria-hidden="true">${peaks}</div>`:''}
  <div class="mkends" aria-hidden="true">${ends}</div>
- <div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${c===got[on]?tip(c,i):''}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div></div>
- <div class="mkx v-${mview}" data-w="${word1}" aria-hidden="true">${times}</div>`
+ ${big?'':`<div class="cols"${slider}>${cols.map((c,i)=>c?`<span class="mk${c===got[on]?' kb':''}" data-act="${c.act}" data-say="${e(c.say)}">${band?`<i class="edge" style="top:${y(hiAt(c))}%"></i><i class="edge" style="top:${y(loAt(c))}%"></i>`:''}${N(c.cheap)?`<i class="cheap" style="top:${y(c.cheap)}%"></i>`:''}${N(ask)?`<i class="ask" style="top:${y(ask)}%"></i>`:''}<i style="top:${y(c.mid)}%"></i>${c===got[on]?tip(c,i):''}</span>`:'<i class="mk none" aria-hidden="true"></i>').join('')}</div>`}</div>
+ <div class="mkx v-${V}" data-w="${word1}" aria-hidden="true">${times}</div>`
 }
 // What the pricing review read last, where the days shown run to now: the line's last point stands for it, so the chart's "now" and
 // the figures under it are the same. Null when that is old, or clearly older than the last reading kept.
@@ -8433,7 +8451,7 @@ function openMarketSpan(i,from,end){
   const rows=[kv(T('Readings','采样次数'),num(rd.length)),kv(T('Asks of comparable listings','可比挂牌价'),wide(r)?price(r.lo)+' – '+price(r.hi):price(r.lo)),kv(T('Median','中位'),price(r.mid)),
    ...(N(r.cheap)?[kv(T('Cheapest free','最便宜的空闲挂牌'),price(r.cheap))]:[]),...(N(r.n)?[kv(T('Comparable listings','可比挂牌数'),num(r.n))]:[]),
    was?kv(T('Tier of this reading','采样档位'),T('Before the tier change','切换前')):kv(T('Your ask now','你现在的挂牌'),N(ask)?price(ask)+' · '+mkWhere(ask,r):'—')]
-  const each=rd.map(x=>{const t=e(clockText(x.at))+hrs(x),v=wide(x)?price(x.lo)+'–'+price(x.hi)+' · '+T('median ','中位 ')+price(x.mid):price(x.mid)
+  const each=[...rd].reverse().map(x=>{const t=e(clockText(x.at))+hrs(x),v=wide(x)?price(x.lo)+'–'+price(x.hi)+' · '+T('median ','中位 ')+price(x.mid):price(x.mid)
    return x.m?`<button type="button" class="kv dayrow" data-act="sample${i}.${h.market.indexOf(x.m)}"><span>${t}</span><b>${v}</b></button>`:`<div class="kv"><span>${t}</span><b>${v}</b></div>`}).join('')
   modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${wide(r)?price(r.lo)+' – '+price(r.hi):price(r.mid)}</strong><span>${T('asks of comparable listings','可比挂牌价')} · ${name}</span></div>
  <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
@@ -8446,11 +8464,436 @@ function openMarketSpan(i,from,end){
   ...(r?[kv(T('Median asks','中位价'),r.lo===r.hi?price(r.lo):price(r.lo)+' – '+price(r.hi)),
    kv(T('Against your ask now','和你现在的挂牌比'),diff===null?'—':Math.abs(diff)<.0005?T('The same','持平'):(diff>0?T('Higher by ','高 '):T('Lower by ','低 '))+price(Math.abs(diff)))]:[]),
   ...(s?[kv(T('Secure median','Secure 中位'),s.lo===s.hi?price(s.mid):price(s.lo)+'–'+price(s.hi))]:[])]
- const each=list.map(({m,j})=>`<button type="button" class="kv dayrow" data-act="sample${i}.${j}"><span>${e(clockText(m.at))}</span><b>${N(m.price)?price(m.price):N(secureMid(m))?'Secure '+price(secureMid(m)):'—'}</b></button>`).join('')
+ const each=[...list].reverse().map(({m,j})=>`<button type="button" class="kv dayrow" data-act="sample${i}.${j}"><span>${e(clockText(m.at))}</span><b>${N(m.price)?price(m.price):N(secureMid(m))?'Secure '+price(secureMid(m)):'—'}</b></button>`).join('')
  modal(T('Market readings','挂牌采样')+' · '+name+' · '+hostName(h),`<div class="dsum"><strong>${r?price(r.mid):s?'Secure '+price(s.mid):'—'}</strong><span>${r?T('median of these readings','这段时间采样的中位价'):T('Secure median','Secure 中位')} · ${name}</span></div>
  <div class="kvs">${rows.join('')}</div><h3>${T('Each reading','每次采样')}</h3><div class="kvs">${each}</div><p class="dnote">${notes().market[1]}</p>`)
  onHost(i)
 }
+// ---- The large price chart (owner, 2026-12-24: 「点击以后会有弹窗会显示 放大的价格走势chart…可以放大，全屏等，这样可以像看stock chart一样来学习和看看30天的价格走势甚至更久」,
+// layout A of the three he was shown) ----
+// A press on a market chart, on the page or in the price sheet, opens it large with the time that was pressed marked. It is the card's own drawing
+// (mkPlot()) at another size and over any stretch of the record: hours and days to choose, a wheel, two fingers or + and − to come nearer, a drag
+// to go back in time, candles beside the two lines, and the whole screen. Its choices are its own: the card behind it keeps its time and its kind.
+// span: the time chosen ('24' hours, days, 'all'); view: a stretch come to by zooming or dragging, live while it ends with now; t: the time whose
+// prices are read; list: the readings are shown in its place, and closing them gives it back; back: gives back the price sheet it came from.
+const BIG_SPANS=['24','7','30','90','all'],BIG_KINDS=['lines','curve','candles'],BIG_UNITS=[1/3,1,2,3,4,6,8,12,24,48,72,96,168,336,672],BIG_LEAST=21600
+let big=null
+const bigKept=()=>{try{const v=JSON.parse(localStorage.getItem('stelux-big'));return thing(v)?v:{}}catch{return {}}}
+const bigKeep=()=>{try{localStorage.setItem('stelux-big',JSON.stringify({span:big.span,kind:big.kind}))}catch{}}
+// ---- What was read before the host's own record begins ----
+// A host keeps 31 days of the market. The private service keeps its rows of six hours for longer, and hands them out when a large chart asks (once an
+// hour at most for a host). A service without them says so, and the chart begins where the host's record does. The demo makes them up.
+const farKept=new Map()
+const farRows=h=>privateView?farKept.get(h?.id)?.rows||[]:demoFar(h)
+async function farAsk(i){
+ const k=data?.hosts[i]?.id,was=farKept.get(k)
+ if(!cloud||!k||was&&(was.none||Date.now()-was.at<36e5))return
+ const now={rows:was?.rows||[],at:Date.now()}
+ farKept.set(k,now)
+ try{
+  const r=await fetch('/api/market?host='+i,{cache:'no-store',credentials:'same-origin',redirect:'error',headers:seatHead(i),signal:within(12000)})
+  if(!r.ok){now.none=r.status===404||r.status===405;now.at-=3e6;return}
+  const v=await r.json()
+  now.rows=(Array.isArray(v?.rows)?v.rows:[]).filter(x=>Array.isArray(x)&&x.length>=7&&x.slice(0,5).every(N)&&x[2]<=x[4]&&x[4]<=x[3]&&(x[5]===null||N(x[5]))).sort((a,b)=>a[0]-b[0])
+ }catch{now.at-=3e6;return}
+ if(now.rows.length){for(const h of data?.hosts||[])bigBooks.delete(h);bigAgain()}
+}
+// A host's whole record, read once for an answer: by the hour, and with the twenty minutes of the last day. A host whose program keeps no hours has its
+// medians, one in four hours, and a model without a listing of its own tier the Secure ones, as its card has.
+const bigBooks=new WeakMap()
+function bigBook(h){
+ let b=bigBooks.get(h)
+ if(b&&b.time===data.time)return b
+ const all={from:0,end:data.time+1}
+ let hour=mkReadings(h,all,false),fine=mkReadings(h,all,true),sec=false
+ if(!hour.length){
+  const own=ownTier(h),since=own&&N(h.platform?.since)?h.platform.since:0,line=(get,t)=>h.market.filter(m=>N(m.at)&&N(get(m))&&t(m)).sort((a,b)=>a.at-b.at).map((m,k,l)=>{const v=get(m);return {at:m.at,hrs:0,lo:v,hi:v,mid:v,cheap:null,n:null,m,to:Math.min(m.at+14700,l[k+1]?.at??1/0),was:m.at<since}})
+  hour=line(m=>m.price,m=>!own||sampleTier(h,m)===own||m.at<since&&sampleTier(h,m)!=='untagged')
+  if(!hour.length){hour=line(secureMid,()=>true).map(r=>({...r,was:false}));sec=hour.length>0}
+  fine=hour
+ }
+ b={time:data.time,hour,fine,sec,start:hour.length?Math.floor(hour[0].at/3600)*3600:null}
+ bigBooks.set(h,b)
+ return b
+}
+// The readings that stand at any moment between a and b.
+function bigBetween(l,a,b){
+ let lo=0,hi=l.length
+ while(lo<hi){const k=lo+hi>>1;if(l[k].to>a)hi=k;else lo=k+1}
+ const out=[]
+ for(;lo<l.length&&l[lo].at<b;lo++)out.push(l[lo])
+ return out
+}
+// The stretch shown: what was zoomed or dragged to, or the time chosen up to now, from the start of the record where that is later.
+function bigWin(h){
+ const {start}=bigBook(h),now=data.time,v=big.view
+ if(v){const len=v.end-v.from,end=v.live?now:Math.min(v.end,now);return {from:Math.max(end-len,Math.min(start,now-BIG_LEAST)),end,live:end>=now}}
+ const from=big.span==='all'?start:big.span==='24'?now-86400:dayStart(nextDate(localDate(now),1-big.span))
+ return {from:Math.min(start>from+10800?start:from,now-BIG_LEAST),end:now,live:true,meant:from}
+}
+// Slots of u hours over a stretch, each at its own place whatever the stretch is: from every local midnight on, or groups of days that keep together.
+function bigSlots(from,end,u){
+ const list=[],k=u>24?u/24:1
+ let d=localDate(from)
+ if(k>1)d=nextDate(d,-(Date.parse(d+'T00:00:00Z')/864e5%k))
+ while(list.length<3000){
+  const a=dayStart(d),next=nextDate(d,k),b=dayStart(next)
+  if(a>=end)break
+  for(let t=a;t<b;t+=u<24?Math.round(u*3600):b-a){const q=u<24?Math.min(t+Math.round(u*3600),b):b;if(q>from&&t<end)list.push({from:t,end:q})}
+  d=next
+ }
+ return {u,list}
+}
+// One entry a slot, null where nothing was read. o and c: the median the slot opened and closed with; it opens with what stood when it began.
+function bigCols(h,win,S){
+ const {hour,fine}=bigBook(h),cols=[]
+ for(const sl of S.list){
+  let xs=S.u<1?bigBetween(fine,sl.from,sl.end):[]
+  if(!xs.length)xs=bigBetween(hour,sl.from,sl.end)
+  if(xs.some(r=>!r.was))xs=xs.filter(r=>!r.was)
+  const p=cols.at(-1)
+  cols.push(xs.length?{...mkGroup(xs),was:xs[0].was,o:p&&p.was===xs[0].was?p.c:xs[0].mid,c:xs.at(-1).mid,from:sl.from,end:sl.end}:null)
+ }
+ const now=win.live?mkNow(h,{end:data.time+1},hour):null,tail=S.list.at(-1)
+ if(now&&tail.end>data.time){const p=cols.at(-2)??cols.at(-1);cols[cols.length-1]={lo:now.lo,hi:now.hi,mid:now.v,cheap:now.cheap,n:sum(h.mnow.a,x=>x[1]),was:false,o:p&&!p.was?p.c:now.v,c:now.v,from:tail.from,end:tail.end,now:now.t}}
+ return cols
+}
+// Candles: the wick from the lowest to the highest ask, the body from the median the slot opened with to the one it closed with. wide: the widest a body may
+// be, on the drawing's scale of a thousand.
+function candlePaths(cols,x,y,wide){
+ const l={up:['',''],dn:['',''],fl:['','']},f=v=>v.toFixed(2)
+ cols.forEach((c,i)=>{
+  if(!c)return
+  const d=c.c-c.o,k=Math.abs(d)<.0005?'fl':d>0?'up':'dn',a=x(i),b=x(i+1),m=(a+b)/2,w=Math.min(wide,(b-a)*.66)/2,[hi,lo,p,q]=[y(c.hi),y(c.lo),y(c.o),y(c.c)]
+  if(lo-hi>.1)l[k][0]+=`M${f(m)} ${f(hi)}V${f(lo)}`
+  l[k][1]+=k==='fl'?`M${f(m-w)} ${f(q)}H${f(m+w)}`:`M${f(m-w)} ${f(p)}H${f(m+w)}V${f(q)}H${f(m-w)}Z`
+ })
+ return ['fl','dn','up'].map(k=>(l[k][0]?`<path class="wick ${k}" d="${l[k][0]}"/>`:'')+(l[k][1]?`<path class="body ${k}" d="${l[k][1]}"/>`:'')).join('')
+}
+// The times under it: hours within two days, else days, at even steps, and "now" at the end of a stretch that runs to it.
+function bigTimes(win,W){
+ const len=win.end-win.from,at=t=>(t-win.from)/len*W,most=Math.max(2,Math.floor(W/(W<500?62:104))),l=[]
+ if(len<=172800){
+  const step=[1,2,3,4,6,8,12,24].find(k=>len/3600/k<=most)||24
+  for(let d=localDate(win.from),a=dayStart(d);a<win.end;d=nextDate(d),a=dayStart(d))for(let k=0;k<24;k+=step){const t=a+k*3600;if(t>=win.from&&t<win.end)l.push([t,k||len<=86400?hhmm(t):md(t)])}
+ }else{
+  const days=len/86400,step=[1,2,3,4,5,7,10,14,21,30,45,60,90].find(k=>days/k<=most)||120
+  let d=localDate(win.from)
+  for(d=nextDate(d,-(Date.parse(d+'T00:00:00Z')/864e5%step));dayStart(d)<win.end;d=nextDate(d,step))if(dayStart(d)>=win.from)l.push([dayStart(d),md(dayStart(d))])
+ }
+ const said=t=>inkWide(t,400,12),now=win.live?T('now','现在'):'',room=now?W-said(now)-14:W
+ return l.filter(([t,s])=>at(t)>=said(s)/2-30&&at(t)+said(s)/2<=room).map(([t,s])=>`<span class="in" style="left:${(at(t)/W*100).toFixed(2)}%">${s}</span>`).join('')+(now?`<span class="to">${now}</span>`:'')
+}
+const bigDays=s=>s<171000?T(`${Math.round(s/3600)}-hour high`,`${Math.round(s/3600)} 小时最高`):T(`${Math.round(s/86400)}-day high`,`${Math.round(s/86400)} 天最高`)
+const bigLows=s=>s<171000?T(`${Math.round(s/3600)}-hour low`,`${Math.round(s/3600)} 小时最低`):T(`${Math.round(s/86400)}-day low`,`${Math.round(s/86400)} 天最低`)
+const bigAvgName=a=>a.hrs<47.5?T(`${Math.round(a.hrs)}-hour average`,`${Math.round(a.hrs)} 小时平均`):mkAvgName(a)
+const bigMove=d=>Math.abs(d)<.0005?T('The same','持平'):(d>0?T('Higher by ','高 '):T('Lower by ','低 '))+mkCents(Math.abs(d))
+const bigIcon=k=>k==='curve'?I('curve',18):k==='lines'?I('steps',18):I('candles',18)
+const bigKindName=k=>k==='candles'?T('Candles','K 线'):mvName(k)
+const bigSpanName=k=>k==='all'?T('All','全部'):k==='24'?T('24 h','24 小时'):T(`${k} days`,`${k} 天`)
+// What a press on a chart's slot opens: act names the slot (a stretch, or one single reading).
+function bigPressed(act,hit){
+ const m=/^(mkspan|sample)(\d+)\.(\d+)(?:\.(\d+))?$/.exec(act),h=m&&data.hosts[+m[2]]
+ if(!h||bigBook(h).start===null)return false
+ const at=m[1]==='sample'?(h.market[+m[3]]?.at??data.time)+1:(+m[3]+ +m[4])/2
+ openBig(+m[2],at,priceBack(hit))
+ return true
+}
+function openBig(i,t=null,back=null){
+ const kept=bigKept()
+ big={at:hold({i}),span:BIG_SPANS.includes(kept.span)?kept.span:'30',kind:BIG_KINDS.includes(kept.kind)?kept.kind:mview==='curve'?'curve':'lines',view:null,full:false,t:t===null?null:Math.min(t,data.time),list:false,back,html:{}}
+ bigSheet(true)
+ farAsk(i)
+}
+function bigSheet(fresh=false){
+ const {i}=big.at,h=data.hosts[i],m=$('#modal'),tier=ownTier(h),b=(k,name,body,cls='',more='')=>button('mb-'+k,name,body,'mb-b '+cls,more)
+ big.html={}
+ modal(`${hostName(h)}${tier?` <span class="tierchip ${tier} m-ok">${tierText(tier)}</span>`:''} <small>${notes().market[0]}</small>`,
+  `<div class="mb"><div class="mb-top"><div class="mb-price"></div><div class="mb-key"></div></div>
+ <div class="mb-plot" role="slider" tabindex="0" aria-label="${e(T('Market price','市场价格'))}" aria-valuemin="1"><div class="mb-draw"></div><div class="mb-over" aria-hidden="true"><i class="hair"></i><i class="dot hi"></i><i class="dot lo"></i><i class="dot"></i></div><div class="mb-say" aria-hidden="true"></div></div>
+ <div class="mb-strip"></div>
+ <div class="mb-foot"><div class="mb-set mb-span" role="group" aria-label="${e(T('Time shown','显示的时间'))}">${BIG_SPANS.map(k=>b('span-'+k,k==='all'?T('All','全部'):k==='24'?hrsName(24):dayName(+k),bigSpanName(k),'tx')).join('')}</div><div class="mb-set mb-kinds" role="group" aria-label="${e(T('Kind of chart','图表类型'))}">${BIG_KINDS.map(k=>b('kind-'+k,bigKindName(k),bigIcon(k))).join('')}</div><div class="mb-set mb-zoom">${b('out',T('Zoom out','缩小'),I('minus',18))}${b('in',T('Zoom in','放大'),I('plus',18))}${b('back',T('Back to the time chosen','回到所选时间'),I('undo',18))}</div></div>
+ <div class="mb-figs"></div>${b('list',T('Each reading','每次采样'),`<span>${T('Each reading','每次采样')}</span>${I('chev',16)}`,'mb-all')}</div>`,false,'mbig')
+ onHost(i)
+ const shut=m.querySelector(':scope>.spread>[data-act=close]'),acts=document.createElement('span')
+ acts.className='mb-acts'
+ shut.before(acts)
+ acts.append(parts(b('full','',''))[0],shut)
+ bigHands(m.querySelector('.mb-plot'),m.querySelector('.mb-strip'))
+ m.addEventListener('close',bigShut,{once:true})
+ bigFull()
+ bigDraw(fresh?'open':'')
+}
+// Closed: the readings give the chart back, the chart what it was opened from.
+function bigShut(){
+ const m=$('#modal'),b=big
+ if(!b||m.open)return
+ if(b.list&&data?.hosts[b.at.i]){b.list=false;bigSheet();m.querySelector('.mb-all')?.focus({preventScroll:true});return}
+ big=null
+ holding.delete(b.at)
+ m.classList.remove('full')
+ bigLeave()
+ b.back?.()
+}
+// After new readings: the chart as it was, with them in it. One whose end is now goes on with it.
+function bigAgain(){
+ const m=$('#modal')
+ if(!big||big.list||!m.open||m.dataset.kind!=='mbig')return
+ if(!data?.hosts[big.at.i])return m.close()
+ bigDraw()
+}
+let bigFrame=0
+const bigSoon=()=>{bigFrame||=requestAnimationFrame(()=>{bigFrame=0;if(big&&!big.list)bigDraw()})}
+// how: 'open' draws the line (mkInk()), 'turn' runs the old chart over into the new one (grow()); else it is simply there.
+function bigDraw(how=''){
+ const m=$('#modal'),box=big&&m.dataset.kind==='mbig'?m.querySelector('.mb'):null,{i}=big?.at||{},h=box&&data?.hosts[i]
+ if(!h||bigBook(h).start===null)return
+ const put=(sel,html)=>{if(big.html[sel]!==html){big.html[sel]=html;box.querySelector(sel).innerHTML=rtl(html)}}
+ const plot=box.querySelector('.mb-plot'),draw=plot.firstElementChild,slim=plot.clientWidth<600,W=plot.clientWidth-(slim?102:110)
+ if(W<60)return
+ // (The strip takes its room before the chart is given what is left.)
+ const strip=box.querySelector('.mb-strip'),room=big.full&&innerHeight>=560
+ strip.hidden=!room
+ const H=big.full?Math.max(90,plot.clientHeight-draw.offsetTop-27):Math.round(slim?Math.min(250,Math.max(170,innerHeight*.94-540)):Math.min(320,Math.max(190,innerHeight*.9-440)))
+ const win=bigWin(h),{sec,start}=bigBook(h),len=win.end-win.from,candles=big.kind==='candles',aim=Math.min(200,Math.max(24,W/(candles?11:7)))
+ // Twenty minutes to a slot only where the host has them: over the last day.
+ const u=BIG_UNITS.filter(x=>x>=1||win.from>=data.time-90000).reduce((b,x)=>{const off=q=>Math.abs(Math.ceil(len/(q*3600))-aim);return off(x)<=off(b)?x:b})
+ const S=bigSlots(win.from,win.end,u),cols=bigCols(h,win,S),got=cols.filter(Boolean),ask=N(h.price)?h.price:null,whole=win.from<=start+60&&win.live
+ const own=got.filter(c=>!c.was),kind=sec?'sec':'line',medName=sec?T('Secure median','Secure 中位'):T('Comparable median','可比中位价')
+ // The average of a chosen time is that of its whole days up to now, as on the card; that of a stretch is its own.
+ const avg=big.view||!(+big.span>1)?mkAvg(h,win.from,win.end):mkAvg(h,data.time-big.span*(big.span==='24'?3600:86400),data.time)
+ const hiV=got.length?Math.max(...got.map(c=>c.hi)):null,loV=got.length?Math.min(...got.map(c=>c.lo)):null,band=got.some(wide)
+ const old=[...draw.children].filter(n=>n.dataset.w)
+ if(got.length){
+  const html=rtl(mkPlot(i,kind,cols.map(c=>c&&{...c,say:'',act:'',name:''}),S,{...win,end:win.end+(win.live?1:0)},ask,'',avg,mkSince(h,len<=172800),{kind:big.kind,H,wide:14/W*1000,times:bigTimes(win,W)}))
+  if(html!==big.html.plot||how){
+   big.html.plot=html
+   old[0]?.ink?.stop()
+   draw.innerHTML=html
+   const now=[...draw.children],size=[now[0].clientWidth,now[0].clientHeight,now[0].querySelector(':scope>.mksw>small')?.offsetWidth||0]
+   if(how==='turn'&&old.length===2)now.forEach((n,k)=>grow(n,old[k],size))
+   else if(how==='open')candles?still()||now[0].querySelector('.mkdraw').animate({clipPath:['inset(0 100% 0 0)','inset(0 0 0 0)']},{duration:INK.ms,easing:INK.ease}):mkInk(now[0])
+  }
+ }else{big.html.plot='';draw.innerHTML=`<div class="mknone" style="height:${H+27}px"><p>${T('No market readings in this time','这段时间没有市场采样')}</p></div>`}
+ const [,,base,span]=(draw.firstElementChild.dataset.s||'').split(',').map(Number)
+ big.now={win,cols,S,W,H,base,span,ask,u,slim}
+ // The price of the stretch's end with its change since its first reading (of the tier the host is in now), and what stretch that is.
+ const last=got.at(-1),first=own[0]||got[0],d=last&&first!==last?last.mid-first.mid:null
+ const late=last&&win.live&&!last.now&&last.end<data.time-7200
+ // short: how much later the first of some slots begins than the stretch that is meant, where that is more than a slot.
+ const short=c=>!c||big.span==='all'&&!big.view||Math.max(c.from,win.from)>(win.meant??win.from)+Math.max(10800,u*3600),begun=short(first),from=first?Math.max(first.from,win.from):win.from,since=t=>T(`since ${md(t)}`,`${md(t)} 起`)+(data.time-t<172800?' '+hhmm(t):'')
+ const name=late?T('read ','读于 ')+clock(last.end,true):!win.live?mkSpanName(...(len>172800?[dayStart(localDate(win.from+43200)),dayStart(localDate(win.end+43200))]:[win.from,win.end])):big.view||begun?since(from):big.span==='24'?hrsName(24):dayName(+big.span)
+ put('.mb-price',last?`<strong>${price(last.mid)}</strong>${d===null?'':Math.abs(d)<.0005?`<em>${T('No change','没有变化')}</em>`:`<em class="${d>0?'up':'down'}">${d>0?'▲':'▼'} ${mkCents(Math.abs(d))} · ${num(Math.abs(d)/first.mid*100,1,'%')}</em>`}<small>${medName} · ${name}</small>`:'')
+ const key=(c,t)=>`<span class="${c}">${t}</span>`,avgSay=avg?bigAvgName(avg):''
+ put('.mb-key',(candles?key('kup',T('Up','涨'))+key('kdn',T('Down','跌')):key(sec?'kmid ksec':'kmid',sec?medName:T('Median','可比中位价')))+(band?key(candles?'kwick':'kband',T('Low to high','最低到最高')):'')+(avg?key('kavg',avgSay):'')+(N(ask)?key('kask',T('Your ask','你的挂牌')):''))
+ for(const n of box.querySelectorAll('.mb-foot button')){
+  const [k,v]=n.dataset.act.slice(3).split('-'),off=k==='out'?whole:k==='in'?len<=BIG_LEAST+60:k==='back'?!big.view:false
+  if(v)n.setAttribute('aria-pressed',k==='span'?big.view?v==='all'&&whole:big.span===v:big.kind===v)
+  else if(off)n.setAttribute('aria-disabled','true')
+  else n.removeAttribute('aria-disabled')
+ }
+ if(!big.full){
+  const K=mkKpis(h,null,i)||{},a=Array.isArray(h.mnow?.a)?h.mnow.a:[],n=sum(a,x=>x[1]),free=sum(a,x=>x[2]),side=askSide(h),plain=!big.view,cell=(k,v,c='',mark='')=>`<div class="mb-cell${mark}"><span>${k}</span><b${c?` class="${c}"`:''}>${v}</b></div>`
+  const reach=short(got[0])?data.time-Math.max(got[0]?.from??win.from,win.from):big.span==='24'?86400:big.span*86400
+  put('.mb-figs',cell(plain?bigDays(reach):T('Highest','最高'),price(hiV))+cell(plain?bigLows(reach):T('Lowest','最低'),price(loV))+cell(plain&&avg?avgSay:T('Average','平均'),price(avg?.v),'',avg?' of-avg':'')+cell(T('Cheapest free','最便宜空闲'),K['k-cheap']?.value||'—')+
+   cell(T('Your ask','你的挂牌'),price(ask),'ask',N(ask)?' of-ask':'')+cell(T('Against the median','比中位价'),N(ask)&&own.length&&win.live?bigMove(ask-own.at(-1).mid):'—')+cell(T('Suggested price','建议价'),K['k-sug']?.value||'—',K['k-sug']?.to?'t-'+(side.tone==='gray'?'green':side.tone):'')+
+   cell(T('Comparable listings','可比挂牌'),n?T(`${n} · ${free} free`,`${n} 个 · ${free} 空闲`):'—'))
+ }
+ if(room)bigStrip(strip,h,win,start)
+ bigSay()
+}
+// The prices of the time that is pointed at, in one line over the chart where no line runs.
+function bigSay(){
+ const box=$('#modal .mb'),v=big?.now,plot=box?.querySelector('.mb-plot')
+ if(!v||!plot)return
+ const at=N(big.t)?v.cols.findIndex((c,k)=>c&&big.t>=v.S.list[k].from&&big.t<v.S.list[k].end):-1,c=v.cols[at],ok=v.cols.map((x,k)=>x?k:-1).filter(k=>k>=0)
+ plot.setAttribute('aria-valuemax',Math.max(1,ok.length));plot.setAttribute('aria-valuenow',Math.max(1,(c?ok.indexOf(at):ok.length-1)+1))
+ plot.classList.toggle('read',!!c)
+ // The day and its hours are two parts of the line, so that they can stand under each other.
+ const split=s=>{const [,a,b]=/^(\S+) (?:· )?(\S*:\S*)$/.exec(s)||[];return b?`<i>${a}</i> <i>${b}</i>`:s}
+ const q=c||v.cols[ok.at(-1)],name=x=>x.now?T('Now','现在')+' · '+hhmm(x.now):v.slim?v.u<24?md(x.from)+' '+hhmm(x.from):v.u===24?md(x.from):md(x.from)+' – '+md(x.end-1):mkSpanName(x.from,x.end)
+ if(q)plot.setAttribute('aria-valuetext',name(q)+' · '+mkSay(q,q.was?null:v.ask).replace(/<[^>]*>/g,''))
+ if(!c)return
+ const y=p=>Math.min(v.H,Math.max(0,(1-(p-v.base)/v.span)*v.H)),x=Math.min(v.W,Math.max(0,((v.S.list[at].from+v.S.list[at].end)/2-v.win.from)/(v.win.end-v.win.from)*v.W)),band=wide(c),one=(k,p)=>`<span><i>${k}</i> <b>${p}</b></span>`
+ const l=big.kind==='candles'?[[T('Opening','开'),c.o],[T('Highest','高'),c.hi],[T('Lowest','低'),c.lo],[T('Closing','收'),c.c]]:band?[[T('Highest','最高'),c.hi],[T('Median','中位价'),c.mid],[T('Lowest','最低'),c.lo]]:[[T('Median','中位价'),c.mid]]
+ const say=box.querySelector('.mb-say'),over=box.querySelector('.mb-over'),html=rtl(`<span class="at">${split(name(c))}</span>${l.map(([k,p])=>one(k,price(p))).join('')}${!v.slim&&N(v.ask)&&!c.was?one(T('vs your ask','比你的挂牌'),bigMove(c.mid-v.ask)):''}`)
+ if(big.html.say!==html){big.html.say=html;say.innerHTML=html}
+ // Where the words of a language do not fit side by side they stand over their prices, for as long as this chart is drawn so.
+ const L=v.slim?42:48,wideAll=plot.clientWidth,shape=[wideAll,big.kind].join()
+ if(say.dataset.shape!==shape){say.dataset.shape=shape;say.classList.remove('stack')}
+ const edge=say.getBoundingClientRect()
+ if([...say.children].some(n=>{const r=n.getBoundingClientRect();return r.left<edge.left+5||r.right>edge.right-5}))say.classList.add('stack')
+ const w=say.offsetWidth
+ say.style.left=Math.round(Math.max(0,Math.min(L+x-w/2,wideAll-w)))+'px'
+ over.style.height=v.H+'px'
+ for(const [n,p] of [['.hair',null],['.dot.hi',band?c.hi:null],['.dot.lo',band?c.lo:null],['.dot:not(.hi,.lo)',big.kind==='candles'?c.c:c.mid]]){const el=over.querySelector(n);el.style.left=x.toFixed(1)+'px';if(n!=='.hair'){el.hidden=p===null;if(p!==null)el.style.top=y(p).toFixed(1)+'px'}}
+}
+// The whole record in a strip under a full-screen chart, the stretch shown marked on it: its ends and its middle are dragged, or moved with the keys.
+function bigStrip(el,h,win,start){
+ const all=data.time-start,W=big.now.W,S=bigSlots(start,data.time,BIG_UNITS.slice(1).find(u=>all/3600/u<=Math.max(60,W/4))||672),key=[data.time,start,W].join()
+ if(big.html.strip!==key||!el.firstElementChild){
+  big.html.strip=key
+  const cols=bigCols(h,{from:start,end:data.time,live:true},S),got=cols.filter(Boolean),lo=Math.min(...got.map(c=>c.mid)),hi=Math.max(...got.map(c=>c.mid)),r=Math.max(hi-lo,.02)
+  let d='',on=false
+  cols.forEach((c,k)=>{if(!c){on=false;return}const s=S.list[k];d+=(on?'L':'M')+`${(Math.max(0,((s.from+s.end)/2-start)/all)*1000).toFixed(1)} ${(88-(c.mid-(lo+hi-r)/2)/r*76).toFixed(1)}`;on=true})
+  const grip=(k,name)=>`<b class="${k}" role="slider" tabindex="0" aria-label="${e(name)}" aria-valuemin="0" aria-valuemax="100"></b>`
+  el.innerHTML=`<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg><div class="mb-win">${grip('g0',T('Start of the stretch','起点'))}${grip('g1',T('End of the stretch','终点'))}</div>`
+ }
+ const w=el.querySelector('.mb-win'),a=Math.max(0,(win.from-start)/all*100),b=(win.end-start)/all*100
+ w.style.left=a.toFixed(2)+'%';w.style.width=Math.max(0,b-a).toFixed(2)+'%'
+ ;[[w.firstChild,a,win.from],[w.lastChild,b,win.end]].forEach(([n,v,t])=>{n.setAttribute('aria-valuenow',Math.round(v));n.setAttribute('aria-valuetext',clock(t,true).replace(/<[^>]*>/g,''))})
+}
+// Another stretch, inside the record and six hours at least. The whole record is no stretch of its own but the time "all".
+function bigTo(from,end,how=''){
+ const h=data?.hosts[big.at.i],start=h&&bigBook(h).start
+ if(!N(start))return
+ const now=data.time,low=Math.min(start,now-BIG_LEAST),len=Math.min(now-low,Math.max(BIG_LEAST,end-from))
+ let a=from+(end-from-len)/2
+ if(how==='end')a=end-len
+ a=Math.min(now-len,Math.max(low,a))
+ big.view={from:a,end:a+len,live:a+len>=now-60}
+ how==='turn'||how==='end'?bigDraw('turn'):bigSoon()
+}
+// f times as long, about the time that is read, else about now where the chart ends with it, else about its middle.
+function bigZoom(f,t=null,how='turn'){
+ const w=big.now?.win
+ if(!w)return
+ const len=w.end-w.from,h=data.hosts[big.at.i],most=data.time-Math.min(bigBook(h).start,data.time-BIG_LEAST),to=Math.min(most,Math.max(BIG_LEAST,len*f)),at=N(t)?t:N(big.t)&&big.t>w.from&&big.t<w.end?big.t:w.live?w.end:(w.from+w.end)/2
+ if(Math.abs(to-len)<1)return
+ const a=at-(at-w.from)*to/len
+ bigTo(a,a+to,how)
+}
+function bigPress(k){
+ if(!big||big.list)return
+ const [what,to]=k.split('-')
+ if(what==='span'&&BIG_SPANS.includes(to)){if(big.span===to&&!big.view)return;big.span=to;big.view=null;big.t=null;bigKeep();return bigDraw('turn')}
+ if(what==='kind'&&BIG_KINDS.includes(to)){if(big.kind===to)return;big.kind=to;bigKeep();return bigDraw('turn')}
+ if(what==='in'||what==='out')return bigZoom(what==='in'?1/1.6:1.6)
+ if(what==='back'&&big.view){big.view=null;big.t=null;return bigDraw('turn')}
+ if(what==='full'){big.full=!big.full;bigFull(true);return bigDraw()}
+ if(what==='list'){const {from,end}=big.now.win;big.list=true;openMarketSpan(big.at.i,Math.floor(from),Math.ceil(end)+1);$('#modal').classList.remove('full')}
+}
+// ---- The whole screen ----
+// The sheet takes the whole window, and the browser's own bars go where it allows that (not on an iPhone). A phone held upright is turned: the chart
+// lies across it, as long as the browser lets a page ask for that; else it stands upright, whole. A dialog itself may not be shown on a full screen, and
+// anything outside it would lie over it there: so all that is in the sheet goes into one part, and that part is shown.
+function bigFull(press=false){
+ const m=$('#modal'),b=m.querySelector('[data-act="mb-full"]'),name=big.full?T('Leave full screen','退出全屏'):T('Full screen','全屏')
+ m.classList.toggle('full',big.full)
+ b.title=name;b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',big.full);b.innerHTML=I(big.full?'less':'whole',18)
+ const had=document.activeElement
+ let page=m.querySelector(':scope>.mb-page')
+ if(big.full&&!page){page=document.createElement('div');page.className='mb-page';page.append(...m.childNodes);m.append(page)}
+ else if(!big.full&&page)page.replaceWith(...page.childNodes)
+ if(m.contains(had))had.focus({preventScroll:true})
+ if(!press)return
+ m.scrollTop=0
+ if(!still())(page?.isConnected?page:m).animate({opacity:[.35,1]},{duration:220,easing:EASE})
+ if(!big.full)return bigLeave()
+ if(document.fullscreenElement||!page.requestFullscreen)return
+ page.requestFullscreen({navigationUI:'hide'}).then(()=>{if(!big?.full)return bigLeave();bigOwn=true;if(narrow.matches||matchMedia('(pointer:coarse)').matches)screen.orientation?.lock?.('landscape').catch(()=>{})}).catch(()=>{})
+}
+let bigOwn=false
+function bigLeave(){if(bigOwn){bigOwn=false;try{screen.orientation?.unlock?.()}catch{}document.exitFullscreen?.().catch(()=>{})}}
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement||!bigOwn)return;bigOwn=false;if(big?.full&&!big.list){big.full=false;bigFull();bigDraw()}})
+addEventListener('resize',()=>{if(big&&!big.list)bigSoon()})
+// ---- The hands on it ----
+// A mouse reads by pointing and goes back in time by dragging; one finger reads, two come nearer or move it; the wheel comes nearer on a full screen, with Ctrl, and
+// wherever the sheet has nothing to scroll. Keys: the arrows walk the readings, + and − come nearer.
+function bigHands(plot,strip){
+ const down=new Map(),left=()=>big.now.slim?42:48,timeAt=x=>{const {win,W}=big.now,r=plot.getBoundingClientRect();return win.from+(x-r.left-left())/W*(win.end-win.from)}
+ const read=x=>{
+  // The nearest reading to that place: a stretch without one has none to tell.
+  const {win,cols,S}=big.now,t=Math.min(win.end-1,Math.max(win.from,timeAt(x)))
+  let best=null,off=1/0
+  S.list.forEach((s,k)=>{if(!cols[k])return;const a=Math.max(s.from,win.from),b=Math.min(s.end,win.end),d=t<a?a-t:t>=b?t-b:0;if(d<off){off=d;best=(a+b)/2}})
+  big.t=best!==null&&off<=(win.end-win.from)*.03?best:null
+  bigSay()
+ }
+ let hand=null,pinch=null
+ const grip=()=>{const [a,b]=[...down.values()];pinch={a:timeAt(a),b:timeAt(b)};hand=null;big.t=null;bigSay()}
+ plot.addEventListener('pointerdown',ev=>{
+  if(!big?.now||ev.button)return
+  if(ev.pointerType==='touch'){down.set(ev.pointerId,ev.clientX);if(down.size===2)return grip()}
+  if(down.size>2)return
+  hand={x:ev.clientX,y:ev.clientY,touch:ev.pointerType==='touch',win:big.now.win,moved:false}
+  if(!hand.touch)try{plot.setPointerCapture(ev.pointerId)}catch{}
+ })
+ plot.addEventListener('pointermove',ev=>{
+  if(!big?.now)return
+  if(down.has(ev.pointerId))down.set(ev.pointerId,ev.clientX)
+  if(pinch&&down.size===2){
+   const {win,W}=big.now,r=plot.getBoundingClientRect(),[p,q]=[...down.values()].map(x=>(x-r.left-left())/W),len=(pinch.b-pinch.a)/(q-p)
+   if(Math.abs(q-p)>.03&&len>0)bigTo(pinch.a-p*len,pinch.a-p*len+len)
+   return
+  }
+  if(hand&&!hand.touch){
+   const d=ev.clientX-hand.x
+   if(!hand.moved&&Math.abs(d)<4)return
+   if(!hand.moved){hand.moved=true;plot.classList.add('drag');big.t=null;bigSay()}
+   const {win}=hand,by=-d/big.now.W*(win.end-win.from)
+   return bigTo(win.from+by,win.end+by)
+  }
+  if(hand?.touch&&!hand.moved&&Math.abs(ev.clientX-hand.x)<5)return
+  if(hand)hand.moved=true
+  if(!pinch)read(ev.clientX)
+ })
+ const up=ev=>{
+  const h=hand,took=ev.type==='pointerup'
+  down.delete(ev.pointerId)
+  if(pinch){if(!down.size)pinch=null;return}
+  hand=null
+  plot.classList.remove('drag')
+  if(!big?.now||!h)return
+  if(took&&(h.touch?!h.moved:true))read(ev.clientX)
+ }
+ plot.addEventListener('pointerup',up)
+ plot.addEventListener('pointercancel',up)
+ plot.addEventListener('pointerleave',ev=>{if(ev.pointerType==='mouse'&&big?.now&&!hand){big.t=null;bigSay()}})
+ plot.addEventListener('wheel',ev=>{
+  if(!big?.now)return
+  const m=$('#modal'),side=Math.abs(ev.deltaX)>Math.abs(ev.deltaY)||ev.shiftKey,{win,W}=big.now
+  if(side){ev.preventDefault();const by=(ev.deltaX||ev.deltaY)/W*(win.end-win.from);return bigTo(win.from+by,win.end+by)}
+  if(!big.full&&!ev.ctrlKey&&m.scrollHeight>m.clientHeight+1)return
+  ev.preventDefault()
+  bigZoom(Math.exp(Math.max(-240,Math.min(240,ev.deltaMode?ev.deltaY*30:ev.deltaY))*(ev.ctrlKey&&Math.abs(ev.deltaY)<50?.01:.0018)),Math.min(win.end,Math.max(win.from,timeAt(ev.clientX))),'')
+ },{passive:false})
+ plot.addEventListener('keydown',ev=>{
+  if(!big?.now||ev.ctrlKey||ev.metaKey||ev.altKey)return
+  if(ev.key==='+'||ev.key==='='||ev.key==='-'){ev.preventDefault();return bigZoom(ev.key==='-'?1.6:1/1.6)}
+  const {cols,S,win}=big.now,ok=cols.map((c,k)=>c?k:-1).filter(k=>k>=0),j=N(big.t)?ok.findIndex(k=>big.t>=S.list[k].from&&big.t<S.list[k].end):-1,n=ok.length
+  const to={ArrowRight:j<0?n-1:j+1,ArrowLeft:j<0?n-1:j-1,ArrowUp:j<0?n-1:j+1,ArrowDown:j<0?n-1:j-1,PageUp:j+5,PageDown:(j<0?n:j)-5,Home:0,End:n-1}[ev.key]
+  if(to===undefined||!n)return
+  ev.preventDefault()
+  const s=S.list[ok[Math.min(n-1,Math.max(0,to))]]
+  big.t=(Math.max(s.from,win.from)+Math.min(s.end,win.end))/2
+  bigSay()
+ })
+ // The strip: an end, the stretch between them, or a place outside it, which it then goes to.
+ let pull=null
+ const secs=dx=>dx/strip.clientWidth*(data.time-bigBook(data.hosts[big.at.i]).start)
+ strip.addEventListener('pointerdown',ev=>{
+  if(!big?.now||ev.button)return
+  const g=ev.target.closest('.g0,.g1'),{win}=big.now,r=strip.getBoundingClientRect(),start=bigBook(data.hosts[big.at.i]).start
+  pull={x:ev.clientX,win,part:g?g.className:'all'}
+  if(!g&&!ev.target.closest('.mb-win')){const t=start+secs(ev.clientX-r.left),half=(win.end-win.from)/2;bigTo(t-half,t+half);pull.win={from:t-half,end:t+half}}
+  try{strip.setPointerCapture(ev.pointerId)}catch{}
+  ev.preventDefault()
+  g?.focus({preventScroll:true})
+ })
+ const move=(part,win,by)=>part==='g0'?bigTo(Math.min(win.end-BIG_LEAST,win.from+by),win.end,'ends'):part==='g1'?bigTo(win.from,Math.max(win.from+BIG_LEAST,Math.min(data.time,win.end+by)),'ends'):bigTo(win.from+by,win.end+by)
+ strip.addEventListener('pointermove',ev=>{if(pull&&big?.now){big.t=null;move(pull.part,pull.win,secs(ev.clientX-pull.x))}})
+ for(const k of ['pointerup','pointercancel'])strip.addEventListener(k,()=>{pull=null})
+ strip.addEventListener('keydown',ev=>{
+  const g=ev.target.closest('.g0,.g1'),step={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:7,PageDown:-7}[ev.key]
+  if(!g||!step||!big?.now)return
+  ev.preventDefault()
+  big.t=null
+  move(g.className,big.now.win,step*86400)
+ })
+}
+// Escape leaves the whole screen first, and closes the sheet with the next one.
+document.addEventListener('cancel',ev=>{if(ev.target.id==='modal'&&big?.full&&!big.list){ev.preventDefault();big.full=false;bigFull(true);bigDraw()}},true)
 // Whether pricing runs by itself on this host.
 // Nothing while pricing runs by itself (UX-04: a label only when the state is not normal). A fault is named in the words of its
 // notice (UX-15), so the overview, the host page and this badge call one fault by one name; only a fault no notice names (the
@@ -8613,17 +9056,18 @@ function priceAgain(){
 }
 // Another sheet opened from the price sheet (a reading, a date range, the question before a price order) gives it back when it closes: as
 // it was read, with the focus on what was pressed there.
-function backToPrice(hit){
+const backToPrice=hit=>{const f=priceBack(hit);if(f)$('#modal').addEventListener('close',f,{once:true})}
+function priceBack(hit){
  const m=$('#modal'),s=hit?.closest?.('#modal[data-kind="pricing"]')?.querySelector('.pricesheet')
- if(!s)return
+ if(!s)return null
  const at=hold({i:+s.dataset.host}),seen=sheetSeen(),act=hit.dataset.act
- m.addEventListener('close',()=>{
+ return ()=>{
   const {i}=at
   holding.delete(at)
   if(m.open||m.dataset.kind==='pricing'||!data?.hosts[i])return
   openPricing(i);$('#modal .ps-mk').classList.remove('draw');sheetBack(seen)
   const el=controls(act.replace(/^mk\d+range$/,`pmmk${i}`)).find(x=>m.contains(x));(el?.localName==='button'?el:m.querySelector('.cols[role=slider]'))?.focus({preventScroll:true})
- },{once:true})
+ }
 }
 // ---- The model's facts on the GPU monitor ----
 // The maker's figures of the models a provider is likely to list (first match wins, so a longer name comes before its shorter
@@ -12162,7 +12606,7 @@ function grow(el,old,size){
   return turnOver(el,old,size,mine.map(n=>{const i=same?rest.findIndex(o=>mkName(o)===mkName(n)):-1;return [n,i<0?null:rest.splice(i,1)[0]]}),dim)
  }
  const cells=[...el.querySelectorAll(':scope>.cols>*')],spot=(n,v)=>Math.min(cells.length-1,Math.max(0,Math.floor((v[0]+parseFloat(n.style.getPropertyValue('--x'))/100*(v[1]-v[0])-to[0])/(to[1]-to[0])*cells.length)))
- const along=(n,o)=>{if(!n.matches('.mkpk'))return true;const [a,b]=[spot(o,own),spot(n,to)].sort((x,y)=>x-y),y=parseFloat(n.style.top);return cells.slice(a,b+1).every(c=>[...c.querySelectorAll(':scope>i')].some(i=>Math.abs(parseFloat(i.style.top)-y)<.6))}
+ const along=(n,o)=>{if(!n.matches('.mkpk'))return true;if(!cells.length)return false;const [a,b]=[spot(o,own),spot(n,to)].sort((x,y)=>x-y),y=parseFloat(n.style.top);return cells.slice(a,b+1).every(c=>[...c.querySelectorAll(':scope>i')].some(i=>Math.abs(parseFloat(i.style.top)-y)<.6))}
  for(const n of mine){const i=rest.findIndex(o=>mkName(o)===mkName(n)&&along(n,o));if(i>=0)twin.set(n,rest.splice(i,1)[0])}
  const at=n=>{const [x,y]=mkPlace(n,size),d=off?.get(n)||[0,0];return [x+d[0]*left,y+d[1]*left]}
  // From one place to another, seen only inside the chart and never outside it: a part that came from a day long before the view, or a
@@ -13075,6 +13519,7 @@ function draw(){
  const bl=$('#modal[open][data-kind="bell"] .bells')
  if(bl)fill(bl,bellList())
  priceAgain()
+ bigAgain()
  penKeep()
  logNotes()
  // The overview's chart takes the room beside the GPU status card once for a window width (fillChart(), UX-13). The first
@@ -13665,7 +14110,7 @@ async function addById(){
 // host's readings goes with it (its name is put right); any other one about a host closes, and so does one with a control of a host in it:
 // no press in it may meet another host.
 const onHost=i=>void($('#modal').dataset.seat=i)
-const SEATED=new Set(['lium','pricing','rq','clocks','iopt','idle','pro','ask','range']),PLACED=/^(manage|fix|setask|tier|ls(to|new|no|go|price|check|follow)|clocks|pricing|lockinfo|hact|ginfo|idle(host|day|see)?|iopt|gpu|clk|clog|fans|sample|cs|tl|pro|mkspan|(pm)?(he|mk))\d|^wname \d|^rq-[a-z]+-\d/
+const SEATED=new Set(['lium','pricing','mbig','rq','clocks','iopt','idle','pro','ask','range']),PLACED=/^(manage|fix|setask|tier|ls(to|new|no|go|price|check|follow)|clocks|pricing|lockinfo|hact|ginfo|idle(host|day|see)?|iopt|gpu|clk|clog|fans|sample|cs|tl|pro|mkspan|(pm)?(he|mk))\d|^wname \d|^rq-[a-z]+-\d/
 follow(({first,turned,to,was,now})=>{
  const m=$('#modal')
  if(first)return
@@ -14176,6 +14621,8 @@ document.addEventListener('click',event=>{
  if(/^(days|reach|tl|he\d+|mk\d+)range$/.test(k)){backToPrice(hit);return openRange(k.slice(0,-5))}
  // The time of one host's activity card, or of its market chart.
  if(/^(he|mk)\d+-(8h|24h|7|14|30)$/.test(k)){const [i,v]=k.slice(2).split('-');return (k.startsWith('mk')?mkTurn:heSet)(+i,v.endsWith('h')?{h:+v.slice(0,-1)}:{n:+v})}
+ if(hit.matches('.mkplot .mk')&&bigPressed(k,hit))return
+ if(k.startsWith('mb-'))return bigPress(k.slice(3))
  if(/^mkspan\d+\.\d+\.\d+$/.test(k)){const [i,a,b]=k.slice(6).split('.').map(Number);backToPrice(hit);return openMarketSpan(i,a,b)}
  if(/^rday\d{4}-\d{2}-\d{2}$/.test(k))return rangePick(k.slice(4))
  if(k==='rprev'||k==='rnext')return rangeMonth(k==='rnext'?1:-1)
