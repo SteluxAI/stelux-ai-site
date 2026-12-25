@@ -1231,8 +1231,8 @@ i.tl-r{background:var(--tl-r)}i.tl-l{background:var(--tl-l)}i.tl-o{background:va
 .tl-list li.quiet>span{flex:1 1 0;min-width:0}
 .tl-list li.quiet .dot{align-self:flex-start;margin-top:5px}
 /* What a stretch of time brought (owner, 2026-12-25): its figures under a note's words, the amount at the end of its line in a host's sheet. */
-#tip .earned{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:1px 18px;margin-top:7px;padding-top:7px;border-top:1px solid #ffffff1f;white-space:nowrap;font-variant-numeric:tabular-nums}
-#tip .earned span{color:#a9b6c0}#tip .earned b{text-align:end;font-weight:500;color:#fff}#tip .earned small{font-size:12px;font-weight:400;color:#a9b6c0}
+#tip .earned{display:grid;grid-template-columns:auto auto;row-gap:1px;margin-top:7px;padding-top:7px;border-top:1px solid #ffffff1f;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tip .earned span{color:#a9b6c0}#tip .earned b{text-align:end;padding-inline-start:18px;font-weight:500;color:#fff}#tip .earned small{font-size:12px;font-weight:400;color:#a9b6c0}
 #tip .earned .tl-net{padding-top:4px;margin-top:3px;border-top:1px solid #ffffff14;color:#fff;font-weight:600}
 .tl-list .tl-got{margin-inline-start:auto;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 :is(.tl-list li,.tl-sum)[data-earned]{cursor:pointer;border-radius:8px}
