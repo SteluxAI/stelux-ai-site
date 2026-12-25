@@ -2010,6 +2010,8 @@ dialog[data-kind=clocks]{padding-bottom:0;scroll-padding:80px 0 76px}
 /* A page that opens draws the line of its charts (mkInk() in fleet.js, which starts with this short animation): until then only the frame is there. */
 :is(.swap,.mix,.draw) .mkplot>:is(.mkdraw,.ask,.avg,.mksw,.mkpks,.mkends){animation:mkin 1ms linear backwards;animation-delay:calc((var(--i,0) + var(--j,0))*var(--stagger) + 90ms + var(--after,0ms) - var(--late,0ms))}
 @keyframes mkin{from{opacity:0}}
+/* A chart further down waits as an empty frame until the reader comes to it (penHold()); on paper it is whole. */
+@media not print{.mkplot.mkwait>:is(.mkdraw,.ask,.avg,.mksw,.mkpks,.mkends){opacity:0}}
 .mkink{position:absolute;inset:0;pointer-events:none}.inking>.mkdraw path.mid,.inking.ranged>.mkdraw .mkbars b,.inking:not(.ranged)>.mkdraw .mkbars u{visibility:hidden}
 .mkink>i{position:absolute;left:0;top:0;width:0;height:0;opacity:0}.mkink>i::after{content:"";position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:color-mix(in srgb,var(--mid) 14%,#fff);box-shadow:0 0 0 3px color-mix(in srgb,var(--mid) 33%,transparent),0 0 16px 6px color-mix(in srgb,var(--mid) 40%,transparent)}
 /* The market chart on its way from one choice to the next (grow()): the chart being left lies under the new one. */

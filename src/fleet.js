@@ -8583,7 +8583,8 @@ function openPricing(i,into=modal){
  ${kv('',num(r.yesterday_samples)+'/6 · '+price(r.yesterday_median),'yesterday')}
  ${kv('',num(r.morning_samples)+'/4 · '+price(r.morning_median),'morning')}
  ${kv('',price(h.available)+' · '+num(h.peers)+' '+T('peers','台'),'available')}</details></div></section>`}`,false,'pricing')
- if(into===modal)onHost(i)
+ // The sheet's chart is drawn like the page's when the sheet is opened (penMeet()).
+ if(into===modal){onHost(i);$('#modal .ps-mk').classList.add('draw')}
 }
 // What the reader has open in the sheet and how far down it is, and the same put back.
 const sheetSeen=()=>({top:$('#modal').scrollTop,open:new Set([...document.querySelectorAll('.pricesheet details[open]>summary')].map(s=>s.textContent))})
@@ -8620,7 +8621,7 @@ function backToPrice(hit){
   const {i}=at
   holding.delete(at)
   if(m.open||m.dataset.kind==='pricing'||!data?.hosts[i])return
-  openPricing(i);sheetBack(seen)
+  openPricing(i);$('#modal .ps-mk').classList.remove('draw');sheetBack(seen)
   const el=controls(act.replace(/^mk\d+range$/,`pmmk${i}`)).find(x=>m.contains(x));(el?.localName==='button'?el:m.querySelector('.cols[role=slider]'))?.focus({preventScroll:true})
  },{once:true})
 }
@@ -11960,8 +11961,33 @@ const mkOther=(n,[x,y],a,b,[w,h])=>[n.matches('.mkpk,.mksw,.mkends>i')?(a[0]+x/w
 // marks and the prices at its end as the line gets there. Transforms and opacity alone: the browser plays them off the main thread, so a slow phone
 // that is still laying the rest of the page draws the line as evenly as a computer. The line is a copy in a layer whose edge travels with the tip,
 // the chart in it exactly as far the other way (as .wipe has it); the chart's own line shows again when the copy goes.
-const INK={ms:950,ease:'cubic-bezier(.5,0,.2,1)',step:90}
+// Every host's chart is drawn, however many there are (owner, 2026-12-24): one further down the page waits as an empty frame (.mkwait) and is drawn when
+// the reader comes to it, once for every opening of the page. seen: the part of its height that must be in view for that.
+const INK={ms:950,ease:'cubic-bezier(.5,0,.2,1)',step:90,seen:.2}
 let penAt=0,penN=0
+// The charts drawn since the page was opened, and those that wait (their name to the element). A name is the host's place, with an s for the sheet's.
+const penned=new Set(),penWait=new Map()
+const penName=n=>(n.closest('dialog')?'s':'')+(n.querySelector(':scope>.cols')?.dataset.mkey||'').split('|')[0]
+const penEyes=new IntersectionObserver(l=>{for(const x of l)if(x.intersectionRatio>=INK.seen&&penWait.get(penName(x.target))===x.target)penGo(x.target)},{rootMargin:'0px 0px -8% 0px',threshold:INK.seen})
+function penStop(name){const n=penWait.get(name);if(n){penWait.delete(name);penEyes.unobserve(n);n.classList.remove('mkwait')}}
+function penGo(plot){const name=penName(plot);penStop(name);penned.add(name);mkInk(plot)}
+function penHold(plot){const name=penName(plot);penStop(name);penWait.set(name,plot);plot.classList.add('mkwait');penEyes.observe(plot)}
+// A page or a sheet that opens starts its charts here (the animation mkin in the style sheet): those in view are drawn at once.
+function penMeet(plot){
+ const name=penName(plot)
+ if(still()||plot.ink||penWait.get(name)===plot||name[0]!=='s'&&penned.has(name))return
+ const {top,bottom,height}=plot.getBoundingClientRect(),part=height*INK.seen
+ if(height)bottom>=part&&top<=innerHeight*.92-part?penGo(plot):penHold(plot)
+}
+// After the page was drawn again: a chart that waits goes on waiting, also where new readings or a choice put another element in its place.
+function penKeep(){
+ for(const [name,old] of [...penWait]){
+  if(old.isConnected){old.classList.add('mkwait');continue}
+  const now=[...document.querySelectorAll(name[0]==='s'?'#modal .mkplot':'#app .mkplot')].find(n=>penName(n)===name)
+  penStop(name)
+  if(now&&!now.ink)penHold(now)
+ }
+}
 // The way of the tip, in pixels: the points of the drawn medians in their order, then one at every equal step of the whole length.
 function mkTrail(src,W,H){
  const runs=[]
@@ -11994,11 +12020,14 @@ function mkTrail(src,W,H){
  return out
 }
 function mkInk(plot){
- const draw=plot.querySelector(':scope>.mkdraw'),src=draw?.firstElementChild?.firstElementChild,W=plot.clientWidth,H=plot.clientHeight,at=plot.getBoundingClientRect()
- // Only a chart that is seen, on a page that has just been opened; one put in whole later is simply there.
- if(!src||!W||plot.ink||still()||performance.now()-penAt>2600||at.bottom<0||at.top>innerHeight||parseFloat(getComputedStyle(plot).getPropertyValue('--late'))>=2000)return
+ const draw=plot.querySelector(':scope>.mkdraw'),src=draw?.firstElementChild?.firstElementChild,W=plot.clientWidth,H=plot.clientHeight
+ if(!src||!W||plot.ink||still())return
  const way=mkTrail(src,W,H)
  if(way.length<2)return
+ // Charts that come into view together follow each other closely; one that comes alone starts at once.
+ const now=performance.now()
+ if(now-penAt>400)penN=0
+ penAt=now
  const d=Math.min(penN++,5)*INK.step,T=INK.ms,anims=[],play=(n,frames,more)=>{if(n)anims.push(n.animate(frames,{fill:'backwards',easing:EASE,...more}))},own=s=>plot.querySelector(':scope>'+s)
  const pen=document.createElement('div'),copy=src.cloneNode(true)
  copy.querySelectorAll('defs,path:not(.mid)'+(plot.classList.contains('ranged')?',u':',b')).forEach(n=>n.remove())
@@ -12037,7 +12066,7 @@ function mkInk(plot){
  // A net under it (a tab put away): the chart is whole again however it ended.
  setTimeout(me.stop,d+T+1200)
 }
-document.addEventListener('animationstart',ev=>{if(ev.animationName==='mkin'&&ev.target.matches?.('.mkplot>.mkdraw'))mkInk(ev.target.parentNode)})
+document.addEventListener('animationstart',ev=>{if(ev.animationName==='mkin'&&ev.target.matches?.('.mkplot>.mkdraw'))penMeet(ev.target.parentNode)})
 addEventListener('resize',()=>{for(const n of document.querySelectorAll('.mkplot.inking'))n.ink?.stop()})
 // One drawing over the other, on one clock for all charts: the old one goes as the new one comes. Bars open from the height of their
 // medians and close to it. A word both have stays where it is, or slides the few points its place differs; it never goes and comes back.
@@ -13046,6 +13075,7 @@ function draw(){
  const bl=$('#modal[open][data-kind="bell"] .bells')
  if(bl)fill(bl,bellList())
  priceAgain()
+ penKeep()
  logNotes()
  // The overview's chart takes the room beside the GPU status card once for a window width (fillChart(), UX-13). The first
  // time is measured here, with the new view in place, before the reader's place is kept and before fly() reads where each
@@ -13074,7 +13104,7 @@ function draw(){
  // A new page eases in panel after panel. A choice on the same page only dissolves.
  // With the old view fading out on top, the new one waits a moment for it (a fade-through, as apps do), so the two are never
  // read over each other.
- if(kind){penAt=performance.now();penN=0}
+ if(kind)penned.clear()
  let i=0
  const dress=n=>{
   n.classList.add(kind)
