@@ -8679,8 +8679,9 @@ function bigDraw(how=''){
  const [,,base,span]=(draw.firstElementChild.dataset.s||'').split(',').map(Number)
  big.now={win,cols,S,W,H,base,span,ask,u,slim}
  // The price of the stretch's end with its change since its first reading (of the tier the host is in now), and what stretch that is.
- // (From the reading itself, not from its slot: a phone's slots are longer, and the same thirty days changed by the same there.)
- const last=got.at(-1),first=own[0]||got[0],{hour,fine}=bigBook(h),read=bigBetween(win.from>=data.time-90000&&fine.length?fine:hour,win.from,win.end),was=(read.find(r=>!r.was)||read[0]||first)?.mid,d=last&&first!==last?last.mid-was:null
+ // It counts from the median of the first day (within two days: of the first hour), not from the first slot: a phone's slots are longer, and the same
+ // thirty days changed by the same there. And not from the first reading alone: asks sink at night, and a falling month would be called a rise.
+ const last=got.at(-1),first=own[0]||got[0],{hour,fine}=bigBook(h),rs=win.from>=data.time-90000&&fine.length?fine:hour,read=bigBetween(rs,win.from,win.end),r0=read.find(r=>!r.was)||read[0],t0=Math.max(r0?.at??0,win.from),was=r0?mkGroup(bigBetween(rs,t0,Math.min(t0+(len>172800?86400:3600),win.end)).filter(r=>r.was===r0.was)).mid:first?.mid,d=last&&first!==last?last.mid-was:null
  const late=last&&win.live&&!last.now&&last.end<data.time-7200
  // short: how much later the first of some slots begins than the stretch that is meant, where that is more than a slot.
  const short=c=>!c||big.span==='all'&&!big.view||Math.max(c.from,win.from)>(win.meant??win.from)+Math.max(10800,u*3600),begun=short(first),from=first?Math.max(first.from,win.from):win.from,since=t=>T(`since ${md(t)}`,`${md(t)} 起`)+(data.time-t<172800?' '+hhmm(t):'')
