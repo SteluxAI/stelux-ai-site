@@ -562,7 +562,9 @@ function demoPower(d,s){
  })
  days.sort((a,b)=>b.day.localeCompare(a.day)||a.tag.localeCompare(b.tag))
  // [host, card, hours since it started, hours, the card's average watts, rate]. The first is the rental running now.
- const leases=[[0,0,4250/3600,4250/3600,286,.31],[1,0,27,13.1,224,.24],[0,0,52,9.5,281,.31],[0,1,98,6.2,27,.31],[0,1,196,22.4,268,.3],[1,0,262,.9,193,.24],[0,0,370,30.2,290,.29]]
+ // Those of the last 48 hours are the rented stretches of the hosts' own timelines.
+ const lately=(i,w,rate)=>{const t=d.hosts[i].timeline;return (t?.cards[0].seg||[]).filter(x=>x[2]==='r'&&x[1]<2880).reverse().map(([a,b])=>[i,0,(time-t.at)/3600-a/60,(b-a)/60,w,rate])}
+ const leases=[[0,0,4250/3600,4250/3600,286,.31],...lately(1,224,.24),...lately(0,281,.31),[0,1,98,6.2,27,.31],[0,1,196,22.4,268,.3],[1,0,262,.9,193,.24],[0,0,370,30.2,290,.29]]
  const list=leases.map(([i,j,ago,hours,w,rate])=>{
   const h=d.hosts[i],n=h.cards.length,start=Math.round(time-ago*3600),last=Math.min(time,Math.round(start+hours*3600)),secs=last-start
   const wh=w*secs/3600,share=h.cpu.watts*secs/3600/n,rest=s.base[i]/n
@@ -665,13 +667,14 @@ function demo(){
  const dawn=2880-Math.round((Math.floor(time/60)*60-Math.floor(time/86400)*86400)/60),went=dawn+Math.round((2880-dawn)*.25),ended=dawn+Math.round((2880-dawn)*.6),today=ended-went>=2&&ended<2877
  hosts[1].timeline={at,cards:[{id:'2e9d07c4',seg:today?[[0,1200,'l'],[1200,1730,'r'],[1730,went,'l'],[went,ended,'r'],[ended,2877,'l'],[2877,2880,'o']]:[[0,1200,'l'],[1200,1730,'r'],[1730,2877,'l'],[2877,2880,'o']],
   blips:checks(12).filter(m=>(m<1200||m>1730&&m<2860)&&!(today&&m>=went-5&&m<ended))}]}
- // Fictional kept days before the 48 hours, for the 7- and 30-day views: four weeks, locked for Pearl with a rental most days.
- const first=Math.floor(at/86400)*86400
+ // Fictional kept days before the 48 hours, for the 7- and 30-day views: four weeks, locked for Pearl with a rental a day, as long as
+ // the card's own row of that day says, so that what a stretch brought fits its hours.
+ const first=Math.floor(at/86400)*86400,gpus=demoCards(time,hosts),lent=new Map(gpus.days.map(r=>[r.id+r.date,Math.round(r.rented/60)]))
  for(const h of hosts)h.tl_days=h.timeline.cards.flatMap((c,j)=>Array.from({length:29},(_,k)=>{
-  const base=first-(28-k)*86400,r0=((k*7+j*5)%13)*60+120,r1=Math.min(1440,r0+180+((k*11+j*3)%9)*60)
-  return {card:c.id,day:new Date(base*1000).toISOString().slice(0,10),seg:(k+j)%4===3?[[0,1440,'l']]:[[0,r0,'l'],[r0,r1,'r'],[r1,1440,'l']],blips:[]}
+  const base=first-(28-k)*86400,date=new Date(base*1000).toISOString().slice(0,10),long=lent.get(c.id+date)||360,r0=Math.min(1380-long,((k*7+j*5)%13)*60+120),r1=r0+long
+  return {card:c.id,day:date,seg:[[0,r0,'l'],[r0,r1,'r'],[r1,1440,'l']],blips:[]}
  }))
- const d={time,hosts,rate:.12,version:1,gpus:demoCards(time,hosts),control:[true,true],orders,
+ const d={time,hosts,rate:.12,version:1,gpus,control:[true,true],orders,
   // A fictional machine just registered on Lium, not on the dashboard yet: it shows as new, and can be added on this page.
   account:{at:time-75,nodes:[{h:'5be0c3d19a7e4f26',model:'RTX 4080 SUPER',n:2,tier:'spot',eff:'spot',price:.26,state:'validating',why:['NOT_ACTIVE'],online:null,rented:0,label:null,
    created:time-2400,seen:time-50,paid:'pending_first_check',rel:null,st:null,since:null}]}}
@@ -3811,6 +3814,84 @@ function tlCard(h,id){
  // seg: what the strip draws and names (standby in place); raw: the three states as read, which the list of changes goes by.
  return {id,seg:tlStandby(runs,standbyRuns(h,id)),raw:runs,blips,first:Math.min(runs[0]?.[0]??start,start),end:start+2880*60}
 }
+// ---- What a stretch of time brought ----
+// (Owner, 2026-12-25: 「当点击或者把鼠标放上去会显示更加详细的信息，比如那段时间赚了多少钱等」.) Each card day's money lies where the hours of the 1-day chart have
+// it (piece()): of a rental its rent and rented extra, of the time without a renter its idle pay. The own pool's estimate lies over the
+// minutes the card had its idle job, none of it on standby. Adjustments belong to a day and to no stretch of it: they are not counted here.
+// The seconds of a card day, of those in [a, b), that it had its idle job.
+function jobSecs(u,a,b){
+ const b0=book(),k='j'+u.key+' '+u.date
+ let runs=b0.memo.get(k)
+ if(!runs)b0.memo.set(k,runs=(tlCard(u.h,u.id)?.seg||[]).filter(r=>(r[2]==='l'||r[2]==='o')&&r[1]>u.start&&r[0]<u.end))
+ return sum(runs,r=>Math.max(0,Math.min(r[1],b,u.end)-Math.max(r[0],a,u.start)))
+}
+// spells: [card id, from, to] each; s: the state all of them are in. m: micro-dollars, pool: of it, the own pool's; soft: some of it is
+// estimated; cost: the electricity in dollars, rough: estimated; rate: the one contract rate of all that time. m is null where the ledger
+// has nothing for a part of that time, cost where no reading tells it.
+// The electricity of a card's day, and how much of it is estimated. Before Lium's own line of the running day is there, unitCost() counts
+// none for it (a day without income takes nothing off): the readings and the host's own average say what it has drawn; without them, unknown.
+function usedBy(u){
+ const c=unitCost(u)
+ if(c.out||c.missing)return null
+ if(c.n>0)return N(c.cost)?{cost:c.cost,est:c.costEst}:null
+ const n=Math.max(1,data.hosts[u.i].cards.length),all=average(u.i)
+ if(!all){const w=power([data.hosts[u.i]]),r=pastRate(),cost=N(w)&&N(r)?w/1000*hostSecs(u.i,u.date)/3600*r/n:null;return N(cost)?{cost,est:cost}:null}
+ const d=hostCost(u.i,u.date),day=u.id?cardShare(u.i,u.id,u.date):null,one=day||(u.id?average(u.i,u.id):null),of=day?powerDay(u.i,u.date).cost:all.cost
+ if(!N(d?.cost))return null
+ const f=one&&of>0?one.cost/of:1/n
+ return {cost:d.cost*f,est:Math.max(0,d.cost-(d.met||0))*f}
+}
+function earnedIn(i,spells,s){
+ const h=data.hosts[i],b0=book(),lone=h.cards.length<2,t={usd:0,pool:0,soft:false,cost:0,rough:false,secs:0,had:0,how:{}},rates=new Set()
+ let told=0
+ for(const [id,a,b] of spells){
+  t.secs+=b-a
+  const k='of'+i+' '+id
+  let units=b0.memo.get(k)
+  if(!units)b0.memo.set(k,units=b0.units.filter(u=>u.i===i&&(u.id===id||lone&&u.id===null)))
+  for(const u of units){
+   if(u.start>=b||u.end<=a)continue
+   const p=piece(u,a,b),c=usedBy(u)
+   t.had+=Math.min(b,u.end)-Math.max(a,u.start)
+   if(s==='r'){
+    // A rental brings what its contract says and no more: where the day's rent holds more than its minutes account for (a record with a
+    // part missing), the rest is not told of this rental.
+    const c=R.leaseRent(leasesOf(i,u.id).map(l=>({...l,start:Math.max(l.start,a),end:Math.min(l.end,b)})),u.start,u.end),top=N(c.usd)&&!c.unknown?c.usd*SHARE:null,over=top!==null&&p.rent+p.erent>top*1.05+.01
+    t.usd+=(over?top:p.rent+p.erent)+p.extra+p.eextra;t.soft||=over||p.erent+p.eextra!==0
+    // Nothing booked yet and no contract known to go by: not known, which is not nothing.
+    if(u.how?.unrated||!u.word.rent.final&&!(p.rent+p.erent>0))t.how.unrated=true
+   }
+   else{
+    const all=u.pool>0?jobSecs(u,u.start,u.end):0,pool=u.pool>0?u.pool*(all>0?jobSecs(u,a,b)/all:p.f.i):0
+    t.usd+=p.idle+(u.est.idle-u.pool)*p.f.i+pool;t.pool+=pool;t.soft||=(u.est.idle-u.pool)*p.f.i!==0||pool>0
+    for(const w of ['norate','undue'])if(u.how?.[w])t.how[w]=true
+   }
+   if(!c)t.cost=null
+   else if(t.cost!==null){t.cost+=c.cost*costShare(u,a,b);t.rough||=c.est>1e-9||!hourCosts(u.i,u.date)}
+  }
+  if(s==='r')for(const l of leasesOf(i,id)){const o=Math.min(l.end,b)-Math.max(l.start,a);if(o>60){rates.add(l.rate);told+=o}}
+ }
+ const whole=t.secs>0&&t.secs-t.had<=Math.max(900,t.secs*.02)
+ // part: some of that time has no figure, so what is known is the least it brought.
+ return {...t,m:whole?microOf(t.usd):null,part:t.usd>0&&!!(t.how.unrated||t.how.norate),pool:microOf(t.pool),cost:whole?t.cost:null,rate:rates.size===1&&told>=t.secs*.9&&N([...rates][0])?[...rates][0]:null}
+}
+// Its amount in words, with what it is: exact, about (partly estimated) or at least that much.
+const earnedSay=x=>(x.part?'≥ ':x.soft?'≈ ':'')+usd(centOf(x.m)?centOf(x.m)/100:x.m/1e6)
+// Its lines in a note: what a GPU brought an hour, the income, what goes off it and what is left. The cents add up.
+function earnedRows(i,spells,s){
+ const h=data.hosts[i],x=earnedIn(i,spells,s),hours=x.secs/3600,about=x.soft?'≈ ':'',per=v=>`${v} <small>${T('/ GPU·h','/ 卡·小时')}</small>`,rows=[]
+ const row=(k,v,cls='')=>rows.push(`<span${cls}>${k}</span><b${cls}>${v}</b>`),word=!x.m&&(s==='r'?x.how.unrated&&noRate():x.how.undue?paidName(h.paid):x.how.norate&&'—')
+ const inc=centOf(x.m),fee=feeOf(inc-centOf(x.pool)),cost=cent(x.cost),money=(c,exact)=>usd(c||!exact?c/100:exact)
+ if(s==='r'&&N(x.rate))row(T('Contract rate','合同价'),per(price(x.rate)))
+ else if(x.m>0&&!x.part&&hours>0)row(T('Average','平均'),per(about+price(x.m/1e6/hours)))
+ row(T('Income','收入'),x.m===null?'—':word||earnedSay(x))
+ if(x.m&&fee&&!x.part)row(T('Fee '+feeTag(),'手续费 '+feeTag()),usd(-fee/100))
+ if(x.cost)row(T('Electricity','电费'),(x.rough?'≈ ':'')+money(-cost,-x.cost))
+ if(x.m!==null&&!word&&!x.part&&x.cost)row(T('Net','净收益'),(x.soft||x.rough?'≈ ':'')+money(inc-fee-cost,x.m/1e6-fee/100-x.cost),' class="tl-net"')
+ return `<span class="earned">${rows.join('')}</span>`
+}
+// What an element of a host's sheet speaks of, kept with it: the host, the state, and each stretch by its lane.
+const spellsOf=v=>{try{const [i,s,...l]=JSON.parse(v),list=hostRuns(data.hosts[i]);return {i,s,lit:l,spells:l.filter(x=>list[x[0]]?.c.id).map(([k,a,b])=>[list[k].c.id,a,b])}}catch{return null}}
 // The window every strip shares: the chosen span, ending now (where the newest 48 hours end).
 function tlWindow(list){
  const to=Math.min(Math.max(...list.map(x=>x.card.end)),data.time+600)
@@ -3898,7 +3979,8 @@ function changes(card,{from,to}){
 function tlAt(bar,clientX){
  const [i,id]=tlParts(bar.dataset.tl),h=data?.hosts[+i],card=tlCard(h,id)
  if(!card)return null
- const list=tlList(),win=tlWindow(list),r=bar.getBoundingClientRect(),w=win.to-win.from,x=win.from+(clientX-r.left)/r.width*w
+ // (A GPU's own sheet tells its window with the bar: the time it was opened on.)
+ const [from,to]=(bar.dataset.win||'').split(' ').map(Number),win=to>from?{from,to}:tlWindow(tlList()),r=bar.getBoundingClientRect(),w=win.to-win.from,x=win.from+(clientX-r.left)/r.width*w
  if(w<=48*3600){
   const near=card.blips.find(t=>Math.abs(t-x)<=Math.max(360,w/r.width*4))
   if(N(near))return [T('Brief unlock','短暂解锁'),clockText(near)+T(': the lock service let go for a moment while Lium checked the card, and locked it again.','：Lium 检查这张卡时锁频服务短暂放开，随后重新锁上。')]
@@ -3906,7 +3988,7 @@ function tlAt(bar,clientX){
  const seg=card.seg.find(([a,b])=>x>=a&&x<b+60)
  if(!seg)return [x<card.first?T('Not kept yet','还没有保存'):T('No readings','没有读数'),x<card.first?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
  const [a,b,s]=seg
- return [tlName()[s],clockText(a)+' – '+(b>=card.end-600?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))]
+ return [tlName()[s],clockText(a)+' – '+(b>=card.end-600?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60)),earnedRows(+i,[[id,a,b]],s),[[0,a,b]]]
 }
 // Every card that has readings, with its runs for the strips.
 function tlList(){
@@ -3921,7 +4003,7 @@ function openActivity(i,id,at=''){
  const pct=tlShares(m),spells=k=>tlSpells(card,win,k),tile=(k,label,v)=>`<div class="tl-sum${k===at?' on':''}"><span><i class="tl-${k}"></i>${label}${pct[k]?`<strong>${e(pct[k])}</strong>`:''}</span><b>${v}</b>${(l=>l.length>1?`<em><u>${T(`${l.length} times`,`${l.length} 次`)}</u> <u>${T('longest ','最长 ')}${minutes(Math.max(...l.map(x=>x.m)))}</u></em>`:'')(pct[k]?spells(k):[])}</div>`
  const picked=at&&pct[at]?spells(at):[],tone={r:'violet',l:'green',o:'orange',s:'gray'}[at]
  modal(`${hostName(h)} · GPU ${num(c?.index)} · ${spanName()}`,`<div class="tl-sums${m.s?' five':''}">${['r','l','o',...m.s?['s']:[]].map(k=>tile(k,tlShort()[k],minutes(m[k]))).join('')}${tile('tick',T('Brief unlocks','短暂解锁'),m.blips+T('',' 次'))}</div>
- <div class="tl-bar big" style="${tlPaint(card,win)}" role="img" aria-label="${e(tlSum(card,win))}"></div><div class="tl-ends"><span>${clockText(win.from)}</span><span>${tlEnd(win)}</span></div>
+ <div class="tl-bar big" style="${tlPaint(card,win)}" role="img" data-tl="${i} ${e(id)}" data-win="${win.from} ${win.to}" data-name="${e(spanName())}" data-hint="${e(tlSum(card,win))}" aria-label="${e(tlSum(card,win))}"></div><div class="tl-ends"><span>${clockText(win.from)}</span><span>${tlEnd(win)}</span></div>
  ${picked.length?`<h3>${tlName()[at]} <small>${picked.length}</small></h3><ul class="tl-list">${picked.slice(0,200).map(x=>`<li><i class="dot ${tone}"></i><time class="span">${clockText(x.a)} – ${!tlPast()&&x.b>=win.to-600?T('now','现在'):clockText(x.b)}</time> <small>${minutes(x.m)}</small></li>`).join('')}</ul>`:''}
  <h3>${T('Every change','全部变化')}</h3>${all.length?`<ul class="tl-list">${all.slice(0,200).map(x=>`<li><i class="dot ${x.tone}"></i><time>${x.when}</time> ${x.text}${x.more?` <small>${x.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${T('No change in this time.','这段时间内没有变化。')}</p>`}
  ${recent.length?`<h3>${T('Brief unlocks','短暂解锁')} <small>${recent.length}</small></h3><p class="dnote">${T('Each is the lock service letting go for a few seconds while Lium checks the card (its own test containers, or a rental about to start). It locks again by itself.','每一次都是 Lium 检查这张卡（它自己的测试容器，或即将开始的出租）时，锁频服务放开几秒，随后自动锁回。')}</p><div class="chips">${recent.slice(-60).reverse().map(x=>`<span>${x}</span>`).join('')}</div>`:''}
@@ -4327,7 +4409,7 @@ function hostChanges(h,list,win){
   for(const [a,b,s,change,over] of x.runs)if(change&&a>x.first+60){
    while(j<x.seg.length&&x.seg[j][0]<b)j++
    const next=x.seg[j],live=!over&&!next&&b>=x.end-240&&!silent(h)
-   all.push({k:[k],at:a,s,live,open:s==='r'&&!over&&!live&&(!next||next[0]-b>GAP_S),m:Math.round((b-a)/60)})
+   all.push({k:[k],at:a,s,live,open:s==='r'&&!over&&!live&&(!next||next[0]-b>GAP_S),m:Math.round((b-a)/60),lit:[[k,a,b]]})
   }
   x.seg.forEach(([a],j)=>{const end=x.seg[j-1]?.[1];if(end&&a-end>GAP_S)all.push({k:[k],at:end,s:'n',m:Math.round((a-end)/60)})})
   if(to-last[1]>GAP_S)all.push({k:[k],at:last[1],s:'n',live:true,m:Math.round((to-last[1])/60)})
@@ -4335,7 +4417,7 @@ function hostChanges(h,list,win){
  const out=[]
  for(const c of all.filter(c=>c.at>=win.from&&c.at<win.to).sort((a,b)=>b.at-a.at||a.k[0]-b.k[0])){
   const same=out.find(o=>o.at-c.at<=90&&o.s===c.s&&!!o.live===!!c.live&&!!o.open===!!c.open&&Math.abs(o.m-c.m)<=3&&!o.k.includes(c.k[0]))
-  if(same)same.k.push(c.k[0]);else out.push(c)
+  if(same){same.k.push(c.k[0]);same.lit?.push(...c.lit)}else out.push(c)
  }
  // more: how long, in words.
  const long=c=>c.live&&c.s==='r'?T('still rented','仍在出租'):c.live&&c.s==='l'?'':(c.s==='r'?T('ran ','租了 '):'')+(c.open?'≥ ':'')+minutes(c.m)
@@ -4430,8 +4512,10 @@ function laneNote(box,x0,y0){
  const off=([a,b])=>Math.abs((a+b)/2-t),seg=x&&(x.seg.filter(r=>r[1]-r[0]<px*3&&r[1]>from&&off(r)<=px*2.5).sort((a,b)=>(a[1]-a[0]<=SHORT_S)-(b[1]-b[0]<=SHORT_S)||off(a)-off(b))[0]||x.seg.find(([a,b])=>t>=a&&t<b+60))
  if(!seg)return x&&t<x.first?[who+T('Not kept yet','还没有保存'),T('Nothing kept from this far back yet.','还没有保存到这么早的记录。')]:[who+T('No readings','没有读数'),T('The host sent no readings for this time.','这段时间主机没有上报读数。')]
  const q=Math.min(seg[1]-1,Math.max(seg[0],t)),[a,b,s]=x.runs.find(r=>r[2]===seg[2]&&r[0]<=q&&r[1]>q)||seg
- return [who+heState(h,s),clockText(a)+' – '+(b>=x.end-GAP_S&&!silent(h)?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))]
+ return [who+heState(h,s),spellText(h,a,b,x.end),earnedRows(i,[[lane.c.id,a,b]],s),[[near.k,a,b]]]
 }
+// From when to when a stretch went, and how long; end: the last minute of its record.
+const spellText=(h,a,b,end)=>clockText(a)+' – '+(b>=end-GAP_S&&!silent(h)?T('now','现在'):clockText(b))+' · '+minutes(Math.round((b-a)/60))
 // The ring's arcs, from the top and clockwise in every language; v: the minutes shown as rented, on the idle job, on standby and without
 // readings, which stay the bare ring. Parts stand a little apart; one alone closes the ring, and is drawn a little longer than it (just as
 // long, it left a hairline at the top on some screens). What is shown has at least 2.4 of the 100, given up by the largest, so that a
@@ -4464,10 +4548,15 @@ function openHostActivity(i){
  const h=data.hosts[i]
  if(!h)return
  const list=hostRuns(h),win=hostWin(h,list),t=hostSums(list,win),n=list.length,ch=hostChanges(h,list,win),long=m=>n>1?hostHours(m,n):minutes(m)
- const tile=(k,label,m)=>`<div class="tl-sum"><span><i class="tl-${k}"></i>${label}</span><b>${t.any?long(m):'—'}</b></div>`,gap=t.n-t.m
+ // A tile and a line of the list tell what they brought, under the pointer or pressed, as the lanes do.
+ const tells=(name,text,s,lit)=>` tabindex="0" data-name="${e(name)}" data-hint="${e(text)}" data-earned="${e(JSON.stringify([i,s,...lit]))}"`
+ const spells=k=>list.flatMap(({x},j)=>(x?.seg||[]).filter(r=>r[2]===k&&r[1]>win.from&&r[0]<win.to).map(([a,b])=>[j,Math.max(a,win.from),Math.min(b,win.to)]))
+ const tile=(k,label,m)=>`<div class="tl-sum"${k!=='n'&&m?tells(label+' · '+long(m),heName(heOf(h))+' · '+sharePct(m,t.all),k,spells(k)):''}><span><i class="tl-${k}"></i>${label}</span><b>${t.any?long(m):'—'}</b></div>`,gap=t.n-t.m
+ const line=c=>{if(!c.lit)return ['',''];const a=Math.min(...c.lit.map(x=>x[1])),b=Math.max(...c.lit.map(x=>x[2])),v=earnedIn(i,c.lit.map(([k,a,b])=>[list[k].c.id,a,b]),c.s),ks=gpuNames(list,c.k)
+  return [tells((ks?ks+' · ':'')+heState(h,c.s),spellText(h,a,b,list[c.k[0]].x.end),c.s,c.lit),v.m>0?` <b class="tl-got">${earnedSay(v)}</b>`:'']}
  modal(`${hostName(h)} · ${T('Host activity','主机活动')} · ${heName(heOf(h))}`,`<div class="tl-sums">${tile('r',heState(h,'r'),t.r)}${tile('l',heState(h,'l'),t.l)}${tile('s',heState(h,'s'),t.s)}${tile('n',T('No readings','没有读数'),gap)}</div>
  ${hostLanes(h,i,list,win)}
- <h3>${T('Every change','全部变化')}</h3>${ch.length?`<ul class="tl-list">${ch.slice(0,200).map(c=>`<li>${point(c.tone)}<time>${clockText(c.at)}</time> ${n>1?`<b>${gpuNames(list,c.k)}</b> `:''}${c.text}${c.more?` <small>${c.more}</small>`:''}</li>`).join('')}</ul>`:`<p>${t.any?T('No change in this time.','这段时间内没有变化。'):hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')}</p>`}
+ <h3>${T('Every change','全部变化')}</h3>${ch.length?`<ul class="tl-list">${ch.slice(0,200).map(c=>{const [says,got]=line(c);return `<li${says}>${point(c.tone)}<time>${clockText(c.at)}</time> <span class="tl-what">${n>1?`<b>${gpuNames(list,c.k)}</b> `:''}${c.text}</span>${c.more?` <small>${c.more}</small>`:''}${got}</li>`}).join('')}</ul>`:`<p>${t.any?T('No change in this time.','这段时间内没有变化。'):hostNone(t)?T('Nothing kept from this far back yet.','还没有保存到这么早的记录。'):T('The host sent no readings for this time.','这段时间主机没有上报读数。')}</p>`}
  ${t.kept.length?`<p class="dnote">${hostKept(t,list)}</p>`:''}`,true,'hostact')
  onHost(i)
 }
@@ -11765,9 +11854,24 @@ if(lifted)tip.popover='manual'
 // along: where the pointer is on an activity strip, waiting for the next frame; a note put away meanwhile stays away. pointer: where
 // the pointer was last, for the note that a refresh leaves under it (restore()).
 let noted=null,pinned=false,tapped=0,laneHeld=null,along=null,pointer=null
+// What a point of a strip says (laneNote(), tlAt()), with where the note goes: [name, text, x, its lines of money, the stretches it speaks of].
+const stripAt=(l,x)=>[l[0],l[1],x,l[2]||'',l[3]||null]
+const noteOn=(bar,x,y)=>bar.dataset.tl?tlAt(bar,x):bar.classList.contains('hlanes')?laneNote(bar,x,y):null
+// The stretches a note speaks of are marked on the lanes of the open sheet, a GPU's own or its host's.
+// rest: all of one state at once (a tile): the other stretches step back, as rings around dozens of them would say nothing.
+function lightUp(lit=null,rest=false){
+ const sheet=$('#modal'),box=sheet.querySelector('.hlanes'),own=sheet.querySelector('.tl-bar.big[data-win]'),bars=box?[...box.querySelectorAll('.tl-bar')]:own?[own]:[]
+ if(!bars.length)return
+ const [from,to]=(box?box.dataset.lanes.split(' ').slice(1):own.dataset.win.split(' ')).map(Number),w=to-from,at=t=>Math.min(100,Math.max(0,(t-from)/w*100))
+ bars.forEach((bar,k)=>{
+  const mine=(lit||[]).filter(x=>x[0]===k&&x[2]>from&&x[1]<to).sort((x,y)=>x[1]-y[1]),part=(tag,a,b)=>`<${tag} style="left:${at(a).toFixed(2)}%;width:${(at(b)-at(a)).toFixed(2)}%"></${tag}>`
+  const want=!rest?mine.map(([,a,b])=>part('i',a,b)).join(''):lit?[...mine,[k,to,to]].map(([,a],j)=>{const end=j?mine[j-1][2]:from;return a>end?part('u',end,a):''}).join(''):''
+  if((bar.told||'')!==want){bar.innerHTML=want;bar.told=want}
+ })
+}
 const narrow=matchMedia('(max-width:600px)')
 // at: for a note that follows the pointer along an element (the activity strips): its own name and text, and the pointer's x.
-let said=''
+let said='',saidCash=''
 // How tall the window is without a scroll bar along its foot (a page wider than the window has one).
 const windowFoot=()=>Math.min(innerHeight,document.documentElement.clientHeight)
 // What the window shows around el: without its scroll bars, and down to the bar at a phone's foot (an open sheet covers that bar).
@@ -11784,16 +11888,24 @@ function seat(w,h,x,y,k,gap,v){
  return [[at,y],[at,Y(y)],[at,k.top-gap-h],[at,k.bottom+gap],[k.right+gap,mid],[k.left-gap-w,mid]].find(free)||[at,Y(y),true]
 }
 const raise=()=>{tip.hidden=false;if(lifted&&!tip.matches(':popover-open'))tip.showPopover()}
-const lower=()=>{tip.hidden=true;if(lifted&&tip.matches(':popover-open'))tip.hidePopover()}
+const lower=()=>{tip.hidden=true;if(lifted&&tip.matches(':popover-open'))tip.hidePopover();lightUp()}
 function showNote(el,at){
  if(noted!==el)pinned=false
  noted=el;stood=null
  // A note held on a host's lanes keeps the stretch it was opened on.
- if(!at&&pinned&&el===laneHeld?.[0]){const l=laneNote(...laneHeld);if(l)at=[...l,laneHeld[1]]}
+ if(!at&&pinned&&el===laneHeld?.[0]){const l=noteOn(...laneHeld);if(l)at=stripAt(l,laneHeld[1])}
+ const own=!at&&el.dataset.earned?spellsOf(el.dataset.earned):null,cash=at?at[3]||'':own?earnedRows(own.i,own.spells,own.s):''
  const name=at?at[0]:el.dataset.name,text=at?at[1]:el.dataset.hint,r=el.getBoundingClientRect(),v=paneOf(el),k={left:r.left-8,right:r.right+8,top:r.top-8,bottom:r.bottom+8}
  // Its term was scrolled out of the window: the note is not left at the edge, it waits until the term is back.
  if(r.bottom<=0||r.top>=innerHeight||r.right<=0||r.left>=v.right)return lower()
- if(tip.hidden||said!==name+'\n'+text){tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:name}),text);said=name+'\n'+text}
+ if(tip.hidden||said!==name+'\n'+text||saidCash!==cash){tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:name}),text);if(cash)tip.insertAdjacentHTML('beforeend',rtl(cash));said=name+'\n'+text;saidCash=cash}
+ const line=own&&el.localName==='li'
+ lightUp(at?at[4]:own?.lit,!!own&&!line)
+ // A line of a host's changes speaks from over the lanes, beside its stretch marked there, as long as they are in view; a tile does
+ // where there is no room over itself, so that the lanes stay free.
+ const lanes=own?$('#modal .hstrip')?.getBoundingClientRect():null,mark=line?$('#modal .tl-bar>i')?.getBoundingClientRect():null
+ let mid=null
+ if(lanes&&lanes.top>=230&&lanes.bottom<=v.bottom&&(mark||!line&&r.top<230)){k.top=lanes.top-8;k.bottom=Math.max(k.bottom,lanes.bottom+8);if(mark)mid=mark.left+mark.width/2}
  tip.removeAttribute('dir')
  // Shown before it is measured: a popover not showing has no size.
  raise()
@@ -11801,7 +11913,7 @@ function showNote(el,at){
  // smaller letters; only one too long even so lies over its own term, in the largest letters the window holds.
  const LOOKS=['','wide','wide fine','wide tiny'],put=look=>{
   tip.className=look
-  const w=tip.offsetWidth,h=tip.offsetHeight,[x,y,over]=seat(w,h,(at?at[2]:r.left+r.width/2)-w/2,k.top-h,k,0,v)
+  const w=tip.offsetWidth,h=tip.offsetHeight,[x,y,over]=seat(w,h,(at?at[2]:mid??r.left+r.width/2)-w/2,k.top-h,k,0,v)
   tip.style.left=x+'px';tip.style.top=y+'px'
   return [!over,h<=v.bottom-16]
  }
@@ -11922,7 +12034,8 @@ function hideNote(){along=null;noted=null;pinned=false;lower()}
 document.addEventListener('mouseover',event=>{
  if(moving)return
  const el=event.target.closest?.('[data-hint]'),m=event.target.closest?.(MARK)||null,was=noted
- if(el){if(!pinned||noted!==el)showNote(el);return}
+ // (A tile or a line that comes to lie under a still pointer, as a sheet opens there, says nothing until the pointer moves.)
+ if(el){if(el.dataset.earned&&performance.now()-drew<500){if(noted&&!pinned)hideNote()}else if(!pinned||noted!==el)showNote(el);return}
  if(noted&&!pinned)hideNote()
  // (A note that went may have stood in for the words of a mark the keys are on, and a finger's choice comes before the pointer.)
  if(m!==stood||was&&!noted)stand(finger?null:m)
@@ -11945,7 +12058,8 @@ for(const n of ['pointerup','pointercancel'])document.addEventListener(n,()=>{fi
 // Along an activity strip, a card's or a host's, the note follows the pointer, once a frame at most, and tells the stretch under it.
 document.addEventListener('mousemove',event=>{
  pointer=[event.clientX,event.clientY]
- const on=event.target.closest?.('.hlanes')||event.target
+ const on=event.target.closest?.('.hlanes')||event.target,line=noted?null:event.target.closest?.('[data-earned]')
+ if(line&&!moving)return showNote(line)
  if(moving||!on.classList?.contains('hlanes')&&!(on.classList?.contains('tl-bar')&&on.dataset.tl))return
  const first=!along
  along=[on,event.clientX,event.clientY]
@@ -11954,8 +12068,8 @@ document.addEventListener('mousemove',event=>{
   const [bar,x,y]=along
   along=null
   if(!bar.isConnected||pinned&&noted===bar)return
-  const at=bar.dataset.tl?tlAt(bar,x):laneNote(bar,x,y)
-  if(at)showNote(bar,[...at,x])
+  const at=noteOn(bar,x,y)
+  if(at)showNote(bar,stripAt(at,x))
  })
 },{passive:true})
 // A part or strip that opens a sheet gets its note on keyboard focus only: focus coming back to it when the sheet closes says nothing.
@@ -12034,8 +12148,8 @@ function restore(k){
    if(k.focus)term.focus({preventScroll:true})
    const lies=k.over&&pointer&&document.elementFromPoint(...pointer)?.closest('[data-hint]')===term
    if(k.note&&(!k.over||lies)){
-    const at=k.lane?laneNote(term,...k.lane):lies?term.matches('.hlanes')?laneNote(term,...pointer):term.dataset.tl?tlAt(term,pointer[0]):null:null
-    showNote(term,at?[...at,k.lane?k.lane[0]:pointer[0]]:undefined)
+    const at=k.lane?noteOn(term,...k.lane):lies?noteOn(term,...pointer):null
+    showNote(term,at?stripAt(at,k.lane?k.lane[0]:pointer[0]):undefined)
     pinned=k.pin
     if(at&&k.lane)laneHeld=[term,...k.lane]
     k.kept=true
@@ -14512,9 +14626,9 @@ document.addEventListener('click',event=>{
  // On the lanes of a host's sheet it holds the stretch it is on.
  const mark=event.target.closest('[data-hint]')
  if(mark&&!mark.dataset.act){
-  const at=mark.classList.contains('hlanes')&&laneNote(mark,event.clientX,event.clientY)
+  const at=noteOn(mark,event.clientX,event.clientY)
   if(pinned&&noted===mark&&(!at||said===at[0]+'\n'+at[1]))hideNote()
-  else{laneHeld=at?[mark,event.clientX,event.clientY]:null;showNote(mark,at?[...at,event.clientX]:undefined);pinned=true;tapped=performance.now()+400}
+  else{laneHeld=at?[mark,event.clientX,event.clientY]:null;showNote(mark,at?stripAt(at,event.clientX):undefined);pinned=true;tapped=performance.now()+400}
   return
  }
  hideNote()
