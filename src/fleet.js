@@ -11901,11 +11901,16 @@ function showNote(el,at){
  if(tip.hidden||said!==name+'\n'+text||saidCash!==cash){tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:name}),text);if(cash)tip.insertAdjacentHTML('beforeend',rtl(cash));said=name+'\n'+text;saidCash=cash}
  const line=own&&el.localName==='li'
  lightUp(at?at[4]:own?.lit,!!own&&!line)
- // A line of a host's changes speaks from over the lanes, beside its stretch marked there, as long as they are in view; a tile does
- // where there is no room over itself, so that the lanes stay free.
+ // What a line or a tile of a host's sheet speaks of is marked on the lanes: while these are in view its note keeps clear of them. That
+ // of a line stands over them, at its stretch (else at its line); that of a tile over the tile, else under the lanes (else over them).
  const lanes=own?$('#modal .hstrip')?.getBoundingClientRect():null,mark=line?$('#modal .tl-bar>i')?.getBoundingClientRect():null
- let mid=null
- if(lanes&&lanes.top>=230&&lanes.bottom<=v.bottom&&(mark||!line&&r.top<230)){k.top=lanes.top-8;k.bottom=Math.max(k.bottom,lanes.bottom+8);if(mark)mid=mark.left+mark.width/2}
+ let mid=null,less=null
+ if(lanes&&lanes.top>=0&&lanes.bottom<=v.bottom&&(mark||!line)){
+  const at0={...k}
+  k.left=Math.min(k.left,lanes.left-8);k.right=Math.max(k.right,lanes.right+8);k.bottom=Math.max(k.bottom,lanes.bottom+8)
+  less=line?at0:{...k,top:lanes.top-8}
+  if(line){k.top=lanes.top-8;mid=mark.left+mark.width/2}
+ }
  tip.removeAttribute('dir')
  // Shown before it is measured: a popover not showing has no size.
  raise()
@@ -11917,6 +11922,7 @@ function showNote(el,at){
   tip.style.left=x+'px';tip.style.top=y+'px'
   return [!over,h<=v.bottom-16]
  }
+ if(less){tip.className='';const h=tip.offsetHeight;if(k.top-h<v.top+8&&k.bottom+h>v.bottom-8){Object.assign(k,less);if(line)mid=null}}
  if(!LOOKS.slice(0,3).some(look=>put(look)[0]))LOOKS.slice(1).some(look=>put(look)[1])
 }
 // ---- What stands at its mark ----
