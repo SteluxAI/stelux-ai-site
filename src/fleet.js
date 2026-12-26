@@ -5671,10 +5671,10 @@ const ledTold=list=>{const l=list.filter(x=>N(x.amt)),v=ledBoth(l);return !v?led
 const ledGap=l=>ledTold([l])
 const ledWhat=l=>[ledKind(l),accShort(l.account),ledGap(l)].filter(Boolean).join(' · ')
 // A signed amount never parts from its sign at the end of a line. For markup, not for a title or a file.
-const signed=s=>s.replace(/[−+]\$[\d.,]*\d/g,'<span class="nb">$&</span>')
+const signed=s=>s.replace(/[−+]\$[\d.,]*\d/g,'<bdi class="nb">$&</bdi>')
 const ledButton=(l,text=N(l.amt)?ledSum(l.amt):ledGap(l),cls='link')=>button('mxled-'+e(l.id),nameOf(T('Review details','查看详情'),ledWhat(l)),text+I('next',13),cls)
 const ledRule=()=>T('Lium\'s node ledger names this amount and its account ledger did not book it. It is no confirmed loss, no fee and no promise of a payment.','Lium 的节点账本有这笔金额，账户账本没有记入。它不是已确认的损失或费用，也不代表会补发。')
-const ledLine=list=>list?.length?`<small class="owedue daysay">${list.map(l=>ledButton(l,signed(ledWhat(l)),'link dlink ledlink')).join(' ')}</small>`:''
+const ledLine=list=>list?.length?`<small class="owedue daysay">${list.map(l=>ledButton(l,`<span>${signed(ledWhat(l))}</span>`,'link dlink ledlink')).join(' ')}</small>`:''
 // A correction the owner linked to an earlier day: that day's figures hold its money already, so on its own day it is said and not counted.
 const fixWord=q=>T(`Correction of ${dword(q.of)}, counted there`,`${dword(q.of)}的更正，已计入当天`)
 const fixLine=list=>(list||[]).map(q=>`<small class="owedue daysay">${signed(plusUm(q.usd))} · ${fixWord(q)}</small>`).join('')
