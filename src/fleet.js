@@ -5270,14 +5270,14 @@ function payDays(days,one=false){
   // By the machines' ledger: what is settled (own). By the account's own line, where it has one for a kind that is settled: what is booked. A
   // difference that a linked correction closes is booked with it. As long as a case is open the last difference known stands, also where the
   // reading at hand left the account's line out (lost). under: what of the machines' figures the account did not book. words: the same for each
-  // account, for the file.
+  // account, for the file. net: a line that holds the node ledger's adjustment, which is a part of its own here.
   const words=host>-1||today?[]:b.accounts.filter(x=>x.days.has(date)||left.some(l=>l.account===x.id)).map(x=>{
    const d=x.days.get(date),ls=left.filter(l=>l.account===x.id),mine=set.filter(s=>s.acc===x),own=sum(mine,s=>s.booked)
    const has=(p,f)=>mine.some(s=>ledParts(p).some(k=>s.parts[k].usd&&f(s.parts[k]))),of=p=>sum(mine,s=>sum(ledParts(p),k=>done(s.parts[k])?s.parts[k].usd:0))
    const at=ls.filter(l=>N(l.amt)&&has(l,done)),lost=sum(at.filter(l=>!N(d?.pairs.find(p=>p.part===l.part)?.book)),l=>l.amt)
    const off=(d?.pairs||[]).filter(p=>N(p.book)&&!['agrees','waiting'].includes(p.state)&&!d.fixed.some(f=>f.part===p.part)&&!has(p,q=>!done(q)))
    if(ls.length)for(const s of mine)s.noded=true
-   return {x,led:ls,lost,booked:own+sum(off,p=>p.book-of(p))+lost,own,under:Math.min(Math.max(0,own),sum(at,l=>Math.max(0,-l.amt))),fixes:(d?.againOf||[]).map(q=>({...q,account:x.id}))}
+   return {x,led:ls,lost,booked:own+sum(off,p=>p.book-of(p)-(p.net?p.adj:0))+lost,own,under:Math.min(Math.max(0,own),sum(at,l=>Math.max(0,-l.amt))),fixes:(d?.againOf||[]).map(q=>({...q,account:x.id}))}
   })
   // A line of the account over exactly nothing: what the machines name there is no unread figure, it is the difference.
   const nil=sum(words,w=>sum(w.led.filter(l=>l.state==='open'&&l.book===0),l=>sum(set.filter(s=>s.acc===w.x),s=>sum(ledParts(l),k=>s.parts[k].state==='unverified'&&!done(s.parts[k])?s.parts[k].usd:0))))
@@ -5666,8 +5666,8 @@ const ledKind=l=>l.part==='rent'?kindName('rent'):T('Rewards','奖励')
 // The corrections the owner linked to a case, one entry of the ledger or several: account and correction together are what the nodes name.
 // Found by the reading that showed it; the service writes it down a little later.
 const ledSince=l=>N(l.origin?.at)&&!(l.first<l.origin.at)?l.origin.at:l.first
-const ledFixes=l=>!l.fix?[]:l.fix.entries??[l.fix],ledAdj=l=>l.end?.by==='nodes_adj'&&l.adj||0
-const ledPair=l=>{const f=ledFixes(l);return ledAdj(l)?T(`Account ${um(l.book)}, nodes ${um(l.node)} ${plusUm(l.adj)}`,`账户 ${um(l.book)}，节点 ${um(l.node)} ${plusUm(l.adj)}`):f.length?T(`Account ${um(l.book)}, correction ${plusUm(sum(f,q=>q.usd))}, nodes ${um(l.node)}`,`账户 ${um(l.book)}，更正 ${plusUm(sum(f,q=>q.usd))}，节点 ${um(l.node)}`):T(`Account ${um(l.book)}, nodes ${um(l.node)}`,`账户 ${um(l.book)}，节点 ${um(l.node)}`)}
+const ledFixes=l=>!l.fix?[]:l.fix.entries??[l.fix],ledAdj=l=>(l.net||l.end?.by==='nodes_adj')&&l.adj||0,ledRent=l=>l.net?l.node-l.adj:l.node
+const ledPair=l=>{const f=ledFixes(l);return ledAdj(l)?T(`Account ${um(l.book)}, nodes ${um(ledRent(l))} ${plusUm(l.adj)}`,`账户 ${um(l.book)}，节点 ${um(ledRent(l))} ${plusUm(l.adj)}`):f.length?T(`Account ${um(l.book)}, correction ${plusUm(sum(f,q=>q.usd))}, nodes ${um(l.node)}`,`账户 ${um(l.book)}，更正 ${plusUm(sum(f,q=>q.usd))}，节点 ${um(l.node)}`):T(`Account ${um(l.book)}, nodes ${um(l.node)}`,`账户 ${um(l.book)}，节点 ${um(l.node)}`)}
 // A difference below half a cent is shown to the last digit: rounded it would read as none.
 const ledSum=v=>N(v)&&v&&Math.abs(v)<5000?ledFull(v,'+'):plusUm(v)
 // Differences of opposite sign are never netted: what the account was booked too little and too much stand side by side.
@@ -5738,9 +5738,9 @@ function openLed(id,again=true){
  if(!l){ledLost(title,ledLast.get(id)??null,id);$('#modal').dataset.led=id;return soon()}
  const row=(a,v,more='')=>`<div class="kv"><span>${a}</span><b>${v}${more?`<small class="after">${more}</small>`:''}</b></div>`,when=t=>N(t)?utcStamp(t):'—',e0=l.origin,moved=e0&&(e0.node!==l.node||e0.book!==l.book),fixes=ledFixes(l)
  // A step whose two sums do not say it by themselves names what made up the rest: over though they differ, or open though they agree.
- const steps=l.log.slice().reverse().map(s=>`<div><small>${stamp(s.at,true)}</small><span>${ledStep(s.what)} · ${signed(ledPair((s.what==='agreed')===(s.book!==s.node)?{...s,fix:l.fix,end:l.end,adj:l.adj}:s))}</span></div>`).join('')
+ const steps=l.log.slice().reverse().map(s=>`<div><small>${stamp(s.at,true)}</small><span>${ledStep(s.what)} · ${signed(ledPair(N(s.fix)?{...s,fix:{usd:s.fix}}:(s.what==='agreed')===(s.book!==s.node)?{...s,fix:l.fix,end:l.end,adj:l.adj}:s))}</span></div>`).join('')
  modal(title,`<div class="dstate2">${ledBadge(l.state)}<small>${[wholeSay(),accTag(l.account),l.day+' UTC',ledKind(l)].filter(Boolean).join(' · ')}</small>${l.state==='awaiting'||l.why==='twice'?`<small>${ledWhy(l)}</small>`:l.state==='agreed'?`<small>${ledEnd(l.end)}</small>`:''}${staleSay(moneyRead)?`<small class="orange">${staleSay(moneyRead)}</small>`:''}</div>
-  <h4>${T('Node ledger','节点账本')}</h4>${l.part==='idle'?row(kindName('idle'),um(l.idle))+row(kindName('extra'),um(l.extra)):''}${row(l.part==='idle'?T('Rewards of all nodes, together','全部节点的奖励合计'):T('Rent of all nodes, together','全部节点的租金合计'),um(l.node),ledFull(l.node))}${ledAdj(l)?row(kindName('adj'),signed(plusUm(l.adj)),signed(ledFull(l.adj,'+'))):''}
+  <h4>${T('Node ledger','节点账本')}</h4>${l.part==='idle'?row(kindName('idle'),um(l.idle))+row(kindName('extra'),um(l.extra)):''}${row(l.part==='idle'?T('Rewards of all nodes, together','全部节点的奖励合计'):T('Rent of all nodes, together','全部节点的租金合计'),um(ledRent(l)),ledFull(ledRent(l)))}${ledAdj(l)?row(kindName('adj'),signed(plusUm(l.adj)),signed(ledFull(l.adj,'+'))):''}
   <h4>${T('Account ledger','账户账本')}</h4>${row(l.part==='idle'?T('Rewards, one line for both','奖励（两项合记一笔）')+hint(T('Rewards, one line for both','奖励（两项合记一笔）'),T('Lium books idle pay and rented extra as one amount and names no split.','Lium 把空闲补助和出租奖励合记为一笔，没有给出拆分。')):kindName('rent'),um(l.book),ledFull(l.book))}${fixes.map(q=>row(T(`Linked correction, booked on ${dword(q.day)}`,`关联的更正，${dword(q.day)}记账`),signed(plusUm(q.usd)),signed(ledFull(q.usd,'+')))).join('')}
   <div class="kv sumline"><span>${T('Difference (account less nodes)','差额（账户 − 节点）')}</span><b${l.state==='agreed'?'':' class="'+(l.state==='open'?'red':'muted')+'"'}>${l.state==='agreed'?um(0):signed(ledSum(l.delta))}<small class="after">${l.state==='agreed'?'':signed(ledFull(l.delta,'+'))}</small></b></div>
   ${l.state==='agreed'?'':`<p class="dnote">${(l.delta<0?T('The account was booked less than the nodes add up to.','账户记入的金额比节点合计少。'):T('The account was booked more than the nodes add up to.','账户记入的金额比节点合计多。'))+gapSp()}${T('Lium has not said why. It is in no income, cost or net, and no host has a share of it. A payout of a similar amount does not settle it.','Lium 没有说明原因。差额不计入收入、成本或净利，也不分给任何主机；到账金额相近也不能算作已对账。')}</p>`}
