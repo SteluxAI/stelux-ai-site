@@ -215,10 +215,10 @@ export const near=(x,y)=>Math.abs(x-y)<=Math.max(10000,Math.round(Math.max(Math.
 // for Lium splits that line nowhere. Never a payment, its date or what is left of it after a fee.
 //   state  'agrees'      both are complete and say the same. by 'nodes_adj': only with the adjustment (adj) that the node ledger itself has on that day
 //          'differs'     both are complete and do not. delta: the account's line less the nodes' sum. net: that sum (node) holds the node ledger's own
-//                        adjustment of the day, for the line is nearer to the rent with it than to the rent alone
+//                        adjustment of the day (lineHolds()), so that total and delta together are what the account booked
 //          'waiting'     the day still runs or settles ('today', 'settling')
-//          'unverified'  one side is missing or not whole: 'no_line' (no booked line at hand), 'no_nodes' (no machine reported: node is null, which is no
-//                        zero), 'missing' (a machine without its figure), 'fewer' (fewer machines than the day had before, for less than a day)
+//          'unverified'  one side is missing or not whole: 'no_line' (no booked line at hand, or a row of the day is missing that may be its adjustment),
+//                        'no_nodes' (no machine reported: node is null, which is no zero), 'missing' (a machine without its figure), 'fewer' (fewer machines than the day had before, for less than a day)
 //   fresh  the last reading named this day in both ledgers. Else the figures are the last ones known and prove nothing new: stale says whether the
 //          day is past the reach of Lium's lists ('reach'), was merely not named in the reading ('absent'), or whether nobody has noted yet what the
 //          reading named ('unread': an account kept by an older version)
@@ -228,6 +228,19 @@ export const near=(x,y)=>Math.abs(x-y)<=Math.max(10000,Math.round(Math.max(Math.
 export const LEDGER_DAYS=30
 // From here on a difference raises a notice. It decides nothing else: a smaller one is a difference as well, and is kept as one.
 export const LEDGER_ALERT=10000
+// Whether the account has the node ledger's own adjustment of a day (r.adj) as a row of its own beside the rent: its rows that are no rent, reward or fee
+// come to that adjustment and the account's own entry (a.adj) together, or, without such an entry, one of them is it. Lium documents neither way.
+const isAdj=(r,v,n=1)=>Math.abs(v-r.adj)<Math.abs(v)&&Math.abs(v-r.adj)<=(r.nodes||0)+n+2
+function ownRow(a,d,r){
+ const rows=r?.adj&&a.lines?.get(d),own=a.adj.get(d)?.usd
+ return !!rows&&(isAdj(r,rows.reduce((s,x)=>s+x.usd,0)-(own||0),rows.length)||own===undefined&&rows.some(x=>isAdj(r,x.usd)))
+}
+// One of the account's own rows of the day is missing in the readings of the last day (gone): it may have been that adjustment.
+const rowGone=(a,d)=>Object.entries(a.gone||{}).some(([id,at])=>id.startsWith('l.'+d+'.')&&!(num(at)&&a.at-at>=DAY))
+// What the account's rent line holds of that adjustment: all of it, unless it has a row of its own, or the line is the rent alone (to less than a cent).
+const lineHolds=(adj,off)=>!(Math.abs(off)<Math.abs(off-adj)&&Math.abs(off)<=LEDGER_ALERT)
+// The same of an accountDay(), where its two rent figures were compared: the amount, or 0.
+export const heldAdj=x=>{const p=x.pairs?.find(p=>p.part==='rent');return p?.net||p?.by==='nodes_adj'?p.adj:0}
 export function ledgerPairs(a,d,now){
  const r=a?.row.get(d),b=a?.book.get(d),out=[]
  if(!r&&!b)return out
@@ -235,10 +248,10 @@ export function ledgerPairs(a,d,now){
  for(const part of ['idle','rent']){
   const line=part==='rent'?b?.rent:b?.reward,own=part==='rent'?[r?.rent]:[r?.idle,r?.extra],sum=own.some(num)?own.reduce((s,v)=>s+(num(v)?v:0),0):null,nodes=r?.nodes??0,bare=!nodes&&!sum,node=bare?null:sum
   if((bare?!line:!num(line))&&!node&&!(part==='idle'&&r?.missing>0))continue
-  const fresh=!running&&named(a,d,part,near),listed=(part==='rent'?r?.rentOpen:r?.idleOpen)===1||part==='idle'&&r?.settling>0,adj=part==='rent'?r?.adj||0:0,slack=Math.floor((nodes*own.length+own.length+2)/2),plain=num(line)&&Math.abs(line-node)<=slack,net=!!adj&&num(line)&&node!==null&&Math.abs(line-node-adj)<Math.abs(line-node),fix=a.fixed?.get(d+' '+part)
+  const fresh=!running&&named(a,d,part,near),listed=(part==='rent'?r?.rentOpen:r?.idleOpen)===1||part==='idle'&&r?.settling>0,adj=part==='rent'?r?.adj||0:0,slack=Math.floor((nodes*own.length+own.length+2)/2),plain=num(line)&&Math.abs(line-node)<=slack,held=!!adj&&num(line)&&node!==null&&!ownRow(a,d,r)&&lineHolds(adj,line-node),fix=a.fixed?.get(d+' '+part)
   const [state,why]=running?['waiting','today']:listed?['waiting','settling']:!num(line)?['unverified','no_line']:node===null?['unverified','no_nodes']:part==='idle'&&r.missing>0?['unverified','missing']:a.few?.[d]?['unverified','fewer']:
-   plain||adj&&Math.abs(line-node-adj)<=slack?['agrees','']:['differs','']
-  const all=net&&state!=='agrees'?node+adj:node
+   plain||held&&Math.abs(line-node-adj)<=slack?['agrees','']:held&&rowGone(a,d)?['unverified','no_line']:['differs','']
+  const all=held&&state!=='agrees'?node+adj:node
   out.push({part,day:d,node:all,book:num(line)?line:null,...part==='idle'&&{idle:!bare&&num(r?.idle)?r.idle:null,extra:!bare&&num(r?.extra)?r.extra:null},...adj&&{adj},...all!==node&&{net:1},nodes,missing:part==='idle'?r?.missing??0:0,delta:state==='differs'?line-all:state==='agrees'?0:null,state,why,...state==='agrees'&&!plain&&{by:'nodes_adj'},fresh,...!fresh&&!running&&{stale:a.cover===null?'unread':near?'absent':'reach'},at:a.at,...fix&&{fix}})
  }
  return out
@@ -433,7 +446,9 @@ export function accountDay(a,d,now,rules=RULES){
  const none=k=>parts[k].state==='none',said=p=>p.why==='no_nodes'||(p.part==='rent'?done('rent')||none('rent'):done('idle')||done('extra')||none('idle')&&none('extra'))
  const gap=pairs.reduce((s,p)=>s+(num(p.book)&&!['agrees','waiting'].includes(p.state)&&left(p)&&said(p)?p.book-(p.node??0):0),0),under=apart.reduce((s,p)=>s+(p.delta<0&&said(p)?-p.delta:0),0)
  const booked=PARTS.reduce((s,k)=>s+(done(k)?parts[k].usd||0:0),0)+gap
- return {day:d,parts,booked,gap,under,fixed,again,againOf,sure,pending,level,today,lines:b?{rent:b.rent||0,reward:b.reward||0,...own?.usd&&{adj:own.usd}}:null,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,pairs,wrong,owed:own?.owed??null,
+ // lines: what a payout is made of. adj: the entries beside rent and rewards, with a node adjustment that is one of them.
+ const entry=(own?.usd||0)+(ownRow(a,d,r)?r.adj:0)
+ return {day:d,parts,booked,gap,under,fixed,again,againOf,sure,pending,level,today,lines:b?{rent:b.rent||0,reward:b.reward||0,...entry&&{adj:entry}}:null,age:ageOf(d,now),node,conflict:conflicted(a,d,node)&&!today,pairs,wrong,owed:own?.owed??null,
   status:dayStatus([...['rent','idle','extra','adj'].map(k=>parts[k].state),...pairs.some(p=>p.why==='no_nodes')?['unverified']:[]],{today,wrong:!!wrong.length,level})}
 }
 export const accountDays=(a,now,rules=RULES)=>[...new Set([...a.row.keys(),...a.adj.keys()])].filter(isDay).sort().map(d=>accountDay(a,d,now,rules))
@@ -505,7 +520,7 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
   out.push({key:'twice:'+[p.id,q.id].sort().join('+'),type:'twice',payout:q.id,day:q.received||q.sent,usd:q.net??q.gross,reasons:['same_payment'],sev:'warn'})
  }
  for(const x of days)for(const part of PARTS){
-  const put=by.get(x.day+' '+part)||0,have=x.parts[part].state==='pending'?0:(x.parts[part].usd||0)+(part==='adj'?x.again:0)+Math.max(0,awayOf(x,part))
+  const put=by.get(x.day+' '+part)||0,have=x.parts[part].state==='pending'?0:part==='adj'?Math.max((x.parts.adj.usd||0)+x.again,x.lines?.adj||0,heldAdj(x)):(x.parts[part].usd||0)+Math.max(0,awayOf(x,part))
   if(put>0&&put>have+20000)out.push({key:'over:'+part+':'+x.day,type:'over',part,day:x.day,usd:put-have,reasons:['counted_twice'],sev:'warn'})
  }
  return out
@@ -632,7 +647,10 @@ export function grossOf(p,rate){
 // the owner.
 function exact(p,days,by){
  if(p.source!=='lium'||!num(p.gross)||!p.sent)return null
- const free=(kind,keys)=>days.filter(x=>x.day<p.sent&&(kind==='adj'?x.lines?.adj:x.lines?.[kind]>0)&&!keys.some(k=>by.get(x.day+' '+k)||x.parts[k].state==='pending')).slice(-10).map(x=>({x,keys,usd:x.lines[kind]}))
+ // The rent line may hold the node ledger's adjustment (heldAdj()), and an entry of the account may lie on the same day: each of the two may be paid without
+ // the other, so what is on 'adj' already says which of them was.
+ const put=(x,k)=>by.get(x.day+' '+k)||0,is=(v,w)=>!!w&&Math.abs(v-w)<=2,open=(x,kind)=>kind==='rent'?!put(x,'rent')&&(!put(x,'adj')||is(put(x,'adj'),x.lines.adj))&&x.lines.rent>heldAdj(x):kind==='adj'?put(x,'rent')&&heldAdj(x)?is(put(x,'adj'),heldAdj(x)):!put(x,'adj'):!put(x,'idle')&&!put(x,'extra')
+ const free=(kind,keys)=>days.filter(x=>x.day<p.sent&&(kind==='adj'?x.lines?.adj:x.lines?.[kind]>0)&&open(x,kind)&&!keys.some(k=>x.parts[k].state==='pending')).slice(-10).map(x=>({x,kind,usd:x.lines[kind]}))
  const rents=free('rent',['rent','adj']),own=free('adj',['adj']).slice(-3),rewards=[...free('reward',['idle','extra']),...own],runs=[[]],hits=[]
  for(let i=0;i<rents.length;i++)for(let j=i;j<rents.length;j++)runs.push(rents.slice(i,j+1))
  const sets=Array.from({length:1<<rewards.length},(_,m)=>rewards.filter((_,i)=>m>>i&1)),add=l=>l.reduce((s,x)=>s+x.usd,0),sums=sets.map(add)
@@ -641,7 +659,9 @@ function exact(p,days,by){
  const when=shift(p.sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
  // Put on the days as the nodes' amounts have them, and what the account's own row holds beyond them on the part that differs.
  return (due.length?due:hits).map(h=>{
-  const parts=h.all.flatMap(({x,keys})=>{const adj=x.parts.adj.usd||0,rent=x.parts.rent.usd||0;if(keys[0]==='adj')return [{day:x.day,part:'adj',usd:x.lines.adj}];const own=x.pairs?.find(q=>q.part==='rent');if(keys[0]==='rent'&&x.lines.adj&&(own?.net||own?.by==='nodes_adj'))return [{day:x.day,part:'rent',usd:x.lines.rent}];if(keys[0]==='rent'&&adj&&(x.lines.adj||Math.abs(rent-x.lines.rent)<=Math.abs(rent+adj-x.lines.rent)))keys=['rent'];return keys.map(k=>({day:x.day,part:k,usd:(x.parts[k].usd||0)+awayOf(x,k)})).filter(q=>q.usd)}).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
+  const on=new Map(),add=(x,part,usd)=>{const q=on.get(x.day+' '+part);if(q)q.usd+=usd;else on.set(x.day+' '+part,{day:x.day,part,usd})}
+  for(const {x,kind} of h.all){if(kind==='adj')add(x,'adj',x.lines.adj);else for(const k of kind==='rent'?['rent']:['idle','extra'])add(x,k,(x.parts[k].usd||0)+awayOf(x,k));if(kind==='rent')add(x,'adj',heldAdj(x))}
+  const parts=[...on.values()].filter(q=>q.usd).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
   return {name:'exact',from:at[0],to:at.at(-1),usd,off:usd-p.gross,parts,due:fits(h)}
  }).filter(c=>c.parts.length)
 }
@@ -3027,7 +3047,9 @@ export function adjustments(a,given={}){
  }
  const days=a?[...new Set([...a.adj.keys(),...a.lines.keys(),...[...a.row].filter(([,r])=>r.adj).map(([d])=>d)])].filter(isDay):[]
  for(const day of days){
-  const own=a.adj.get(day),rows=a.lines.get(day)||[],node=a.row.get(day)?.adj||0,sum=rows.reduce((s,r)=>s+r.usd,0),pay=payout(day)
+  // A row that is the node ledger's own adjustment is told as that one, and is none of the account's entries.
+  const r=a.row.get(day),all=a.lines.get(day)||[],its=ownRow(a,day,r)?all.find(x=>isAdj(r,x.usd)):null
+  const own=a.adj.get(day),rows=its?all.filter(x=>x!==its):all,node=r?.adj||0,sum=rows.reduce((s,r)=>s+r.usd,0),pay=payout(day)
   const put=x=>out.push({level:'account',day,kind:null,type:'other',usd:0,currency:'USD',source:'ledger',status:'booked',counted:true,owed:null,note:null,from:null,to:null,payout:pay,maybe:[],...x})
   const row=(r,more)=>put({id:'l.'+day+'.'+r.kind,kind:r.kind,type:adjType(r.kind),usd:r.usd,...more})
   // Entries that cancel out are entries all the same: each of them is in the day's sum of nothing.

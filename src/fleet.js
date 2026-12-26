@@ -5277,7 +5277,7 @@ function payDays(days,one=false){
    const at=ls.filter(l=>N(l.amt)&&has(l,done)),lost=sum(at.filter(l=>!N(d?.pairs.find(p=>p.part===l.part)?.book)),l=>l.amt)
    const off=(d?.pairs||[]).filter(p=>N(p.book)&&!['agrees','waiting'].includes(p.state)&&!d.fixed.some(f=>f.part===p.part)&&!has(p,q=>!done(q)))
    if(ls.length)for(const s of mine)s.noded=true
-   return {x,led:ls,lost,booked:own+sum(off,p=>p.book-of(p)-(p.net?p.adj:0))+lost,own,under:Math.min(Math.max(0,own),sum(at,l=>Math.max(0,-l.amt))),fixes:(d?.againOf||[]).map(q=>({...q,account:x.id}))}
+   return {x,led:ls,lost,booked:own+sum(off,p=>p.book-of(p)-(p.net?p.adj-d.parts.adj.usd+sum(mine,s=>s.parts.adj.usd||0):0))+lost,own,under:Math.min(Math.max(0,own),sum(at,l=>Math.max(0,-l.amt))),fixes:(d?.againOf||[]).map(q=>({...q,account:x.id}))}
   })
   // A line of the account over exactly nothing: what the machines name there is no unread figure, it is the difference.
   const nil=sum(words,w=>sum(w.led.filter(l=>l.state==='open'&&l.book===0),l=>sum(set.filter(s=>s.acc===w.x),s=>sum(ledParts(l),k=>s.parts[k].state==='unverified'&&!done(s.parts[k])?s.parts[k].usd:0))))
