@@ -371,7 +371,8 @@ export function caseView(row,pair,tried=null,now=null){
  const d=row?.data&&typeof row.data==='object'?row.data:null
  // Without a row a pair speaks for itself only where the last reading named the day, or could not have.
  if(!row&&!(pair?.state==='differs'&&pair.stale!=='absent'&&!pair.fix))return null
- const clock=num(now)?now:pair?.at??0,fresh=!!pair?.fresh&&clock-pair.at<=SILENT,ended=!!row&&!caseStands(row)
+ // Where the service has written already that the account is silent, only a reading of later than that is a fresh word, whoever asks.
+ const clock=num(now)?now:pair?.at??0,quiet=d?.state==='awaiting'&&d.why==='silent'&&!!pair&&pair.at<=(d.log?.at(-1)?.at??0),fresh=!!pair?.fresh&&clock-pair.at<=SILENT&&!quiet,ended=!!row&&!caseStands(row)
  const fewer=!!row&&!!pair&&holed(d,pair),twice=!ended&&!!d?.twice&&pair?.state==='agrees'&&!fewer,live=pair?.state==='differs'&&!d?.end?.fix&&!fewer&&!(num(d?.at)&&pair.at<d.at)&&!(ended&&pair.at<=d.end.at)
  // A row that an older version closed without a word on why: over only where the ledgers do agree now.
  const over=!live&&!twice&&!!row&&row.closed!==null&&(!!d?.end||pair?.state==='agrees'),e=live||over&&!d?.end?pair:d
