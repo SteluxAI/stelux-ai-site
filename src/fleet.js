@@ -3159,8 +3159,11 @@ function openEarnings(key=''){
  }
  const row=(name,value,tip='',cls='',more='')=>`<div class="erow${cls?' '+cls:''}"><span>${name}${tip?hint(name,tip):''}${more?`<small>${more}</small>`:''}</span><b>${value}</b></div>`
  const lateN=t.lateAll?lateOn([...new Set(days.flatMap(d=>d.utc||[]))]):0,p=!payless()&&payBook().ok?paySums(payDays(days)).p:null,all=reconcile(),acct=T('whole account','整个账户')
+ // Where Lium's two ledgers differ on one of these days, this sheet says whose figures it adds up (the machines'), and the difference beside them.
+ const on=new Set(days.flatMap(d=>d.utc||[])),led=payless()?[]:payBook().led.filter(l=>l.state!=='agreed'&&l.delta&&on.has(l.day)),apart=sum(led,l=>l.delta)
  // Beside the owner's own mining the group says what is Lium's: booked and settling add up to it.
- const lium=[t.pool>0?row(T('Lium income','Lium 收入'),money(t.income-t.pool,t.m.rent+t.m.idle+t.m.extra+t.m.adj-t.m.pool!==t.m.rrent+t.m.ridle+t.m.rextra+t.m.radj)):'',row(T('Booked by Lium','Lium 已记账'),um(t.m.rrent+t.m.ridle+t.m.rextra+t.m.radj),T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。')),
+ const lium=[t.pool>0?row(T('Lium income','Lium 收入'),money(t.income-t.pool,t.m.rent+t.m.idle+t.m.extra+t.m.adj-t.m.pool!==t.m.rrent+t.m.ridle+t.m.rextra+t.m.radj)):'',row(led.length?T('Settled by the node ledger','节点账本已结算'):T('Booked by Lium','Lium 已记账'),um(t.m.rrent+t.m.ridle+t.m.rextra+t.m.radj),T('What Lium\'s ledger has confirmed. Booked is not yet paid.','Lium 账本已经确认的部分。记账不等于已付款。')),
+   led.length&&host===-1?row(T('Unreconciled difference','未对账差额'),led.length===1?button('mxled-'+e(led[0].id),nameOf(T('Review details','查看详情'),ledGap(led[0])),ledSum(apart)+I('next',13),'link'):ledSum(apart),ledRule(),'part red',acct):'',
   t.wait?row(T('Settling','待结算'),'≈ '+usd(t.wait/100),estNote(days)):'',
   t.lateAll?row(T('of it delayed','其中延迟'),'≈ '+usd(t.lateAll/100),(lateN?lateWhy(lateN):'')+T(...settleDelay()),'part orange'):'',
   t.odd?row(T('Unverified','未核实'),'≈ '+usd(t.odd/100),oddNote()):'',

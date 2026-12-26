@@ -3053,7 +3053,7 @@ dialog[data-kind=earnings] h4{margin:14px 0 8px;font-size:13px;font-weight:600;c
 .erow+.erow{border-top:1px solid #ffffff0a}
 .erow>span{color:var(--muted)}.erow>span small{display:block;line-height:1.35;color:var(--muted);font-size:12px;opacity:.85}
 .erow>b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.erow.part>span{padding-inline-start:14px}.erow.orange>b{color:var(--orange)}
+.erow.part>span{padding-inline-start:14px}.erow.orange>b{color:var(--orange)}.erow.red>b,.erow.red>b .link{color:var(--red)}
 .erow.sumup>span{color:var(--text)}.erow.sumup>b{font-size:16px;color:var(--mint)}.erow.sumup.orange>b{color:var(--orange)}
 .erow .mini{margin:0}
 .eread{margin:14px 0 0}.eread:empty{display:none}
