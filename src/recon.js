@@ -413,8 +413,9 @@ export function accountDay(a,d,now,rules=RULES){
  for(const k of ['rent','idle','extra']){const v=r.missing&&k!=='rent'&&!r[k]?null:r[k];parts[k]={usd:num(v)?v:null,...partState(a,d,k,v,node,now)}}
  // A correction that closes an earlier day's difference is that day's money, whose figures hold it: it is left out here and named (againOf).
  const own=a.adj.get(d),againOf=a.again?.get(d)??[],again=againOf.reduce((s,x)=>s+x.usd,0),adj=(r.adj||0)+(own?.usd||0)-again
- // An entry that the account's daily ledger has as a row of its own is booked, whatever the rent of its day waits for. Any other is as sure as that rent.
- const rowed=!!own&&!r.adj&&!!a.lines.get(d)&&Math.abs(a.lines.get(d).reduce((s,x)=>s+x.usd,0)-own.usd)<5000,sure=rowed||!['pending','unverified'].includes(parts.rent.state)
+ // An adjustment waits with the rent of its day while that settles. One that the account's daily ledger has as a row of its own is booked where that rent
+ // is not verified as well; any other is as sure as the rent.
+ const rowed=!!own&&!r.adj&&!!a.lines.get(d)&&Math.abs(a.lines.get(d).reduce((s,x)=>s+x.usd,0)-own.usd)<5000,sure=parts.rent.state==='unverified'?rowed:parts.rent.state!=='pending'
  parts.adj={usd:adj,state:!adj?'none':sure?'settled':parts.rent.state,why:!sure&&parts.rent.state==='unverified'?parts.rent.why:''}
  const level=levelOf(d,now,rules),today=ageOf(d,now)<0,done=k=>parts[k].state==='settled'
  const pending=['rent','idle','extra','adj'].reduce((s,k)=>s+(parts[k].state==='pending'?parts[k].usd||0:0),0)
