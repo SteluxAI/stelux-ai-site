@@ -520,12 +520,12 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
   if(hand)told.add(hand)
   out.push({key:'twice:'+[p.id,q.id].sort().join('+'),type:'twice',payout:q.id,day:q.received||q.sent,usd:q.net??q.gross,reasons:['same_payment'],sev:'warn'})
  }
- for(const x of days)for(const part of PARTS){
-  const paidOn=k=>by.get(x.day+' '+k)||0,put=paidOn(part),have=x.parts[part].state==='pending'?0:part==='adj'?adjDue(x,paidOn('rent')):(x.parts[part].usd||0)+Math.max(0,awayOf(x,part))
-  // What a reading leaves out makes no payout too large: not while a row of the day is missing, and not where the account's own line covers it.
-  if(part==='adj'&&rowGone(a,x.day))continue
-  const p=part==='adj'?null:x.pairs?.find(p=>p.part===(part==='rent'?'rent':'idle')),line=p?.state==='unverified'&&num(p.book)?p.book-Math.min(0,p.adj||0):null
-  if(line!==null&&(part==='rent'?put:paidOn('idle')+paidOn('extra'))<=line+20000)continue
+ // Idle pay and rented extra are one line of the account, so they are looked at together (as 'idle'), however a payout was split between the two.
+ for(const x of days)for(const part of ['rent','idle','adj']){
+  const paidOn=k=>by.get(x.day+' '+k)||0,kinds=part==='idle'?['idle','extra']:[part],put=kinds.reduce((s,k)=>s+paidOn(k),0),p=x.pairs?.find(p=>p.part===part),vague=['unverified','waiting'].includes(p?.state)
+  // What a reading leaves out makes no payout too large: not while a row or the line of the day is missing, nor where the account's own line covers it.
+  if(part==='adj'?rowGone(a,x.day):vague&&!num(p.book)&&a.book.size)continue
+  const have=part==='adj'?adjDue(x,paidOn('rent')):Math.max(kinds.reduce((s,k)=>s+(x.parts[k].usd||0)+Math.max(0,awayOf(x,k)),0),vague&&num(p.book)?p.book-Math.min(0,p.adj||0):0)
   if(put>0&&put>have+20000)out.push({key:'over:'+part+':'+x.day,type:'over',part,day:x.day,usd:put-have,reasons:['counted_twice'],sev:'warn'})
  }
  return out
@@ -649,7 +649,8 @@ export function grossOf(p,rate){
 // of rent days and for any reward days (a late reward comes with a later day's rent), and of adjustments of the account, which may come with any
 // payout after their day (the last three of them are tried). By chance a sum fits now and then, so it is matched by itself only if its rent ends with the last
 // one due; where several fit (the same rent every day), only if that is the day two days before, as Lium pays. Any other is offered to
-// the owner. One on a day of which this reading leaves out a machine or a row waits: the amounts of its parts are not known.
+// the owner. One on a day of which this reading leaves out a machine or a row waits for a whole one, for three days at most: until then it is a candidate.
+// Where Lium never names all of the day, the account's own lines are what was paid (awayOf()).
 function exact(p,days,by){
  if(p.source!=='lium'||!num(p.gross)||!p.sent)return null
  // The rent line may hold the node ledger's adjustment (heldAdj()), and an entry of the account may lie on the same day: each of the two may be paid without
@@ -661,20 +662,20 @@ function exact(p,days,by){
  const sets=Array.from({length:1<<rewards.length},(_,m)=>rewards.filter((_,i)=>m>>i&1)),add=l=>l.reduce((s,x)=>s+x.usd,0),sums=sets.map(add)
  for(const run of runs){const left=p.gross-add(run);sums.forEach((s,m)=>{const n=run.length+sets[m].length;if(n&&Math.abs(left-s)<=2+Math.ceil(n/2))hits.push({run,all:[...run,...sets[m]]})})}
  if(!hits.length)return null
- const when=shift(p.sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
+ const {sent}=p,when=shift(sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
  // Put on the days as the nodes' amounts have them, and what the account's own row holds beyond them on the part that differs.
- const hole=({x,kind,usd})=>{const p=kind!=='adj'&&x.pairs?.find(p=>p.part===(kind==='rent'?'rent':'idle')),v=k=>x.parts[k].usd||0;return p?.state==='unverified'&&(p.why==='no_line'||Math.abs((kind==='rent'?v('rent')+heldAdj(x):v('idle')+v('extra'))-usd)>p.nodes+2)},list=due.length?due:hits
- return (list.some(h=>h.all.some(hole))?[]:list).map(h=>{
+ const hole=({x,kind})=>{const p=kind!=='adj'&&x.pairs?.find(p=>p.part===(kind==='rent'?'rent':'idle'));return p?.state==='unverified'&&(p.why==='no_line'||Math.abs(p.book-(p.node??0))>p.nodes+2)&&startOf(x.day)+DAY+x.age*HOUR-startOf(sent)<3*DAY}
+ return (due.length?due:hits).map(h=>{
   const on=new Map(),add=(x,part,usd)=>{const q=on.get(x.day+' '+part);if(q)q.usd+=usd;else on.set(x.day+' '+part,{day:x.day,part,usd})}
   for(const {x,kind} of h.all){if(kind==='adj')add(x,'adj',x.lines.adj);else for(const k of kind==='rent'?['rent']:['idle','extra'])add(x,k,(x.parts[k].usd||0)+awayOf(x,k));if(kind==='rent')add(x,'adj',heldAdj(x))}
   const parts=[...on.values()].filter(q=>q.usd).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
-  return {name:'exact',from:at[0],to:at.at(-1),usd,off:usd-p.gross,parts,due:fits(h)}
+  return {name:'exact',from:at[0],to:at.at(-1),usd,off:usd-p.gross,parts,due:fits(h)&&!h.all.some(hole)}
  }).filter(c=>c.parts.length)
 }
-// How far what the account booked on this very day is from the machines' figure of one part: the difference of the two ledgers, or the correction that closes
-// it, which is paid with the day of its own booking. The rewards are one line of the account: idle pay carries it as far as it goes, rented extra the rest.
+// How far what the account booked on this very day is from the machines' figure of one part: the difference of the two ledgers, also where a machine or its
+// figure is missing and it is none to be told, or the correction that closes it, which is paid with the day of its own booking. The rewards are one line of the account: idle pay carries it as far as it goes, rented extra the rest.
 function awayOf(x,k){
- const g=k==='rent'?'rent':'idle',p=x.pairs?.find(p=>p.part===g),v=k==='adj'?0:p?.state==='differs'?p.delta:-(x.fixed?.find(f=>f.part===g)?.usd||0)
+ const g=k==='rent'?'rent':'idle',p=x.pairs?.find(p=>p.part===g),v=k==='adj'?0:p?.state==='differs'?p.delta:p?.state==='unverified'&&num(p.book)?p.book-(p.node??0):-(x.fixed?.find(f=>f.part===g)?.usd||0)
  if(g==='rent'||!v)return v
  const idle=x.parts.idle.usd||0,on=v<0?Math.max(-idle,v):idle||!x.parts.extra.usd?v:0
  return k==='idle'?on:v-on
@@ -757,7 +758,7 @@ export function stages(days,payouts,allocations,{from=null,to=null,rate=null,apa
    if(v.state==='pending'&&k!=='adj')t.pend[k]+=v.usd||0
    t.matched+=by.get(x.day+' '+k)||0
    // A payment of a correction that belongs to an earlier day stands on the day Lium booked it, and pays that earlier day.
-   if(v.state==='settled'||k==='adj'&&x.again)t.open+=(v.state==='settled'?v.usd||0:0)-(by.get(x.day+' '+k)||0)
+   if(v.state==='settled'||k==='adj'&&x.again||v.state==='none'&&num(x.pairs?.find(p=>p.part===(k==='rent'?'rent':'idle'))?.book))t.open+=(v.state==='settled'?v.usd||0:0)-(by.get(x.day+' '+k)||0)
   }
   t.open+=x.booked-PARTS.reduce((s,k)=>s+(x.parts[k].state==='settled'?x.parts[k].usd||0:0),0)
  }
