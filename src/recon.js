@@ -249,8 +249,9 @@ export function ledgerPairs(a,d,now){
   const line=part==='rent'?b?.rent:b?.reward,own=part==='rent'?[r?.rent]:[r?.idle,r?.extra],sum=own.some(num)?own.reduce((s,v)=>s+(num(v)?v:0),0):null,nodes=r?.nodes??0,bare=!nodes&&!sum,node=bare?null:sum
   if((bare?!line:!num(line))&&!node&&!(part==='idle'&&r?.missing>0))continue
   const fresh=!running&&named(a,d,part,near),listed=(part==='rent'?r?.rentOpen:r?.idleOpen)===1||part==='idle'&&r?.settling>0,adj=part==='rent'?r?.adj||0:0,slack=Math.floor((nodes*own.length+own.length+2)/2),plain=num(line)&&Math.abs(line-node)<=slack,held=!!adj&&num(line)&&node!==null&&!ownRow(a,d,r)&&lineHolds(adj,line-node),fix=a.fixed?.get(d+' '+part)
+  // While a row of the account is missing, nobody knows whether the line holds the adjustment: neither an agreement nor a difference goes by that.
   const [state,why]=running?['waiting','today']:listed?['waiting','settling']:!num(line)?['unverified','no_line']:node===null?['unverified','no_nodes']:part==='idle'&&r.missing>0?['unverified','missing']:a.few?.[d]?['unverified','fewer']:
-   plain||held&&Math.abs(line-node-adj)<=slack?['agrees','']:held&&rowGone(a,d)?['unverified','no_line']:['differs','']
+   plain?['agrees','']:held&&rowGone(a,d)?['unverified','no_line']:held&&Math.abs(line-node-adj)<=slack?['agrees','']:['differs','']
   const all=held&&state!=='agrees'?node+adj:node
   out.push({part,day:d,node:all,book:num(line)?line:null,...part==='idle'&&{idle:!bare&&num(r?.idle)?r.idle:null,extra:!bare&&num(r?.extra)?r.extra:null},...adj&&{adj},...all!==node&&{net:1},nodes,missing:part==='idle'?r?.missing??0:0,delta:state==='differs'?line-all:state==='agrees'?0:null,state,why,...state==='agrees'&&!plain&&{by:'nodes_adj'},fresh,...!fresh&&!running&&{stale:a.cover===null?'unread':near?'absent':'reach'},at:a.at,...fix&&{fix}})
  }
@@ -520,7 +521,11 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
   out.push({key:'twice:'+[p.id,q.id].sort().join('+'),type:'twice',payout:q.id,day:q.received||q.sent,usd:q.net??q.gross,reasons:['same_payment'],sev:'warn'})
  }
  for(const x of days)for(const part of PARTS){
-  const put=by.get(x.day+' '+part)||0,have=x.parts[part].state==='pending'?0:part==='adj'?Math.max((x.parts.adj.usd||0)+x.again,x.lines?.adj||0,heldAdj(x)):(x.parts[part].usd||0)+Math.max(0,awayOf(x,part))
+  const paidOn=k=>by.get(x.day+' '+k)||0,put=paidOn(part),have=x.parts[part].state==='pending'?0:part==='adj'?adjDue(x,paidOn('rent')):(x.parts[part].usd||0)+Math.max(0,awayOf(x,part))
+  // What a reading leaves out makes no payout too large: not while a row of the day is missing, and not where the account's own line covers it.
+  if(part==='adj'&&rowGone(a,x.day))continue
+  const p=part==='adj'?null:x.pairs?.find(p=>p.part===(part==='rent'?'rent':'idle')),line=p?.state==='unverified'&&num(p.book)?p.book-Math.min(0,p.adj||0):null
+  if(line!==null&&(part==='rent'?put:paidOn('idle')+paidOn('extra'))<=line+20000)continue
   if(put>0&&put>have+20000)out.push({key:'over:'+part+':'+x.day,type:'over',part,day:x.day,usd:put-have,reasons:['counted_twice'],sev:'warn'})
  }
  return out
@@ -644,7 +649,7 @@ export function grossOf(p,rate){
 // of rent days and for any reward days (a late reward comes with a later day's rent), and of adjustments of the account, which may come with any
 // payout after their day (the last three of them are tried). By chance a sum fits now and then, so it is matched by itself only if its rent ends with the last
 // one due; where several fit (the same rent every day), only if that is the day two days before, as Lium pays. Any other is offered to
-// the owner.
+// the owner. One on a day of which this reading leaves out a machine or a row waits: the amounts of its parts are not known.
 function exact(p,days,by){
  if(p.source!=='lium'||!num(p.gross)||!p.sent)return null
  // The rent line may hold the node ledger's adjustment (heldAdj()), and an entry of the account may lie on the same day: each of the two may be paid without
@@ -658,7 +663,8 @@ function exact(p,days,by){
  if(!hits.length)return null
  const when=shift(p.sent,-2),last=rents.filter(r=>r.x.day<=when).at(-1),fits=h=>h.run.at(-1)===last&&(hits.length===1||last?.x.day===when),due=hits.filter(fits)
  // Put on the days as the nodes' amounts have them, and what the account's own row holds beyond them on the part that differs.
- return (due.length?due:hits).map(h=>{
+ const hole=({x,kind,usd})=>{const p=kind!=='adj'&&x.pairs?.find(p=>p.part===(kind==='rent'?'rent':'idle')),v=k=>x.parts[k].usd||0;return p?.state==='unverified'&&(p.why==='no_line'||Math.abs((kind==='rent'?v('rent')+heldAdj(x):v('idle')+v('extra'))-usd)>p.nodes+2)},list=due.length?due:hits
+ return (list.some(h=>h.all.some(hole))?[]:list).map(h=>{
   const on=new Map(),add=(x,part,usd)=>{const q=on.get(x.day+' '+part);if(q)q.usd+=usd;else on.set(x.day+' '+part,{day:x.day,part,usd})}
   for(const {x,kind} of h.all){if(kind==='adj')add(x,'adj',x.lines.adj);else for(const k of kind==='rent'?['rent']:['idle','extra'])add(x,k,(x.parts[k].usd||0)+awayOf(x,k));if(kind==='rent')add(x,'adj',heldAdj(x))}
   const parts=[...on.values()].filter(q=>q.usd).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:PARTS.indexOf(x.part)-PARTS.indexOf(y.part)),at=parts.map(q=>q.day),usd=parts.reduce((s,q)=>s+q.usd,0)
@@ -685,6 +691,8 @@ export function matchLeft(x,k,put=0){
  const v=x.parts[k],usd=(v.usd||0)+(k==='adj'?x.again||0:0)+awayOf(x,k)-put
  return v.state!=='unverified'?bookedLeft(x,k,put):k==='adj'?usd:Math.max(0,usd)
 }
+// What payouts can have paid of a day's adjustments: what the rent line holds comes with the rent, the account's own rows with any payout.
+const adjDue=(x,rent)=>{const held=heldAdj(x),all=(x.parts.adj.usd||0)+x.again,l=(held&&rent?[all,held]:[all,x.lines?.adj]).filter(Boolean);return l.length?Math.max(...l):0}
 // Which booked, not yet matched amounts add up to a payment: a run of up to 14 consecutive days, of everything booked on them, of
 // their rent alone, or of their rewards alone. A payout may cover several days, and one day may be paid in two payouts (rent first,
 // idle pay later). Any amount fits some run of sixty days by chance, so a payment is matched by itself only when there is one
