@@ -266,6 +266,7 @@ function named(a,d,part,near){
 //   data   {v,part,node,book,idle,extra,adj,nodes,at,seen,state,why,origin,log,end,again,twice,few,reasons}. at: when the evidence was read. seen: when it
 //          was last found the same. origin: the first evidence. log: what changed, the newest LOG_MAX of them. end: the evidence it ended on.
 //          few: fewer machines than it was found with, how many and since when: after a day of the same number they are all there are
+//          why of an awaiting case may move with each reading: that is no step of the case and no news
 const LOG_MAX=12,SEEN_EVERY=6*HOUR
 // An account that was not read for three days is no fresh word on anything.
 export const SILENT=3*DAY
@@ -289,7 +290,7 @@ export function caseNext(was,pair,now,fix=null,linked=null){
  const log=what=>{const l=[...(Array.isArray(old?.log)?old.log:[]),{at:now,what,node:pair.node,book:pair.book}];return l.length>LOG_MAX?[l[0],...l.slice(1-LOG_MAX)]:l}
  const data=(state,why,more)=>({v:1,part:pair.part,...sides(pair),...fresh?{seen:pair.at}:{at:num(old?.at)?old.at:pair.at,seen:num(old?.seen)?old.seen:null},state,why,origin:from??sides(pair),log:old?.log??[],...old?.again&&{again:old.again},reasons:['totals'],...more})
  const known=was?.first??now,step=(what,usd,d,closed=null)=>({what,first:known,closed,usd,sev:sev(usd),data:d}),agrees=pair.state==='agrees'&&fresh&&!fewer
- const end=by=>({at:pair.at,by,node:pair.node,book:pair.book,was:was.usd,...fix&&{fix}}),has=f=>!linked||idsOf(f).every(id=>linked.some(l=>l.id===id))
+ const end=by=>({at:pair.at,by,node:pair.node,book:pair.book,was:was.usd,...fix&&{fix}}),has=(f,all=linked)=>!all||idsOf(f).every(id=>all.some(l=>l.id===id))
  // The link of the correction it ended by was taken back: open again on the last figures known, unless something else ends it.
  if(ended&&old.end.fix&&!has(old.end.fix)){
   if(agrees||fix&&!fewer)return {...step('proven',was.usd,data('agreed',fix?'correction':'',{end:{...end(fix?'correction':pair.by??null),was:old.end.was}}),was.closed),sev:was.sev}
@@ -300,7 +301,7 @@ export function caseNext(was,pair,now,fix=null,linked=null){
  // A link closes the figures the case holds, whether or not this reading names the day; anything else needs evidence no older than the case's own.
  const linkEnds=!!fix&&pair.state==='differs'&&!fewer&&(fresh||pair.delta===was?.usd)
  if(read!==null&&pair.at<read&&!(linkEnds&&!ended&&pair.delta===was.usd))return null
- if(ended&&old.end.fix&&linked&&agrees&&pair.at>read)return step('reopened',old.end.fix.usd,data('open','twice',{log:log('reopened'),again:(old.again||0)+1,twice:old.end.fix}))
+ if(ended&&old.end.fix&&linked&&has(old.end.fix,linked.filter(l=>!l.gone))&&agrees&&pair.at>read)return step('reopened',old.end.fix.usd,data('open','twice',{log:log('reopened'),again:(old.again||0)+1,twice:old.end.fix}))
  if(pair.state==='differs'&&fresh&&!fix&&!fewer){
   if(!was)return step('opened',pair.delta,data('open','',{log:log('opened')}))
   if(ended)return step('reopened',pair.delta,data('open','',{log:log('reopened'),again:(old.again||0)+1}))
@@ -322,8 +323,9 @@ export function caseNext(was,pair,now,fix=null,linked=null){
  // found stands. So it does as long as nobody has noted what a reading named.
  if(standing(old,pair,now))return null
  // Nothing to go by now: the case stays with its last figures, and says why.
- const why=pair.why||pair.stale||(fewer?'fewer':'silent')
- return was.closed===null&&old?.state==='awaiting'&&old.why===why&&!few?null:{...step(was.closed===null&&old?.state==='awaiting'&&old.why===why?'seen':'awaiting',was.usd,{...old,v:1,part:pair.part,seen:num(old?.seen)?old.seen:null,state:'awaiting',why,origin:from,log:old?.state==='awaiting'&&old.why===why?old.log??[]:log('awaiting'),...few&&{few},reasons:['totals']}),sev:was.sev}
+ // One that waits already waits on: the reason Lium's own answer gave stands while the hosts' readings merely do not reach the day.
+ const why=pair.why||pair.stale||(fewer?'fewer':'silent'),waits=was.closed===null&&old?.state==='awaiting'
+ return waits&&(old.why===why||pair.stale==='reach')&&!few?null:{...step(waits?'seen':'awaiting',was.usd,{...old,v:1,part:pair.part,seen:num(old?.seen)?old.seen:null,state:'awaiting',why,origin:from,log:waits?old.log??[]:log('awaiting'),...few&&{few},reasons:['totals']}),sev:was.sev}
 }
 const standing=(d,pair,now)=>!!pair&&(pair.stale==='unread'||d?.state==='open'&&num(d.seen)&&now-d.seen<SILENT&&(pair.stale==='reach'||num(d.at)&&pair.at<d.at))
 // The corrections of Lium's account ledger that were linked to one day alone: by the owner's note that names the ledger's own entry and a period of
@@ -333,24 +335,35 @@ export function linkedFixes(a,notes){
  for(const x of a?adjustments(a,{notes}):[])if(x.source==='ledger'&&x.level==='account'&&x.note?.line===x.id&&x.from&&x.from===x.to&&num(x.usd)&&x.usd!==0)(out.get(x.from)??out.set(x.from,[]).get(x.from)).push({id:x.id,day:x.day,usd:x.usd,counted:x.counted})
  return out
 }
-// What closes a difference exactly and would not close that of the day's other kind as well: one of the entries, {id, day, usd}, or, where none does,
-// all of them together, {ids, entries, day (the last booking), usd}; else null.
-export function fixOf(pairs,part,list){
+// What closes a difference exactly and would not close that of the day's other kind as well: one of the entries, {id, day, usd}, the first booked where
+// several would, or, where none does, all of them together, {ids, entries, day (the last booking), usd}; else null. kept: the one its case ended by.
+export function fixOf(pairs,part,list,kept=null){
  const all=(list||[]).map(({id,day,usd})=>({id,day,usd})),own=pairs.find(p=>p.part===part),other=pairs.find(p=>p.part!==part),fits=(p,usd)=>{const v=apartBy(p);return v!==null&&Math.abs(v+usd)<=p.nodes+2}
- const one=all.filter(f=>fits(own,f.usd)),usd=all.reduce((s,f)=>s+f.usd,0)
- if(one.length)return one.length===1&&!fits(other,one[0].usd)?one[0]:null
+ const one=all.filter(f=>fits(own,f.usd)).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:x.id<y.id?-1:1),usd=all.reduce((s,f)=>s+f.usd,0)
+ if(one.length)return one.find(f=>f.id===kept?.id)??(fits(other,one[0].usd)?null:one[0])
  return all.length>1&&fits(own,usd)&&!fits(other,usd)&&!all.some(f=>fits(other,f.usd))?{ids:all.map(f=>f.id),entries:all,day:all.map(f=>f.day).sort().at(-1),usd}:null
 }
 // An account with the corrections its notes link to days. linked: day -> the entries. fixed: what closes a day's difference (fixOf()), by day and kind:
 // that money belongs to the day it is for, whose figures hold it already. again: by the day Lium booked it, the entries that are therefore left out of
 // that day's own adjustments, {id, usd, of (the day it is for), part}; one that the day's figures never counted is not among them.
-export function withFixes(a,notes){
+// cases: the account's kept cases, as stored or in short (caseView()). What a correction closed stays closed by it as long as the owner's note stands:
+// a reading without the correction's own row (gone: its entry as the case holds it), or without one of the day's two figures, takes nothing back.
+export function withFixes(a,notes,cases=[]){
  if(!a||!Array.isArray(notes)||!notes.some(n=>n.line&&n.from&&n.from===n.to))return a
- const linked=linkedFixes(a,notes),fixed=new Map(),again=new Map()
+ const linked=linkedFixes(a,notes),fixed=new Map(),again=new Map(),ended=new Map(),add=(l,f)=>l.reduce((s,x)=>s+f(x),0)
+ for(const r of cases){
+  const at=caseOf(r.key),f=r.slim?r.fix:r.data?.end?.fix??r.data?.twice
+  if(!at||!f||!idsOf(f).every(id=>notes.some(n=>n.line===id&&n.from===at.day&&n.to===at.day)))continue
+  if(r.slim?r.state==='agreed':!caseStands(r))ended.set(at.day+' '+at.part,f)
+  const list=linked.get(at.day)??linked.set(at.day,[]).get(at.day),lost=(f.entries??[f]).filter(e=>!list.some(x=>x.id===e.id))
+  // Whether the sum of its booking day holds it all the same: as what the rows at hand leave of that sum, or under another name.
+  for(const {id,day,usd} of lost){const own=a.adj.get(day)?.usd||0,rows=a.lines.get(day)||[];list.push({id,day,usd,gone:true,counted:own!==0&&(Math.abs(own-add(rows,r=>r.usd)-add(lost.filter(e=>e.day===day),e=>e.usd))<=2||rows.some(r=>Math.abs(r.usd-usd)<=2))})}
+ }
  for(const [d,list] of linked){
   const pairs=ledgerPairs(a,d,a.at)
   for(const part of ['idle','rent']){
-   const f=fixOf(pairs,part,list),ids=idsOf(f)
+   const was=ended.get(d+' '+part)??null,others=idsOf(ended.get(d+' '+(part==='idle'?'rent':'idle'))),whole=['agrees','differs'].includes(pairs.find(p=>p.part===part)?.state)
+   const f=fixOf(pairs,part,list.filter(x=>!others.includes(x.id)),was)??(whole?null:was),ids=idsOf(f)
    if(f)fixed.set(d+' '+part,f)
    for(const x of list)if(x.counted&&ids.includes(x.id))(again.get(x.day)??again.set(x.day,[]).get(x.day)).push({id:x.id,usd:x.usd,of:d,part})
   }
@@ -439,10 +452,11 @@ export function findings(a,payouts,allocations,now,rules=RULES,rate=null,more={}
  }
  const live=(payouts||[]).filter(p=>!p.gone),by=allocated(allocations),paid=new Map(),rateOf=typeof rate==='function'?rate:()=>rate
  for(const l of allocations||[])paid.set(l.payout,(paid.get(l.payout)||0)+l.usd)
- // What the payments of a part leave unpaid of it, told of the last of them: a day matched for $10.00 of which $7.50 came.
+ // What the payments of a part leave unpaid of it, told of the last of them: a day matched for $10.00 of which $7.50 came. What the account did not book
+ // of the machines' figure (less) no payment on this day owes.
  const at=new Map(live.map(p=>[p.id,p.received||p.sent||''])),lastOf=new Map(),miss=new Map()
  for(const l of allocations||[]){const k=l.day+' '+l.part,was=lastOf.get(k);if(at.has(l.payout)&&(!was||at.get(l.payout)>=at.get(was)))lastOf.set(k,l.payout)}
- for(const [k,id] of lastOf){const [d,part]=k.split(' '),v=dayOn.get(d)?.parts[part],gap=v?.state==='settled'&&part!=='adj'?v.usd-by.get(k):0;if(gap>Math.max(20000,Math.round(v?.usd*.01||0)))miss.set(id,(miss.get(id)||0)+gap)}
+ for(const [k,id] of lastOf){const [d,part]=k.split(' '),x=dayOn.get(d),v=x?.parts[part],less=x?Math.min(0,...x.wrong.filter(w=>w.part===part).map(w=>w.book-w.node),...x.fixed.filter(f=>f.part===part).map(f=>-f.usd)):0,gap=v?.state==='settled'&&part!=='adj'?v.usd+less-by.get(k):0;if(gap>Math.max(20000,Math.round(v?.usd*.01||0)))miss.set(id,(miss.get(id)||0)+gap)}
  const got=live.filter(p=>p.source==='lium'&&p.status==='received').map(p=>p.sent),tells=!!a?.paidFrom&&live.some(p=>p.source==='lium'),maybe=new Set(tells?more?.maybe??candidates(live).flatMap(c=>c.records):[])
  for(const p of live){
   // Lium's ledger, where it names payouts at all, names every one since paidFrom. A record of the owner's that it does not name may be one it does, counted twice.
@@ -616,9 +630,9 @@ function exact(p,days,by){
  }).filter(c=>c.parts.length)
 }
 // What of one part was booked on this very day and is under no payment yet. A payout goes by the day Lium booked the money: a correction that belongs to
-// an earlier day (accountDay(): fixed, again) is paid out with the day of its booking.
+// an earlier day (accountDay(): fixed, again) is paid out with the day of its booking. Where the two ledgers differ it is the account's line that is paid.
 export function bookedLeft(x,k,put=0){
- const v=x.parts[k],late=k==='adj'&&x.again&&v.state==='none'&&!['pending','unverified'].includes(x.parts.rent.state),usd=v.state==='settled'||late?(v.usd||0)+(k==='adj'?x.again||0:0)-(x.fixed?.find(f=>f.part===k)?.usd||0)-put:0
+ const v=x.parts[k],w=x.wrong?.find(w=>w.part===k),late=k==='adj'&&x.again&&v.state==='none'&&!['pending','unverified'].includes(x.parts.rent.state),usd=v.state==='settled'||late?(v.usd||0)+(k==='adj'?x.again||0:0)-(x.fixed?.find(f=>f.part===k)?.usd||0)+(w?w.book-w.node:0)-put:0
  return k==='adj'?usd:Math.max(0,usd)
 }
 // Which booked, not yet matched amounts add up to a payment: a run of up to 14 consecutive days, of everything booked on them, of
