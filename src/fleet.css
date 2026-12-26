@@ -2549,7 +2549,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 /* The bar in words: a dot of each part's colour, its state, amount and share, and when it is expected. */
 .stagekey{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px 24px;color:var(--muted);font-size:13px;line-height:1.5}
 .stagekey li:is(li){color:var(--muted);position:relative;padding-inline-start:15px;min-width:0}.stagekey li::before{content:"";position:absolute;inset-inline-start:0;top:.75em;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--pane,#a1acb6)}
-.stagekey .mint{--pane:var(--mint)}.stagekey .yellow{--pane:var(--yellow)}.stagekey .orange{--pane:var(--orange)}
+.stagekey .mint{--pane:var(--mint)}.stagekey .yellow{--pane:var(--yellow)}.stagekey .orange{--pane:var(--orange)}.stagekey .red{--pane:var(--red)}
 .stagekey b{color:var(--text);font-weight:600;margin-inline-start:3px}.stagekey small{font-size:12.5px;color:var(--muted)}.stagekey .on::before{content:"· "}
 .figfoot .link{white-space:nowrap;font-size:13px}.figfoot .link .caret{transition:transform .2s}.figfoot .link.up .caret{transform:rotate(180deg)}
 /* Tinted glass, as the GPU tiles (owner, 2026-12-21: 「类似于这些卡牌的毛玻璃特效，不要弄的现在这么醒目」): each part a pane in its
@@ -2558,7 +2558,7 @@ html.gcglide .gcwrap>.gcards{scroll-snap-type:none;scroll-behavior:auto}
 /* The same flat, rounded segments as the bar of sources above, a quarter of its height and at half its strength: a quiet line, not a second chart. */
 .stagebar i{min-width:6px;border-radius:2px;background:color-mix(in srgb,var(--pane) 80%,var(--panel))}
 .stagebar i:first-child{border-start-start-radius:3px;border-end-start-radius:3px}.stagebar i:last-child{border-start-end-radius:3px;border-end-end-radius:3px}
-.stagebar .mint{--pane:var(--mint)}.stagebar .yellow{--pane:var(--yellow)}.stagebar .orange{--pane:var(--orange)}.stagebar .gray{--pane:#a1acb6}
+.stagebar .mint{--pane:var(--mint)}.stagebar .yellow{--pane:var(--yellow)}.stagebar .orange{--pane:var(--orange)}.stagebar .red{--pane:var(--red)}.stagebar .gray{--pane:#a1acb6}
 .stagebar i{position:relative;transition:background-color var(--t-fast)}.stagebar i::before{content:"";position:absolute;inset:-12px 0}
 .stagebar i:hover{background-color:var(--pane)}
 @media(forced-colors:active){.stagebar i{border:1px solid CanvasText}}
@@ -2614,6 +2614,8 @@ dialog .kv{gap:14px}dialog .kv .badge{white-space:normal;text-align:start}dialog
 .adjbox{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}.adjbox .adjhead{font-size:14px;color:var(--text)}.adjhead small{color:var(--muted);font-size:12.5px;font-weight:400}.adjhead .caret{transition:transform .2s}.adjhead.up .caret{transform:rotate(180deg)}
 .adjrows{display:grid;margin:8px 0 0}.adjrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;width:100%;min-height:44px;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:inherit;text-align:start}.adjrow span{display:grid;gap:2px;min-width:0}.adjrow span:last-child{text-align:end}.adjrow b{font-size:14px;font-variant-numeric:tabular-nums}.adjrow small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.adjbox .acts{margin:12px 0 0;flex-wrap:wrap}
 @media(hover:hover){.adjrow:hover b{color:var(--mint)}}
+/* Differences between Lium's two ledgers: the same quiet rows, each with its state. */
+.ledrow>span:last-child{justify-items:end}.ledrow .badge{display:inline-flex;gap:6px;white-space:nowrap}.fig small .red,.kv.sumline b.red{color:var(--red)}.kv.sumline b.muted{color:var(--muted)}.ledlink{color:var(--red);font-size:12.5px;white-space:normal;text-align:start}.ledday>b{margin-inline-end:8px}.ledday .link{min-height:32px}.ledsteps{margin:8px 0 0}
 /* Three states of a host, each with its sheet. */
 .riskrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0}.riskcell{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-content:stretch;justify-items:start;gap:4px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;color:inherit;text-align:start}.riskcell span,.riskcell small{color:var(--muted);font-size:12.5px;font-weight:400;overflow-wrap:anywhere}.riskcell b{display:flex;align-items:center;gap:8px;font-size:14px;overflow-wrap:anywhere}.riskcell b .dot{flex:none}
 @media(hover:hover){.riskcell:hover{border-color:#ffffff2e}}
